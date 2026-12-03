@@ -209,6 +209,7 @@ const fxHint = (c) => {
   const v = convert(Math.abs(c), base, to, M.knownRates(state));
   if (v == null || !Number.isFinite(v)) return '';
   const r = Math.abs(v) >= 100000 ? Math.round(v / 1000) * 1000 : Math.round(v / 100) * 100;
+  if (!r) return ''; // under half a euro: "≈ 0 EUR" says nothing
   return `<small class="fx-hint" title="About the same in ${to === 'EUR' ? 'euros' : 'dollars'} at today's rate">≈ ${c < 0 ? '−' : ''}${formatMoney(r, to)}</small>`;
 };
 // The same, on its own small line under a big figure (big figures would otherwise be cut off).
