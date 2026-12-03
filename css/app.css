@@ -3620,6 +3620,8 @@ table.grid tr.selected td { background: var(--gold-soft); }
 .pp-sheet-stats { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--muted); margin: 4px 0 12px; }
 .pp-settle-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--gold) 8%, var(--surface-2)); border: 1px solid color-mix(in srgb, var(--gold) 25%, var(--line)); margin-bottom: 14px; }
 .pp-empty-state { text-align: center; padding: 40px 20px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); display: grid; place-items: center; gap: 8px; }
+/* One column no wider than the card: without it the three choices set the width and ran off a phone's screen. */
+.pp-empty-state { grid-template-columns: minmax(0, 1fr); }
 .ppe-icon { font-size: 40px; margin-bottom: 4px; }
 .pp-empty-state h3 { margin: 0; font-size: 18px; }
 .pp-empty-state p { margin: 0 0 16px; color: var(--muted); max-width: 440px; font-size: 13.5px; }
