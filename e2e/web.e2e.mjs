@@ -182,7 +182,7 @@ test('To check: a payment recorded by the phone is checked with one tap', async 
   await page.evaluate(() => {
     const st = JSON.parse(globalThis.__fhStore.getItem('finance-helper.state'));
     const acc = st.settings.accounts.find((a) => !a.archived).id;
-    const d = new Date().toISOString().slice(0, 10);
+    const d = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10); // today here, not in UTC
     st.tx.push({ id: 'ph-madeup1', date: d, type: 'expense', amount: 4500, currency: st.settings.currency || 'MDL', account: acc, category: 'other', note: 'Made-up Cafe', source: 'phone', review: true, createdAt: Date.now(), updatedAt: Date.now() });
     globalThis.__fhStore.setItem('finance-helper.state', JSON.stringify(st));
   });
@@ -215,7 +215,7 @@ test('Sunday check-in: four steps, file an "Other" record, mark the week done', 
   await page.evaluate(() => {
     const st = JSON.parse(globalThis.__fhStore.getItem('finance-helper.state'));
     const acc = st.settings.accounts.find((a) => !a.archived).id;
-    const d = new Date().toISOString().slice(0, 10);
+    const d = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10); // today here, not in UTC
     st.tx.push({ id: 'ci-other1', date: d, type: 'expense', amount: 3000, currency: st.settings.currency || 'MDL', account: acc, category: 'other', note: 'Made-up kiosk', createdAt: Date.now(), updatedAt: Date.now() });
     globalThis.__fhStore.setItem('finance-helper.state', JSON.stringify(st));
   });
@@ -241,7 +241,7 @@ test('Year: from Reports to Year in review, with month by month and net worth', 
   await page.evaluate(() => {
     const st = JSON.parse(globalThis.__fhStore.getItem('finance-helper.state'));
     const acc = st.settings.accounts.find((a) => !a.archived).id;
-    const d = new Date().toISOString().slice(0, 10);
+    const d = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10); // today here, not in UTC
     st.tx.push({ id: 'yr-1', date: d, type: 'expense', amount: 12300, currency: st.settings.currency || 'MDL', account: acc, category: 'other', note: 'Made-up lamp', createdAt: Date.now(), updatedAt: Date.now() });
     globalThis.__fhStore.setItem('finance-helper.state', JSON.stringify(st));
   });
@@ -262,7 +262,7 @@ test('One name for each shop: tidy a shop written two ways', async () => {
   await page.evaluate(() => {
     const st = JSON.parse(globalThis.__fhStore.getItem('finance-helper.state'));
     const acc = st.settings.accounts.find((a) => !a.archived).id;
-    const d = new Date().toISOString().slice(0, 10);
+    const d = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10); // today here, not in UTC
     for (const [id, note] of [['sn1', 'Madeupmart'], ['sn2', 'MADEUPMART SRL 123']]) st.tx.push({ id, date: d, type: 'expense', amount: 2000, currency: st.settings.currency || 'MDL', account: acc, category: 'other', note, createdAt: Date.now(), updatedAt: Date.now() });
     globalThis.__fhStore.setItem('finance-helper.state', JSON.stringify(st));
   });
@@ -283,7 +283,7 @@ test('Freedom number in Long view; the return can be changed', async () => {
   await page.evaluate(() => {
     const st = JSON.parse(globalThis.__fhStore.getItem('finance-helper.state'));
     const acc = st.settings.accounts.find((a) => !a.archived && a.kind !== 'crypto').id;
-    const d = new Date().toISOString().slice(0, 10);
+    const d = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10); // today here, not in UTC
     st.tx.push({ id: 'fr-1', date: d, type: 'expense', amount: 50000, currency: st.settings.currency || 'MDL', account: acc, category: 'other', note: 'Made-up rent', createdAt: Date.now(), updatedAt: Date.now() });
     globalThis.__fhStore.setItem('finance-helper.state', JSON.stringify(st));
   });
@@ -336,7 +336,11 @@ test('Future planner: add a goal, see if it fits, a slider changes the answer', 
   await page.waitForSelector('[data-testid="life-planner"]');
   await page.fill('[data-lp="name"]', 'Made-up car');
   await page.fill('[data-lp="amount"]', '90000');
-  await page.fill('[data-lp="month"]', '2028-06');
+  // A month about a year and a half from today (a fixed month would one day be in the past).
+  const later = new Date();
+  later.setDate(1);
+  later.setMonth(later.getMonth() + 18);
+  await page.fill('[data-lp="month"]', `${later.getFullYear()}-${String(later.getMonth() + 1).padStart(2, '0')}`);
   await page.click('[data-testid="lp-add"]');
   await page.waitForSelector('[data-testid="lp-row"]');
   const st = await page.evaluate(() => JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).settings.lifeGoals);
@@ -359,7 +363,7 @@ test('Phone Home: four swipe screens on a phone, the long Home on the desktop, C
   await page.evaluate(() => {
     const st = JSON.parse(globalThis.__fhStore.getItem('finance-helper.state'));
     const acc = st.settings.accounts.find((a) => !a.archived).id;
-    const d = new Date().toISOString().slice(0, 10);
+    const d = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10); // today here, not in UTC
     st.tx.push({ id: 'phh-1', date: d, type: 'expense', amount: 4500, currency: st.settings.currency || 'MDL', account: acc, category: 'other', note: 'Made-up tea', createdAt: Date.now(), updatedAt: Date.now() });
     globalThis.__fhStore.setItem('finance-helper.state', JSON.stringify(st));
   });
