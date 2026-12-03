@@ -227,6 +227,27 @@ test('scheduled messages: morning with what is due, evening only when nothing wa
   assert.equal((await cron('morning')).bot.sent, 0);
 });
 
+test('"used gym" counts a use; "used books 200" with no such subscription is saved as a purchase', async () => {
+  const today = moneyDay(Date.now());
+  const desk = app();
+  await desk.cloud.signIn(PIN);
+  await desk.cloud.sync();
+  desk.state.recurring.push({ id: 'r-gym', type: 'expense', subscription: true, note: 'Made-up gym', amount: 30000, currency: 'MDL', account: 'cash', category: 'other', every: 'month', start: today, lastDone: today, createdAt: 1, updatedAt: Date.now() });
+  desk.cloud.changed();
+  assert.equal((await desk.cloud.sync()).ok, true);
+  sent.length = 0;
+  await post('/api/telegram', message('used gym'), hookHeaders());
+  assert.match(sent.find((x) => x.method === 'sendMessage').p.text, /used 1 time this month/);
+  const m = message('used books 200');
+  sent.length = 0;
+  await post('/api/telegram', m, hookHeaders());
+  assert.doesNotMatch(sent.find((x) => x.method === 'sendMessage').p.text, /No subscription called/);
+  await desk.cloud.sync();
+  const t = desk.state.tx.find((x) => x.id === `tg-${m.update_id}`);
+  assert.equal(t?.amount, 20000);
+  assert.equal(desk.state.recurring.find((r) => r.id === 'r-gym').uses[today.slice(0, 7)], 1);
+});
+
 test('the app turns it off', async () => {
   const off = await transport('/api/telegram', { op: 'off' }, session);
   assert.equal(off.status, 200);

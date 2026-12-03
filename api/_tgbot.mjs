@@ -267,7 +267,8 @@ export async function handleUpdate(cfg, bot, update, { now = Date.now(), fetchIm
 
   // "used gym": one more use of a subscription (Plan → Subscriptions → Is it worth it?).
   const used = /^\/?(?:used|folosit|am folosit|использовал[аи]?)\s+(.+)$/i.exec(text)
-  if (used) {
+  // "used books 200" with no such subscription is a purchase: it goes on to be saved as a record.
+  if (used && (findSub(s, used[1], today) || !/\d/.test(used[1]))) {
     const r = findSub(s, used[1], today)
     if (!r) { await reply(`🤔 No subscription called "${esc(used[1])}". Plan → Subscriptions lists them.`); return calls }
     const n = addUse(s, r.id, today, 1, now)
