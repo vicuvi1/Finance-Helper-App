@@ -55,7 +55,7 @@ export function view() {
     ${r.topSource ? tile('💼', 'Main income', esc(r.topSource.name), `${money(r.topSource.amount)} · ${Math.round(r.topSource.share * 100)}% of income`) : ''}
     ${r.topClient ? tile('🤝', 'Top client / payer', esc(r.topClient.name), money(r.topClient.amount)) : ''}
     ${r.biggest ? tile('🧾', 'Biggest expense', money(M_B(r.biggest)), `${esc(r.biggest.note || '')} · ${dayLabel(r.biggest.date)}`) : ''}
-    ${tile('🔥', 'Logging', `${r.loggedDays} days`, `longest streak ${r.streak} days · ${r.noSpendDays} no-spend days`)}
+    ${tile('🔥', 'Logging', `${r.loggedDays} day${r.loggedDays === 1 ? '' : 's'}`, `longest streak ${r.streak} day${r.streak === 1 ? '' : 's'} · ${r.noSpendDays} no-spend day${r.noSpendDays === 1 ? '' : 's'}`)}
     ${tile('📈', 'Net worth', `${nw >= 0 ? '+' : '−'}${money(Math.abs(Math.round(nw / 100) * 100))}`, `${money(Math.round(r.netWorth.start / 100) * 100)} → ${money(Math.round(r.netWorth.end / 100) * 100)}`)}
     ${r.goalsDone.length ? tile('🎯', 'Goals reached', String(r.goalsDone.length), esc(r.goalsDone.join(', '))) : ''}
   </div>
