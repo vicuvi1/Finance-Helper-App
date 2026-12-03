@@ -21,7 +21,9 @@ const PIN = '5791';
 const memStore = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
 const transport = (path, body, token) => fetch(`${server.url}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) })
   .then(async (r) => ({ status: r.status, json: await r.json().catch(() => null) }));
-const tx = (id, amount, note) => ({ id, date: '2026-11-02', type: 'expense', amount, account: 'wallet', category: 'food', note, createdAt: 1, updatedAt: 1 });
+// Dated today (local), so the Log, which opens on this month, always shows them.
+const TODAY = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();
+const tx = (id, amount, note) => ({ id, date: TODAY, type: 'expense', amount, account: 'wallet', category: 'food', note, createdAt: 1, updatedAt: 1 });
 
 function desktopLike(initial) {
   let state = normalizeState({ version: SCHEMA_VERSION, tx: [], ...initial });
