@@ -6,6 +6,7 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.140.0', items: ['Bug fixes: Ask an AI no longer lists money lent to people as purchases, shows transfers with both accounts, and keeps the text closed while amounts are hidden. The bot saves "used books 200" as a purchase when no subscription has that name. No more "≈ 0 EUR" under tiny amounts.', 'Phone: the Offline label is a small corner tag instead of three lines over the title; People fits the screen; the Android app opens properly after its "stopped last time" screen.'] },
   { v: '1.139.0', items: ['Reports → Ask an AI about your money: one tap copies a long text with all your numbers (every month since the start, spending by category, what you buy most, this month day by day, bills, goals, debts and, if you want, every record). It is made fresh from your records each time, so it is always up to date. Paste it into ChatGPT, Claude or Gemini and ask anything. The app sends nothing.'] },
   { v: '1.138.0', items: ['Home: the month row (Came in, You lived on, Kept) and your goal show the euro value too, in very small print under the lei ("≈ 1 240 EUR"). Hidden amounts stay hidden.'] },
   { v: '1.137.1', items: ['Android app: it no longer closes by itself on start. If the page inside it stops (low memory, a WebView update) it opens a fresh one, and if the app ever does stop, the next start shows why, with Copy, so it can be fixed.'] },
