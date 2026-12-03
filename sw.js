@@ -109,6 +109,8 @@ const SHELL = [
   './js/screens/phonehome.js',
   './js/phonesetup.js',
   './js/subuse.js',
+  './js/aiprompt.js',
+  './js/screens/aiprompt.js',
   './js/wishlist.js',
   './js/screens/calendar.js',
   './js/screens/afford.js',

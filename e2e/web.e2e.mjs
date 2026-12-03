@@ -419,6 +419,33 @@ test('Is it worth it?: + counts a use and shows the cost per use', async () => {
   await context.close();
 });
 
+test('Reports → Ask an AI: copies a fresh text with the records, and shows it', async () => {
+  const { page, errors, context } = await openPage(browser, server.url);
+  await page.goto(`${server.url}#log`);
+  await page.waitForSelector('#app header.top');
+  await page.keyboard.press('n');
+  await page.waitForSelector('#tx-amount');
+  await page.fill('#tx-amount', '75');
+  await page.fill('#tx-note', 'e2e made-up lunch');
+  await page.click('.sheet button[type=submit]');
+  await page.waitForFunction(() => JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).tx.some((t) => t.note === 'e2e made-up lunch'));
+  await page.evaluate(() => { location.hash = '#reports'; });
+  await page.waitForSelector('[data-testid="ai-prompt"]');
+  await page.evaluate(() => { globalThis.__copied = null; navigator.clipboard.writeText = async (t) => { globalThis.__copied = t; }; });
+  await page.click('[data-testid="ai-copy"]');
+  await page.waitForFunction(() => typeof globalThis.__copied === 'string');
+  const text = await page.evaluate(() => globalThis.__copied);
+  assert.match(text, /What I would like from you/);
+  assert.match(text, /## Every month/);
+  assert.match(text, /e2e made-up lunch/);
+  await page.click('[data-act="ai-kind"][data-kind="all"]');
+  await page.click('[data-act="ai-show"]');
+  const shown = await page.inputValue('[data-testid="ai-text"]');
+  assert.match(shown, /date,type,amount,currency,category,account,note/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('Plan → Planned: add a big expense, it is spread over the months', async () => {
   const { page, errors, context } = await openPage(browser, server.url);
   await page.goto(`${server.url}#plan`);

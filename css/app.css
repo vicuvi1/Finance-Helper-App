@@ -6746,3 +6746,10 @@ tr.week-row b.bad { color: var(--expense); } tr.week-row b.good { color: var(--i
 .ms-cell b .fx-hint { font-size: 11px; }
 .gc-amt .fx-of { margin-left: 4px; font-size: 10.5px; }
 .fx-hint.fx-line { display: block; margin: 2px 0 0; }
+
+/* Reports → Ask an AI about your money */
+.ai-card .ai-kinds { margin: 0; max-width: 620px; }
+.ai-card .ai-kinds button.active { background: var(--surface); color: var(--text); box-shadow: var(--shadow-1, none); }
+.ai-card .ai-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ai-card .ai-text { width: 100%; box-sizing: border-box; margin-top: 12px; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; resize: vertical; }
+@media (max-width: 520px) { .ai-card .ai-kinds { grid-template-columns: 1fr; } }

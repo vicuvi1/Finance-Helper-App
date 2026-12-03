@@ -25,6 +25,7 @@ import { catIcon, subColor } from './categories.js';
 import * as Spending from './spending.js';
 import * as IncomeSources from './incomesources.js';
 import * as IS from '../incomesources.js';
+import * as AiPrompt from './aiprompt.js';
 import { countsAsSpending, signed, isRefund } from '../catshare.js';
 import { withArchive, cutoffOf } from '../archive.js';
 
@@ -421,6 +422,7 @@ export function view() {
           <td class="num font-num">${x.savingsRate == null ? '<span class="muted">–</span>' : `${Math.round(x.savingsRate * 100)}%`}</td>
         </tr>`))}
       </section>` : ''}
+      ${AiPrompt.card()}
     </div>
   </div>`;
 }
@@ -477,6 +479,7 @@ function drill(el) {
 
 export function onClick(act, el) {
   if (IncomeSources.onClick(act, el)) return true;
+  if (AiPrompt.onClick(act, el)) return true;
   if (act === 'rep-preset') {
     rs.preset = el.dataset.preset;
     if (rs.q && relRange(parseQuery(rs.q).rel, todayISO())) rs.q = '';
