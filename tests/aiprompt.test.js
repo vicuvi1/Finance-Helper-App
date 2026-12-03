@@ -55,3 +55,17 @@ test('an empty app still gives a usable prompt', () => {
   assert.match(text, /What I would like from you/);
   assert.match(text, /End of data/);
 });
+
+test('money lent to a friend is not "what I buy"; a transfer shows both accounts', () => {
+  const s = sample();
+  const [a, b] = [s.settings.accounts[0].id, s.settings.accounts[1].id];
+  s.tx.push({ id: 'l', date: '2026-03-05', type: 'expense', amount: 70000, currency: s.settings.currency, account: a, category: 'other', note: 'lent to a made-up friend', loan: true, updatedAt: 1 });
+  s.tx.push({ id: 'm', date: '2026-03-06', type: 'transfer', amount: 50000, currency: s.settings.currency, from: a, to: b, note: 'to the other one', updatedAt: 1 });
+  const { text } = buildPrompt(s, '2026-03-15', { records: 'all' });
+  const before = (title) => text.split(`## ${title}`)[1].split('\n## ')[0];
+  assert.doesNotMatch(before('What I buy most'), /lent to a made-up friend/);
+  assert.doesNotMatch(before('This month day by day'), /lent to a made-up friend/);
+  assert.match(text, /2026-03-05,loan-out,700,/);
+  const names = s.settings.accounts.map((x) => x.name);
+  assert.ok(text.includes(`2026-03-06,transfer,500,${s.settings.currency},,${names[0]} → ${names[1]},"to the other one"`), 'from → to, no made-up category');
+});

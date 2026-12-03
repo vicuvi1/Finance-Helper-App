@@ -18,7 +18,6 @@ const n = (bani) => {
   return Number.isInteger(v) ? String(v) : v.toFixed(2);
 };
 const clean = (s) => String(s ?? '').replace(/[\r\n|]+/g, ' ').replace(/\s+/g, ' ').trim();
-const counts = (t) => !t.transfer && t.type !== 'transfer' && !t.excluded && !t.planned;
 const daysIn = (key) => new Date(Date.UTC(Number(key.slice(0, 4)), Number(key.slice(5, 7)), 0)).getUTCDate();
 
 /** Months from your first record to this month ("YYYY-MM", oldest first). */
@@ -42,6 +41,10 @@ export function buildPrompt(state, today, { records = 'none', now = Date.now() }
   const key = monthKey(today);
   const months = monthsOf(state, today);
   const L = [];
+  // What counts as spending, exactly as in the monthly totals above: no loans to people, no
+  // corrections, nothing marked "not counted"; a split record is its lines.
+  const spent = (keys) => keys.flatMap((k) => M.monthSummary(state, k).expenses).filter((t) => t.date <= today);
+  const csv = (v) => (/[",]/.test(v) ? `"${v.replace(/"/g, "'")}"` : v);
   const section = (title, fn) => {
     try {
       const body = fn();
@@ -119,8 +122,7 @@ export function buildPrompt(state, today, { records = 'none', now = Date.now() }
   section('What I buy most (last 12 months, by note)', () => {
     const from = `${addMonths(key, -11)}-01`;
     const by = new Map();
-    for (const t of state.tx || []) {
-      if (t.type !== 'expense' || !counts(t) || t.date < from || t.date > today) continue;
+    for (const t of spent(months.filter((k) => `${k}-31` >= from))) {
       const note = clean(t.note).toLowerCase().slice(0, 60);
       if (!note) continue;
       const x = by.get(note) || { note, times: 0, total: 0, cat: t.category };
@@ -134,8 +136,7 @@ export function buildPrompt(state, today, { records = 'none', now = Date.now() }
 
   section(`This month day by day (${key})`, () => {
     const by = new Map();
-    for (const t of state.tx || []) {
-      if (t.type !== 'expense' || !counts(t) || monthKey(t.date || '') !== key || t.date > today) continue;
+    for (const t of spent([key])) {
       const list = by.get(t.date) || [];
       list.push(`${clean(t.note) || catName(t.category)} ${n(Number.isInteger(t.base) ? t.base : t.amount || 0)}`);
       by.set(t.date, list);
@@ -167,9 +168,12 @@ export function buildPrompt(state, today, { records = 'none', now = Date.now() }
       const from = records === 'all' ? '0000-00-00' : `${addMonths(key, -11)}-01`;
       const list = (state.tx || []).filter((t) => t.date >= from && t.date <= today && !t.planned).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
       recCount = list.length;
-      return ['```csv', 'date,type,amount,currency,category,account,note', ...list.map((t) => {
-        const typ = t.transfer || t.type === 'transfer' ? 'transfer' : t.type;
-        return [t.date, typ, n(t.amount || 0), t.currency || cur, catName(t.category), accName(t.account), `"${clean(t.note).replace(/"/g, "'")}"`].join(',');
+      return ['(transfer = between my own accounts; loan-out / loan-in = money lent or borrowed, or paid back: none of these are spending or income.)', '```csv', 'date,type,amount,currency,category,account,note', ...list.map((t) => {
+        const typ = t.transfer || t.type === 'transfer' ? 'transfer' : t.loan ? (t.type === 'expense' ? 'loan-out' : 'loan-in') : t.type;
+        // A transfer has no category and two accounts: "Main card → Savings".
+        const isMove = typ === 'transfer';
+        const acc = isMove ? [accName(t.from), accName(t.to)].filter(Boolean).join(' → ') : accName(t.account);
+        return [t.date, typ, n(t.amount || 0), t.currency || cur, isMove ? '' : csv(catName(t.category)), csv(acc), `"${clean(t.note).replace(/"/g, "'")}"`].join(',');
       }), '```'];
     });
   }
