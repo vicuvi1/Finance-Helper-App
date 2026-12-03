@@ -5,6 +5,7 @@
 import { ctx, esc } from '../ctx.js';
 import { buildPrompt } from '../aiprompt.js';
 import { todayISO } from '../dates.js';
+import { isHidden } from '../privacy.js';
 
 const KINDS = [
   { id: 'none', label: 'Summary', hint: 'every month, categories, what you buy most, this month day by day' },
@@ -22,6 +23,8 @@ export function card() {
   if (ctx.state._sealed) return '';
   const p = build();
   const big = p.chars > 150000;
+  // Amounts hidden (the eye): the text is all amounts, so it stays closed until they are shown.
+  const open = shown && !isHidden();
   return `<section class="card ai-card" data-testid="ai-prompt">
     <h2 style="margin:0 0 4px">Ask an AI about your money</h2>
     <p class="muted" style="margin:0 0 12px">One text with all your numbers, made fresh from your records each time. Copy it, paste it into ChatGPT, Claude or Gemini, and ask anything. The app sends nothing: it only leaves when you paste it.</p>
@@ -30,9 +33,9 @@ export function card() {
     <div class="ai-actions">
       <button type="button" class="btn primary" data-act="ai-copy" data-testid="ai-copy">Copy the text</button>
       ${ctx.DEMO ? '' : '<button type="button" class="btn" data-act="ai-save">Save as a file</button>'}
-      <button type="button" class="btn ghost" data-act="ai-show" aria-expanded="${shown}">${shown ? 'Hide the text' : 'See the text'}</button>
+      <button type="button" class="btn ghost" data-act="ai-show" aria-expanded="${open}">${open ? 'Hide the text' : 'See the text'}</button>
     </div>
-    ${shown ? `<textarea class="ai-text" readonly rows="14" aria-label="The text for the AI" data-testid="ai-text">${esc(p.text)}</textarea>` : ''}
+    ${open ? `<textarea class="ai-text" readonly rows="14" aria-label="The text for the AI" data-testid="ai-text">${esc(p.text)}</textarea>` : ''}
   </section>`;
 }
 
@@ -42,6 +45,7 @@ async function copy(text) {
     ctx.toast('Copied. Paste it into your AI chat.');
   } catch {
     // Clipboard blocked: show the text, selected, to copy by hand.
+    if (isHidden()) { ctx.toast('Copying is blocked here. Show amounts (the eye), then press See the text.'); return; }
     shown = true;
     ctx.render();
     const ta = document.querySelector('.ai-text');
@@ -63,6 +67,9 @@ export function onClick(act, el) {
     if (ctx.download(`money-for-ai-${todayISO()}.txt`, build().text, 'text/plain')) ctx.toast('Saved as a text file');
     return true;
   }
-  if (act === 'ai-show') { shown = !shown; ctx.render(); return true; }
+  if (act === 'ai-show') {
+    if (isHidden()) { shown = false; ctx.toast('Amounts are hidden. Show them first (the eye, or Space).'); return true; }
+    shown = !shown; ctx.render(); return true;
+  }
   return false;
 }
