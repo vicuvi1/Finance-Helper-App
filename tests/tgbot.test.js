@@ -177,7 +177,7 @@ test('smarter: several records at once with Undo all, plain questions with follo
   const { runBotJob } = await import('../api/_tgbot.mjs');
   const cfgNow = config({ TURSO_URL: turso.url, TURSO_TOKEN: turso.token, SESSION_SECRET: SECRET });
   sent.length = 0;
-  await runBotJob(cfgNow, 'morning', { now: Date.now() + 864e5, env: { FINANCE_BOT_TOKEN: '123456:made-up-token', TELEGRAM_CHAT_ID: CHAT, FH_TG_API: fakeTg.url } });
+  await runBotJob(cfgNow, 'morning', { now: Date.now() + 36 * 3600e3 /* tomorrow or later, also on the night clocks go back */, env: { FINANCE_BOT_TOKEN: '123456:made-up-token', TELEGRAM_CHAT_ID: CHAT, FH_TG_API: fakeTg.url } });
   assert.ok(sent.some((x) => x.method === 'sendMessage' && /Reminder[\s\S]*pay made-up internet/.test(x.p.text)));
 });
 
@@ -196,7 +196,9 @@ test('scheduled messages: morning with what is due, evening only when nothing wa
   const desk = app();
   await desk.cloud.signIn(PIN);
   await desk.cloud.sync();
-  const tomorrow = new Date(Date.now() + 86400_000).toLocaleDateString('en-CA', { timeZone: 'Europe/Chisinau' });
+  // The day after the bot's today (not now + 24 hours: that is the same day on the night clocks go back).
+  const { addDays } = await import('../js/dates.js');
+  const tomorrow = addDays(moneyDay(Date.now()), 1);
   const st = structuredClone(desk.state);
   st.recurring.push({ id: 'sub1', type: 'expense', subscription: true, note: 'Made-up Stream', amount: 19900, currency: 'MDL', account: st.settings.accounts[0].id, category: 'other', every: 'month', start: tomorrow, lastDone: new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Chisinau' }), createdAt: 1, updatedAt: Date.now() });
   Object.assign(desk.state, st);

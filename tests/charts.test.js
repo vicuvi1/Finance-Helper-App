@@ -126,7 +126,9 @@ test('reports screen handles deficit cleanly without negative savings percentage
   const ReportsScreen = await import('../js/screens/reports.js');
   const st = defaultState();
   // Earn 200, spend 800 -> deficit of 600
-  const d = new Date().toISOString().slice(0, 10);
+  // Today as the app sees it (local), not UTC: on the 1st just after midnight UTC is still last month.
+  const { todayISO } = await import('../js/dates.js');
+  const d = todayISO();
   st.tx = [
     { id: 't1', date: d, amount: 20000, type: 'income', category: 'work', account: 'wallet' },
     { id: 't2', date: d, amount: 80000, type: 'expense', category: 'food', account: 'wallet' },
