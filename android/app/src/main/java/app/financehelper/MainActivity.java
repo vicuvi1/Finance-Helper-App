@@ -146,7 +146,9 @@ public class MainActivity extends Activity {
         return true;
       }
     });
-    if (saved != null) web.restoreState(saved); else web.loadUrl(urlFor(getIntent()));
+    // A saved state without a page in it (after "Open the app" on the stopped screen, which
+    // restarts this window) restores nothing: open the app's address then, never a blank page.
+    if (saved == null || web.restoreState(saved) == null) web.loadUrl(urlFor(getIntent()));
   }
 
   /** fh://open/add-expense → https://server/#add-expense */
