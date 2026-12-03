@@ -6720,6 +6720,13 @@ tr.week-row b.bad { color: var(--expense); } tr.week-row b.good { color: var(--i
 /* No internet (js/standalone.js paintOffline) */
 #fh-offline { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 8px); left: 50%; transform: translateX(-50%); z-index: 40; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 32px); padding: 6px 12px; border-radius: 999px; background: var(--surface-3); color: var(--text); border: 1px solid var(--line-strong); font-size: 12px; box-shadow: var(--shadow-pop); pointer-events: none; }
 #fh-offline i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--warn, var(--gold)); }
+/* left: 50% leaves only half the screen to shrink into, so the text wrapped to three lines over the
+   page title on a phone: take the text's own width, and on a phone just "Offline" in the corner. */
+#fh-offline { width: max-content; }
+@media (max-width: 759px) {
+  #fh-offline { left: auto; right: 12px; transform: none; }
+  #fh-offline span { display: none; }
+}
 
 /* Subscriptions → Is it worth it? (js/subuse.js) */
 .cpu-card { margin-top: 14px; }

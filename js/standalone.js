@@ -349,7 +349,9 @@ function paintOffline() {
   el.id = 'fh-offline';
   el.setAttribute('role', 'status');
   el.dataset.testid = 'offline-pill';
-  el.innerHTML = '<i></i>Offline · what you add is kept and sent when you\'re back';
+  el.title = 'No internet. What you add is kept here and sent when you\'re back.';
+  // On a phone only "Offline" shows (css): the long line covered the page title.
+  el.innerHTML = '<i></i>Offline<span> · what you add is kept and sent when you\'re back</span>';
   document.body.appendChild(el);
 }
 
