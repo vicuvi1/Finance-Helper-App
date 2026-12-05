@@ -59,24 +59,20 @@ test('accountDisplayName and accountOptionsHTML group accounts into Cash, Cards,
   assert.ok(html.includes('Safe · USD') && html.includes('Safe · MDL'), 'Safe USD and MDL accounts are distinguished');
 });
 
-test('AccountsScreen.view renders category filter chips including Cash section', async () => {
+test('AccountsScreen.view: all my money, where it is, and accounts grouped with their totals', async () => {
   const AccountsScreen = await import('../js/screens/accounts.js');
   const { ctx } = await import('../js/ctx.js');
   const { defaultState } = await import('../js/model.js');
   ctx.state = defaultState();
-  ctx.ui = { accFilter: 'all' };
+  ctx.ui = {};
   ctx.bigMoney = (n) => `${n}`;
   ctx.money = (n) => `${n}`;
   ctx.countUp = (n) => `${n}`;
 
   const html = AccountsScreen.view();
-  assert.ok(html.includes('acc-filter-chips'), 'renders filter chips container');
-  assert.ok(html.includes('data-kind="cash"'), 'renders cash filter chip');
-  assert.ok(html.includes('💵 Cash'), 'renders cash label with emoji');
-  assert.ok(html.includes('Cards'), 'renders cards chip');
-
-  // When filtered to cash
-  ctx.ui.accFilter = 'cash';
-  const cashHtml = AccountsScreen.view();
-  assert.ok(cashHtml.includes('aria-pressed="true"') && cashHtml.includes('data-kind="cash"'), 'cash filter chip active');
+  assert.ok(html.includes('data-testid="acc-hero"'), 'the top card');
+  assert.ok(html.includes('Where it is'), 'the split');
+  assert.ok(html.includes('data-testid="acc-group"'), 'accounts grouped');
+  assert.ok(html.includes('Spending money'), 'the spending money group');
+  assert.ok(!html.includes('acc-filter-chips'), 'no filter chips any more');
 });
