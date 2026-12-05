@@ -100,3 +100,17 @@ test('a salary between currencies converts at the current rate', () => {
   assert.equal(t.toAmount, 1750000); // 17 500 MDL
   assert.equal(t.base, 1750000);
 });
+
+test('a dollar buffer is not empty when this device has no live rates', () => {
+  const s = state();
+  s.settings.accounts.find((a) => a.id === 'buf').currency = 'USD';
+  s.tx = [tx('2026-09-05', 'income', 200000, { account: 'buf', currency: 'USD', rate: 17.5, base: 3500000 })]; // 2 000 USD
+  s.rates = null; // the rate download failed here
+  s.settings.pay = { on: true, buffer: 'buf', to: 'card', amount: 1000000, day: 1 };
+  const p = payStatus(s, '2026-10-02');
+  assert.equal(p.bufferBalance, 3500000);
+  assert.equal(p.short, false);
+  assert.equal(p.runway, 3.5);
+  const t = salaryTx(s, '2026-10-02', { id: 'sal', now: 1 });
+  assert.deepEqual([t.amount, t.currency, t.toAmount, t.base], [57143, 'USD', 1000000, 1000000]);
+});

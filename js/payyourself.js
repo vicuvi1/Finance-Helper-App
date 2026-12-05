@@ -5,13 +5,15 @@
 // Pure and tested (tests/payyourself.test.js). Settings: state.settings.pay =
 // { on, buffer, to, amount (bani, main currency), day (1–28), auto }.
 
-import { accountBalances, personalMonth, payOn } from './model.js';
+import { accountBalances, personalMonth, payOn, knownRates } from './model.js';
 import { addMonths, monthKey, daysInMonth, monthLabel } from './dates.js';
 import { convert } from './fx.js';
 
 const pad = (n) => String(n).padStart(2, '0');
-const toBase = (state, c, cur) => (!cur || cur === state.settings.currency ? c : convert(c, cur, state.settings.currency, state.rates));
-const fromBase = (state, c, cur) => (!cur || cur === state.settings.currency ? c : convert(c, state.settings.currency, cur, state.rates));
+// The same rates as the account totals (live, else the newest known ones: model.js knownRates),
+// so a dollar buffer never reads as empty on a device whose rate download failed.
+const toBase = (state, c, cur) => (!cur || cur === state.settings.currency ? c : convert(c, cur, state.settings.currency, knownRates(state)));
+const fromBase = (state, c, cur) => (!cur || cur === state.settings.currency ? c : convert(c, state.settings.currency, cur, knownRates(state)));
 
 // A safe salary: 80% of what your work earned on average (after work costs),
 // over the last 6 months that had income. Whole hundreds of lei.
