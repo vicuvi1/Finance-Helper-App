@@ -6,6 +6,10 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.162.0', items: [
+    'The AI coach looks calmer: its answers sit on the page like a document, easier to read, and your messages sit in a bubble on the right. Steps, warnings and reply buttons are quieter.',
+    'The model picker, "to check", the 📎 photo button and this month\'s cost now sit in the box where you write, not in the top-right corner.',
+  ] },
   { v: '1.161.0', items: [
     'The coach writes as it thinks (Claude): the first words show in about a second instead of after the whole answer.',
     '✦ on every page opens the coach beside it, and it knows which page you are on. "Why?" next to Safe to spend and Kept opens it already explaining that number.',

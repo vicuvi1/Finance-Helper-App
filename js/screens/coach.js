@@ -498,7 +498,7 @@ export function dockHTML(tab) {
     <div class="coach-log" id="coach-log" aria-live="polite"><div class="coach-inner">${body}</div></div>
     <div class="coach-compose">
       ${C.error ? `<p class="coach-err" role="alert">${esc(C.error)}</p>` : ''}${chooseHTML()}${imgChipHTML()}
-      <form class="coach-form" data-coach-form>${attachHTML()}<textarea id="coach-input" rows="1" placeholder="Ask about this page…" data-testid="coach-input" ${C.busy ? 'disabled' : ''}>${esc(C.draft)}</textarea><button type="submit" class="btn primary coach-send${C.busy ? ' busy' : ''}" ${C.busy ? 'disabled' : ''} aria-label="Send">➤</button></form>
+      <form class="coach-form coach-box" data-coach-form><textarea id="coach-input" rows="1" placeholder="Ask about this page…" data-testid="coach-input" ${C.busy ? 'disabled' : ''}>${esc(C.draft)}</textarea>${toolsHTML('', false)}</form>
     </div>
   </aside>`;
 }
@@ -1298,8 +1298,7 @@ function view() {
   const ready = ctx.DEMO || !!route(p.provider);
   const qs = questionsNow();
   const inChat = C.messages.length > 0 || C.busy;
-  const modelBtn = `<button type="button" class="btn sm coach-model-btn" data-act="coach-models" data-testid="coach-model-btn">${esc(AI.PROVIDERS[p.provider].label)} · ${esc(AI.modelName(p.model).replace(/^Claude /, ''))} ▾</button>`;
-  const qsBtn = inChat && qs.length ? `<button type="button" class="btn sm${C.showQs ? ' on' : ''}" data-act="coach-qs" data-testid="coach-qs-btn">🔍 ${qs.length}<span class="coach-qs-txt"> to check</span></button>` : '';
+  const qsBtn = inChat && qs.length ? `<button type="button" class="coach-tool${C.showQs ? ' on' : ''}" data-act="coach-qs" data-testid="coach-qs-btn" title="Questions about your records">🔍 ${qs.length}<span class="coach-qs-txt"> to check</span></button>` : '';
   const loose = C.proposals.filter((x) => x.turn == null || x.turn >= C.messages.length);
   const proposals = loose.length ? `<div class="coach-pblock" data-testid="coach-proposals"><h3 class="coach-sec-h">Waiting for your OK <span class="coach-count">${loose.length}</span></h3>
       <ul class="coach-list">${loose.map(proposalHTML).join('')}</ul>
@@ -1313,7 +1312,7 @@ function view() {
       <header class="coach-bar">
         <button type="button" class="icon-btn coach-list-btn" data-act="coach-list" aria-label="Your chats">☰</button>
         <h1 class="coach-title">${esc(C.title || 'New chat')}</h1>
-        <div class="coach-bar-r">${qsBtn}${modelBtn}<button type="button" class="icon-btn coach-focus-btn${C.focus ? ' on' : ''}" data-act="coach-focus" aria-label="${C.focus ? 'Leave focus mode' : 'Focus mode'}" title="${C.focus ? 'Leave focus mode (F or Esc)' : 'Focus mode (F)'}" data-testid="coach-focus">${C.focus ? '⤡' : '⤢'}</button>${C.messages.length ? '<button type="button" class="icon-btn" data-act="coach-export" aria-label="Copy or save this chat" title="Copy or save this chat" data-testid="coach-export">⤓</button>' : ''}<button type="button" class="icon-btn" data-act="coach-new" aria-label="New chat" title="New chat">＋</button></div>
+        <div class="coach-bar-r"><button type="button" class="icon-btn coach-focus-btn${C.focus ? ' on' : ''}" data-act="coach-focus" aria-label="${C.focus ? 'Leave focus mode' : 'Focus mode'}" title="${C.focus ? 'Leave focus mode (F or Esc)' : 'Focus mode (F)'}" data-testid="coach-focus">${C.focus ? '⤡' : '⤢'}</button>${C.messages.length ? '<button type="button" class="icon-btn" data-act="coach-export" aria-label="Copy or save this chat" title="Copy or save this chat" data-testid="coach-export">⤓</button>' : ''}<button type="button" class="icon-btn" data-act="coach-new" aria-label="New chat" title="New chat">＋</button></div>
       </header>
       ${changesHTML()}
       ${pinBarHTML()}
@@ -1324,14 +1323,29 @@ function view() {
         ${C.error ? `<p class="coach-err" role="alert" data-testid="coach-error">${esc(C.error)}</p>` : ''}
         <div class="coach-slash" id="coach-slash" role="listbox" aria-label="Commands" hidden></div>
         ${chooseHTML()}${imgChipHTML()}
-        <form class="coach-form" data-coach-form>
-          ${attachHTML()}<textarea id="coach-input" rows="1" placeholder="${inChat ? 'Reply to your coach…' : 'Ask about your money, or tell me what to change…'}" data-testid="coach-input" ${C.busy ? 'disabled' : ''}>${esc(C.draft)}</textarea>
-          <button type="submit" class="btn primary coach-send${C.busy ? ' busy' : ''}" ${C.busy ? 'disabled' : ''} data-testid="coach-send" aria-label="Send">➤</button>
+        <form class="coach-form coach-box" data-coach-form>
+          <textarea id="coach-input" rows="1" placeholder="${inChat ? 'Reply to your coach…' : 'Ask about your money, or tell me what to change…'}" data-testid="coach-input" ${C.busy ? 'disabled' : ''}>${esc(C.draft)}</textarea>
+          ${toolsHTML(qsBtn)}
         </form>
-        <p class="coach-count-chars" id="coach-chars" hidden></p>
-        <p class="coach-foot">${ctx.DEMO ? 'Preview: example answers · ' : ''}${budgetFoot()}It changes nothing until you tap Accept · Enter to send · Shift+Enter new line · ↑ picks a suggested reply</p>
+        <p class="coach-foot">${ctx.DEMO ? 'Preview: example answers · ' : ''}${budgetFoot()}Nothing changes until you tap Accept · Enter sends · Shift+Enter new line · / for commands</p>
       </div>
     </section>
+  </div>`;
+}
+
+// The row under the box: photo, model, questions to check, this month's cost, send.
+function toolsHTML(extra = '', testid = true) {
+  const p = prefs();
+  const name = AI.modelName(p.model).replace(/^Claude /, '');
+  const spent = AI.spendIn(ctx.state, today().slice(0, 7));
+  return `<div class="coach-tools">
+    ${attachHTML()}
+    <button type="button" class="coach-tool coach-model-btn" data-act="coach-models" ${testid ? 'data-testid="coach-model-btn"' : ''} title="Choose the AI and model">${esc(AI.PROVIDERS[p.provider].label)} · <b>${esc(name)}</b> <span aria-hidden="true">▾</span></button>
+    ${extra}
+    <span class="coach-tools-sp"></span>
+    <span class="coach-count-chars" id="coach-chars" hidden></span>
+    ${spent.n ? `<span class="coach-tools-cost" title="Spent on the coach this month on this device">${esc(AI.usd(spent.usd))} this month</span>` : ''}
+    <button type="submit" class="btn primary coach-send${C.busy ? ' busy' : ''}" ${C.busy ? 'disabled' : ''} ${testid ? 'data-testid="coach-send"' : ''} aria-label="Send">➤</button>
   </div>`;
 }
 

@@ -7494,3 +7494,50 @@ body:has(.buddy) .coach-dock { right: 124px; }
 body:has(.coach-drawer) .buddy { opacity: 0; transition: opacity .2s; }
 @media (max-width: 719px) { body:has(.coach-drawer) .calc-fab, body:has(.coach-drawer) .coach-dock { display: none; } .coach-drawer { z-index: 40; } }
 @media (max-width: 719px) { .coach-drawer { bottom: calc(env(safe-area-inset-bottom, 0px) + 92px); height: min(70vh, 600px); } }
+
+/* ===== Coach 1.162.0: a calmer chat and the box you write in holds the tools ===== */
+.coach-app .coach-inner, .coach-app .coach-compose > * { max-width: 760px; }
+.coach-app .coach-inner { gap: 20px; padding-top: 28px; }
+.coach-row { gap: 12px; margin: 0; }
+/* The coach's words sit on the page, like a document; yours sit in a bubble. */
+.coach-msg.coach { background: none; border: 0; border-radius: 0; padding: 2px 0 0; max-width: 100%; font-size: 15px; line-height: 1.7; color: var(--text); box-shadow: none; }
+.coach-msg.coach p { margin: 0 0 10px; }
+.coach-msg.coach ul, .coach-msg.coach ol { margin: 4px 0 12px; padding-left: 22px; }
+.coach-msg.coach li { margin: 5px 0; }
+.coach-msg.coach li::marker { color: var(--gold); }
+.coach-msg.coach h4 { font-size: 15px; margin: 14px 0 6px; }
+.coach-msg.coach.long::after { background: linear-gradient(transparent, var(--surface)); }
+.coach-msg.coach.coach-skel { background: none; padding-top: 8px; }
+.coach-you-row { margin: 4px 0; }
+.coach-msg.you { max-width: 72%; padding: 10px 16px; border-radius: 20px 20px 6px 20px; font-size: 15px; line-height: 1.55; background: var(--surface-2); border: 1px solid var(--line); color: var(--text); }
+.coach-did { display: inline-block; margin-bottom: 8px; padding: 3px 10px; border-radius: 999px; background: var(--surface-2); max-width: 100%; }
+.coach-did[open] { display: block; border-radius: 12px; padding: 8px 12px; }
+.coach-did summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.coach-warn { background: none; padding: 0; margin-top: 2px; color: var(--faint); font-size: 12px; max-width: 100%; }
+.coach-replies { gap: 8px; margin-top: 6px; }
+.coach-reply { border: 1px solid var(--line-strong); background: var(--surface); padding: 7px 14px; font-size: 13px; color: var(--text); transition: border-color .15s, background .15s; }
+.coach-reply:hover { border-color: var(--gold); background: var(--gold-soft); color: var(--text); }
+.coach-sec .coach-q { border-left: 3px solid var(--gold); }
+/* The box: write on top, tools underneath (photo, model, to check, cost, send). */
+.coach-app .coach-compose { border-top: 0; padding: 6px 18px 14px; }
+.coach-form.coach-box { flex-direction: column; align-items: stretch; gap: 2px; padding: 12px 10px 8px 16px; border-radius: 22px; border: 1px solid var(--line-strong); background: var(--surface-2); box-shadow: 0 8px 28px -14px rgba(0,0,0,.35); transition: border-color .15s, box-shadow .15s; }
+.coach-form.coach-box:focus-within { border-color: var(--gold); box-shadow: 0 8px 28px -14px rgba(0,0,0,.35), 0 0 0 3px var(--gold-soft); }
+.coach-box textarea { padding: 2px 0 6px; min-height: 26px; font-size: 15px; line-height: 1.5; }
+.coach-tools { display: flex; align-items: center; gap: 2px; margin-left: -8px; }
+.coach-tool { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 10px; border-radius: 999px; border: 0; background: none; font: inherit; font-size: 12.5px; color: var(--muted); cursor: pointer; white-space: nowrap; transition: background .15s, color .15s; }
+.coach-tool:hover, .coach-tool.on { background: var(--gold-soft); color: var(--text); }
+.coach-tool b { color: var(--text); font-weight: 600; }
+.coach-tools-sp { flex: 1; }
+.coach-tools-cost { font-size: 11.5px; color: var(--faint); margin-right: 8px; white-space: nowrap; }
+.coach-box .coach-attach { width: 32px; height: 32px; font-size: 15px; border-radius: 50%; }
+.coach-box .coach-send { width: 36px; height: 36px; flex: none; }
+.coach-tools .coach-count-chars { margin: 0 8px 0 0; font-size: 11px; color: var(--faint); text-align: right; }
+.coach-app .coach-foot { margin-top: 8px; }
+.coach-bar { padding: 12px 18px; }
+.coach-title { font-size: 15px; font-weight: 600; }
+@media (max-width: 600px) {
+  .coach-tools-cost, .coach-tool .coach-qs-txt { display: none; }
+  .coach-model-btn { max-width: 52vw; overflow: hidden; text-overflow: ellipsis; }
+  .coach-msg.you { max-width: 85%; }
+}
+body:has(.coach-app) .buddy { display: none; }
