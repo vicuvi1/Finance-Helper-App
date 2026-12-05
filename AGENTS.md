@@ -228,7 +228,16 @@ Rules that keep three agents from tripping over each other:
   move money), live steps (`runTurn` `onStep`, `stepLabel`), the number check (`uncheckedNumbers`: figures
   not in what the app gave the AI get a warning), conversation caching (`cacheTail`), reviews by itself
   (`autoDue`: month review days 1-7, limit ≥80%, weekly; cheapest model, own chat, Telegram if linked;
-  `meta.ai.auto`). Since 1.160.0: older questions' Claude thinking blocks are dropped before sending (`dropOldThinking`: the system/context changes between questions, and a block bound to an old prefix is refused); slash commands (`COMMANDS`), cards changeable in place (`C.cardOpt`), cards pinned to Home (`meta.pinnedCards`, device-only, `pinnedHome()`), focus mode (F). Default model is Auto. Prefs in `meta.ai` (device-only); the chat
+  `meta.ai.auto`). Since 1.160.0: older questions' Claude thinking blocks are dropped before sending (`dropOldThinking`: the system/context changes between questions, and a block bound to an old prefix is refused); slash commands (`COMMANDS`), cards changeable in place (`C.cardOpt`), cards pinned to Home (`meta.pinnedCards`, device-only, `pinnedHome()`), focus mode (F). Since 1.161.0: `js/coachplus.js` (pure, tested: `tests/coachplus.test.js`) has
+  the coach's no-AI helpers: `paydayPlan`, `spikes`, `billChecks`/`coverTransfer` (Home steps `payday:`/`spike:`
+  (coach on) and `billcover:`, act `coach-ask` / `coach-bill-cover`), cards `affordCard`/`whatIfMonth` (show_card
+  kinds afford/whatif/payday), `estimateCost`/`costChoices`/`bigJob` (cost chooser on Auto), `budgetState`
+  (`meta.ai.budget`, USD a month), `assembleStream`/`parseSSE` (Claude streaming: desktop IPC `ai-stream`,
+  server `/api/ai` op `stream`, web `cloud.apiStream`; others plain), `snapshotOf`/`changeOf`/`revertChange`
+  (today's changes bar, localStorage `fh-ai-changes`), `tgHTML`/`proposalButtons`/`botModel` (Telegram /ask:
+  server `api/_tgcoach.mjs`, proposals in `sys_bot_ai`, callbacks `aiy:`/`ain:`; desktop `Coach.askForTelegram`).
+  Receipt photos: `runTurn({image})`, `dropImages` keeps the chat small. The ✦ panel: `Coach.dockHTML(tab)` after
+  every page in app.js render; "Why?" buttons `coach-why` (`whyBtn` in app.js). Default model is Auto. Prefs in `meta.ai` (device-only); the chat
   stays in localStorage (not kept with encryption on). Default model Auto (pickAuto).
   OpenRouter (provider `openrouter`): OpenAI-style chat/completions at openrouter.ai, model ids
   `company/model` (`OR_MODEL_RE`, any typed one allowed), cost taken from the answer's `usage.cost`

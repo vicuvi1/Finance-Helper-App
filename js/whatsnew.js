@@ -6,6 +6,17 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.161.0', items: [
+    'The coach writes as it thinks (Claude): the first words show in about a second instead of after the whole answer.',
+    '✦ on every page opens the coach beside it, and it knows which page you are on. "Why?" next to Safe to spend and Kept opens it already explaining that number.',
+    'Home nudges: money just came in (the coach splits it into bills, savings, a buffer and living money, you Accept), a category running well above its usual pace (what happened?), and a bill due in 2 days that its card can\'t cover ("Move 600 from Wallet" in one tap).',
+    'New cards: "Can I afford it?" (yes or no, Safe to spend before and after, goals that move later, three ways to pay), "What if" (sliders: spend 20% less on food, +1 000 income, and see the month\'s end) and a payday plan.',
+    '📎 a photo of a receipt (or paste or drop one): the coach reads it and proposes the records to Accept. The photo is sent once and not kept in the chat.',
+    'Long answers start with one bold line; the details fold under "Read all". ⤓ copies or saves a whole chat as clean text, with cards as small tables.',
+    'Today\'s changes: a thin bar at the top of the chat lists what you accepted today, each with its own Undo.',
+    'A monthly AI budget (coach ⚙ Settings): at 80% Auto uses the cheapest model, past it the coach asks first. Before a big plan or review on Auto, you see what it costs with each model and pick.',
+    'In Telegram: /ask how was my week? The coach answers there, and its changes come as ✓ / ✕ buttons.',
+  ] },
   { v: '1.160.0', items: [
     'Fixed: the coach could stop with "Invalid signature in thinking block" after it remembered something in the middle of a chat. Its earlier thinking is no longer sent back, so long chats keep working.',
     'Smoother: answers type themselves out word by word, the steps while it works no longer flash, the chat stays where you were reading when it updates, and the animations are lighter.',

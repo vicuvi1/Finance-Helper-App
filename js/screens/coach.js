@@ -1105,7 +1105,7 @@ function streakHTML() {
     days.push({ iso, l: d.toLocaleString('en', { weekday: 'narrow', timeZone: 'UTC' }), on: talked.has(iso) || ctx.state.tx.some((x) => x.date === iso) });
   }
   const n = days.filter((x) => x.on).length;
-  return `<div class="coach-streak" aria-label="${n} of the last 7 days with something logged or asked"><span class="coach-streak-l">This week</span>${days.map((x) => `<span class="coach-dot${x.on ? ' on' : ''}${x.iso === t ? ' today' : ''}" title="${esc(dayLabel(x.iso))}${x.on ? ': logged' : ''}"><i></i><small>${x.l}</small></span>`).join('')}<span class="coach-streak-n">${n} of 7 days</span></div>`;
+  return `<div class="coach-streak" aria-label="${n} of the last 7 days with something logged or asked"><span class="coach-streak-l">This week</span>${days.map((x) => `<span class="coach-sday${x.on ? ' on' : ''}${x.iso === t ? ' today' : ''}" title="${esc(dayLabel(x.iso))}${x.on ? ': logged' : ''}"><i></i><small>${x.l}</small></span>`).join('')}<span class="coach-streak-n">${n} of 7 days</span></div>`;
 }
 
 // Under the greeting: one line on the month and three live numbers.
