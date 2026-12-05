@@ -6,6 +6,14 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.163.0', items: [
+    'Coach fixes: accepting "Forget this" works, a long chat keeps working after you reopen the app, an empty answer is no longer asked (and paid for) twice, and undoing one of today\'s changes no longer removes later ones.',
+    'Coach: while it is answering, the chat stays open so the answer never lands in another chat. With encryption on, chats and undo copies are no longer left on the device in plain text. Telegram /ask never pays for the same message twice.',
+    'Phone payments: a shop\'s name no longer changes the amount, date, currency or type ("ALIMENTARA" is a purchase, not income).',
+    'Telegram: "iphone 15 1200" is 15, not 151 200; reminders keep their numbers ("buy 2 tickets on the 27th").',
+    'Better category guesses ("salad" is not Sport, "Parents" is not rent), and dollar accounts count in the forecast and Pay yourself even before today\'s rates load.',
+    'Log table: changing a record to "Move" makes a real move between two accounts, and a new row with a cleared date gets today.',
+  ] },
   { v: '1.162.1', items: [
     'Fixed: a coach answer could stop with "The answer came back empty". If a live answer breaks off, the coach now asks again by itself.',
     'Coach answers no longer sit on a grey box in the light themes.',
