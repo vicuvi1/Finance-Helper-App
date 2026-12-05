@@ -82,6 +82,10 @@ Rules that keep three agents from tripping over each other:
   standalone-owned `js/screens/updates.js` and `js/version.js`. Hooks into copied files are the
   patches in `scripts/standalone-patches.mjs` (re-applied after every copy). Fix a copied file
   either in MEGA or with a patch, never by hand only (the next copy would undo it).
+- Web app + server live on the Vercel project **finance** (address mega-system-ten.vercel.app, kept
+  so the apps and the bot webhook keep working), connected to this repo: every push to the default
+  branch deploys production by itself. If the web app ever lags the releases, check Vercel → finance
+  → Settings → Git first (it was disconnected Dec 3 – Dec 5, 2026). GitHub Pages is not used.
 - Server (Vercel, `vercel.json`): `api/login.mjs`, `api/db.mjs` and their `_*.mjs` helpers are
   MEGA's, copied as they are (PIN only on the server in `sys_auth`, no default PIN, wrong-PIN
   limits, `/api/db` refuses `sys_*` tables, PRAGMA/ATTACH, a database hiccup is a 503, never a
