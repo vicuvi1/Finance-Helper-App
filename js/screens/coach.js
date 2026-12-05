@@ -20,6 +20,7 @@ import { formatMoney } from '../money.js';
 import { isEncrypted } from '../store.js';
 import { cloudEngine } from '../standalone.js';
 import { lineChart } from '../charts.js';
+import * as P from '../coachplus.js';
 
 const KEEP = 'fh-ai-chat';
 const C = { history: [], messages: [], proposals: [], asked: [], busy: false, error: '', draft: '', keys: null, server: null, loaded: false, provider: '',
@@ -135,14 +136,47 @@ const savedHere = (provider) => (isDesktop() ? !!C.keys?.[provider] : !!C.server
 const cleanErr = (e) => String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 const route = (provider) => (C.keys?.[provider] ? 'desktop' : C.server?.[provider] ? 'server' : '');
 
-async function send(provider, model, body) {
-  if (ctx.DEMO) return demoAs(provider, demoReply(body));
+// Claude's words as they are written: pieces of the event stream in, the text so far out.
+function sse(onText) {
+  const events = [];
+  let buf = '';
+  let text = '';
+  const take = (evs) => {
+    let grew = false;
+    for (const e of evs) { events.push(e); if (e?.type === 'content_block_delta' && e.delta?.type === 'text_delta') { text += e.delta.text; grew = true; } }
+    if (grew) onText(text);
+  };
+  return {
+    feed(chunk) { buf += chunk; const [evs, rest] = P.parseSSE(buf); buf = rest; take(evs); },
+    result() {
+      take(P.parseSSE(`${buf}\n\n`)[0]);
+      const j = P.assembleStream(events);
+      if (j.error) throw new Error(j.error.message || 'The answer stopped halfway. Try again.');
+      if (!j.content?.length) throw new Error('The answer came back empty. Try again.');
+      return j;
+    },
+  };
+}
+
+async function send(provider, model, body, opt = {}) {
+  const onText = opt?.onText;
+  if (ctx.DEMO) return demoStream(demoAs(provider, demoReply(body)), onText);
+  const stream = provider === 'claude' && typeof onText === 'function' && prefs().stream !== false;
   let r;
-  if (route(provider) === 'desktop') r = await window.desktop.ai.call(provider, model, body);
-  else {
+  if (route(provider) === 'desktop') {
+    if (stream && window.desktop.ai.stream) {
+      const s = sse(onText);
+      r = await window.desktop.ai.stream(provider, model, body, s.feed);
+      if (r?.done) return s.result();
+    } else r = await window.desktop.ai.call(provider, model, body);
+  } else {
     const cl = cloudEngine?.();
     if (!cl?.config?.signedIn) throw new Error(isDesktop() ? 'Add your API key in Settings → AI coach first.' : 'Sign in to your server first (Settings → Data & backups).');
-    r = await cl.api('/api/ai', { op: 'call', provider, model, body });
+    if (stream && cl.apiStream) {
+      const s = sse(onText);
+      r = await cl.apiStream('/api/ai', { op: 'stream', provider, model, body }, s.feed);
+      if (r?.done) return s.result();
+    } else r = await cl.api('/api/ai', { op: 'call', provider, model, body });
   }
   if (r?.status !== 200) throw new Error(r?.json?.error?.message || r?.json?.error || `The AI answered with an error (${r?.status || 'no connection'}).`);
   return r.json;
@@ -178,6 +212,16 @@ function demoReply(body) {
 }
 
 // The scripted answer in the shape the picked provider sends.
+// The preview writes its scripted words a few at a time, like a real streamed answer.
+async function demoStream(j, onText) {
+  const text = (j.content || j.choices?.[0]?.message?.content || '');
+  const words = typeof text === 'string' ? text : text.filter?.((b) => b.type === 'text').map((b) => b.text).join('') || '';
+  if (!onText || !words || navigator.webdriver) return j;
+  const parts = words.split(/(\s+)/);
+  for (let i = 0; i < parts.length; i += 6) { onText(parts.slice(0, i + 6).join('')); await new Promise((r) => setTimeout(r, 35)); }
+  return j;
+}
+
 function demoAs(provider, j) {
   const text = j.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
   const uses = j.content.filter((b) => b.type === 'tool_use');
@@ -253,13 +297,15 @@ async function ask(text, label = '') {
   scrollChat();
   try {
     const rateOf = (cur) => ctx.suggestedRate?.(cur) || null;
-    const r = await AI.runTurn({ state: ctx.state, today: today(), provider: p.provider, model: pick.model, effort: pick.effort, history: C.history, text: recap + note + q, send: (body) => send(p.provider, pick.model, body), rateOf, price,
+    const r = await AI.runTurn({ state: ctx.state, today: today(), provider: p.provider, model: pick.model, effort: pick.effort, history: C.history, text: recap + note + q, send: (body, o) => send(p.provider, pick.model, body, o), rateOf, price,
       onStep: (e) => { if (e.type === 'tool') { if (C.live.steps.at(-1) !== e.label) C.live.steps.push(e.label); } else C.live.text = e.text; paintLive(); } });
     C.history = r.history;
     C.pendingNote = '';
     const used = { ms: r.ms, usage: r.usage, cost: r.cost, exact: !!r.exact, priced: !!price, model: r.model, auto: p.model === AI.AUTO ? pick.why : '' };
     const turn = C.messages.length;
-    C.messages.push({ who: 'coach', text: r.text || '(no answer)', used, cards: r.cards, replies: r.replies, unchecked: r.unchecked, steps: C.live.steps, fresh: true, at: Date.now(), mood: moodNow(r) });
+    const at = Date.now();
+    if (C.live.text) typed.add(String(at)); // already written out live: no second typing
+    C.messages.push({ who: 'coach', text: r.text || '(no answer)', used, cards: r.cards, replies: r.replies, unchecked: r.unchecked, steps: C.live.steps, fresh: true, at, mood: moodNow(r) });
     for (const x of r.proposals) x.turn = turn;
     AI.recordSpend(ctx.state.meta, today().slice(0, 7), r.model, r.cost);
     C.cost = (C.cost || 0) + (r.cost || 0);

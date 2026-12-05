@@ -73,6 +73,32 @@ export async function callProvider(provider, model, body, key, fetchImpl = fetch
   return { status: r.status, json }
 }
 
+/**
+ * Claude's answer as it is written (server-sent events), passed to `write(chunk)` as it comes.
+ * Returns {status, done: true}, or {status, json} when Claude answered with an error.
+ */
+export async function streamProvider(provider, model, body, key, write, fetchImpl = fetch) {
+  const t = provider === 'claude' ? target('claude', model, key) : null
+  if (!t) return { status: 400, json: { error: { message: 'Streaming works with Claude only' } } }
+  const text = JSON.stringify({ ...body, model, stream: true })
+  if (text.length > MAX_BODY) return { status: 413, json: { error: { message: 'This conversation is too long: start a new one.' } } }
+  const r = await fetchImpl(t.url, { method: 'POST', headers: t.headers, body: text })
+  if (r.status !== 200 || !/event-stream/.test(r.headers.get('content-type') || '') || !r.body) {
+    const raw = await r.text()
+    let json
+    try { json = JSON.parse(raw) } catch { json = { error: { message: raw.slice(0, 300) } } }
+    return { status: r.status, json }
+  }
+  const reader = r.body.getReader()
+  const dec = new TextDecoder()
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    write(dec.decode(value, { stream: true }))
+  }
+  return { status: 200, done: true }
+}
+
 // ---------- Keys typed in the app (web/phone), kept on your server ----------
 // The page sends a key once (signed in); the server keeps it sealed with AES-256-GCM
 // in sys_ai_keys (a sys_ table: /api/db never serves it) and never sends it back.

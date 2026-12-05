@@ -89,6 +89,36 @@ function createAI({ app, net, safeStorage }) {
       if (Object.keys(k).length) write(k); else { try { fs.unlinkSync(file()); } catch { /* gone */ } }
       return this.status();
     },
+    /**
+     * Claude only: the answer as it is written. Each piece of the event stream goes to
+     * `onChunk(text)`; returns {status, done: true} at the end, or {status, json} for an error.
+     */
+    async stream(provider, model, body, onChunk) {
+      const k = read();
+      const t = provider === 'claude' ? target('claude', model, k.claude) : null;
+      if (!t) return this.call(provider, model, body);
+      const text = JSON.stringify({ ...(body || {}), model, stream: true });
+      if (text.length > MAX_BODY) return { status: 413, json: { error: { message: 'This conversation is too long: start a new one.' } } };
+      try {
+        const r = await net.fetch(t.url, { method: 'POST', headers: { ...t.headers, 'user-agent': `FinanceHelper/${app.getVersion()}` }, body: text });
+        if (r.status !== 200 || !/event-stream/.test(r.headers.get('content-type') || '') || !r.body) {
+          const raw = await r.text();
+          let json;
+          try { json = JSON.parse(raw); } catch { json = { error: { message: raw.slice(0, 300) } }; }
+          return { status: r.status, json };
+        }
+        const reader = r.body.getReader();
+        const dec = new TextDecoder();
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          onChunk(dec.decode(value, { stream: true }));
+        }
+        return { status: 200, done: true };
+      } catch (err) {
+        return { status: 0, json: { error: { message: String(err?.message || err).split('\n')[0] } } };
+      }
+    },
     async call(provider, model, body) {
       const k = read();
       const t = provider === 'other' ? target('other', model, k.other?.key, k.other?.url) : target(provider, model, k[provider]);

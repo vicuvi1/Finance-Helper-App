@@ -45,6 +45,22 @@ function transport(path, body, token) {
   }).then(async (r) => ({ status: r.status, json: await r.json().catch(() => null) }));
 }
 
+/** Web only: a call whose answer is read as it comes (text/event-stream); JSON answers as usual. */
+async function streamTransport(path, body, token, onChunk) {
+  const base = baseUrl();
+  const url = base === location.origin ? path : `${base}${path}`;
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
+  if (!/event-stream/.test(r.headers.get('content-type') || '') || !r.body) return { status: r.status, json: await r.json().catch(() => null) };
+  const reader = r.body.getReader();
+  const dec = new TextDecoder();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    onChunk(dec.decode(value, { stream: true }));
+  }
+  return { status: 200, json: null };
+}
+
 let cloud = null;
 let timer = null;
 let started = false;
@@ -807,6 +823,7 @@ export function init() {
   } catch { /* no storage */ }
   cloud = createCloud({
     transport,
+    streamTransport: isDesktop() ? null : streamTransport,
     store: globalThis.localStorage,
     app: {
       getState: () => ctx.state,

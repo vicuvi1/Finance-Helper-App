@@ -154,6 +154,7 @@ ipcMain.handle('ai-set-key', (_e, provider, key) => aiCoach.setKey(String(provid
 ipcMain.handle('ai-set-other', (_e, url, key) => aiCoach.setOther(String(url || ''), String(key || '')));
 ipcMain.handle('ai-forget', (_e, provider) => aiCoach.forget(String(provider)));
 ipcMain.handle('ai-call', (_e, provider, model, body) => aiCoach.call(String(provider), String(model), body));
+ipcMain.handle('ai-stream', (e, id, provider, model, body) => aiCoach.stream(String(provider), String(model), body, (chunk) => { if (!e.sender.isDestroyed()) e.sender.send('ai-chunk', String(id), chunk); }));
 
 const binance = createBinance({ app, net, safeStorage });
 ipcMain.handle('binance-status', () => binance.status());

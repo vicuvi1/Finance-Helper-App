@@ -2,12 +2,13 @@
 //   {op:'status'}                         → {claude, gemini, openrouter, other, saved:{…}, otherHost}
 //   {op:'setKey', provider, key, url?}    → same as status. Typed in the app; '' removes it.
 //   {op:'call', provider, model, body}    → the provider's JSON answer
+//   {op:'stream', provider:'claude', …}   → Claude's server-sent events as they come (an error: JSON)
 // Keys: typed in the app (kept sealed in sys_ai_keys, never sent back: see api/_ai.mjs), or in
 // Vercel's settings (they win): ANTHROPIC_API_KEY, GEMINI_API_KEY, OPENROUTER_API_KEY, and for
 // any other OpenAI-style service OTHER_AI_URL with OTHER_AI_KEY. The coach never changes data
 // here: it only answers; every change it proposes waits for your tap in the app.
 import { bearer, config, readBody, requireSession, run, send } from './_lib.mjs'
-import { AI_PROVIDERS, callProvider, keyFor, keyLooksOk, openKey, otherUrl, sealKey } from './_ai.mjs'
+import { AI_PROVIDERS, callProvider, keyFor, keyLooksOk, openKey, otherUrl, sealKey, streamProvider } from './_ai.mjs'
 
 const T_KEYS = 'CREATE TABLE IF NOT EXISTS sys_ai_keys (provider TEXT PRIMARY KEY, enc TEXT NOT NULL, at INTEGER NOT NULL)'
 
@@ -77,13 +78,27 @@ export default async function handler(req, res) {
       return send(res, 503, { error: 'Your server\'s database did not answer. Try again in a minute.' })
     }
   }
-  if (body?.op !== 'call') return send(res, 400, { error: 'Unknown op' })
+  if (body?.op !== 'call' && body?.op !== 'stream') return send(res, 400, { error: 'Unknown op' })
   const saved = await savedKeys(cfg)
   const envUrl = otherUrl(process.env.OTHER_AI_URL) ? process.env.OTHER_AI_URL : ''
   const url = envUrl || saved.other?.url || ''
   const key = body.provider === 'other' ? (envUrl ? keyFor('other') : saved.other?.key || '') : keyFor(body.provider) || saved[body.provider] || ''
   if (body.provider === 'other' && !otherUrl(url)) return send(res, 400, { error: 'No address for Other yet: add it in the coach (Choose AI → Other).' })
   if (!key && body.provider !== 'other') return send(res, 400, { error: 'No key for this AI yet: add it in the coach (⚙ Settings).' })
+  if (body.op === 'stream' && body.provider === 'claude') {
+    let started = false
+    try {
+      const r = await streamProvider('claude', body.model, body.body || {}, key, (chunk) => {
+        if (!started) { started = true; res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' }) }
+        res.write(chunk)
+      })
+      if (started) return res.end()
+      return send(res, 200, { status: r.status, json: r.json })
+    } catch (e) {
+      if (started) return res.end()
+      return send(res, 502, { error: `The AI could not be reached: ${String(e?.message || e).split('\n')[0]}` })
+    }
+  }
   try {
     const r = await callProvider(body.provider, body.model, body.body || {}, key, fetch, url)
     return send(res, 200, { status: r.status, json: r.json })

@@ -78,7 +78,7 @@ export function syncSummary({ server = true, signedIn = false, busy = false, sta
  * `store`: getItem/setItem (device-only settings); `app`: {getState(), setState(next),
  * backup(label)?, locked()?}.
  */
-export function createCloud({ transport, store, app, now = () => Date.now() }) {
+export function createCloud({ transport, store, app, now = () => Date.now(), streamTransport = null }) {
   const cache = new Map(); // piece id → text (this session)
   const listeners = new Set();
   let cfg = { url: '', session: '', seen: 0, restore: '', dirtyAt: 0, okAt: 0, ...(parse(store.getItem(CLOUD_KEY)) || {}) };
@@ -330,6 +330,20 @@ export function createCloud({ transport, store, app, now = () => Date.now() }) {
     revokeDevice(sid) { return call('/api/login', { revokeDevice: sid, session: cfg.session }, ''); },
     /** Another server call with this device's session (e.g. /api/telegram). Throws a plain-English error. */
     api(path, body) { return call(path, body); },
+    /**
+     * A server call whose answer comes in pieces (the coach's streamed words): `onChunk(text)`
+     * gets each piece; resolves {done: true}, or the JSON when the server answered with JSON.
+     * Without a streaming transport (the desktop's), it is a plain call.
+     */
+    async apiStream(path, body, onChunk) {
+      if (!streamTransport) return call(path, body);
+      let r;
+      try { r = await streamTransport(path, body, cfg.session, onChunk); } catch { r = { status: 0, json: null }; }
+      if (r.status === 200) return r.json ?? { done: true };
+      const err = new Error(cloudError(r.status, r.json));
+      err.status = r.status;
+      throw err;
+    },
     /** One round (a running one is joined). */
     sync(opts) {
       if (!running) running = round(opts).finally(() => { running = null; });

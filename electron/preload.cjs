@@ -13,6 +13,13 @@ contextBridge.exposeInMainWorld('desktop', {
     setOther: (url, key) => ipcRenderer.invoke('ai-set-other', url, key),
     forget: (provider) => ipcRenderer.invoke('ai-forget', provider),
     call: (provider, model, body) => ipcRenderer.invoke('ai-call', provider, model, body),
+    // Claude's answer as it is written: onChunk(text) gets each piece, the promise ends with {status, done}.
+    stream: (provider, model, body, onChunk) => {
+      const id = Math.random().toString(36).slice(2);
+      const h = (_e, from, chunk) => { if (from === id) onChunk(chunk); };
+      ipcRenderer.on('ai-chunk', h);
+      return ipcRenderer.invoke('ai-stream', id, provider, model, body).finally(() => ipcRenderer.removeListener('ai-chunk', h));
+    },
   },
   binance: {
     status: () => ipcRenderer.invoke('binance-status'),

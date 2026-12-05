@@ -108,3 +108,21 @@ test('status says which keys work without ever returning one; Vercel keys win', 
   assert.match((await setKey({ secret: 's' }, { provider: 'other', url: 'http://evil.test/v1', key: 'k-made-up-1' }, noDb)).error, /https/);
   assert.match((await setKey({ secret: 's' }, { provider: 'nope', key: 'sk-made-up-123' }, noDb)).error, /Unknown/);
 });
+
+test('streaming: Claude events pass through as they come; an error comes back as JSON', async () => {
+  const { streamProvider } = await import('../api/_ai.mjs');
+  const sseBody = 'event: message_start\ndata: {"type":"message_start","message":{"content":[]}}\n\n';
+  const ok = async (url, init) => {
+    assert.equal(JSON.parse(init.body).stream, true);
+    return new Response(sseBody, { status: 200, headers: { 'content-type': 'text/event-stream' } });
+  };
+  let got = '';
+  const r = await streamProvider('claude', 'claude-haiku-5-5', { messages: [] }, 'sk-ant-test-key-123456', (c) => { got += c; }, ok);
+  assert.deepEqual(r, { status: 200, done: true });
+  assert.equal(got, sseBody);
+  const bad = async () => new Response('{"error":{"message":"overloaded"}}', { status: 529, headers: { 'content-type': 'application/json' } });
+  const e = await streamProvider('claude', 'claude-haiku-5-5', {}, 'sk-ant-test-key-123456', () => {}, bad);
+  assert.equal(e.status, 529);
+  assert.equal(e.json.error.message, 'overloaded');
+  assert.equal((await streamProvider('gemini', 'gemini-x', {}, 'k', () => {}, ok)).status, 400);
+});
