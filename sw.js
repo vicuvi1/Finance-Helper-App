@@ -78,6 +78,7 @@ const SHELL = [
   './js/sheetview.js',
   './js/screens/yearreview.js',
   './js/longview.js',
+  './js/nwstory.js',
   './js/screens/longview.js',
   './css/longview.css',
   './js/tax.js',

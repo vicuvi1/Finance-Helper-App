@@ -85,9 +85,10 @@ const niceDate = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d || '') ? `${Number(d.slice
 // A value over time (e.g. savings at the end of each month): a smooth line
 // over a soft gradient, light gridlines, and a guide with the exact figure
 // under the mouse (or keyboard focus). Estimated stretches are dashed.
-export function lineChart(points, fmt, { color = 'var(--gold)', label = 'Savings over time' } = {}) {
-  const W = 620;
-  const H = 170;
+export function lineChart(points, fmt, { color = 'var(--gold)', label = 'Savings over time', width = 620, height = 170, axis = null } = {}) {
+  // width/height: a wider drawing for a full-width card; axis(v): short amounts on the grid lines.
+  const W = width;
+  const H = height;
   const top = 26;
   const bottom = 22;
   const plotH = H - top - bottom;
@@ -106,7 +107,9 @@ export function lineChart(points, fmt, { color = 'var(--gold)', label = 'Savings
   const area = segs.length
     ? `M${f(xy[0][0])} ${f(xy[0][1])} ${segs.map(curve).join(' ')} L${f(xy.at(-1)[0])} ${base} L${f(xy[0][0])} ${base} Z`
     : '';
-  const grid = [0, 0.5, 1].map((r) => `<line class="lc-grid" x1="0" x2="${W}" y1="${f(top + plotH * r)}" y2="${f(top + plotH * r)}"/>`).join('');
+  const grid = [0, 0.5, 1].map((r) => `<line class="lc-grid" x1="0" x2="${W}" y1="${f(top + plotH * r)}" y2="${f(top + plotH * r)}"/>`).join('')
+    + (axis ? [0, 0.5, 1].map((r) => `<text class="lc-axis" x="2" y="${f(top + plotH * r - 4)}">${escapeText(axis(max - span * r))}</text>`).join('') : '')
+    + (min < 0 && max > 0 ? `<line class="lc-zero" x1="0" x2="${W}" y1="${f(base - ((0 - min) / span) * plotH)}" y2="${f(base - ((0 - min) / span) * plotH)}"/>` : '');
   const [lx, ly] = xy.at(-1);
   const every = Math.ceil(points.length / 6);
   const labels = points.map((p, i) => ((i % every === 0 && points.length - 1 - i >= every / 2) || i === points.length - 1

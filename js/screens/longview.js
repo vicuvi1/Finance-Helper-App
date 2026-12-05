@@ -13,6 +13,7 @@ import { netWorthHistory, contributions, savingsRates, yearOverYear, runway, boo
 import { withArchive } from '../archive.js';
 import { freedom, futureYou } from '../freedom.js';
 import * as Tips from '../tips.js';
+import { netWorthStory } from '../nwstory.js';
 
 const lv = { book: 'all', cur: null, nw: 'months', pick: null, showAll: false, yoy: 'soFar', year: null };
 let shownCur = 'MDL';
@@ -30,6 +31,14 @@ function ensureStyles() {
 const tot = (c, o) => formatMoney(Math.round(c / 100) * 100, shownCur, o);
 const pct = (r) => (r == null ? '–' : `${Math.round(r * 100)}%`);
 const signed = (c) => (c == null ? '–' : tot(c, { sign: true }));
+// Short amounts for the chart's side: 250k, 1,2M.
+const short = (c) => {
+  const u = c / 100;
+  const a = Math.abs(u);
+  if (a >= 1e6) return `${(u / 1e6).toFixed(1).replace('.', ',')}M`;
+  if (a >= 1e3) return `${Math.round(u / 1e3)}k`;
+  return String(Math.round(u));
+};
 const tone = (c, goodUp = true) => (!c ? 'muted' : (c > 0) === goodUp ? 'income' : 'expense');
 const bookName = (b) => (b === 'all' ? 'All' : b.charAt(0).toUpperCase() + b.slice(1));
 
@@ -51,6 +60,7 @@ export function view() {
   shownCur = nw.currency;
   const hasData = state.tx.some((t) => t && !t.deleted);
   const fr = hasData ? freedom(state, today, { book, cur }) : null;
+  const st = hasData ? netWorthStory(nw, sr, today) : null;
 
   return `<header class="top"><div><h1>You over time</h1><div class="sub">How you and your money grow over months and years · read only</div></div>
     ${curs.length > 1 ? `<div class="seg lv-cur" role="group" aria-label="Currency" data-testid="lv-currency" style="grid-template-columns:repeat(${curs.length},1fr)">${curs.map((c) => `<button type="button" data-act="lv-cur" data-cur="${esc(c)}" aria-pressed="${c === shownCur}">${esc(c)}</button>`).join('')}</div>` : ''}</header>
@@ -58,7 +68,8 @@ export function view() {
   ${books.length > 1 ? `<div class="chips lv-books" role="group" aria-label="Book">${['all', ...books].map((b) => `<button type="button" class="chip" data-act="lv-book" data-book="${esc(b)}" aria-pressed="${lv.book === b}">${esc(bookName(b))}</button>`).join('')}</div>` : ''}
   ${!hasData ? Tips.EMPTY.longview() : `
   ${metrics(nw, sr, yy, rw)}
-  ${netWorthCard(nw)}
+  ${storyCard(st)}
+  ${netWorthCard(nw, st)}
   <div class="lv-two">${savingsCard(sr)}${runwayCard(rw)}</div>
   ${futureCard(fr)}
   ${freedomCard(fr, today)}
@@ -67,7 +78,8 @@ export function view() {
 
 function metrics(nw, sr, yy, rw) {
   const tile = (key, label, big, sub) => `<div class="lv-metric" data-metric="${key}"><span class="k">${label}</span><b>${big}</b><span class="muted small">${sub}</span></div>`;
-  const trend = sr.trend.diff == null ? 'trend after 6 full months' : sr.trend.diff === 0 ? 'steady vs the 3 months before' : `${sr.trend.diff > 0 ? '▲' : '▼'} ${Math.abs(sr.trend.diff)} points vs the 3 months before`;
+  const t = sr.trend;
+  const trend = t.diff == null ? 'trend after 6 full months' : `last 3 months ${pct(t.last3)}, ${t.diff > 0 ? 'up' : t.diff < 0 ? 'down' : 'same as'}${t.diff ? ' from' : ''} ${pct(t.prev3)} before`;
   const yyLine = yy.change == null ? `no ${yy.year - 1} spending to compare` : `${yy.change > 0 ? '▲' : yy.change < 0 ? '▼' : ''} ${Math.abs(Math.round(yy.change * 100))}% vs the same days of ${yy.year - 1}`;
   return `<div class="lv-metrics" data-testid="lv-metrics">
     ${tile('networth', 'Net worth', tot(nw.now), `<span class="${tone(nw.changeThisYear)}">${signed(nw.changeThisYear)}</span> this year${nw.missing.length ? ` · ${nw.missing.length} account${nw.missing.length === 1 ? '' : 's'} without a rate` : ''}`)}
@@ -77,13 +89,52 @@ function metrics(nw, sr, yy, rw) {
   </div>`;
 }
 
+// ---------- What moved your net worth (js/nwstory.js) ----------
+
+function storyCard(st) {
+  if (!st || st.months.length < 2) return '';
+  const y = st.year;
+  const kept = Math.abs(y.kept);
+  const other = Math.abs(y.other);
+  const sum = kept + other || 1;
+  const fromWhen = st.months[0].key.startsWith(`${y.year}-`) ? `Since you started in ${monthLabel(st.months[0].key)}` : 'Since January';
+  const mostly = (m) => (Math.abs(m.other) > Math.abs(m.kept) ? `mostly other changes (${signed(m.other)})` : `mostly from saving (${signed(m.kept)})`);
+  const fact = (key, k, big, sub, cls = '') => `<div class="lv-fact" data-fact="${key}"><span class="k">${k}</span><b class="${cls}">${big}</b><span class="muted small">${sub}</span></div>`;
+  const facts = [
+    st.best ? fact('best', 'Best month', `${esc(monthLabel(st.best.key))}`, `<span class="income">${signed(st.best.change)}</span> · ${mostly(st.best)}`) : '',
+    st.worst ? fact('worst', 'Hardest month', `${esc(monthLabel(st.worst.key))}`, `<span class="expense">${signed(st.worst.change)}</span> · ${mostly(st.worst)}`) : fact('worst', 'Hardest month', 'None', 'your net worth never went down'),
+    st.streak > 0
+      ? fact('streak', 'Growing', `${st.streak} month${st.streak === 1 ? '' : 's'} in a row`, st.positiveSince ? `above zero since ${esc(monthLabel(st.positiveSince))}` : 'every month up on the one before')
+      : fact('streak', 'This month', 'Down so far', st.positiveSince ? `above zero since ${esc(monthLabel(st.positiveSince))}` : 'it can still turn by the month end'),
+    st.next ? fact('next', 'Next round number', tot(st.next.amount), st.next.key
+      ? `around ${esc(monthLabel(st.next.key))} (in ${st.next.months} month${st.next.months === 1 ? '' : 's'}), keeping ${tot(st.pace)} a month like the last 6`
+      : 'keep more than you spend to get there') : '',
+  ].join('');
+  const note = y.change > 0 && y.other > y.kept
+    ? 'Most of this year\'s growth didn\'t come from saving. The Other column below shows which months: a starting balance, a loan, a rate change or a balance fix.'
+    : y.kept > 0 && y.change < y.kept
+      ? `You saved ${tot(y.kept)}, but other changes took ${tot(-y.other)} away: loans repaid, rates or balance fixes. The Other column below shows which months.`
+      : '';
+  return `<section class="card lv-story" data-testid="lv-story">
+    <h2>What moved your net worth</h2>
+    <p class="lv-lead">${fromWhen} you went from ${tot(y.start)} to ${tot(y.now)}: <b class="${tone(y.change)}">${signed(y.change)}</b></p>
+    <div class="lv-split" role="img" aria-label="${esc(`From saving ${signed(y.kept)}, other changes ${signed(y.other)}`)}"><i class="kept${y.kept < 0 ? ' neg' : ''}" style="width:${((kept / sum) * 100).toFixed(1)}%"></i><i class="other${y.other < 0 ? ' neg' : ''}" style="width:${((other / sum) * 100).toFixed(1)}%"></i></div>
+    <div class="lv-split-keys"><span><i class="kept"></i>From saving <b class="${tone(y.kept)}">${signed(y.kept)}</b> <span class="muted small">what came in minus what you spent</span></span><span><i class="other"></i>Other changes <b class="${tone(y.other)}">${signed(y.other)}</b> <span class="muted small">starting balances, loans, rates, fixes</span></span></div>
+    ${note ? `<p class="muted small lv-note">${esc(note)}</p>` : ''}
+    <div class="lv-facts">${facts}</div>
+    ${st.passed.length ? `<div class="lv-miles" data-testid="lv-miles"><span class="k">Round numbers you passed</span>${st.passed.slice(0, 6).map((p) => `<span class="lv-mile"><b>${tot(p.amount)}</b> ${esc(monthLabel(p.key, true))}</span>`).join('')}</div>` : ''}
+  </section>`;
+}
+
 // ---------- Net worth ----------
 
-function netWorthCard(nw) {
+function netWorthCard(nw, st) {
   const years = lv.nw === 'years';
   const rows = years
     ? nw.years.map((y) => ({ key: `${y.year}-12`, label: String(y.year), date: y.date, total: y.total, change: y.change }))
     : nw.months.map((m, i) => ({ key: m.key, label: monthLabel(m.key), date: m.date, total: m.total, change: m.total - (i ? nw.months[i - 1].total : nw.opening), estimated: m.estimated && m.source === 'rebuilt', source: m.source }));
+  // From saving (income − spending) per row; the rest of the change is "other".
+  const keptOf = (r) => (st ? st.months.filter((m) => (years ? m.key.startsWith(`${r.label}-`) : m.key === r.key)).reduce((a, m) => a + m.kept, 0) : null);
   const points = rows.map((r) => ({ label: years ? r.label : monthLabel(r.key, true), date: r.date, value: r.total, snap: r.estimated ? false : undefined }));
   const months = nw.months.map((m) => m.key);
   const pick = lv.pick && months.includes(lv.pick) ? lv.pick : months.at(-1);
@@ -96,14 +147,14 @@ function netWorthCard(nw) {
   return `<section class="card lv-nw" data-testid="lv-networth">
     <h2>Net worth over time
       <span class="right seg two lv-seg" role="group" aria-label="Show"><button type="button" data-act="lv-nw-mode" data-mode="months" aria-pressed="${!years}">Months</button><button type="button" data-act="lv-nw-mode" data-mode="years" aria-pressed="${years}">Years</button></span></h2>
-    ${points.length > 1 ? lineChart(points, (v) => tot(v), { label: 'Net worth over time' }) : `<p class="muted small">One point so far (${esc(dayLabel(rows[0].date))}). The chart grows month by month.</p>`}
+    ${points.length > 1 ? `<div class="lv-chart-wide">${lineChart(points, (v) => tot(v), { label: 'Net worth over time', width: 1200, height: 250, axis: short })}</div><div class="lv-chart-narrow">${lineChart(points, (v) => tot(v), { label: 'Net worth over time', axis: short })}</div>` : `<p class="muted small">One point so far (${esc(dayLabel(rows[0].date))}). The chart grows month by month.</p>`}
     <p class="muted small lv-note" data-testid="lv-sources">${nw.months.some((m) => m.source === 'snapshot') ? `<span class="lv-dot snap"></span>${nw.months.filter((m) => m.source === 'snapshot').length} saved snapshot${nw.months.filter((m) => m.source === 'snapshot').length === 1 ? '' : 's'} · ` : ''}<span class="lv-dot"></span>rebuilt from your balances and records, other currencies at the saved rate of each month end${nw.months.some((m) => m.estimated) ? ' (dashed: the nearest rate we have)' : ''}. Coins count only today.</p>
     <div class="lv-nw-grid">
       <div class="table-wrap"><table class="lv-table">
-        <thead><tr><th>${years ? 'Year end' : 'Month end'}</th><th class="num">Net worth</th><th class="num">Change</th></tr></thead>
+        <thead><tr><th>${years ? 'Year end' : 'Month end'}</th><th class="num">Net worth</th><th class="num">Change</th><th class="num" title="What came in minus what you spent">From saving</th><th class="num" title="Starting balances, loans, exchange rates, balance fixes">Other</th></tr></thead>
         <tbody>${list.map((r) => {
           const k = pickKey(r.key);
-          return `<tr class="lv-row${k === pick ? ' on' : ''}" data-act="lv-nw-pick" data-key="${esc(k)}" tabindex="0"><td>${esc(r.label)}${r.source === 'snapshot' ? ' <span class="lv-dot snap" title="Saved snapshot"></span>' : ''}</td><td class="num">${tot(r.total)}</td><td class="num ${tone(r.change)}">${signed(r.change)}</td></tr>`;
+          return `<tr class="lv-row${k === pick ? ' on' : ''}" data-act="lv-nw-pick" data-key="${esc(k)}" tabindex="0"><td>${esc(r.label)}${r.source === 'snapshot' ? ' <span class="lv-dot snap" title="Saved snapshot"></span>' : ''}</td><td class="num">${tot(r.total)}</td><td class="num ${tone(r.change)}">${signed(r.change)}</td>${(() => { const k = keptOf(r); return k == null ? '<td class="num">–</td><td class="num">–</td>' : `<td class="num ${tone(k)}">${signed(k)}</td><td class="num lv-other ${tone(r.change - k)}">${signed(r.change - k)}</td>`; })()}</tr>`;
         }).join('')}</tbody></table>
         ${shown.length > 12 ? `<button type="button" class="card-link" data-act="lv-nw-all">${lv.showAll ? 'Show fewer' : `Show all (${shown.length})`}</button>` : ''}
       </div>

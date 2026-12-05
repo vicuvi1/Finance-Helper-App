@@ -75,3 +75,32 @@
 .lv-fy-row > .small { grid-area: note; }
 @media (max-width: 520px) { .lv-fy-row { grid-template-columns: 70px minmax(0, 1fr) auto; } }
 .lv-grow { font-size: 11.5px; margin-left: 4px; }
+
+/* What moved your net worth (1.153): saving against everything else, then four facts. */
+.lv-nw .line-chart { max-height: none; height: auto; }
+.line-chart .lc-axis { font-size: 11px; fill: var(--muted); }
+.line-chart .lc-zero { stroke: var(--text); stroke-opacity: 0.35; stroke-dasharray: 3 4; }
+.lv-story .lv-lead b { font-family: var(--display); }
+.lv-split { display: flex; gap: 3px; height: 12px; border-radius: 99px; overflow: hidden; background: var(--surface-2); margin: 12px 0 8px; }
+.lv-split i { display: block; height: 100%; min-width: 2px; }
+.lv-split i.kept, .lv-split-keys i.kept { background: var(--income); }
+.lv-split i.other, .lv-split-keys i.other { background: var(--gold); }
+.lv-split i.neg { background: var(--expense); opacity: 0.75; }
+.lv-split-keys { display: flex; flex-wrap: wrap; gap: 6px 24px; font-size: 13.5px; }
+.lv-split-keys > span { display: inline-flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.lv-split-keys i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; align-self: center; }
+.lv-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+.lv-fact { background: var(--surface-2); border-radius: var(--radius); padding: 12px 14px; display: grid; gap: 3px; align-content: start; min-width: 0; }
+.lv-fact .k, .lv-miles .k { color: var(--muted); font-size: 12px; font-weight: 600; }
+.lv-fact b { font-size: 17px; font-variant-numeric: tabular-nums; }
+.lv-fact .small { line-height: 1.4; }
+.lv-miles { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
+.lv-miles .k { margin-right: 4px; }
+.lv-mile { font-size: 12.5px; color: var(--muted); padding: 4px 10px; border-radius: 99px; background: var(--gold-soft); }
+.lv-mile b { color: var(--text); font-variant-numeric: tabular-nums; }
+.lv-nw-grid { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+@media (max-width: 1100px) { .lv-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 900px) { .lv-nw-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 520px) { .lv-facts { grid-template-columns: minmax(0, 1fr); } .lv-table th[title], .lv-table td.lv-other { font-size: 12px; } }
+.lv-chart-narrow { display: none; }
+@media (max-width: 720px) { .lv-chart-wide { display: none; } .lv-chart-narrow { display: block; } }

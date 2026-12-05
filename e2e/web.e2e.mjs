@@ -287,12 +287,18 @@ test('Freedom number in Long view; the return can be changed', async () => {
     const st = JSON.parse(globalThis.__fhStore.getItem('finance-helper.state'));
     const acc = st.settings.accounts.find((a) => !a.archived && a.kind !== 'crypto').id;
     const d = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10); // today here, not in UTC
+    const back = new Date(Date.now() - 45 * 864e5).toISOString().slice(0, 10); // last month or the one before
+    st.tx.push({ id: 'fr-0', date: back, type: 'income', amount: 900000, currency: st.settings.currency || 'MDL', account: acc, category: st.settings.categories.find((c) => c.type === 'income')?.id || 'other-in', note: 'Made-up pay', createdAt: Date.now(), updatedAt: Date.now() });
+    st.tx.push({ id: 'fr-00', date: back, type: 'expense', amount: 300000, currency: st.settings.currency || 'MDL', account: acc, category: 'other', note: 'Made-up shop', createdAt: Date.now(), updatedAt: Date.now() });
     st.tx.push({ id: 'fr-1', date: d, type: 'expense', amount: 50000, currency: st.settings.currency || 'MDL', account: acc, category: 'other', note: 'Made-up rent', createdAt: Date.now(), updatedAt: Date.now() });
     globalThis.__fhStore.setItem('finance-helper.state', JSON.stringify(st));
   });
   await page.goto(`${server.url}#longview`);
   await page.reload();
   await page.waitForSelector('[data-testid="lv-freedom"]');
+  // What moved your net worth: saving against other changes, and the facts.
+  assert.match(await page.textContent('[data-testid="lv-story"]'), /From saving[\s\S]*Other changes[\s\S]*Best month/);
+  assert.match(await page.textContent('[data-testid="lv-networth"] thead'), /From saving\s*Other/);
   await page.fill('[data-fi-return]', '3');
   await page.dispatchEvent('[data-fi-return]', 'change');
   await page.waitForFunction(() => JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).settings.fiReturn === 3);
