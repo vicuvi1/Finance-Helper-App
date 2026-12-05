@@ -42,7 +42,15 @@ function saveActive() {
   c.at = c.at && c.touched === C.messages.length ? c.at : today();
   c.touched = C.messages.length;
 }
+// While an answer is being written it belongs to the open chat: switching away would put it
+// (its words, proposals and conversation) into whichever chat is open when it arrives.
+function waitForAnswer() {
+  if (!C.busy) return false;
+  ctx.toast('The coach is still answering: one moment.');
+  return true;
+}
 function openChat(id) {
+  if (C.busy) return;
   C.cardOpt = {};
   saveActive();
   const c = C.chats.find((x) => x.id === id);
@@ -51,6 +59,7 @@ function openChat(id) {
   keep();
 }
 function newChat() {
+  if (C.busy) return;
   C.cardOpt = {};
   saveActive();
   Object.assign(C, blank(), { active: '', error: '', draft: '', showQs: false, showList: false });
@@ -63,6 +72,7 @@ function deleteChat(id) {
 }
 
 function removeChatWithUndo(id) {
+  if (id === C.active && waitForAnswer()) return;
   saveActive();
   const i = C.chats.findIndex((x) => x.id === id);
   const c = C.chats[i];
@@ -1309,7 +1319,7 @@ function runSlash(c) {
   if (input) input.value = '';
   C.draft = '';
   if (x.run === 'receipt') { if (input) input.value = ''; C.draft = ''; document.getElementById('coach-file')?.click(); return; }
-  if (x.run === 'new') { newChat(); ctx.render(); setTimeout(() => document.getElementById('coach-input')?.focus(), 0); return; }
+  if (x.run === 'new') { if (waitForAnswer()) return; newChat(); ctx.render(); setTimeout(() => document.getElementById('coach-input')?.focus(), 0); return; }
   if (x.run === 'memory') { openMemory(); return; }
   if (x.run === 'focus') { C.focus = !C.focus; ctx.render(); return; }
   ask(x.prompt, x.d);
@@ -1465,8 +1475,8 @@ export function onClick(act, el) {
     return true;
   }
   if (act === 'coach-starter') { if (C.messages.length && !el.closest('.coach-msg')) newChat(); ask(el.dataset.text, el.dataset.label || ''); return true; }
-  if (act === 'coach-new') { newChat(); ctx.render(); setTimeout(() => document.getElementById('coach-input')?.focus(), 0); return true; }
-  if (act === 'coach-open-chat') { openChat(el.dataset.id); const c = C.chats.find((x) => x.id === el.dataset.id); if (c?.unread) { c.unread = false; keep(); paintNav(); } ctx.render(); scrollChat(); return true; }
+  if (act === 'coach-new') { if (waitForAnswer()) return true; newChat(); ctx.render(); setTimeout(() => document.getElementById('coach-input')?.focus(), 0); return true; }
+  if (act === 'coach-open-chat') { if (el.dataset.id !== C.active && waitForAnswer()) return true; openChat(el.dataset.id); const c = C.chats.find((x) => x.id === el.dataset.id); if (c?.unread) { c.unread = false; keep(); paintNav(); } ctx.render(); scrollChat(); return true; }
   if (act === 'coach-del-chat') { removeChatWithUndo(el.dataset.id); return true; }
   if (act === 'coach-settings') { openSetup(); return true; }
   if (act === 'coach-memory') { openMemory(); return true; }
@@ -1627,7 +1637,7 @@ export function onClick(act, el) {
   }
   if (act === 'coach-all-qs') { C.allQs = !C.allQs; ctx.render(); return true; }
   if (act === 'coach-round-done') { setPrefs({ lastRoundAt: today() }); ctx.render(); ctx.toast('See you next week'); return true; }
-  if (act === 'coach-clear') { clearChat(); ctx.render(); return true; }
+  if (act === 'coach-clear') { if (waitForAnswer()) return true; clearChat(); ctx.render(); return true; }
   if (act === 'coach-save-key') {
     const v = (document.getElementById('coach-key')?.value || '').trim();
     if (!v) { ctx.toast('Paste your key first'); return true; }
