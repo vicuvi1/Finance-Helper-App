@@ -155,6 +155,20 @@ function sse(onText) {
       if (!j.content?.length) throw new Error('The answer came back empty. Try again.');
       return j;
     },
+    // The streamed answer, or null when it broke off or came back empty: then it is asked again
+    // the plain way (one answer at the end), so you still get it.
+    safeResult() {
+      try {
+        const j = this.result();
+        if (j.stop_reason == null && !j.content.some((b) => b.type === 'text' || b.type === 'tool_use')) throw new Error('cut off');
+        return j;
+      } catch (e) {
+        const kinds = {};
+        for (const ev of events) kinds[ev?.type] = (kinds[ev?.type] || 0) + 1;
+        console.warn('Coach: the streamed answer broke off, asking again without streaming', String(e?.message || e), kinds);
+        return null;
+      }
+    },
   };
 }
 
@@ -167,7 +181,7 @@ async function send(provider, model, body, opt = {}) {
     if (stream && window.desktop.ai.stream) {
       const s = sse(onText);
       r = await window.desktop.ai.stream(provider, model, body, s.feed);
-      if (r?.done) return s.result();
+      if (r?.done) { const j = s.safeResult(); if (j) return j; r = await window.desktop.ai.call(provider, model, body); }
     } else r = await window.desktop.ai.call(provider, model, body);
   } else {
     const cl = cloudEngine?.();
@@ -175,7 +189,7 @@ async function send(provider, model, body, opt = {}) {
     if (stream && cl.apiStream) {
       const s = sse(onText);
       r = await cl.apiStream('/api/ai', { op: 'stream', provider, model, body }, s.feed);
-      if (r?.done) return s.result();
+      if (r?.done) { const j = s.safeResult(); if (j) return j; r = await cl.api('/api/ai', { op: 'call', provider, model, body }); }
     } else r = await cl.api('/api/ai', { op: 'call', provider, model, body });
   }
   if (r?.status !== 200) throw new Error(r?.json?.error?.message || r?.json?.error || `The AI answered with an error (${r?.status || 'no connection'}).`);

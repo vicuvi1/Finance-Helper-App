@@ -6,6 +6,10 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.162.1', items: [
+    'Fixed: a coach answer could stop with "The answer came back empty". If a live answer breaks off, the coach now asks again by itself.',
+    'Coach answers no longer sit on a grey box in the light themes.',
+  ] },
   { v: '1.162.0', items: [
     'The AI coach looks calmer: its answers sit on the page like a document, easier to read, and your messages sit in a bubble on the right. Steps, warnings and reply buttons are quieter.',
     'The model picker, "to check", the 📎 photo button and this month\'s cost now sit in the box where you write, not in the top-right corner.',

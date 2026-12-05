@@ -7541,3 +7541,6 @@ body:has(.coach-drawer) .buddy { opacity: 0; transition: opacity .2s; }
   .coach-msg.you { max-width: 85%; }
 }
 body:has(.coach-app) .buddy { display: none; }
+/* The light and Paper themes gave answers a box; answers read as a page in every theme. */
+:root:root .coach-row .coach-msg.coach { background: none; box-shadow: none; border: 0; }
+:root:root .coach-row .coach-msg.coach.long::after { background: linear-gradient(transparent, var(--surface)); }
