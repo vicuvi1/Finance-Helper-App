@@ -197,8 +197,7 @@ function demoReply(body) {
     const prev = today().slice(0, 7);
     return { model: body.model, usage, stop_reason: 'tool_use', content: [
       { type: 'text', text: '### The short version\nYour spending is **above** what your income leaves room for.\n- Biggest leak: **food and eating out**\n  - most of it on weekends\n- Good news: your income is steady\n\n**This week:** cook at home 4 days and move money to savings on payday, *before* you spend anything.' },
-      { type: 'tool_use', id: `demo-c${demoStep}`, name: 'show_card', input: { kind: 'categories', month: prev } },
-      { type: 'tool_use', id: `demo-t${demoStep}`, name: 'show_card', input: { kind: 'trend', months: 6 } },
+      ...demoCards(msgs, prev),
       { type: 'tool_use', id: `demo-r${demoStep}`, name: 'suggest_replies', input: { replies: ['Make it a plan', 'Show the food records', 'Tell me more'] } },
     ] };
   }
@@ -212,6 +211,21 @@ function demoReply(body) {
 }
 
 // The scripted answer in the shape the picked provider sends.
+// The preview's cards follow the question: afford, what if, payday, else the month's picture.
+function demoCards(msgs, prev) {
+  let q = '';
+  for (let i = msgs.length - 1; i >= 0 && !q; i--) {
+    const m = msgs[i];
+    if (m.role !== 'user') continue;
+    q = typeof m.content === 'string' ? m.content : m.content?.find?.((b) => b.type === 'text')?.text || m.parts?.find?.((x) => x.text)?.text || '';
+  }
+  const card = (input) => ({ type: 'tool_use', id: `demo-k${demoStep}-${input.kind}`, name: 'show_card', input });
+  if (/afford/i.test(q)) return [card({ kind: 'afford', price: 3000 })];
+  if (/what if/i.test(q)) return [card({ kind: 'whatif' })];
+  if (/came in|payday/i.test(q)) return [card({ kind: 'payday' })];
+  return [card({ kind: 'categories', month: prev }), card({ kind: 'trend', months: 6 })];
+}
+
 // The preview writes its scripted words a few at a time, like a real streamed answer.
 async function demoStream(j, onText) {
   const text = (j.content || j.choices?.[0]?.message?.content || '');
@@ -267,13 +281,26 @@ function liveHTML() {
   return `<div class="coach-row"><span class="coach-ava thinking" aria-hidden="true">✦</span><div class="coach-turn">${st.length ? `<ul class="coach-steps-live">${st.map((x, i) => `<li class="${i === st.length - 1 && !C.live.text ? 'now' : 'done'}">${esc(x)}</li>`).join('')}</ul>` : ''}${C.live?.text ? `<div class="coach-msg coach">${mdLite(C.live.text)}</div>` : '<div class="coach-msg coach coach-skel" aria-label="Thinking"><i></i><i></i><i></i></div>'}</div></div>`;
 }
 
-async function ask(text, label = '') {
-  const q = String(text || '').trim();
+async function ask(text, label = '', opt = {}) {
+  const image = C.image || null;
+  const q = String(text || '').trim() || (image ? 'Read this receipt photo and propose the records.' : '');
+  if (image && !String(text || '').trim()) label = label || 'Receipt photo';
   if (q && !ctx.DEMO && !route(prefs().provider) && !C.busy) { C.draft = label ? '' : q; openSetup(); return; }
   // What you decided since the last answer (accepted, rejected, answered) goes along, so the coach knows.
   const note = C.pendingNote ? `${C.pendingNote}\n\n` : '';
   if (!q || C.busy || ctx.state._sealed) return;
   const p = prefs();
+  C.choose = null;
+  // Your monthly AI budget: over it, ask first; near it, Auto takes the cheapest model.
+  const budget = P.budgetState(AI.spendIn(ctx.state, today().slice(0, 7)).usd, p.budget);
+  if (budget.over && !opt.overOk && !ctx.DEMO) { askOverBudget(q, label, opt); return; }
+  // A big job on Auto: show what it costs with each model first, and let you pick.
+  if (opt.choose && !opt.model && p.model === AI.AUTO && !budget.warn && AI.modelsOf(p.provider).length > 1 && P.bigJob(p.provider, q)) {
+    C.choose = { q, label, auto: AI.pickAuto(p.provider, q).model, options: P.costChoices(p.provider, jobSize()) };
+    C.draft = q;
+    ctx.render();
+    return;
+  }
   // Another AI mid-chat: it can't read the other one's conversation, so it gets the last exchanges as text.
   let recap = '';
   if (C.provider && C.provider !== p.provider) {
@@ -281,11 +308,15 @@ async function ask(text, label = '') {
     const last = C.messages.slice(-8).map((m) => `${m.who === 'you' ? 'Owner' : 'Coach'}: ${m.text.slice(0, 600)}`).join('\n');
     if (last) recap = `(Earlier in this chat, with another AI:\n${last})\n\n`;
   }
-  const pick = p.model === AI.AUTO ? AI.pickAuto(p.provider, q) : { model: p.model, effort: AI.modelInfo(p.model)?.effort };
+  let pick = opt.model ? { model: opt.model, effort: AI.modelInfo(opt.model)?.effort, why: 'the model you picked' } : p.model === AI.AUTO ? AI.pickAuto(p.provider, q) : { model: p.model, effort: AI.modelInfo(p.model)?.effort };
+  if (!opt.model && p.model === AI.AUTO && budget.warn && p.provider !== 'other') { const m = AI.cheapModel(p.provider, p.model); pick = { model: m, effort: AI.modelInfo(m)?.effort, why: 'the cheapest model: your AI budget is nearly used' }; }
+  // Asked from another page (the ✦ panel): the coach knows where you are.
+  const page = ctx.ui.tab !== 'coach' ? `(Asked from the ${pageName(ctx.ui.tab)} page of the app.)\n\n` : '';
   if (!pick.model) { C.error = 'Choose a model first: tap the 🧠 button at the top, then type the model name.'; ctx.render(); return; }
   C.provider = p.provider;
   const price = p.provider === 'other' ? AI.otherPrice(ctx.state) : null;
-  C.messages.push({ who: 'you', text: label || q, sent: q, h0: C.history.length, at: Date.now() });
+  C.messages.push({ who: 'you', text: `${image ? '📷 ' : ''}${label || q}`, sent: q, h0: C.history.length, at: Date.now() });
+  C.image = null;
   follow = true;
   view_.atEnd = true;
   if (!C.title) C.title = (label || q).slice(0, 60);
@@ -297,11 +328,11 @@ async function ask(text, label = '') {
   scrollChat();
   try {
     const rateOf = (cur) => ctx.suggestedRate?.(cur) || null;
-    const r = await AI.runTurn({ state: ctx.state, today: today(), provider: p.provider, model: pick.model, effort: pick.effort, history: C.history, text: recap + note + q, send: (body, o) => send(p.provider, pick.model, body, o), rateOf, price,
+    const r = await AI.runTurn({ state: ctx.state, today: today(), provider: p.provider, model: pick.model, effort: pick.effort, history: C.history, text: recap + note + page + q, image, send: (body, o) => send(p.provider, pick.model, body, o), rateOf, price,
       onStep: (e) => { if (e.type === 'tool') { if (C.live.steps.at(-1) !== e.label) C.live.steps.push(e.label); } else C.live.text = e.text; paintLive(); } });
     C.history = r.history;
     C.pendingNote = '';
-    const used = { ms: r.ms, usage: r.usage, cost: r.cost, exact: !!r.exact, priced: !!price, model: r.model, auto: p.model === AI.AUTO ? pick.why : '' };
+    const used = { ms: r.ms, usage: r.usage, cost: r.cost, exact: !!r.exact, priced: !!price, model: r.model, auto: opt.model || p.model === AI.AUTO ? pick.why || '' : '' };
     const turn = C.messages.length;
     const at = Date.now();
     if (C.live.text) typed.add(String(at)); // already written out live: no second typing
@@ -316,7 +347,8 @@ async function ask(text, label = '') {
     C.error = String(e?.message || e);
     C.messages.pop();
     if (!C.messages.length) C.title = '';
-    C.draft = q;
+    C.draft = label && image ? '' : q;
+    C.image = image;
   }
   C.busy = false;
   C.live = null;
@@ -324,6 +356,163 @@ async function ask(text, label = '') {
   ctx.render();
   scrollChat();
   setTimeout(() => { for (const m of C.messages) delete m.fresh; }, 1500);
+}
+
+/** About how big a question is (for the cost before a big job). */
+function jobSize() {
+  const t = today();
+  return { context: P.tokensIn(AI.systemPrompt(ctx.state, t) + AI.dataContext(ctx.state, t)), history: P.tokensIn(JSON.stringify(C.history)), steps: 4, out: 1500 };
+}
+function chooseHTML() {
+  if (!C.choose) return '';
+  return `<div class="coach-choose" data-testid="coach-choose"><p><b>A big job.</b> About what it costs with each model:</p><div class="coach-choose-btns">${C.choose.options.map((o) => `<button type="button" class="btn sm${o.id === C.choose.auto ? ' primary' : ''}" data-act="coach-choose" data-m="${esc(o.id)}">${esc(o.name.replace(/^Claude /, ''))} <small>~${esc(AI.usd(o.usd))}</small>${o.id === C.choose.auto ? ' <small>· Auto\'s pick</small>' : ''}</button>`).join('')}<button type="button" class="linkish" data-act="coach-choose-x">Cancel</button></div></div>`;
+}
+function askOverBudget(q, label, opt) {
+  const p = prefs();
+  const used = AI.spendIn(ctx.state, today().slice(0, 7)).usd;
+  ctx.openSheet(`<h3>Over your AI budget <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></h3>
+    <p>You have used <b>${esc(AI.usd(used))}</b> of your <b>${esc(AI.usd(p.budget))}</b> AI budget this month.</p>
+    <p class="muted small">Ask anyway, or ask with the cheapest model. Change the budget in the coach's ⚙ Settings.</p>
+    <div class="btns"><button type="button" class="btn primary" id="coach-over-cheap">Ask with the cheapest model</button><button type="button" class="btn" id="coach-over-ok">Ask anyway</button><button type="button" class="btn" data-close>Not now</button></div>`, (sheet) => {
+    sheet.querySelector('#coach-over-cheap').addEventListener('click', () => { ctx.closeSheet(); ask(q, label, { ...opt, overOk: true, model: AI.cheapModel(p.provider, p.model) }); });
+    sheet.querySelector('#coach-over-ok').addEventListener('click', () => { ctx.closeSheet(); ask(q, label, { ...opt, overOk: true }); });
+  });
+}
+const pageName = (tab) => (typeof document !== 'undefined' && document.querySelector(`.sidebar [data-tab="${tab}"] .lbl, .sidebar [data-tab="${tab}"]`)?.textContent?.trim()) || ({ home: 'Home', log: 'Log', reports: 'Reports', accounts: 'Accounts', goals: 'Goals', settings: 'Settings' }[tab] || tab);
+
+// ---------- A receipt photo ----------
+async function attachImage(file) {
+  if (!file || !/^image\//.test(file.type || '')) { ctx.toast('Pick a photo (JPG or PNG).'); return; }
+  try {
+    const url = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); });
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    // Smaller and JPEG: enough to read a receipt, a fraction of the tokens.
+    const k = Math.min(1, 1600 / Math.max(img.width, img.height, 1));
+    const cv = document.createElement('canvas');
+    cv.width = Math.max(1, Math.round(img.width * k));
+    cv.height = Math.max(1, Math.round(img.height * k));
+    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+    const out = cv.toDataURL('image/jpeg', 0.85);
+    C.image = { mime: 'image/jpeg', data: out.split(',')[1], thumb: out, name: String(file.name || 'photo').slice(0, 40) };
+    ctx.render();
+    setTimeout(() => document.getElementById('coach-input')?.focus(), 0);
+  } catch { ctx.toast('That photo could not be read.'); }
+}
+const imgChipHTML = () => (C.image ? `<div class="coach-img-chip" data-testid="coach-img-chip"><img src="${C.image.thumb}" alt=""><span>${esc(C.image.name)}<small>The coach reads it and proposes the records</small></span><button type="button" class="icon-btn" data-act="coach-img-x" aria-label="Remove the photo">✕</button></div>` : '');
+const attachHTML = () => `<label class="coach-attach" title="Add a photo of a receipt" aria-label="Add a photo of a receipt">📎<input type="file" accept="image/*" id="coach-file" data-testid="coach-file" hidden></label>`;
+
+// ---------- Today's changes (each with its own Undo) ----------
+const CHANGES = 'fh-ai-changes';
+function changes() {
+  if (!C.changes) { try { C.changes = JSON.parse(localStorage.getItem(CHANGES) || '[]'); } catch { C.changes = []; } }
+  C.changes = (C.changes || []).filter((x) => x.day === today());
+  return C.changes;
+}
+function saveChanges() { if (ctx.DEMO) return; try { localStorage.setItem(CHANGES, JSON.stringify(changes())); } catch { /* full */ } }
+/** Accepts proposals and remembers what they changed, so each can be undone on its own today. */
+function acceptTracked(list) {
+  const snap = P.snapshotOf(ctx.state);
+  const texts = list.map(applyOne).filter(Boolean);
+  if (texts.length) {
+    changes().push({ id: `x${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, day: today(), at: Date.now(), title: list.length === 1 ? list[0].title : `${texts.length} changes`, ch: P.changeOf(snap, ctx.state) });
+    saveChanges();
+  }
+  return texts;
+}
+function changesHTML() {
+  const list = changes();
+  if (!list.length) return '';
+  return `<div class="coach-changes" data-testid="coach-changes"><span class="coach-changes-h">Today's changes</span>${list.slice().reverse().map((x) => `<span class="coach-change" title="${esc(new Date(x.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }))}"><span>${esc(x.title)}</span><button type="button" data-act="coach-undo-change" data-id="${esc(x.id)}" title="Put it back as it was" data-testid="coach-undo-change">↶ Undo</button></span>`).join('')}</div>`;
+}
+
+// ---------- Copy or save a chat (cards become small tables) ----------
+const mdTable = (head, rows) => [`| ${head.join(' | ')} |`, `| ${head.map(() => '---').join(' | ')} |`, ...rows.map((r) => `| ${r.map((x) => String(x).replace(/\|/g, '/')).join(' | ')} |`)].join('\n');
+function cardText(c0, key) {
+  const c = { ...c0, ...(C.cardOpt[key] || {}) };
+  let d;
+  try { d = AI.cardData(ctx.state, c, today()); } catch { return ''; }
+  const txRow = (t) => [t.date, t.note || M.category(ctx.state, t.category)?.name || '', formatMoney(t.amount, t.currency)];
+  switch (c.kind) {
+    case 'month': return mdTable(['Month', 'Income', 'Spent', 'Kept', 'Savings rate'], [[monthName(d.month), fm(d.income), fm(d.spent), fm(d.kept), d.rate == null ? '—' : `${Math.round(d.rate * 100)}%`]]);
+    case 'categories': return mdTable(['Category', 'Spent', 'Share'], d.rows.map((r) => [r.name, fm(r.value), `${pct(r.value, d.total)}%`]));
+    case 'trend': return mdTable(['Month', 'Income', 'Spent'], d.points.map((x) => [monthName(x.month), fm(x.income), fm(x.spent)]));
+    case 'records': return mdTable(['Day', 'Record', 'Amount'], d.ids.map((id) => ctx.state.tx.find((t) => t.id === id)).filter(Boolean).map(txRow));
+    case 'goals': return mdTable(['Goal', 'Saved', 'Target'], d.goals.map((g) => [`${g.emoji} ${g.name}`, fm(g.saved), fm(g.target)]));
+    case 'afford': return `Can I afford ${fm(d.price)}? **${d.verdict}**\n\n${mdTable(['', 'Before', 'After'], [['Safe to spend a day', fm(d.safeBefore), fm(d.safeAfter)]])}`;
+    case 'whatif': return mdTable(['Category', 'At this pace', 'With your changes'], d.rows.map((r) => [r.name, fm(r.pace), fm(r.projected)])) + `\n\nKept by the month's end: ${fm(d.keptBase)} → **${fm(d.kept)}**`;
+    case 'payday': return d.parts ? mdTable(['Part', 'Amount'], d.parts.map((x) => [x.label, fm(x.amount)])) : '';
+    case 'plan': return AI.coachPlans(ctx.state).filter((x) => !x.doneAt).map((x) => `**${x.title}**\n${x.steps.map((st) => `- [${st.done ? 'x' : ' '}] ${st.text}${st.due ? ` (${st.due})` : ''}`).join('\n')}`).join('\n\n');
+    default: return '';
+  }
+}
+function chatText() {
+  const out = [`# ${C.title || 'Coach chat'}`, ''];
+  C.messages.forEach((m, i) => {
+    if (m.who === 'you') { out.push(`**You:** ${m.text}`, ''); return; }
+    out.push(`**Coach:** ${m.text}`, '');
+    (m.cards || []).forEach((c, k) => { const t = cardText(c, `${i}.${k}`); if (t) out.push(t, ''); });
+  });
+  return `${out.join('\n').trim()}\n`;
+}
+function openExport() {
+  ctx.openSheet(`<h3>Copy or save this chat <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></h3>
+    <p class="muted small" style="margin-top:0">Clean text: your questions, the coach's answers, and its cards as small tables.</p>
+    <pre class="coach-export-pre">${esc(chatText().slice(0, 1200))}${chatText().length > 1200 ? '\n…' : ''}</pre>
+    <div class="btns"><button type="button" class="btn primary" id="coach-exp-copy" data-testid="coach-exp-copy">Copy text</button><button type="button" class="btn" id="coach-exp-save">Save as a file (.md)</button><button type="button" class="btn" data-close>Close</button></div>`, (sheet) => {
+    sheet.querySelector('#coach-exp-copy').addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(chatText()); ctx.closeSheet(); ctx.toast('Chat copied'); } catch { ctx.toast('Copying is blocked here: select the text and copy it.'); }
+    });
+    sheet.querySelector('#coach-exp-save').addEventListener('click', () => {
+      if (ctx.DEMO) { ctx.toast('Downloads work in the installed app, not in this preview.'); return; }
+      const url = URL.createObjectURL(new Blob([chatText()], { type: 'text/markdown' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `coach-chat-${today()}.md`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      ctx.closeSheet();
+    });
+  });
+}
+
+// ---------- Ask from anywhere: a ✦ on every page opens the coach beside it ----------
+/** The coach can answer here: set up (or the preview), and the data unlocked. */
+export function ready() {
+  try { return !ctx.state._sealed && (ctx.DEMO || (prefs().on && !!route(prefs().provider))); } catch { return false; }
+}
+const HINTS = { home: 'Why is today\'s number so low?', log: 'Anything odd in this month\'s records?', reports: 'What stands out in this report?', accounts: 'Is my money in the right accounts?', goals: 'When will I reach my goal?', budgets: 'Which budget will I break first?' };
+export function dockHTML(tab) {
+  if (tab === 'coach' || !ready()) return '';
+  init();
+  load();
+  if (!C.dock) return `<button type="button" class="coach-dock" data-act="coach-dock" aria-label="Ask the coach about this page" title="Ask the coach about this page" data-testid="coach-dock">✦</button>`;
+  const msgs = C.messages.slice(-6);
+  const off = C.messages.length - msgs.length;
+  const body = msgs.length || C.busy
+    ? `${msgs.map((m, j) => messageHTML(m, off + j, off + j === C.messages.length - 1)).join('')}${C.busy ? `<div id="coach-live">${liveHTML()}</div>` : ''}`
+    : `<p class="muted small coach-drawer-empty">Ask about what you see here, for example: <button type="button" class="linkish" data-act="coach-starter" data-text="${esc(HINTS[tab] || 'Explain what I see on this page.')}">"${esc(HINTS[tab] || 'Explain what I see on this page.')}"</button></p>`;
+  return `<aside class="coach-drawer" data-testid="coach-drawer" aria-label="AI coach">
+    <header class="coach-drawer-h"><span class="coach-ava" aria-hidden="true">✦</span><span class="coach-drawer-t"><b>Coach</b><small>knows you are on ${esc(pageName(tab))}</small></span><button type="button" class="icon-btn" data-act="coach-open" aria-label="Open the full chat" title="Open the full chat">⤢</button><button type="button" class="icon-btn" data-act="coach-dock-x" aria-label="Close" title="Close (Esc)">✕</button></header>
+    <div class="coach-log" id="coach-log" aria-live="polite"><div class="coach-inner">${body}</div></div>
+    <div class="coach-compose">
+      ${C.error ? `<p class="coach-err" role="alert">${esc(C.error)}</p>` : ''}${chooseHTML()}${imgChipHTML()}
+      <form class="coach-form" data-coach-form>${attachHTML()}<textarea id="coach-input" rows="1" placeholder="Ask about this page…" data-testid="coach-input" ${C.busy ? 'disabled' : ''}>${esc(C.draft)}</textarea><button type="submit" class="btn primary coach-send${C.busy ? ' busy' : ''}" ${C.busy ? 'disabled' : ''} aria-label="Send">➤</button></form>
+    </div>
+  </aside>`;
+}
+const WHY = {
+  safe: ['Why is Safe to spend what it is?', 'Explain my "Safe to spend today" step by step, from wealth_snapshot: which money counts as spending money, the bills kept back until payday, this month\'s savings still to move, the days left, and whether my spending limit decides it. Under 120 words, plain words, the biggest factor first. End with suggest_replies.'],
+  kept: ['How did I get to what I kept this month?', 'Explain what I kept this month (income minus spending, the personal side): show the month card, then in under 120 words what raised it and what pulled it down most, against last month. End with suggest_replies.'],
+  spent: ['Where did this month\'s spending go?', 'Explain where my spending went this month: show the categories card, then in under 100 words the 2 biggest drivers and one thing to cut. End with suggest_replies.'],
+};
+/** Opens the coach beside this page with a question already asked (Why?, Home steps). */
+function askHere(prompt, label) {
+  if (!ready()) { location.hash = '#coach'; return; }
+  C.dock = ctx.ui.tab !== 'coach';
+  newChat();
+  ask(prompt, label);
 }
 
 // The ✦ next to an answer: green for good news, amber for a warning, red when over the limit.
@@ -342,6 +531,7 @@ let autoRunning = false;
 async function runAuto() {
   const p = prefs();
   if (autoRunning || ctx.DEMO || !p.on || p.auto === false || C.busy || ctx.state._sealed || !route(p.provider)) return;
+  if (P.budgetState(AI.spendIn(ctx.state, today().slice(0, 7)).usd, p.budget).over) return; // over your AI budget: no reviews by itself
   const meta = ctx.state.meta.ai || {};
   const due = AI.autoDue(ctx.state, today(), meta);
   if (!due) return;
@@ -444,7 +634,7 @@ export function cardHTML(c0, key = '', opt = {}) {
   const c = { ...c0, ...(C.cardOpt[key] || {}) };
   let d;
   try { d = AI.cardData(ctx.state, c, today()); } catch { return ''; }
-  const ICON = { month: '📅', categories: '🧺', trend: '📈', records: '🧾', goals: '🎯', plan: '🧭' };
+  const ICON = { month: '📅', categories: '🧺', trend: '📈', records: '🧾', goals: '🎯', plan: '🧭', afford: '🛒', whatif: '🎛️', payday: '💸' };
   const cur = today().slice(0, 7);
   // ‹ › on month cards, 3 / 6 / 12 on the trend: the card changes right here.
   const nav = (c.kind === 'month' || c.kind === 'categories') && d.month ? `<span class="coach-card-nav"><button type="button" data-act="coach-card-month" data-k="${esc(key)}" data-m="${esc(addMonths(d.month, -1))}" aria-label="Month before">‹</button><button type="button" data-act="coach-card-month" data-k="${esc(key)}" data-m="${esc(addMonths(d.month, 1))}" aria-label="Month after" ${d.month >= cur ? 'disabled' : ''}>›</button></span>` : '';
@@ -493,8 +683,57 @@ export function cardHTML(c0, key = '', opt = {}) {
   if (c.kind === 'goals') {
     return `<div class="coach-card" data-testid="coach-card">${title('Your goals')}<div class="coach-goals">${d.goals.map((g) => `<div class="coach-goal"><span>${esc(g.emoji)} ${esc(g.name)}${g.done ? ' ✓' : ''}</span><span class="coach-bar-t"><i style="--w:${Math.min(100, pct(g.saved, g.target))}%"></i></span><small>${esc(fm(g.saved))} of ${esc(fm(g.target))} · ${pct(g.saved, g.target)}%</small>${whatIfHTML(g)}</div>`).join('') || '<p class="muted small">No goals yet.</p>'}</div>${src(d.goals.some((g) => !g.done && g.target > g.saved) ? 'drag to see when you\'d get there' : '')}</div>`;
   }
+  if (c.kind === 'afford') {
+    // Yes or no, what it does to Safe to spend and your goals, and three ways to pay.
+    const ways = [
+      ['Pay now', d.verdict],
+      ['Save for it', `${fm(Math.ceil(d.price / 4 / 100) * 100)} a week for 4 weeks`],
+      ['Spread it', `${fm(Math.ceil(d.price / 3 / 100) * 100)} a month for 3 months`],
+    ];
+    return `<div class="coach-card coach-afford tone-${esc(d.tone)}" data-testid="coach-card">${title(`Can you afford ${fm(d.price)}?`)}
+      <p class="coach-afford-v">${d.tone === 'ok' ? '✅' : d.tone === 'warn' ? '🟡' : '⛔'} <b>${esc(d.verdict)}</b></p>
+      <div class="coach-tiles"><div class="coach-tile"><span>Safe to spend a day now</span><b>${big(d.safeBefore, 'sb')}</b></div><div class="coach-tile"><span>After buying it</span><b class="${d.safeAfter < d.safeBefore ? 'expense' : ''}">${big(d.safeAfter, 'sa')}</b></div><div class="coach-tile"><span>Left at the month's end</span><b class="${d.endLeft < 0 ? 'expense' : ''}">${big(d.endLeft, 'el')}</b></div></div>
+      ${d.goals.length ? `<p class="coach-card-sub">Goals move later</p><ul class="coach-afford-goals">${d.goals.map((g) => `<li>${esc(g.emoji)} ${esc(g.name)}: about <b>${g.weeks} week${g.weeks === 1 ? '' : 's'}</b> later</li>`).join('')}</ul>` : ''}
+      ${d.overLimit ? `<p class="coach-warn">It goes ${esc(fm(d.overLimit))} over your spending limit.</p>` : ''}
+      <p class="coach-card-sub">Three ways to pay</p><div class="coach-ways">${ways.map(([k, v]) => `<div class="coach-way"><b>${esc(k)}</b><span>${esc(v)}</span></div>`).join('')}</div>
+      ${src(d.when ? esc(d.when) : 'nothing is bought or saved')}</div>`;
+  }
+  if (c.kind === 'whatif') {
+    // Sliders change the month's end right here; nothing is saved.
+    return `<div class="coach-card coach-wim" data-wim="${esc(key)}" data-testid="coach-card">${title(`What if · ${monthName(d.month)}`)}
+      <div class="coach-tiles"><div class="coach-tile"><span>Kept at this pace</span><b class="${d.keptBase >= 0 ? 'income' : 'expense'}">${esc(fm(d.keptBase))}</b></div><div class="coach-tile"><span>Kept with your changes</span><b class="${d.kept >= 0 ? 'income' : 'expense'}" data-wim-kept>${esc(fm(d.kept))}</b></div></div>
+      <div class="coach-wim-rows">${d.rows.map((r) => `<label class="coach-wim-row"><span class="coach-wim-l">${esc(r.name)} <small>${esc(fm(r.pace))} at this pace</small></span><input type="range" min="0" max="50" step="5" value="${r.cut}" data-wim-cat="${esc(r.id)}" aria-label="Spend less on ${esc(r.name)}, percent"><b data-wim-v="${esc(r.id)}">${r.cut ? `−${r.cut}%` : 'as now'}</b></label>`).join('') || '<p class="muted small">No everyday spending yet this month.</p>'}
+        <label class="coach-wim-row"><span class="coach-wim-l">More income <small>this month</small></span><input type="range" min="0" max="1000000" step="10000" value="${d.extra}" data-wim-extra aria-label="Extra income this month"><b data-wim-x>${d.extra ? `+${esc(fm(d.extra))}` : 'none'}</b></label></div>
+      ${src('drag: nothing is saved')}</div>`;
+  }
+  if (c.kind === 'payday') {
+    if (!d.parts) return `<div class="coach-card" data-testid="coach-card">${title('Payday plan')}<p class="muted small">No big income in the last 3 days.</p></div>`;
+    const colors = { bills: 'var(--expense)', savings: 'var(--income)', buffer: 'var(--accent)', spending: 'var(--text-2, var(--muted))' };
+    return `<div class="coach-card coach-payday" data-testid="coach-card">${title(`Payday plan · ${fm(d.amount)}`)}
+      <div class="coach-split" role="img" aria-label="How the money is split">${d.parts.map((x) => `<i style="flex:${x.amount};background:${colors[x.key]}" title="${esc(x.label)}"></i>`).join('')}</div>
+      <ul class="coach-split-l">${d.parts.map((x) => `<li><i style="background:${colors[x.key]}"></i><span>${esc(x.label)}</span><b>${esc(fm(x.amount))}</b><small>${pct(x.amount, d.amount)}%</small></li>`).join('')}</ul>
+      ${src(`${esc(d.note)} · ${esc(d.date)}${d.payday ? ` · next income ${esc(d.payday)}` : ''}`)}</div>`;
+  }
   if (c.kind === 'plan') return plansHTML(true);
   return '';
+}
+
+// The what-if card's sliders: the month's end moves as you drag (nothing is saved).
+function wimInput(el) {
+  const card = el.closest('[data-wim]');
+  if (!card) return false;
+  const key = card.dataset.wim;
+  const cuts = {};
+  for (const r of card.querySelectorAll('[data-wim-cat]')) cuts[r.dataset.wimCat] = Number(r.value) || 0;
+  const extra = Number(card.querySelector('[data-wim-extra]')?.value) || 0;
+  C.cardOpt[key] = { ...(C.cardOpt[key] || {}), cuts, extra };
+  const d = P.whatIfMonth(ctx.state, today(), { cuts, extra });
+  const k = card.querySelector('[data-wim-kept]');
+  if (k) { k.textContent = fm(d.kept); k.className = d.kept >= 0 ? 'income' : 'expense'; }
+  for (const r of card.querySelectorAll('[data-wim-v]')) { const v = cuts[r.dataset.wimV] || 0; r.textContent = v ? `−${v}%` : 'as now'; }
+  const x = card.querySelector('[data-wim-x]');
+  if (x) x.textContent = extra ? `+${fm(extra)}` : 'none';
+  return true;
 }
 
 // What if you saved X a month: drag, and the finish month moves (nothing is saved).
@@ -562,7 +801,8 @@ function messageHTML(m, i, last) {
     const lastYou = !C.busy && C.messages.slice(i + 1).every((x) => x.who !== 'you');
     return `<div class="coach-you-row" id="coach-m-${i}">${lastYou ? `<button type="button" class="coach-edit" data-act="coach-edit" data-i="${i}" aria-label="Edit your question" title="Edit and ask again">✎</button>` : ''}<div class="coach-msg you"${when ? ` title="${esc(when)}"` : ''}><p>${esc(m.text)}</p></div></div>`;
   }
-  const long = m.text.length > 1100 && !m.open;
+  const fold = foldHTML(m);
+  const long = !fold && m.text.length > 1100 && !m.open;
   const cards = (m.cards || []).map((c, k) => cardHTML(c, `${i}.${k}`)).join('');
   const props = C.proposals.filter((x) => x.turn === i);
   const warn = m.unchecked?.length ? `<p class="coach-warn" data-testid="coach-unchecked">⚠ Not found in your records: ${m.unchecked.map(esc).join(', ')}. They may be suggestions or estimates: check before you act.</p>` : '';
@@ -577,10 +817,18 @@ function messageHTML(m, i, last) {
       ${m.used ? `<span class="coach-info" tabindex="0" aria-label="Details: time, tokens, cost, model" title="${esc(AI.usd(m.used.cost || 0))}${when ? ` · ${esc(when)}` : ''}">ⓘ<span class="coach-info-pop">${usedLine(m.used)}</span></span>` : ''}</div>`;
   const steps = m.steps?.length ? `<details class="coach-did"><summary>${m.steps.length} step${m.steps.length === 1 ? '' : 's'}: ${esc(m.steps.slice(0, 3).join(' · '))}${m.steps.length > 3 ? '…' : ''}</summary><ul>${m.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>` : '';
   return `<div class="coach-row" id="coach-m-${i}"><span class="coach-ava${m.mood ? ` mood-${m.mood}` : ''}" aria-hidden="true" title="${{ good: 'Good news', warn: 'Worth a look', bad: 'Over your limit' }[m.mood] || ''}">✦</span><div class="coach-turn${m.fresh ? ' fresh' : ''}"${m.at ? ` data-at="${m.at}"` : ''}>${steps}
-    <div class="coach-msg coach${long ? ' long' : ''}">${mdLite(m.text)}${long ? `<button type="button" class="coach-more" data-act="coach-open-msg" data-i="${i}">Show all</button>` : ''}</div>
+    <div class="coach-msg coach${long ? ' long' : ''}">${fold || mdLite(m.text)}${long ? `<button type="button" class="coach-more" data-act="coach-open-msg" data-i="${i}">Show all</button>` : ''}</div>
     ${warn}${cards ? `<div class="coach-cards">${cards}</div>` : ''}
     ${props.length ? `<div class="coach-pblock" data-testid="coach-proposals"><h3 class="coach-sec-h">Waiting for your OK <span class="coach-count">${props.length}</span></h3><ul class="coach-list">${props.map(proposalHTML).join('')}</ul>${props.length > 1 ? `<div class="btns"><button type="button" class="btn sm" data-act="coach-accept-all" data-turn="${i}">Accept all</button><button type="button" class="btn sm" data-act="coach-reject-all" data-turn="${i}">Reject all</button></div>` : ''}</div>` : ''}
     ${acts}${replies}</div></div>`;
+}
+
+// Short answer first: a long answer that opens with one bold line shows that line; the rest folds.
+function foldHTML(m) {
+  const t = String(m.text || '');
+  const cut = t.indexOf('\n\n');
+  if (t.length < 520 || cut < 0 || cut > 280 || !/^\s*\*\*/.test(t)) return '';
+  return `${mdLite(t.slice(0, cut))}<details class="coach-fold"><summary>Read all</summary>${mdLite(t.slice(cut + 2))}</details>`;
 }
 
 function questionsNow() {
@@ -741,6 +989,8 @@ export function setupCard(opt = {}) {
     ${keyRow}
     <p class="muted small">Get a key: ${esc(prov.keyHint)}.</p>
     <label class="motion-setting"><span><b>Reviews by itself</b><small>A weekly review, a month review in the first week and a warning near your spending limit, written with the cheapest model (about $0.01 each) into a chat of its own${'' } and sent to Telegram if your bot is linked.</small></span><input type="checkbox" data-coach="auto" ${p.auto !== false ? 'checked' : ''} aria-label="Reviews by itself" data-testid="coach-auto"></label>
+    <label class="field coach-budget"><span>Monthly AI budget in US$ (empty = no budget)</span><input type="number" min="0" step="0.5" inputmode="decimal" data-coach="budget" value="${p.budget || ''}" placeholder="e.g. 3" aria-label="Monthly AI budget in US dollars" data-testid="coach-budget"></label>
+    <p class="muted small">At 80% Auto switches to the cheapest model; past it, the coach asks before each question and stops reviewing by itself.${p.budget ? ` This month: <b>${esc(AI.usd(AI.spendIn(ctx.state, today().slice(0, 7)).usd))}</b> of ${esc(AI.usd(p.budget))}.` : ''}</p>
     <div class="coach-now"><span>Memory: <b>${AI.coachNotes(ctx.state).length} fact${AI.coachNotes(ctx.state).length === 1 ? '' : 's'}</b></span><button type="button" class="btn sm" data-act="coach-memory" data-testid="coach-memory-btn">See and edit…</button></div>
     ${spendTable()}
     ${C.messages.length || C.chats.length ? '<div class="btns"><button type="button" class="btn sm" data-act="coach-clear">Delete all chats on this device</button></div>' : ''}
@@ -966,6 +1216,9 @@ const COMMANDS = [
   { c: '/review', d: 'Review my month so far', prompt: 'Review my month so far: what went well, what didn\'t, and one thing to do this week.' },
   { c: '/plan', d: 'Make me a plan for…', fill: 'Make me a plan with steps for ' },
   { c: '/afford', d: 'Can I afford…', fill: 'Can I afford ' },
+  { c: '/whatif', d: 'What if I spent less…', prompt: 'What if I spent less this month? Show the whatif card and tell me which cut matters most.' },
+  { c: '/payday', d: 'Plan the money that came in', prompt: 'Money just came in. Show the payday card and propose moving the savings part.' },
+  { c: '/receipt', d: 'Read a receipt photo', run: 'receipt' },
   { c: '/limit', d: 'My spending limit', prompt: 'How am I doing against my spending limit, and what should my limit be?' },
   { c: '/goal', d: 'Check my goals', prompt: 'Look at my goals: which is on track, which isn\'t, and what to change.' },
   { c: '/recap', d: 'Last month in a few lines', prompt: 'Give me last month\'s recap in a few lines, with a card.' },
@@ -992,6 +1245,7 @@ function runSlash(c) {
   if (x.fill) { C.draft = x.fill; if (input) { input.value = x.fill; input.focus(); input.setSelectionRange(x.fill.length, x.fill.length); } return; }
   if (input) input.value = '';
   C.draft = '';
+  if (x.run === 'receipt') { if (input) input.value = ''; C.draft = ''; document.getElementById('coach-file')?.click(); return; }
   if (x.run === 'new') { newChat(); ctx.render(); setTimeout(() => document.getElementById('coach-input')?.focus(), 0); return; }
   if (x.run === 'memory') { openMemory(); return; }
   if (x.run === 'focus') { C.focus = !C.focus; ctx.render(); return; }
@@ -1021,8 +1275,9 @@ function view() {
       <header class="coach-bar">
         <button type="button" class="icon-btn coach-list-btn" data-act="coach-list" aria-label="Your chats">☰</button>
         <h1 class="coach-title">${esc(C.title || 'New chat')}</h1>
-        <div class="coach-bar-r">${qsBtn}${modelBtn}<button type="button" class="icon-btn coach-focus-btn${C.focus ? ' on' : ''}" data-act="coach-focus" aria-label="${C.focus ? 'Leave focus mode' : 'Focus mode'}" title="${C.focus ? 'Leave focus mode (F or Esc)' : 'Focus mode (F)'}" data-testid="coach-focus">${C.focus ? '⤡' : '⤢'}</button><button type="button" class="icon-btn" data-act="coach-new" aria-label="New chat" title="New chat">＋</button></div>
+        <div class="coach-bar-r">${qsBtn}${modelBtn}<button type="button" class="icon-btn coach-focus-btn${C.focus ? ' on' : ''}" data-act="coach-focus" aria-label="${C.focus ? 'Leave focus mode' : 'Focus mode'}" title="${C.focus ? 'Leave focus mode (F or Esc)' : 'Focus mode (F)'}" data-testid="coach-focus">${C.focus ? '⤡' : '⤢'}</button>${C.messages.length ? '<button type="button" class="icon-btn" data-act="coach-export" aria-label="Copy or save this chat" title="Copy or save this chat" data-testid="coach-export">⤓</button>' : ''}<button type="button" class="icon-btn" data-act="coach-new" aria-label="New chat" title="New chat">＋</button></div>
       </header>
+      ${changesHTML()}
       ${pinBarHTML()}
       <div class="coach-log" id="coach-log" aria-live="polite"><div class="coach-inner">${log}</div></div>
       ${jumpHTML()}
@@ -1030,15 +1285,21 @@ function view() {
       <div class="coach-compose">
         ${C.error ? `<p class="coach-err" role="alert" data-testid="coach-error">${esc(C.error)}</p>` : ''}
         <div class="coach-slash" id="coach-slash" role="listbox" aria-label="Commands" hidden></div>
+        ${chooseHTML()}${imgChipHTML()}
         <form class="coach-form" data-coach-form>
-          <textarea id="coach-input" rows="1" placeholder="${inChat ? 'Reply to your coach…' : 'Ask about your money, or tell me what to change…'}" data-testid="coach-input" ${C.busy ? 'disabled' : ''}>${esc(C.draft)}</textarea>
+          ${attachHTML()}<textarea id="coach-input" rows="1" placeholder="${inChat ? 'Reply to your coach…' : 'Ask about your money, or tell me what to change…'}" data-testid="coach-input" ${C.busy ? 'disabled' : ''}>${esc(C.draft)}</textarea>
           <button type="submit" class="btn primary coach-send${C.busy ? ' busy' : ''}" ${C.busy ? 'disabled' : ''} data-testid="coach-send" aria-label="Send">➤</button>
         </form>
         <p class="coach-count-chars" id="coach-chars" hidden></p>
-        <p class="coach-foot">${ctx.DEMO ? 'Preview: example answers · ' : ''}It changes nothing until you tap Accept · Enter to send · Shift+Enter new line · ↑ picks a suggested reply</p>
+        <p class="coach-foot">${ctx.DEMO ? 'Preview: example answers · ' : ''}${budgetFoot()}It changes nothing until you tap Accept · Enter to send · Shift+Enter new line · ↑ picks a suggested reply</p>
       </div>
     </section>
   </div>`;
+}
+
+function budgetFoot() {
+  const b = P.budgetState(AI.spendIn(ctx.state, today().slice(0, 7)).usd, prefs().budget);
+  return b.warn ? `<b class="coach-budget-warn">${Math.round(b.share * 100)}% of your AI budget used</b> · ` : '';
 }
 
 // The settings (key, model, weekly questions) in a sheet, so the chat stays the page.
@@ -1098,7 +1359,34 @@ function answer(qid, a) {
 
 export function onClick(act, el) {
   if (!act.startsWith('coach-')) return false;
-  if (act === 'coach-open') { location.hash = '#coach'; return true; }
+  if (act === 'coach-open') { C.dock = false; location.hash = '#coach'; return true; }
+  if (act === 'coach-dock') { C.dock = true; ctx.render(); setTimeout(() => document.getElementById('coach-input')?.focus(), 0); return true; }
+  if (act === 'coach-dock-x') { C.dock = false; ctx.render(); return true; }
+  if (act === 'coach-why') { const w = WHY[el.dataset.what]; if (w) askHere(w[1], w[0]); return true; }
+  if (act === 'coach-ask') { askHere(el.dataset.prompt || '', el.dataset.label || ''); return true; }
+  if (act === 'coach-bill-cover') {
+    const b = P.billChecks(ctx.state, today()).find((x) => x.ruleId === el.dataset.rule && x.date === el.dataset.date);
+    if (!b?.from) { ctx.render(); return true; }
+    ctx.state.tx.push(P.coverTransfer(ctx.state, b, today()));
+    ctx.commit();
+    ctx.toast(`Moved ${formatMoney(b.short, b.currency)} from ${b.fromName} to ${b.accountName}`, 'Undo', ctx.undo);
+    return true;
+  }
+  if (act === 'coach-export') { openExport(); return true; }
+  if (act === 'coach-img-x') { C.image = null; ctx.render(); return true; }
+  if (act === 'coach-choose') { const c = C.choose; C.choose = null; if (c) ask(c.q, c.label, { model: el.dataset.m }); return true; }
+  if (act === 'coach-choose-x') { C.choose = null; ctx.render(); setTimeout(() => document.getElementById('coach-input')?.focus(), 0); return true; }
+  if (act === 'coach-undo-change') {
+    const x = changes().find((c) => c.id === el.dataset.id);
+    if (!x) return true;
+    P.revertChange(ctx.state, x.ch);
+    C.changes = changes().filter((c) => c.id !== x.id);
+    saveChanges();
+    tellModel(`(Owner undid: ${x.title}.)`);
+    ctx.commit();
+    ctx.toast(`Undone: ${x.title}`);
+    return true;
+  }
   if (act === 'coach-starter') { if (C.messages.length && !el.closest('.coach-msg')) newChat(); ask(el.dataset.text, el.dataset.label || ''); return true; }
   if (act === 'coach-new') { newChat(); ctx.render(); setTimeout(() => document.getElementById('coach-input')?.focus(), 0); return true; }
   if (act === 'coach-open-chat') { openChat(el.dataset.id); const c = C.chats.find((x) => x.id === el.dataset.id); if (c?.unread) { c.unread = false; keep(); paintNav(); } ctx.render(); scrollChat(); return true; }
@@ -1224,7 +1512,7 @@ export function onClick(act, el) {
   if (act === 'coach-accept') {
     const p = C.proposals.find((x) => x.id === el.dataset.id);
     if (!p) return true;
-    const text = applyOne(p);
+    const text = acceptTracked([p])[0] || '';
     keep();
     ctx.commit();
     if (text) { cheer(); ctx.toast(text, 'Undo', ctx.undo); tellModel(`(Owner accepted: ${p.title}.)`); }
@@ -1234,7 +1522,7 @@ export function onClick(act, el) {
     const turn = el.dataset.turn != null ? Number(el.dataset.turn) : null;
     const all = C.proposals.filter((x) => turn == null || x.turn === turn);
     if (all.length > 3) ctx.backupNow?.();
-    const done = all.map(applyOne).filter(Boolean).length;
+    const done = acceptTracked(all).length;
     keep();
     ctx.commit();
     if (done) { ctx.toast(`${done} change${done === 1 ? '' : 's'} applied`, 'Undo', ctx.undo); tellModel(`(Owner accepted all ${done} proposals.)`); }
@@ -1294,6 +1582,7 @@ export function onChange(el) {
   }
   const k = el?.dataset?.coach;
   if (!k) return false;
+  if (k === 'budget') { const v = Math.max(0, Math.round((Number(String(el.value).replace(',', '.')) || 0) * 100) / 100); setPrefs({ budget: v }); ctx.toast(v ? `AI budget: ${AI.usd(v)} a month` : 'No AI budget'); return true; }
   if (k === 'auto') { setPrefs({ auto: el.checked }); ctx.toast(el.checked ? 'The coach will write your reviews by itself' : 'Reviews only when you ask'); ctx.render(); return true; }
   if (k === 'on') { setPrefs({ on: el.checked }); paintNav(); ctx.toast(el.checked ? 'AI coach is on: find it in the sidebar' : 'AI coach is off'); }
   ctx.render();
@@ -1385,7 +1674,22 @@ export function init() {
   document.addEventListener('submit', (e) => {
     if (!e.target.closest?.('[data-coach-form]')) return;
     e.preventDefault();
-    ask(document.getElementById('coach-input')?.value || '');
+    ask(document.getElementById('coach-input')?.value || '', '', { choose: true });
+  });
+  document.addEventListener('change', (e) => { if (e.target?.id === 'coach-file') { attachImage(e.target.files?.[0]); e.target.value = ''; } });
+  document.addEventListener('paste', (e) => {
+    if (e.target?.id !== 'coach-input') return;
+    const f = [...(e.clipboardData?.files || [])].find((x) => /^image\//.test(x.type));
+    if (f) { e.preventDefault(); attachImage(f); }
+  });
+  document.addEventListener('dragover', (e) => { if (e.target?.closest?.('.coach-main, .coach-drawer') && [...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); });
+  document.addEventListener('drop', (e) => {
+    if (!e.target?.closest?.('.coach-main, .coach-drawer')) return;
+    const f = [...(e.dataTransfer?.files || [])].find((x) => /^image\//.test(x.type));
+    if (f) { e.preventDefault(); attachImage(f); }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && C.dock && ctx.ui.tab !== 'coach' && e.target?.closest?.('.coach-drawer')) { C.dock = false; ctx.render(); }
   });
   // ↑ from an empty box goes to the reply buttons; ←/→ move between them.
   document.addEventListener('keydown', (e) => {
@@ -1417,6 +1721,7 @@ export function init() {
     e.target.closest('form')?.requestSubmit();
   });
   document.addEventListener('input', (e) => {
+    if (e.target?.matches?.('[data-wim-cat], [data-wim-extra]')) { wimInput(e.target); return; }
     if (e.target?.id === 'coach-input') {
       C.draft = e.target.value;
       grow(e.target);

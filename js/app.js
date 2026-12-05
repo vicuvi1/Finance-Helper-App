@@ -761,7 +761,7 @@ function homeStrip(s, key) {
   return `<section class="m-strip" aria-label="${esc(monthLabel(key))}: your money">
     <div class="ms-cell"><span class="k">Came in for you</span><b class="${p.personalIncome > 0 ? 'income' : ''}">${countUp(p.personalIncome, 'm-in')}</b>${fxLine(p.personalIncome)}${inSub ? `<span class="work-time">${esc(inSub)}</span>` : ''}</div>
     <div class="ms-cell"><span class="k">You lived on</span><b class="${p.personalSpent ? 'expense' : ''}">${countUp(p.personalSpent, 'm-out')}</b>${fxLine(p.personalSpent)}${w ? `<span class="work-time" title="What it cost in your work time (Settings → Your hour)">≈ ${w} of your work</span>` : p.workCosts ? '<span class="work-time">work costs not included</span>' : ''}</div>
-    <div class="ms-cell"><span class="k">Kept</span><b>${countUp(p.kept, 'm-net')}</b>${fxLine(p.kept)}</div>
+    <div class="ms-cell"><span class="k">Kept${whyBtn('kept')}</span><b>${countUp(p.kept, 'm-net')}</b>${fxLine(p.kept)}</div>
     ${rate}
   </section>
   ${workLine(p)}`;
@@ -1085,7 +1085,7 @@ function safeCard(today) {
 
   return `<section class="card safe-hero sh-${tone}" aria-label="Safe to spend today">
     <div class="sh-main">
-      <div class="sh-k">Safe to spend today <span class="sh-chip">${statusLabel}</span></div>
+      <div class="sh-k">Safe to spend today <span class="sh-chip">${statusLabel}</span>${whyBtn('safe')}</div>
       <b class="sh-fig">${formatMoney(fig, '')}<small>${esc(cur)}</small></b>
       <div class="sh-meter" role="img" aria-label="${Math.round(used)}% of today's share spent"><i style="width:${used.toFixed(1)}%"></i></div>
       <p class="sh-sub">${sub}</p>
@@ -1111,7 +1111,7 @@ function quickRow() {
 // "Do this next": up to three things worth doing today (js/nextsteps.js).
 function stepsCard(today) {
   if (!state.tx.length) return '';
-  const steps = nextSteps(state, today, { hidden: state.meta.stepsHidden || {}, demo: DEMO });
+  const steps = nextSteps(state, today, { hidden: state.meta.stepsHidden || {}, demo: DEMO, coach: Coach.ready() });
   if (!steps.length) return '';
   const attrs = (x) => (x.go ? `data-go="${esc(x.go)}"` : `data-act="${esc(x.act)}"${Object.entries(x.data || {}).map(([k, val]) => ` data-${k}="${esc(String(val))}"`).join('')}`);
   return `<section class="steps" aria-label="Do this next">
@@ -1940,7 +1940,7 @@ function render({ enter = false } = {}) {
   // Today's weekday color, used to mark today everywhere.
   document.documentElement.style.setProperty('--today-c', `var(--dow${dowIndex(todayISO())})`);
   app.className = `app view-${ui.tab}`;
-  app.innerHTML = (SCREENS[ui.tab] || SCREENS.home).view();
+  app.innerHTML = (SCREENS[ui.tab] || SCREENS.home).view() + Coach.dockHTML(ui.tab);
   // Sections that share a sidebar item get tabs under their title.
   const group = SUB_TABS.find((g) => g.some((x) => x.tab === ui.tab));
   if (group) app.querySelector('header.top')?.insertAdjacentHTML('afterend', `<nav class="subtabs" aria-label="Sections">${group.map((x) => `<a href="#${x.tab}"${x.tab === ui.tab ? ' aria-current="page"' : ''}>${x.label}</a>`).join('')}</nav>`);
@@ -2928,6 +2928,9 @@ function toast(text, actionLabel, action) {
 }
 
 // ---------- Import / export ----------
+
+// "Why?" next to a figure: the coach opens beside the page, already explaining it.
+const whyBtn = (what) => (Coach.ready() ? `<button type="button" class="why-btn" data-act="coach-why" data-what="${what}" title="Ask the coach why" data-testid="why-${what}">Why?</button>` : '');
 
 function download(name, text, type) {
   if (DEMO) {

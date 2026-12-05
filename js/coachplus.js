@@ -166,10 +166,10 @@ export function estimateCost(modelId, { context = 0, history = 0, steps = 3, out
   const u = { input: history + 300 * steps, cacheWrite: context, cacheRead: context * Math.max(0, steps - 1) + history * Math.max(0, steps - 1), output: out * steps * 0.6 + 400 };
   return costOf(modelId, u);
 }
-/** A big job (a plan, a review, a year): worth showing the cost first. */
+/** A big job (a big plan, a deep review, a long message): worth showing the cost first. */
 export function bigJob(provider, text, { auto = true, model = '' } = {}) {
   const tier = auto ? (modelInfo(pickAuto(provider, text).model)?.tier || 0) : (modelInfo(model)?.tier || 0);
-  return tier >= 3 || String(text || '').length > 400;
+  return tier >= 4 || String(text || '').length > 400;
 }
 /** The cost on each listed model of a provider, priciest first. */
 export function costChoices(provider, sizes) {

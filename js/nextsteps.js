@@ -22,6 +22,7 @@ import { budgetAutoOn } from './budgetauto.js';
 import { isDue as checkinDue, checkinData } from './checkin.js';
 import { suggestBudgets } from './budgetsuggest.js';
 import { roundDue, dueSteps } from './ai.js';
+import { paydayPlan, spikes, billChecks } from './coachplus.js';
 
 const pctOf = (a, b) => (b > 0 ? Math.round((a / b) * 100) : 0);
 
@@ -56,7 +57,7 @@ export function verdict(state, today) {
   return { title, sub, tone };
 }
 
-export function nextSteps(state, today, { hidden = {}, max = 3, demo = false } = {}) {
+export function nextSteps(state, today, { hidden = {}, max = 3, demo = false, coach = false } = {}) {
   const fmt = (c) => formatMoney(c, state.settings.currency);
   const key = monthKey(today);
   const out = [];
@@ -199,6 +200,19 @@ export function nextSteps(state, today, { hidden = {}, max = 3, demo = false } =
   // 10d. A step of a plan you made with the coach is due: did you do it?
   const planDue = dueSteps(state, today)[0];
   if (planDue) add({ id: `plan:${planDue.step.id}`, level: 'do', icon: '🧭', title: `Plan step: ${planDue.step.text}`, text: `From "${planDue.plan.title}". Done? Tick it on the coach page, or ask the coach to re-plan.`, btn: 'Open coach', act: 'coach-open' });
+
+  // 10e. A bill is due in the next 2 days and its card holds less: move the gap in one tap.
+  for (const b of billChecks(state, today).slice(0, 1)) {
+    add({ id: `billcover:${b.ruleId}:${b.date}`, level: 'warn', icon: '⚠️', title: `${b.note} needs ${formatMoney(b.amount, b.currency)} ${b.date === today ? 'today' : `on ${shortDay(b.date)}`}`, text: `${b.accountName} has ${formatMoney(Math.max(0, b.has), b.currency)}.${b.from ? ` Move ${formatMoney(b.short, b.currency)} from ${b.fromName}?` : ' Top it up before it hits.'}`, btn: b.from ? `Move ${formatMoney(b.short, b.currency)}` : 'Open accounts', ...(b.from ? { act: 'coach-bill-cover', data: { rule: b.ruleId, date: b.date } } : { go: 'accounts' }) });
+  }
+
+  // 10f. With the coach: money just came in (plan it before it melts), or a category runs hot.
+  if (coach) {
+    const pay = paydayPlan(state, today);
+    if (pay) add({ id: `payday:${pay.id}`, level: 'do', icon: '💸', title: `${formatMoney(pay.amount)} came in: give it a plan`, text: 'Bills first, then savings, then what you live on. The coach splits it and you Accept.', btn: 'Plan it', act: 'coach-ask', data: { prompt: `Money just came in: ${formatMoney(pay.amount)} (${pay.note}, ${pay.date}). Show the payday card, explain the split in under 80 words, then propose_move_money for the savings part. End with suggest_replies.`, label: 'Plan the money that came in' } });
+    const hot = spikes(state, today)[0];
+    if (hot) add({ id: `spike:${hot.category}:${key}`, level: 'warn', icon: '🔥', title: `${hot.name} is ${hot.pct}% above your usual pace`, text: `${formatMoney(hot.spent)} so far against about ${formatMoney(hot.usual)} by this day. What happened?`, btn: 'Ask the coach', act: 'coach-ask', data: { prompt: `My ${hot.name} spending is ${hot.pct}% above my usual pace this month (${formatMoney(hot.spent)} so far, about ${formatMoney(hot.usual)} is usual by today). Show the records card for ${hot.name} this month, say in under 80 words what drove it, and offer a budget (propose_budget) or a spending limit. End with suggest_replies.`, label: `Why is ${hot.name} so high?` } });
+  }
 
   // 11. No backup for two weeks (the desktop app backs up by itself).
   const lastSafe = Math.max(state.meta?.lastBackup || 0, state.meta?.lastAutoBackup || 0, state.meta?.lastSync || 0);
