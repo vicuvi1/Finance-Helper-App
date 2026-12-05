@@ -1,18 +1,24 @@
-// The AI coach for the desktop app. Your Claude / Gemini API keys are encrypted with
+// The AI coach for the desktop app. Your Claude / Gemini / OpenRouter API keys are encrypted with
 // the operating system's key store (Electron safeStorage) in this device's app data
 // folder: never sent to the page, never synced, never written in plain text. The page
 // builds the request body (js/ai.js); this file adds the key and calls only
-// api.anthropic.com or generativelanguage.googleapis.com. Same rules as api/_ai.mjs.
+// api.anthropic.com, generativelanguage.googleapis.com or openrouter.ai. Same rules as api/_ai.mjs.
 
 const fs = require('node:fs');
 const path = require('node:path');
 
 const MODEL_RE = /^[a-z0-9][a-z0-9.\-]{1,60}$/;
+const OR_MODEL_RE = /^[a-z0-9][a-z0-9._-]{0,40}\/[a-z0-9][a-z0-9._:-]{0,80}$/; // company/model
 const MAX_BODY = 1_500_000;
-const PROVIDERS = ['claude', 'gemini'];
+const PROVIDERS = ['claude', 'gemini', 'openrouter'];
 
 function target(provider, model, key) {
-  if (!key || !MODEL_RE.test(String(model || ''))) return null;
+  if (!key) return null;
+  if (provider === 'openrouter') {
+    if (!OR_MODEL_RE.test(String(model || ''))) return null;
+    return { url: 'https://openrouter.ai/api/v1/chat/completions', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}`, 'x-title': 'Finance Helper' } };
+  }
+  if (!MODEL_RE.test(String(model || ''))) return null;
   if (provider === 'claude') {
     return { url: 'https://api.anthropic.com/v1/messages', headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2026-10-21', 'anthropic-beta': 'server-side-fallback-2026-07-01' } };
   }
@@ -35,7 +41,7 @@ function createAI({ app, net, safeStorage }) {
   return {
     status() {
       const k = read();
-      return { claude: !!k.claude, gemini: !!k.gemini };
+      return { claude: !!k.claude, gemini: !!k.gemini, openrouter: !!k.openrouter };
     },
     setKey(provider, key) {
       if (!PROVIDERS.includes(provider)) throw new Error('Unknown AI provider');
@@ -53,7 +59,7 @@ function createAI({ app, net, safeStorage }) {
     async call(provider, model, body) {
       const t = target(provider, model, read()[provider]);
       if (!t) return { status: 0, json: { error: { message: read()[provider] ? 'Unknown AI model' : 'No API key on this computer yet: add it in Settings → AI coach.' } } };
-      const text = JSON.stringify(provider === 'claude' ? { ...(body || {}), model } : (body || {}));
+      const text = JSON.stringify(provider === 'gemini' ? (body || {}) : { ...(body || {}), model });
       if (text.length > MAX_BODY) return { status: 413, json: { error: { message: 'This conversation is too long: start a new one.' } } };
       try {
         const r = await net.fetch(t.url, { method: 'POST', headers: { ...t.headers, 'user-agent': `FinanceHelper/${app.getVersion()}` }, body: text });

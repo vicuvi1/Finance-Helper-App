@@ -1,5 +1,5 @@
 // The AI coach's brain (pure, tested: tests/ai.test.js). No DOM, no network: the
-// screen (js/screens/coach.js) passes in `send`, which reaches Claude or Gemini
+// screen (js/screens/coach.js) passes in `send`, which reaches Claude, Gemini or OpenRouter
 // through the desktop app (key encrypted on the PC) or your own server (key in
 // Vercel). What lives here:
 //  - the coach's instructions (a strict personal-finance tutor that wants you rich);
@@ -20,7 +20,8 @@ import { evalAmount } from './money.js';
 
 // The models you can pick, with what each is good at for money work and its price per
 // million tokens in US dollars (input / output / cache read / cache write). Claude prices
-// are Anthropic's list prices; Gemini's are approximate (Google changes them often).
+// are Anthropic's list prices; Gemini's and OpenRouter's are approximate (they change often).
+// OpenRouter tells the exact cost of each answer itself, so its answers show that.
 export const MODELS = [
   { id: 'claude-fable-5-2', provider: 'claude', name: 'Claude Fable 5.2', tag: 'Smartest', tier: 4, effort: 'high',
     use: 'A big plan from zero (a year of saving, investing, buying a home), rethinking everything when life changed, a deep honest review of your money.',
@@ -38,7 +39,19 @@ export const MODELS = [
     use: 'Reviews, plans and checking records for mistakes.', not: 'Tiny jobs: slower and costlier than Flash.', speed: 'Quick', approx: true, price: { in: 1.25, out: 10, cacheRead: 0.31, cacheWrite: 1.25 } },
   { id: 'gemini-2.5-flash', provider: 'gemini', name: 'Gemini 2.5 Flash', tag: 'Fast and cheap', tier: 1, effort: 'low',
     use: 'Quick questions and small fixes.', not: 'Long plans and deep reviews.', speed: 'Fastest', approx: true, price: { in: 0.3, out: 2.5, cacheRead: 0.075, cacheWrite: 0.3 } },
+  // OpenRouter: one key for many AI companies. Any other model it has can be typed in the sheet.
+  { id: 'openai/gpt-5', provider: 'openrouter', name: 'GPT-5 (OpenAI)', tag: 'Smartest here', tier: 3, effort: 'high',
+    use: 'Plans, reviews and checking records for mistakes, if you want a second opinion next to Claude.', not: 'Tiny jobs: slower and costlier than the small ones.', speed: 'Quick', approx: true, price: { in: 1.25, out: 10, cacheRead: 0.125, cacheWrite: 1.25 } },
+  { id: 'x-ai/grok-4', provider: 'openrouter', name: 'Grok 4 (xAI)', tag: 'Another strong one', tier: 3, effort: 'high',
+    use: 'Reviews and advice from a different company\'s model.', not: 'Small questions: it costs more than GPT-5 mini.', speed: 'Slow', approx: true, price: { in: 3, out: 15, cacheRead: 0.75, cacheWrite: 3 } },
+  { id: 'openai/gpt-5-mini', provider: 'openrouter', name: 'GPT-5 mini (OpenAI)', tag: 'Good and cheap', tier: 2, effort: 'medium',
+    use: 'Everyday questions about one month or category, "can I afford this?".', not: 'A whole long-term plan.', speed: 'Quick', approx: true, price: { in: 0.25, out: 2, cacheRead: 0.025, cacheWrite: 0.25 } },
+  { id: 'deepseek/deepseek-chat-v3.1', provider: 'openrouter', name: 'DeepSeek V3.1', tag: 'Cheapest', tier: 1, effort: 'low',
+    use: 'Small fixes and quick look-ups for almost nothing.', not: 'Planning and advice: it makes more mistakes.', speed: 'Quick', approx: true, price: { in: 0.2, out: 0.8, cacheRead: 0.02, cacheWrite: 0.2 } },
 ];
+/** An OpenRouter model id: company/model, e.g. openai/gpt-5 or anthropic/claude-sonnet-4.5. */
+export const OR_MODEL_RE = /^[a-z0-9][a-z0-9._-]{0,40}\/[a-z0-9][a-z0-9._:-]{0,80}$/;
+export const GEMINI_MODEL_RE = /^gemini[a-z0-9.-]{1,60}$/;
 export const AUTO = 'auto';
 export const modelInfo = (id) => MODELS.find((m) => m.id === id) || null;
 export const modelsOf = (provider) => MODELS.filter((m) => m.provider === provider);
@@ -47,14 +60,19 @@ export const modelName = (id) => (id === AUTO ? 'Auto' : modelInfo(id)?.name || 
 export const PROVIDERS = {
   claude: { label: 'Claude', by: 'Anthropic', default: 'claude-opus-5-5', keyHint: 'console.anthropic.com → API keys (the Max plan does not include API use: the API has its own credits)' },
   gemini: { label: 'Gemini', by: 'Google', default: 'gemini-2.5-pro', keyHint: 'aistudio.google.com → Get API key' },
+  openrouter: { label: 'OpenRouter', by: 'Many companies', default: 'openai/gpt-5', keyHint: 'openrouter.ai → Keys (you pay OpenRouter; it shows the exact cost of each answer)' },
 };
+/** The server's setting (Vercel environment variable) that holds each provider's key. */
+export const KEY_ENV = { claude: 'ANTHROPIC_API_KEY', gemini: 'GEMINI_API_KEY', openrouter: 'OPENROUTER_API_KEY' };
+/** Whether this provider takes a model typed by name (not only the listed ones). */
+export const customOk = (provider, model) => (provider === 'gemini' ? GEMINI_MODEL_RE.test(model || '') : provider === 'openrouter' ? OR_MODEL_RE.test(model || '') : false);
 export const MAX_STEPS = 8; // model calls per question (each tool round is one)
 
 /** The coach's settings (device only: state.meta.ai). The API key is never here. */
 export function aiPrefs(state) {
   const p = { on: false, provider: 'claude', model: '', lastRoundAt: '', ...(state?.meta?.ai || {}) };
   if (!PROVIDERS[p.provider]) p.provider = 'claude';
-  const known = p.model === AUTO || modelsOf(p.provider).some((m) => m.id === p.model) || (p.provider === 'gemini' && /^gemini[a-z0-9.\-]*$/.test(p.model || ''));
+  const known = p.model === AUTO || modelsOf(p.provider).some((m) => m.id === p.model) || customOk(p.provider, p.model);
   if (!known) p.model = PROVIDERS[p.provider].default;
   return p;
 }
@@ -87,6 +105,11 @@ export function pickAuto(provider, text) {
 // ---------- What it cost ----------
 /** Tokens from one answer, the same shape for both providers. */
 export function usageOf(provider, json) {
+  if (provider === 'openrouter') {
+    const u = json?.usage || {};
+    const cached = u.prompt_tokens_details?.cached_tokens || 0;
+    return { input: Math.max(0, (u.prompt_tokens || 0) - cached), cacheRead: cached, cacheWrite: 0, output: u.completion_tokens || 0 };
+  }
   if (provider === 'gemini') {
     const u = json?.usageMetadata || {};
     const cached = u.cachedContentTokenCount || 0;
@@ -224,6 +247,7 @@ const TOOL = Object.fromEntries(TOOLS.map((t) => [t.name, t]));
 /** Tool definitions in each provider's shape. */
 export function toolDefs(provider) {
   // Gemini refuses an object with no properties: those tools simply take no parameters.
+  if (provider === 'openrouter') return TOOLS.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.schema } }));
   if (provider === 'gemini') return [{ functionDeclarations: TOOLS.map((t) => ({ name: t.name, description: t.description, ...(Object.keys(t.schema.properties).length ? { parameters: t.schema } : {}) })) }];
   return TOOLS.map((t) => ({ name: t.name, description: t.description, input_schema: t.schema }));
 }
@@ -446,6 +470,16 @@ export function runReadTool(state, name, input = {}, today) {
 // The page builds the body; the desktop app or the server adds the address and the key.
 
 export function requestBody(provider, { model, system, context, history, effort = 'high' }) {
+  if (provider === 'openrouter') {
+    return {
+      model,
+      max_tokens: 16000,
+      messages: [{ role: 'system', content: context ? `${system}\n\n${context}` : system }, ...history],
+      tools: toolDefs('openrouter'),
+      reasoning: { effort },
+      usage: { include: true }, // OpenRouter adds the exact cost of the answer
+    };
+  }
   if (provider === 'gemini') {
     return { systemInstruction: { parts: [{ text: system }, ...(context ? [{ text: context }] : [])] }, contents: [...history], tools: toolDefs('gemini') };
   }
@@ -463,10 +497,25 @@ export function requestBody(provider, { model, system, context, history, effort 
   };
 }
 
-export const userMessage = (provider, text) => (provider === 'gemini' ? { role: 'user', parts: [{ text }] } : { role: 'user', content: [{ type: 'text', text }] });
+export const userMessage = (provider, text) => (provider === 'gemini' ? { role: 'user', parts: [{ text }] } : provider === 'openrouter' ? { role: 'user', content: text } : { role: 'user', content: [{ type: 'text', text }] });
+
+const parseArgs = (s) => {
+  if (s && typeof s === 'object') return s;
+  try { const v = JSON.parse(s || '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; }
+};
 
 /** A provider's answer, in one shape: { text, calls: [{id, name, input}], message (append as is), stop }. */
 export function readResponse(provider, json) {
+  if (provider === 'openrouter') {
+    const ch = json?.choices?.[0];
+    const msg = ch?.message || { role: 'assistant', content: '' };
+    const calls = (msg.tool_calls || []).map((c) => ({ id: c.id, name: c.function?.name, input: parseArgs(c.function?.arguments) }));
+    const text = String(msg.content || '').trim();
+    const fin = ch?.finish_reason;
+    const stop = fin === 'content_filter' ? 'refusal' : calls.length ? 'tool' : fin === 'length' ? 'max' : 'end';
+    const cost = Number(json?.usage?.cost);
+    return { text, calls, message: { ...msg, role: 'assistant', content: msg.content ?? '' }, stop, usage: usageOf('openrouter', json), served: json?.model || '', ...(Number.isFinite(cost) ? { cost } : {}) };
+  }
   if (provider === 'gemini') {
     const cand = json?.candidates?.[0];
     const parts = cand?.content?.parts || [];
@@ -482,7 +531,9 @@ export function readResponse(provider, json) {
   return { text, calls, message: { role: 'assistant', content }, stop, usage: usageOf('claude', json), served: json?.model || '' };
 }
 
+/** The tool answers to send back: one message (Claude, Gemini) or a list of them (OpenRouter). */
 export function toolResults(provider, results) {
+  if (provider === 'openrouter') return results.map((r) => ({ role: 'tool', tool_call_id: r.id, content: JSON.stringify(r.output) }));
   if (provider === 'gemini') return { role: 'user', parts: results.map((r) => ({ functionResponse: { name: r.name, response: { result: r.output } } })) };
   return { role: 'user', content: results.map((r) => ({ type: 'tool_result', tool_use_id: r.id, content: JSON.stringify(r.output), ...(r.error ? { is_error: true } : {}) })) };
 }
@@ -497,6 +548,7 @@ export async function runTurn({ state, today, provider, model, effort, history =
   let usage = { ...ZERO_USAGE };
   let cost = 0;
   let served = model;
+  let exact = provider === 'openrouter'; // every step's cost came from OpenRouter itself
   const h = [...history, userMessage(provider, text)];
   const system = systemPrompt(state, today);
   const context = dataContext(state, today);
@@ -510,7 +562,9 @@ export async function runTurn({ state, today, provider, model, effort, history =
     const by = modelInfo(r.served) ? r.served : model;
     if (by !== model) served = by;
     usage = addUsage(usage, r.usage || ZERO_USAGE);
-    cost += costOf(by, r.usage);
+    // OpenRouter says what the answer cost; otherwise it is worked out from the price list.
+    if (r.cost == null) exact = false;
+    cost += r.cost ?? costOf(by, r.usage);
     h.push(r.message);
     if (r.text) said.push(r.text);
     stop = r.stop;
@@ -535,15 +589,16 @@ export async function runTurn({ state, today, provider, model, effort, history =
         return { id: c.id, name: c.name, output: { error: String(e?.message || e) }, error: true };
       }
     });
-    h.push(toolResults(provider, results));
+    const back = toolResults(provider, results);
+    if (Array.isArray(back)) h.push(...back); else h.push(back);
     if (step === maxSteps - 1) stop = 'steps';
   }
   let out = said.join('\n\n');
   if (stop === 'refusal') out = out || 'The AI declined to answer this one. Try asking it another way.';
   if (stop === 'steps' && !out) out = 'That took too many steps. Ask a narrower question.';
   // A conversation must end on the model's turn for the next question; a cut-off tool round is dropped.
-  while (h.length && h.at(-1).role === 'user') h.pop();
-  return { history: h, text: out, proposals, questions, stop, usage, cost, ms: now() - t0, model: served };
+  while (h.length && (h.at(-1).role === 'user' || h.at(-1).role === 'tool')) h.pop();
+  return { history: h, text: out, proposals, questions, stop, usage, cost, exact, ms: now() - t0, model: served };
 }
 
 // ---------- Questions about your records ("Was this real?") ----------

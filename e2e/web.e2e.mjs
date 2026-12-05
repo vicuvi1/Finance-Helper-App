@@ -727,9 +727,10 @@ test('AI coach: off until turned on; asks, proposes a change that waits for Acce
     let n = 0;
     globalThis.__aiCalls = [];
     window.desktop = { ai: {
-      status: async () => ({ claude: true, gemini: false }),
+      status: async () => ({ claude: true, gemini: false, openrouter: true }),
       call: async (provider, model, body) => {
         globalThis.__aiCalls.push({ provider, model, body });
+        if (provider === 'openrouter') return { status: 200, json: { model, usage: { prompt_tokens: 9000, completion_tokens: 120, cost: 0.0042 }, choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: 'OpenRouter here: keep going.' } }] } };
         const id = JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).tx.find((t) => t.note === 'e2e made-up shop').id;
         n++;
         if (n === 1) return { status: 200, json: { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'u1', name: 'find_records', input: { text: 'shop' } }] } };
@@ -770,6 +771,21 @@ test('AI coach: off until turned on; asks, proposes a change that waits for Acce
   // The duplicate question: "both real" stops it being asked.
   await page.click('[data-act="coach-answer"][data-a="notdupe"]');
   await page.waitForFunction(() => !/logged twice/.test(document.querySelector('[data-testid="coach-questions"]').textContent));
+  // OpenRouter tab: type any company/model; the cost under the answer is OpenRouter's own.
+  await page.click('[data-testid="coach-model-btn"]');
+  await page.click('.sheet [data-act="coach-prov"][data-prov="openrouter"]');
+  await page.waitForSelector('[data-testid="coach-model-openai/gpt-5-mini"]');
+  await page.fill('[data-testid="coach-custom-model"]', 'mistralai/mistral-large');
+  await page.click('[data-testid="coach-pick-custom"]');
+  await page.waitForFunction(() => /OpenRouter · mistralai\/mistral-large/.test(document.querySelector('[data-testid="coach-model-btn"]').textContent));
+  await page.fill('[data-testid="coach-input"]', 'How am I doing?');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => /OpenRouter here/.test(document.querySelector('[data-testid="coach-chat"]').textContent));
+  const used = await page.$$eval('[data-testid="coach-used"]', (els) => els.at(-1).textContent);
+  assert.match(used, /\$0\.004[\s\S]*mistralai\/mistral-large/);
+  const orCall = (await page.evaluate(() => globalThis.__aiCalls)).at(-1);
+  assert.equal(orCall.provider, 'openrouter');
+  assert.equal(orCall.body.messages[0].role, 'system');
   assert.deepEqual(errors, []);
   await context.close();
 });

@@ -37,3 +37,18 @@ test('the call sends the asked model, refuses huge bodies, passes errors through
   assert.equal(bad.status, 401);
   assert.equal(bad.json.error.message, 'nope');
 });
+
+test('OpenRouter: its one host, company/model names, the key as a Bearer token', async () => {
+  const t = target('openrouter', 'openai/gpt-5', 'sk-or-x');
+  assert.equal(t.url, 'https://openrouter.ai/api/v1/chat/completions');
+  assert.equal(t.headers.authorization, 'Bearer sk-or-x');
+  assert.equal(target('openrouter', 'gpt-5', 'k'), null);
+  assert.equal(target('openrouter', 'a/b c', 'k'), null);
+  assert.equal(target('openrouter', 'openai/gpt-5', ''), null);
+  assert.deepEqual(desktopTarget('openrouter', 'openai/gpt-5', 'k'), target('openrouter', 'openai/gpt-5', 'k'));
+  assert.equal(keyFor('openrouter', { OPENROUTER_API_KEY: ' o ' }), 'o');
+  let seen;
+  const fake = async (url, init) => { seen = { url, init }; return { status: 200, text: async () => '{"choices":[]}' }; };
+  await callProvider('openrouter', 'openai/gpt-5-mini', { model: 'x-ai/grok-4', messages: [] }, 'k', fake);
+  assert.equal(JSON.parse(seen.init.body).model, 'openai/gpt-5-mini');
+});

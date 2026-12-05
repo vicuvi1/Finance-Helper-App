@@ -277,3 +277,56 @@ test('a turn reports time, tokens, cost and the model that answered', async () =
   assert.equal(r.model, 'claude-opus-5-5');
   assert.equal(sent[0].output_config.effort, 'medium');
 });
+
+test('OpenRouter: one key for many companies, OpenAI-style messages, exact cost from OpenRouter', async () => {
+  // Model names: company/model; any listed or typed one is kept.
+  assert.equal(AI.aiPrefs({ meta: { ai: { provider: 'openrouter', model: 'mistralai/mistral-large' } } }).model, 'mistralai/mistral-large');
+  assert.equal(AI.aiPrefs({ meta: { ai: { provider: 'openrouter', model: 'no slash' } } }).model, 'openai/gpt-5');
+  assert.equal(AI.customOk('openrouter', 'openai/gpt-5'), true);
+  assert.equal(AI.customOk('openrouter', '../x'), false);
+  assert.equal(AI.pickAuto('openrouter', 'Make me a 5 year plan to buy an apartment').model, 'openai/gpt-5');
+  assert.equal(AI.pickAuto('openrouter', 'add 50 coffee').model, 'deepseek/deepseek-chat-v3.1');
+  assert.equal(AI.pickAuto('openrouter', 'what did I spend on food today?').model, 'openai/gpt-5-mini');
+
+  const body = AI.requestBody('openrouter', { model: 'openai/gpt-5', system: 'S', context: 'C', history: [AI.userMessage('openrouter', 'hi')], effort: 'medium' });
+  assert.equal(body.messages[0].role, 'system');
+  assert.match(body.messages[0].content, /^S\n\nC$/);
+  assert.deepEqual(body.messages[1], { role: 'user', content: 'hi' });
+  assert.deepEqual(body.usage, { include: true });
+  assert.deepEqual(body.reasoning, { effort: 'medium' });
+  assert.equal(body.tools[0].type, 'function');
+  assert.ok(body.tools.every((t) => t.function.name && t.function.parameters?.type === 'object'));
+
+  const s = sample();
+  const before = JSON.stringify(s);
+  const replies = [
+    { model: 'openai/gpt-5', usage: { prompt_tokens: 5000, completion_tokens: 200, prompt_tokens_details: { cached_tokens: 3000 }, cost: 0.0031 },
+      choices: [{ finish_reason: 'tool_calls', message: { role: 'assistant', content: '', tool_calls: [
+        { id: 'c1', type: 'function', function: { name: 'month_summary', arguments: '{"month":"2026-11"}' } },
+        { id: 'c2', type: 'function', function: { name: 'propose_edit_record', arguments: JSON.stringify({ id: 'nonote', note: 'lunch', reason: 'no note' }) } },
+      ] } }] },
+    { model: 'openai/gpt-5', usage: { prompt_tokens: 6000, completion_tokens: 300, cost: 0.0049 }, choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: 'Done. Accept the note fix.' } }] },
+  ];
+  const sent = [];
+  const r = await AI.runTurn({ state: s, today: TODAY, provider: 'openrouter', model: 'openai/gpt-5', text: 'check November', send: async (b) => { sent.push(structuredClone(b)); return replies.shift(); } });
+  assert.equal(r.text, 'Done. Accept the note fix.');
+  assert.equal(r.proposals.length, 1);
+  assert.equal(JSON.stringify(s), before, 'nothing changed');
+  // Each tool answer is its own "tool" message, tied to its call.
+  const tools = sent[1].messages.filter((m) => m.role === 'tool');
+  assert.deepEqual(tools.map((m) => m.tool_call_id), ['c1', 'c2']);
+  assert.ok(JSON.parse(tools[0].content).month);
+  // The cost is OpenRouter's own, added up; tokens read the same as the other providers.
+  assert.equal(Math.round(r.cost * 1e4), 80);
+  assert.equal(r.exact, true);
+  assert.deepEqual(r.usage, { input: 8000, cacheRead: 3000, cacheWrite: 0, output: 500 });
+  assert.equal(r.history.at(-1).role, 'assistant');
+
+  // Without a cost from OpenRouter, the price list is used and it isn't exact.
+  const r2 = await AI.runTurn({ state: s, today: TODAY, provider: 'openrouter', model: 'openai/gpt-5', text: 'hi', send: async () => ({ usage: { prompt_tokens: 1000000, completion_tokens: 0 }, choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: 'ok' } }] }) });
+  assert.equal(r2.exact, false);
+  assert.equal(r2.cost, 1.25);
+  // Broken arguments from a model don't crash the turn.
+  assert.deepEqual(AI.readResponse('openrouter', { choices: [{ message: { tool_calls: [{ id: 'x', function: { name: 'month_summary', arguments: '{bad' } }] } }] }).calls[0].input, {});
+  assert.equal(AI.readResponse('openrouter', { choices: [{ finish_reason: 'content_filter', message: { content: '' } }] }).stop, 'refusal');
+});
