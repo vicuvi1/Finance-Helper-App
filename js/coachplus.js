@@ -1,0 +1,302 @@
+// The coach's helpers that need no AI (pure, tested in tests/coachplus.test.js):
+// nudges it raises by itself (payday plan, spending spike, a bill the card can't
+// cover), the numbers behind its "Can I afford it?", "What if" and payday cards,
+// what a question will cost before it is sent, the answer read as it streams
+// (Claude), and undoing one accepted change.
+
+import * as M from './model.js';
+import { safeToSpend, isEveryday } from './safespend.js';
+import { upcomingItems, dueItems } from './recurring.js';
+import { addDays, addMonths, daysInMonth, monthKey } from './dates.js';
+import { affordCheck } from './afford.js';
+import { modelInfo, modelsOf, costOf, pickAuto } from './ai.js';
+
+const lei = (x) => Math.round(x / 100) * 100; // whole lei
+const catName = (state, id) => M.category(state, id)?.name || 'Other';
+const accName = (state, id) => state.settings.accounts.find((a) => a.id === id)?.name || 'an account';
+
+// ---------- Payday plan ----------
+/**
+ * Money came in during the last 3 days (a salary, a client paying): how to split it.
+ * Bills before the next income first, then this month's savings, then a small buffer,
+ * the rest to live on. Null when nothing big came in.
+ */
+export function paydayPlan(state, today) {
+  const from = addDays(today, -2);
+  const key = monthKey(today);
+  let usual = 0;
+  try { usual = M.expectedIncome(state, key); } catch { usual = 0; }
+  const big = state.tx.filter((t) => t.type === 'income' && t.date >= from && t.date <= today)
+    .sort((a, b) => M.B(b) - M.B(a))[0];
+  if (!big) return null;
+  const amount = M.B(big);
+  if (amount < Math.max(100000, usual * 0.3)) return null; // at least 1 000 and a real share of a month
+  let sf = null;
+  try { sf = safeToSpend(state, today); } catch { sf = null; }
+  const jar = M.savingsJar(state);
+  const pct = jar?.savings ? jar.pct : 20;
+  let left = amount;
+  const take = (v) => { const x = Math.max(0, Math.min(left, lei(v))); left -= x; return x; };
+  const bills = take(sf?.billsTotal || 0);
+  const savings = take(sf?.savingsLeft > 0 ? sf.savingsLeft : (amount * pct) / 100);
+  const buffer = take(amount * 0.1);
+  const spending = left;
+  const parts = [
+    { key: 'bills', label: 'Bills before the next income', amount: bills },
+    { key: 'savings', label: 'Savings', amount: savings },
+    { key: 'buffer', label: 'Buffer for surprises', amount: buffer },
+    { key: 'spending', label: 'To live on', amount: spending },
+  ].filter((p) => p.amount > 0);
+  return { id: big.id, date: big.date, note: big.note || catName(state, big.category), amount, parts, savingsPct: pct, payday: sf?.payday || null };
+}
+
+// ---------- Spending spikes ----------
+/**
+ * Everyday categories running well above your usual pace this month: at least 40% and
+ * 300 more than the last 3 months at this point of the month. Biggest first.
+ */
+export function spikes(state, today) {
+  const key = monthKey(today);
+  const day = Number(today.slice(8));
+  if (day < 6) return [];
+  const share = day / daysInMonth(key);
+  const sum = (m, upTo = null) => {
+    const out = {};
+    for (const t of state.tx) {
+      if (!t.date?.startsWith(m) || (upTo && t.date > upTo) || !isEveryday(state, t)) continue;
+      out[t.category] = (out[t.category] || 0) + M.B(t) * (t.type === 'income' ? -1 : 1);
+    }
+    return out;
+  };
+  const now = sum(key, today);
+  const past = [1, 2, 3].map((i) => sum(addMonths(key, -i)));
+  const out = [];
+  for (const [cat, spent] of Object.entries(now)) {
+    const months = past.filter((p) => p[cat] > 0);
+    if (months.length < 2) continue; // not enough history to call it unusual
+    const usual = Math.round((months.reduce((a, p) => a + p[cat], 0) / months.length) * share);
+    if (usual > 0 && spent >= usual * 1.4 && spent - usual >= 30000) {
+      out.push({ category: cat, name: catName(state, cat), spent, usual, pct: Math.round((spent / usual - 1) * 100) });
+    }
+  }
+  return out.sort((a, b) => (b.spent - b.usual) - (a.spent - a.usual));
+}
+
+// ---------- A bill the card can't cover ----------
+/**
+ * Scheduled bills due today or in the next 2 days whose account holds less than the bill,
+ * with the account that could cover the gap (same currency, most money, not the bill's).
+ */
+export function billChecks(state, today) {
+  const bal = M.accountBalances(state, today);
+  const items = [...dueItems(state, today).filter((x) => x.date === today), ...upcomingItems(state, today, 2)]
+    .filter((x) => x.rule.type !== 'income' && x.rule.account);
+  const out = [];
+  for (const { rule, date } of items) {
+    const acc = state.settings.accounts.find((a) => a.id === rule.account);
+    if (!acc || acc.archived) continue;
+    const cur = acc.currency || state.settings.currency;
+    if ((rule.currency || state.settings.currency) !== cur) continue;
+    const has = bal[acc.id] || 0;
+    if (has >= rule.amount) continue;
+    const short = Math.ceil((rule.amount - has) / 10000) * 10000; // up to the next 100
+    const from = state.settings.accounts
+      .filter((a) => a.id !== acc.id && !a.archived && (a.currency || state.settings.currency) === cur && (bal[a.id] || 0) >= short)
+      .sort((a, b) => (bal[b.id] || 0) - (bal[a.id] || 0))[0] || null;
+    out.push({ ruleId: rule.id, note: rule.note || catName(state, rule.category), date, amount: rule.amount, currency: cur, account: acc.id, accountName: acc.name, has, short, from: from?.id || null, fromName: from?.name || '' });
+  }
+  return out;
+}
+
+/** The transfer that covers a bill (same shape as the coach's "move money"). */
+export function coverTransfer(state, check, today, now = Date.now()) {
+  return { id: M.uid(), createdAt: now, updatedAt: now, type: 'transfer', date: today, amount: check.short, currency: check.currency, rate: 1, base: check.short, from: check.from, to: check.account, note: `For ${check.note}` };
+}
+
+// ---------- "Can I afford it?" and "What if" ----------
+/** The afford card: the verdict and what the purchase does (from js/afford.js). */
+export function affordCard(state, today, price, date = today) {
+  const r = affordCheck(state, today, { price, date });
+  return {
+    price, date: r.date, verdict: r.verdict, tone: r.tone,
+    safeBefore: Math.max(0, r.before.perDay), safeAfter: Math.max(0, r.after.perDay),
+    endLeft: r.endLeft, tightUntil: r.tightUntil, overLimit: r.overLimit,
+    goals: r.goals.filter((g) => g.weeks).slice(0, 3), when: r.when?.text || '',
+  };
+}
+
+/**
+ * This month projected to its end, with "spend X% less on a category" and "add income".
+ * Everyday categories keep their pace for the days left; bills count as they are.
+ */
+export function whatIfMonth(state, today, { cuts = {}, extra = 0 } = {}) {
+  const key = monthKey(today);
+  const day = Number(today.slice(8));
+  const days = daysInMonth(key);
+  const s = M.monthSummary(state, key);
+  let expected = 0;
+  try { expected = M.expectedIncome(state, key); } catch { expected = 0; }
+  const income = Math.max(s.income, expected);
+  const every = {};
+  let other = 0;
+  for (const t of state.tx) {
+    if (!t.date?.startsWith(key) || t.date > today || t.type !== 'expense') continue;
+    if (isEveryday(state, t)) every[t.category] = (every[t.category] || 0) + M.B(t);
+    else other += M.B(t);
+  }
+  const rows = Object.entries(every).map(([id, spent]) => {
+    const pace = Math.round((spent / day) * days);
+    const cut = Math.max(-90, Math.min(90, Number(cuts[id]) || 0));
+    const projected = Math.round(spent + (pace - spent) * (1 - cut / 100)); // cut 20 = 20% less from now on
+    return { id, name: catName(state, id), spent, pace, cut, projected };
+  }).sort((a, b) => b.pace - a.pace);
+  const base = rows.reduce((a, r) => a + r.pace, 0) + other;
+  const projected = rows.reduce((a, r) => a + r.projected, 0) + other;
+  return { month: key, income, extra, base, projected, keptBase: income - base, kept: income + extra - projected, rows: rows.slice(0, 5) };
+}
+
+// ---------- What a question will cost ----------
+/** Rough tokens in a text (about 4 characters each). */
+export const tokensIn = (text) => Math.ceil(String(text || '').length / 4);
+/**
+ * About what one question costs on a model: the instructions and data (written to the
+ * cache once, then read), the chat so far, a few tool rounds and the answer.
+ */
+export function estimateCost(modelId, { context = 0, history = 0, steps = 3, out = 900 } = {}) {
+  const u = { input: history + 300 * steps, cacheWrite: context, cacheRead: context * Math.max(0, steps - 1) + history * Math.max(0, steps - 1), output: out * steps * 0.6 + 400 };
+  return costOf(modelId, u);
+}
+/** A big job (a plan, a review, a year): worth showing the cost first. */
+export function bigJob(provider, text, { auto = true, model = '' } = {}) {
+  const tier = auto ? (modelInfo(pickAuto(provider, text).model)?.tier || 0) : (modelInfo(model)?.tier || 0);
+  return tier >= 3 || String(text || '').length > 400;
+}
+/** The cost on each listed model of a provider, priciest first. */
+export function costChoices(provider, sizes) {
+  return modelsOf(provider).slice().sort((a, b) => b.tier - a.tier).map((m) => ({ id: m.id, name: m.name, usd: estimateCost(m.id, sizes) }));
+}
+
+/** This month's AI money against your budget: {spent, budget, share, warn, over}. */
+export function budgetState(spentUsd, budget) {
+  const b = Number(budget) || 0;
+  if (!(b > 0)) return { spent: spentUsd, budget: 0, share: 0, warn: false, over: false };
+  const share = spentUsd / b;
+  return { spent: spentUsd, budget: b, share, warn: share >= 0.8, over: share >= 1 };
+}
+
+// ---------- Claude's answer as it streams ----------
+/**
+ * Claude streams an answer as events. This puts them back together into the same answer
+ * the plain call returns: text, thinking (with its signature), tool calls (their input
+ * comes in pieces of JSON), the reason it stopped and the tokens used.
+ */
+export function assembleStream(events) {
+  let msg = { id: '', type: 'message', role: 'assistant', model: '', content: [], stop_reason: null, usage: {} };
+  const json = [];
+  for (const e of events) {
+    if (!e || typeof e !== 'object') continue;
+    if (e.type === 'error') return { error: e.error || { message: 'The answer stopped with an error.' } };
+    if (e.type === 'message_start') msg = { ...msg, ...e.message, content: [], usage: { ...(e.message?.usage || {}) } };
+    else if (e.type === 'content_block_start') { msg.content[e.index] = { ...e.content_block }; json[e.index] = ''; }
+    else if (e.type === 'content_block_delta') {
+      const b = msg.content[e.index];
+      const d = e.delta || {};
+      if (!b) continue;
+      if (d.type === 'text_delta') b.text = (b.text || '') + d.text;
+      else if (d.type === 'thinking_delta') b.thinking = (b.thinking || '') + d.thinking;
+      else if (d.type === 'signature_delta') b.signature = (b.signature || '') + d.signature;
+      else if (d.type === 'input_json_delta') json[e.index] += d.partial_json || '';
+      else if (d.type === 'citations_delta') b.citations = [...(b.citations || []), d.citation];
+    } else if (e.type === 'content_block_stop') {
+      const b = msg.content[e.index];
+      if (b && (b.type === 'tool_use' || b.type === 'server_tool_use') && json[e.index] != null) {
+        try { b.input = json[e.index] ? JSON.parse(json[e.index]) : (b.input || {}); } catch { b.input = {}; }
+      }
+    } else if (e.type === 'message_delta') {
+      if (e.delta?.stop_reason !== undefined) msg.stop_reason = e.delta.stop_reason;
+      msg.usage = { ...msg.usage, ...(e.usage || {}) };
+    }
+  }
+  msg.content = msg.content.filter(Boolean);
+  return msg;
+}
+/** The text written so far in a stream (for the live answer). */
+export function streamText(events) {
+  let out = '';
+  for (const e of events) if (e?.type === 'content_block_delta' && e.delta?.type === 'text_delta') out += e.delta.text;
+  return out;
+}
+/** Server-sent events → objects: "event: x\ndata: {...}\n\n" blocks; returns [events, rest]. */
+export function parseSSE(buffer) {
+  const out = [];
+  const parts = buffer.split(/\r?\n\r?\n/);
+  const rest = parts.pop();
+  for (const p of parts) {
+    const data = p.split(/\r?\n/).filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trimStart()).join('\n');
+    if (!data || data === '[DONE]') continue;
+    try { out.push(JSON.parse(data)); } catch { /* a broken line is skipped */ }
+  }
+  return [out, rest];
+}
+
+// ---------- Undo one accepted change ----------
+const LISTS = [
+  ['tx', (s) => s.tx],
+  ['goals', (s) => s.goals],
+  ['recurring', (s) => s.recurring],
+  ['categories', (s) => s.settings.categories],
+  ['accounts', (s) => s.settings.accounts],
+];
+const clone = (x) => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
+/** What a change can touch, copied before it is applied. */
+export const snapshotOf = (state) => clone({ tx: state.tx, goals: state.goals || [], recurring: state.recurring || [], settings: state.settings });
+/** What changed between the copy and now: records added, changed or removed, settings changed. */
+export function changeOf(before, state) {
+  const out = { lists: {}, settings: {} };
+  for (const [k, get] of LISTS) {
+    const was = new Map((get(before) || []).map((x) => [x.id, x]));
+    const now = new Map((get(state) || []).map((x) => [x.id, x]));
+    const added = [...now.keys()].filter((id) => !was.has(id));
+    const changed = [...was.values()].filter((x) => now.has(x.id) && JSON.stringify(now.get(x.id)) !== JSON.stringify(x));
+    const removed = [...was.values()].filter((x) => !now.has(x.id));
+    if (added.length || changed.length || removed.length) out.lists[k] = { added, changed, removed };
+  }
+  for (const key of new Set([...Object.keys(before.settings), ...Object.keys(state.settings)])) {
+    if (['categories', 'accounts', 'updatedAt'].includes(key)) continue;
+    if (JSON.stringify(before.settings[key]) !== JSON.stringify(state.settings[key])) out.settings[key] = clone(before.settings[key]);
+  }
+  return out;
+}
+/** Puts it back: added records go (with a deletion marker), changed and removed ones return. */
+export function revertChange(state, ch, now = Date.now()) {
+  for (const [k, get] of LISTS) {
+    const c = ch.lists?.[k];
+    if (!c) continue;
+    if (!get(state)) { if (k === 'goals') state.goals = []; if (k === 'recurring') state.recurring = []; }
+    const list = get(state);
+    for (const id of c.added) {
+      const i = list.findIndex((x) => x.id === id);
+      if (i >= 0) list.splice(i, 1);
+      if (k === 'tx' || k === 'goals' || k === 'recurring') state.deleted = { ...(state.deleted || {}), [id]: now };
+    }
+    for (const old of [...c.changed, ...c.removed]) {
+      const i = list.findIndex((x) => x.id === old.id);
+      const back = { ...old, updatedAt: now };
+      if (i >= 0) list[i] = back; else list.push(back);
+      if (state.deleted?.[old.id]) { const d = { ...state.deleted }; delete d[old.id]; state.deleted = d; }
+    }
+  }
+  const keys = Object.keys(ch.settings || {});
+  for (const key of keys) {
+    if (ch.settings[key] === undefined) delete state.settings[key];
+    else state.settings[key] = clone(ch.settings[key]);
+  }
+  if (keys.length || ch.lists?.categories || ch.lists?.accounts) state.settings.updatedAt = now;
+  return state;
+}
+
+/** A transfer note for the payday plan's savings part. */
+export const paydayAccounts = (state) => {
+  const savings = state.settings.accounts.filter((a) => !a.archived && /sav|economi|депоз|deposit|rezerv|reserve/i.test(a.name || ''));
+  return { savings: savings[0]?.id || null, savingsName: savings[0] ? accName(state, savings[0].id) : '' };
+};

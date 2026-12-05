@@ -1,0 +1,147 @@
+// The coach's helpers that need no AI (js/coachplus.js). Made-up data.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { defaultState } from '../js/model.js';
+import * as P from '../js/coachplus.js';
+
+const tx = (id, type, amount, date, extra = {}) => ({ id, type, amount, currency: 'MDL', account: 'card', category: type === 'income' ? 'work' : 'food', date, createdAt: 1, updatedAt: 1, ...extra });
+
+test('payday plan: a big income splits into bills, savings, buffer and living money', () => {
+  const s = defaultState();
+  s.tx.push(tx('sal', 'income', 1500000, '2026-11-10', { note: 'Salary' }));
+  const p = P.paydayPlan(s, '2026-11-11');
+  assert.ok(p);
+  assert.equal(p.amount, 1500000);
+  assert.equal(p.parts.reduce((a, x) => a + x.amount, 0), 1500000);
+  assert.ok(p.parts.find((x) => x.key === 'spending'));
+  assert.equal(P.paydayPlan(s, '2026-11-20'), null, 'more than 3 days later: no plan');
+  const small = defaultState();
+  small.tx.push(tx('x', 'income', 50000, '2026-11-10'));
+  assert.equal(P.paydayPlan(small, '2026-11-10'), null);
+});
+
+test('spikes: a category well above its usual pace', () => {
+  const s = defaultState();
+  for (const m of ['08', '09', '10']) s.tx.push(tx(`f${m}`, 'expense', 300000, `2026-${m}-10`), tx(`t${m}`, 'expense', 100000, `2026-${m}-10`, { category: 'transport' }));
+  s.tx.push(tx('fnow', 'expense', 400000, '2026-11-12'), tx('tnow', 'expense', 40000, '2026-11-12', { category: 'transport' }));
+  const r = P.spikes(s, '2026-11-15');
+  assert.equal(r.length, 1);
+  assert.equal(r[0].category, 'food');
+  assert.ok(r[0].pct > 100);
+  assert.deepEqual(P.spikes(s, '2026-11-03'), [], 'too early in the month');
+});
+
+test('bill check: the card holds less than a bill due in 2 days', () => {
+  const s = defaultState();
+  s.tx.push(tx('in', 'income', 100000, '2026-11-01'), tx('w', 'income', 900000, '2026-11-01', { account: 'wallet' }));
+  s.recurring = [{ id: 'r1', type: 'expense', amount: 400000, currency: 'MDL', account: 'card', category: 'home', note: 'Rent', every: 'month', start: '2026-10-17', lastDone: '2026-10-17', auto: false, paused: false, updatedAt: 1 }];
+  const r = P.billChecks(s, '2026-11-15');
+  assert.equal(r.length, 1);
+  assert.equal(r[0].short, 300000);
+  assert.equal(r[0].from, 'wallet');
+  const t = P.coverTransfer(s, r[0], '2026-11-15', 5);
+  assert.equal(t.type, 'transfer');
+  assert.equal(t.to, 'card');
+  assert.equal(P.billChecks(s, '2026-11-10').length, 0, 'not within 2 days');
+});
+
+test('what if: cutting a category raises what is kept', () => {
+  const s = defaultState();
+  s.tx.push(tx('in', 'income', 2000000, '2026-11-01'), tx('f', 'expense', 300000, '2026-11-10'));
+  const a = P.whatIfMonth(s, '2026-11-10');
+  const b = P.whatIfMonth(s, '2026-11-10', { cuts: { food: 50 }, extra: 100000 });
+  assert.equal(a.base, 900000);
+  assert.ok(b.kept > a.kept + 100000);
+  assert.equal(b.rows[0].id, 'food');
+});
+
+test('cost: estimates, big jobs and the budget', () => {
+  assert.ok(P.estimateCost('claude-opus-5-5', { context: 20000 }) > P.estimateCost('claude-haiku-5-5', { context: 20000 }));
+  assert.equal(P.bigJob('claude', 'Make me a detailed plan for the whole year to pay off all debts and save'), true);
+  assert.equal(P.bigJob('claude', 'hi'), false);
+  const ch = P.costChoices('claude', { context: 20000 });
+  assert.ok(ch.length >= 2);
+  assert.ok(ch[0].usd >= ch.at(-1).usd);
+  assert.deepEqual(P.budgetState(2.5, 3), { spent: 2.5, budget: 3, share: 2.5 / 3, warn: true, over: false });
+  assert.equal(P.budgetState(3.1, 3).over, true);
+  assert.equal(P.budgetState(5, 0).warn, false);
+});
+
+test('stream: events rebuild the same answer', () => {
+  const ev = [
+    { type: 'message_start', message: { id: 'm1', role: 'assistant', model: 'x', content: [], usage: { input_tokens: 10 } } },
+    { type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } },
+    { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'hmm' } },
+    { type: 'content_block_delta', index: 0, delta: { type: 'signature_delta', signature: 'sig' } },
+    { type: 'content_block_stop', index: 0 },
+    { type: 'content_block_start', index: 1, content_block: { type: 'text', text: '' } },
+    { type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: 'Hel' } },
+    { type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: 'lo' } },
+    { type: 'content_block_stop', index: 1 },
+    { type: 'content_block_start', index: 2, content_block: { type: 'tool_use', id: 't1', name: 'get_month', input: {} } },
+    { type: 'content_block_delta', index: 2, delta: { type: 'input_json_delta', partial_json: '{"mon' } },
+    { type: 'content_block_delta', index: 2, delta: { type: 'input_json_delta', partial_json: 'th":"2026-11"}' } },
+    { type: 'content_block_stop', index: 2 },
+    { type: 'message_delta', delta: { stop_reason: 'tool_use' }, usage: { output_tokens: 20 } },
+    { type: 'message_stop' },
+  ];
+  const m = P.assembleStream(ev);
+  assert.deepEqual(m.content, [{ type: 'thinking', thinking: 'hmm', signature: 'sig' }, { type: 'text', text: 'Hello' }, { type: 'tool_use', id: 't1', name: 'get_month', input: { month: '2026-11' } }]);
+  assert.equal(m.stop_reason, 'tool_use');
+  assert.deepEqual(m.usage, { input_tokens: 10, output_tokens: 20 });
+  assert.equal(P.streamText(ev), 'Hello');
+  const [evs, rest] = P.parseSSE('event: a\ndata: {"type":"ping"}\n\nevent: b\ndata: {"ty');
+  assert.deepEqual(evs, [{ type: 'ping' }]);
+  assert.equal(rest, 'event: b\ndata: {"ty');
+  assert.ok(P.assembleStream([{ type: 'error', error: { message: 'x' } }]).error);
+});
+
+test('undo one change: added records go, changed ones come back, settings return', () => {
+  const s = defaultState();
+  s.tx.push(tx('a', 'expense', 1000, '2026-11-01'));
+  const before = P.snapshotOf(s);
+  s.tx.push(tx('b', 'expense', 2000, '2026-11-02'));
+  s.tx[0] = { ...s.tx[0], category: 'transport' };
+  s.settings.limit = { on: true, amount: 500000 };
+  const ch = P.changeOf(before, s);
+  assert.deepEqual(ch.lists.tx.added, ['b']);
+  P.revertChange(s, ch, 99);
+  assert.deepEqual(s.tx.map((t) => t.id), ['a']);
+  assert.equal(s.tx[0].category, 'food');
+  assert.equal(s.deleted.b, 99);
+  assert.deepEqual(s.settings.limit, before.settings.limit);
+});
+
+test('afford card: the purchase against Safe to spend', () => {
+  const s = defaultState();
+  s.tx.push(tx('in', 'income', 2000000, '2026-11-01'));
+  const c = P.affordCard(s, '2026-11-10', 100000);
+  assert.ok(['ok', 'warn'].includes(c.tone));
+  assert.ok(c.safeAfter <= c.safeBefore);
+});
+
+test('ai: photo messages per provider, dropped from the kept chat; new card kinds', async () => {
+  const AI = await import('../js/ai.js');
+  const img = { mime: 'image/png', data: 'AAAA' };
+  assert.equal(AI.userMessage('claude', 'hi', img).content[0].type, 'image');
+  assert.match(AI.userMessage('openrouter', 'hi', img).content[0].image_url.url, /^data:image\/png;base64,AAAA$/);
+  assert.equal(AI.userMessage('gemini', 'hi', img).parts[0].inline_data.data, 'AAAA');
+  const kept = AI.dropImages([AI.userMessage('claude', 'hi', img)]);
+  assert.equal(JSON.stringify(kept).includes('AAAA'), false);
+  assert.deepEqual(AI.cardSpec({ kind: 'afford', price: 1200 }), { kind: 'afford', price: 120000 });
+  assert.equal(AI.cardSpec({ kind: 'afford' }), null);
+  const s = defaultState();
+  s.tx.push(tx('in', 'income', 2000000, '2026-11-01'));
+  assert.ok(AI.cardData(s, { kind: 'whatif' }, '2026-11-10').month === '2026-11');
+  assert.ok(AI.cardData(s, { kind: 'payday' }, '2026-11-02').parts);
+});
+
+test('ai: a streaming send reports the words as they come', async () => {
+  const AI = await import('../js/ai.js');
+  const seen = [];
+  const r = await AI.runTurn({ state: defaultState(), today: '2026-11-10', provider: 'claude', model: 'claude-haiku-5-5', text: 'hi', rateOf: () => 1,
+    onStep: (e) => e.type === 'text' && seen.push(e.text),
+    send: async (body, { onText }) => { onText('Hel'); onText('Hello'); return { content: [{ type: 'text', text: 'Hello' }], stop_reason: 'end_turn', usage: {} }; } });
+  assert.equal(r.text, 'Hello');
+  assert.deepEqual(seen.slice(0, 2), ['Hel', 'Hello']);
+});

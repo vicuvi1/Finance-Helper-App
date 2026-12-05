@@ -17,6 +17,7 @@ import { safeToSpend, limitStatus } from './safespend.js';
 import { addDays, addMonths, monthKey } from './dates.js';
 import { buildPrompt } from './aiprompt.js';
 import { evalAmount } from './money.js';
+import { affordCard, whatIfMonth, paydayPlan } from './coachplus.js';
 
 // The models you can pick, with what each is good at for money work and its price per
 // million tokens in US dollars (input / output / cache read / cache write). Claude prices
@@ -219,6 +220,9 @@ You can look at everything, but you can NOT change anything yourself. To change 
 
 How you answer (the app shows your words in a chat):
 - SHORT by default: at most about 120 words, the most important thing first. Long only when they ask for a plan, a report or "more".
+- When an answer must be longer than about 80 words, its FIRST line is the whole answer in one **bold** sentence, then a blank line, then the details (the app folds them under "Read all").
+- A photo of a receipt or a bill: read the shop, the date and the total (and the lines when they belong to different categories), then call propose_add_record once per category (amounts as printed, the receipt's date, the shop as the note). Say what you could not read.
+- "Can I afford X?": show_card kind "afford" with the price. "What if I spent less on…": show_card kind "whatif". Money just came in (a salary): show_card kind "payday", then propose_move_money for the savings part.
 - Don't write tables of numbers in text: call show_card and the app draws them from the records (tiles, bars, a trend line, a list of records). Mention only the 1-3 numbers that matter in your words.
 - End EVERY reply with suggest_replies: 2-4 short things they may tap next ("Tell me more", "Make it a plan", "Show the records"). When you ask them a question, the replies ARE the likely answers ("Yes, real income", "No, a transfer").
 - Markdown is fine: **bold**, short lists, nested lists with two spaces, ### small headings.
@@ -295,8 +299,8 @@ export const TOOLS = [
     schema: obj({ id: str('The note id'), reason: REASON }, ['id', 'reason']) },
   { name: 'propose_plan', kind: 'propose', description: 'Propose a plan with 2-8 concrete steps, each with an optional due day. The app keeps it, shows checkboxes and you follow up on due steps.',
     schema: obj({ title: str('Short title, e.g. "Emergency money into a deposit"'), steps: { type: 'array', items: obj({ text: str('One concrete step'), due: str('YYYY-MM-DD, optional') }, ['text']), description: 'The steps in order' }, reason: REASON }, ['title', 'steps', 'reason']) },
-  { name: 'show_card', kind: 'show', description: 'Show a card the app draws from the records under your message (never type these numbers yourself). kind: "month" = income/spent/kept/savings tiles for `month`; "categories" = spending by category bars for `month`; "trend" = income and spending over the last `months` months (3-24); "records" = a list of records matching `text`/`category`/`from`/`to`; "goals" = goals and progress; "plan" = their open plans.',
-    schema: obj({ kind: str('month, categories, trend, records, goals or plan', { enum: ['month', 'categories', 'trend', 'records', 'goals', 'plan'] }), month: str('YYYY-MM (month, categories)'), months: num('How many months (trend)'), text: str('Words in the note (records)'), category: str('Category name (records)'), from: str('YYYY-MM-DD (records)'), to: str('YYYY-MM-DD (records)'), title: str('A short title for the card, optional') }, ['kind']) },
+  { name: 'show_card', kind: 'show', description: 'Show a card the app draws from the records under your message (never type these numbers yourself). kind: "month" = income/spent/kept/savings tiles for `month`; "categories" = spending by category bars for `month`; "trend" = income and spending over the last `months` months (3-24); "records" = a list of records matching `text`/`category`/`from`/`to`; "goals" = goals and progress; "plan" = their open plans; "afford" = can they afford `price` on `date` (yes/no, Safe to spend before and after, goal delays, ways to pay); "whatif" = this month to its end with sliders (spend less per category, more income); "payday" = how to split the money that just came in.',
+    schema: obj({ kind: str('month, categories, trend, records, goals, plan, afford, whatif or payday', { enum: ['month', 'categories', 'trend', 'records', 'goals', 'plan', 'afford', 'whatif', 'payday'] }), price: num('The price (afford)'), date: str('YYYY-MM-DD, when they would buy it (afford)'), month: str('YYYY-MM (month, categories)'), months: num('How many months (trend)'), text: str('Words in the note (records)'), category: str('Category name (records)'), from: str('YYYY-MM-DD (records)'), to: str('YYYY-MM-DD (records)'), title: str('A short title for the card, optional') }, ['kind']) },
   { name: 'suggest_replies', kind: 'show', description: 'Buttons under your message the owner can tap instead of typing: 2-4 short replies (max 40 characters each). Call it at the end of every reply.',
     schema: obj({ replies: { type: 'array', items: { type: 'string' }, description: '2-4 short replies' } }, ['replies']) },
   { name: 'ask_about_record', kind: 'ask', description: 'Ask the owner a question about one record you are unsure of ("Was this real?", "What was this?"). It shows on their coach screen with quick answers.',
@@ -750,7 +754,23 @@ export function cacheTail(history) {
   return h;
 }
 
-export const userMessage = (provider, text) => (provider === 'gemini' ? { role: 'user', parts: [{ text }] } : openaiLike(provider) ? { role: 'user', content: text } : { role: 'user', content: [{ type: 'text', text }] });
+export const userMessage = (provider, text, image = null) => {
+  if (!image?.data) return provider === 'gemini' ? { role: 'user', parts: [{ text }] } : openaiLike(provider) ? { role: 'user', content: text } : { role: 'user', content: [{ type: 'text', text }] };
+  const mime = /^image\/(png|jpeg|webp|gif)$/.test(image.mime) ? image.mime : 'image/jpeg';
+  if (provider === 'gemini') return { role: 'user', parts: [{ inline_data: { mime_type: mime, data: image.data } }, { text }] };
+  if (openaiLike(provider)) return { role: 'user', content: [{ type: 'image_url', image_url: { url: `data:${mime};base64,${image.data}` } }, { type: 'text', text }] };
+  return { role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: mime, data: image.data } }, { type: 'text', text }] };
+};
+/** The photo is sent once; the kept chat says "(photo)" instead, so it stays small. */
+export function dropImages(history) {
+  const isImg = (b) => b && (b.type === 'image' || b.type === 'image_url' || b.inline_data);
+  return history.map((m) => {
+    const list = Array.isArray(m.content) ? m.content : Array.isArray(m.parts) ? m.parts : null;
+    if (!list || !list.some(isImg)) return m;
+    const kept = list.map((b) => (isImg(b) ? (m.parts ? { text: '(a photo was attached)' } : { type: 'text', text: '(a photo was attached)' }) : b));
+    return m.parts ? { ...m, parts: kept } : { ...m, content: kept };
+  });
+}
 
 const parseArgs = (s) => {
   if (s && typeof s === 'object') return s;
@@ -796,14 +816,14 @@ export function toolResults(provider, results) {
  * (or throws). Nothing in `state` changes here: proposals and questions come back for the
  * screen to show. Returns { history, text, proposals, questions, stop }.
  */
-export async function runTurn({ state, today, provider, model, effort, history = [], text, send, rateOf, maxSteps = MAX_STEPS, now = () => Date.now(), price = null, onStep = null }) {
+export async function runTurn({ state, today, provider, model, effort, history = [], text, image = null, send, rateOf, maxSteps = MAX_STEPS, now = () => Date.now(), price = null, onStep = null }) {
   const tell = (e) => { try { onStep?.(e); } catch { /* the screen's problem, not the turn's */ } };
   const t0 = now();
   let usage = { ...ZERO_USAGE };
   let cost = 0;
   let served = model;
   let exact = provider === 'openrouter'; // every step's cost came from OpenRouter itself
-  const h = [...history, userMessage(provider, text)];
+  const h = [...history, userMessage(provider, text, image)];
   const system = systemPrompt(state, today);
   const context = dataContext(state, today);
   const proposals = [];
@@ -814,7 +834,9 @@ export async function runTurn({ state, today, provider, model, effort, history =
   const sources = [context];
   let stop = 'end';
   for (let step = 0; step < maxSteps; step++) {
-    const r = readResponse(provider, await send(requestBody(provider, { model, system, context, history: h, effort: effort || modelInfo(model)?.effort || 'high' })));
+    // A streaming `send` reports the words as they come (onText); the full answer comes back as usual.
+    const onText = (t) => { if (t) tell({ type: 'text', text: [...said, t].join('\n\n') }); };
+    const r = readResponse(provider, await send(requestBody(provider, { model, system, context, history: h, effort: effort || modelInfo(model)?.effort || 'high' }), { onText }));
     // A declined answer may be finished by a fallback model: price each step by the model that answered.
     const by = modelInfo(r.served) ? r.served : model;
     if (by !== model) served = by;
@@ -873,7 +895,7 @@ export async function runTurn({ state, today, provider, model, effort, history =
   // A conversation must end on the model's turn for the next question; a cut-off tool round is dropped.
   while (h.length && (h.at(-1).role === 'user' || h.at(-1).role === 'tool')) h.pop();
   const unchecked = uncheckedNumbers(out, sources);
-  return { history: h, text: out, proposals, questions, cards, replies, unchecked, stop, usage, cost, exact, ms: now() - t0, model: served };
+  return { history: image ? dropImages(h) : h, text: out, proposals, questions, cards, replies, unchecked, stop, usage, cost, exact, ms: now() - t0, model: served };
 }
 
 // ---------- What the screen shows while it works, cards, and the number check ----------
@@ -898,9 +920,15 @@ export function stepLabel(name, input = {}) {
 
 /** A card the AI asked for, cleaned. The numbers are drawn from the records when shown. */
 export function cardSpec(input = {}) {
-  const kinds = ['month', 'categories', 'trend', 'records', 'goals', 'plan'];
+  const kinds = ['month', 'categories', 'trend', 'records', 'goals', 'plan', 'afford', 'whatif', 'payday'];
   if (!kinds.includes(input?.kind)) return null;
   const c = { kind: input.kind };
+  if (input.kind === 'afford') {
+    const price = toBani(input.price);
+    if (!(price > 0)) return null;
+    c.price = price;
+    if (isDay(input.date)) c.date = input.date;
+  }
   if (isMonth(input.month)) c.month = input.month;
   if (input.kind === 'trend') c.months = Math.max(3, Math.min(24, Math.round(Number(input.months) || 12)));
   for (const k of ['text', 'category']) if (input[k]) c[k] = clip(input[k], 60);
@@ -934,6 +962,9 @@ export function cardData(state, c, today) {
     return { goals: (state.goals || []).filter((g) => !g.archived).map((g) => { let st = {}; try { st = M.goalStatus(state, today, g) || {}; } catch { st = {}; } return { id: g.id, name: g.name, emoji: g.emoji || '🎯', target: st.target ?? g.target ?? 0, saved: st.current ?? g.saved ?? 0, done: !!g.doneAt }; }) };
   }
   if (c.kind === 'plan') return { plans: coachPlans(state).filter((p) => !p.doneAt).map((p) => p.id) };
+  if (c.kind === 'afford') return affordCard(state, today, c.price, c.date && c.date > today ? c.date : today);
+  if (c.kind === 'whatif') return whatIfMonth(state, today, { cuts: c.cuts || {}, extra: c.extra || 0 });
+  if (c.kind === 'payday') return paydayPlan(state, today) || { none: true };
   return {};
 }
 
