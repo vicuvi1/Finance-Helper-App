@@ -144,11 +144,11 @@ test('reports screen handles deficit cleanly without negative savings percentage
   const viewHtml = ReportsScreen.view();
   // Should NOT show negative percentage like -300%
   assert.doesNotMatch(viewHtml, /-300%/);
-  // Should display 0% with deficit notice and deficit class
-  assert.match(viewHtml, />0%<\/b>/);
+  // A deficit notice, the deficit class and one plain sentence on top
   assert.match(viewHtml, /Deficit: 600 MDL/);
   assert.match(viewHtml, /rep-kpi-card deficit/);
-  assert.match(viewHtml, /Net Deficit/);
+  assert.match(viewHtml, /Spent more than earned/);
+  assert.match(viewHtml, /You spent <b class="expense">600 MDL<\/b> more than came in/);
 });
 
 

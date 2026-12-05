@@ -6916,3 +6916,19 @@ tr.week-row b.bad { color: var(--expense); } tr.week-row b.good { color: var(--i
 .acc-group-h small { color: var(--muted); font-weight: 400; font-size: 12.5px; }
 .acc-group-h .card-link { margin-left: auto; }
 @media (max-width: 760px) { .acc-hero { grid-template-columns: minmax(0, 1fr); } }
+
+/* Reports (1.145): one sentence and four numbers on top, "What your money says" next. */
+.rep-sum { padding: 20px 22px 16px; }
+.rep-sum-line { font-family: var(--display); font-size: 1.35rem; line-height: 1.35; margin: 0 0 16px; }
+.rep-sum .rep-kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 0; }
+.rep-sum .rep-kpi-card { box-shadow: none; background: var(--surface-2, color-mix(in srgb, var(--text) 4%, transparent)); }
+.rep-sum-foot { margin: 12px 0 0; }
+.rep-tips .rep-tips-list { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.rep-tips-more { margin-top: 10px; }
+.rep-tips-more > summary { cursor: pointer; color: var(--muted); font-size: .9rem; padding: 4px 0; }
+.rep-tips-more[open] > summary { margin-bottom: 8px; }
+@media (max-width: 720px) {
+  .rep-sum .rep-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rep-sum-line { font-size: 1.15rem; }
+}
+@media (min-width: 900px) { .rep-head-btns { flex-wrap: nowrap; } .rep-head-btns .btn { white-space: nowrap; } }

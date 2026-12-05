@@ -249,8 +249,8 @@ test('Year: from Reports to Year in review, with month by month and net worth', 
   });
   await page.goto(`${server.url}#reports`);
   await page.reload();
-  await page.waitForSelector('[data-testid="year-open"]');
-  await page.click('[data-testid="year-open"]');
+  await page.waitForSelector('.subtabs a[href="#review"]');
+  await page.click('.subtabs a[href="#review"]');
   await page.waitForSelector('[data-testid="year-months"]');
   assert.equal(await page.$$eval('[data-testid="year-months"] tbody tr', (r) => r.length), 12);
   assert.deepEqual(errors, []);
