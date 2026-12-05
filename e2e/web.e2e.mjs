@@ -776,7 +776,10 @@ test('AI coach: off until turned on; asks, proposes a change that waits for Acce
         const id = JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).tx.find((t) => t.note === 'e2e made-up shop').id;
         n++;
         if (n === 1) return { status: 200, json: { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'u1', name: 'find_records', input: { text: 'shop' } }] } };
-        if (n === 2) return { status: 200, json: { stop_reason: 'tool_use', content: [{ type: 'text', text: 'Your shop note is vague.' }, { type: 'tool_use', id: 'u2', name: 'propose_edit_record', input: { id, note: 'e2e groceries', reason: 'clearer' } }] } };
+        if (n === 2) return { status: 200, json: { stop_reason: 'tool_use', content: [{ type: 'text', text: 'Your shop note is vague.' }, { type: 'tool_use', id: 'u2', name: 'propose_edit_record', input: { id, note: 'e2e groceries', reason: 'clearer' } },
+          { type: 'tool_use', id: 'u3', name: 'show_card', input: { kind: 'records', text: 'shop' } },
+          { type: 'tool_use', id: 'u4', name: 'propose_remember', input: { note: 'e2e: the shop is groceries', reason: 'they said so' } },
+          { type: 'tool_use', id: 'u5', name: 'suggest_replies', input: { replies: ['Yes, groceries', 'Show me more'] } }] } };
         return { status: 200, json: { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Tap **Accept** to fix it.' }] } };
       },
     } };
@@ -795,6 +798,10 @@ test('AI coach: off until turned on; asks, proposes a change that waits for Acce
   assert.match(await page.textContent('[data-testid="coach-chat"]'), /Tap Accept to fix it/);
   // Under the answer: time, tokens, cost and the model.
   assert.match(await page.textContent('[data-testid="coach-used"]'), /tokens[\s\S]*\$[\s\S]*Opus 5\.5/);
+  // A card drawn from the records, reply buttons, and the steps it took.
+  assert.match(await page.textContent('[data-testid="coach-card"]'), /e2e made-up shop/);
+  assert.deepEqual(await page.$$eval('.coach-reply', (els) => els.map((e) => e.textContent)), ['Yes, groceries', 'Show me more']);
+  assert.match(await page.textContent('.coach-did summary'), /Searching your records/);
   // Pick Auto in the model sheet: a small change goes to the fastest model.
   await page.click('[data-testid="coach-model-btn"]');
   await page.click('[data-testid="coach-model-auto"]');
@@ -810,6 +817,9 @@ test('AI coach: off until turned on; asks, proposes a change that waits for Acce
   // Undo puts it back.
   await page.click('#toast button');
   await page.waitForFunction(() => !JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).tx.some((t) => t.note === 'e2e groceries'));
+  // Memory: accepted, it is kept (synced settings) and goes with the next questions.
+  await page.click('.coach-p:has-text("Remember this") [data-testid="coach-accept"]');
+  await page.waitForFunction(() => (JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).settings.coachNotes || []).length === 1);
   // The duplicate question: "both real" stops it being asked.
   if (!(await page.isVisible('[data-act="coach-answer"][data-a="notdupe"]'))) await page.click('[data-testid="coach-qs-btn"]');
   await page.click('[data-act="coach-answer"][data-a="notdupe"]');
@@ -824,6 +834,7 @@ test('AI coach: off until turned on; asks, proposes a change that waits for Acce
   await page.fill('[data-testid="coach-input"]', 'How am I doing?');
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => /OpenRouter here/.test(document.querySelector('[data-testid="coach-chat"]').textContent));
+  assert.match((await page.evaluate(() => globalThis.__aiCalls.at(-1).body.messages[0].content)), /e2e: the shop is groceries/, 'memory goes with every question');
   const used = await page.$$eval('[data-testid="coach-used"]', (els) => els.at(-1).textContent);
   assert.match(used, /\$0\.004[\s\S]*mistralai\/mistral-large/);
   const orCall = (await page.evaluate(() => globalThis.__aiCalls)).at(-1);

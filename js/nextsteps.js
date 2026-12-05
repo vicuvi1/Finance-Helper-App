@@ -21,7 +21,7 @@ import { nameGroups } from './shopnames.js';
 import { budgetAutoOn } from './budgetauto.js';
 import { isDue as checkinDue, checkinData } from './checkin.js';
 import { suggestBudgets } from './budgetsuggest.js';
-import { roundDue } from './ai.js';
+import { roundDue, dueSteps } from './ai.js';
 
 const pctOf = (a, b) => (b > 0 ? Math.round((a / b) * 100) : 0);
 
@@ -195,6 +195,10 @@ export function nextSteps(state, today, { hidden = {}, max = 3, demo = false } =
   // 10c. The AI coach is on and its weekly round of questions about your records is due.
   const coachQs = demo ? 0 : roundDue(state, today);
   if (coachQs) add({ id: `coach:${today}`, level: 'do', icon: '🧠', title: `Your coach has ${coachQs} question${coachQs === 1 ? '' : 's'} about your records`, text: 'Was it real? What was it? A minute a week keeps every number right.', btn: 'Answer', act: 'coach-open' });
+
+  // 10d. A step of a plan you made with the coach is due: did you do it?
+  const planDue = dueSteps(state, today)[0];
+  if (planDue) add({ id: `plan:${planDue.step.id}`, level: 'do', icon: '🧭', title: `Plan step: ${planDue.step.text}`, text: `From "${planDue.plan.title}". Done? Tick it on the coach page, or ask the coach to re-plan.`, btn: 'Open coach', act: 'coach-open' });
 
   // 11. No backup for two weeks (the desktop app backs up by itself).
   const lastSafe = Math.max(state.meta?.lastBackup || 0, state.meta?.lastAutoBackup || 0, state.meta?.lastSync || 0);

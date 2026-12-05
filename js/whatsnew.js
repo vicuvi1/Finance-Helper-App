@@ -6,6 +6,18 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.158.0', items: [
+    'The AI coach got much smarter. While it works you see what it is doing ("Looking at November…"), and its words appear as they come. Answers are short by default, with "Show all" for long ones.',
+    'Real cards under its answers, drawn by the app from your records (the AI can\'t invent them): month tiles, spending by category (tap a row to see its records), income and spending over the months, a list of records, your goals.',
+    'Tap to answer: its questions come with reply buttons. Under each answer: copy, try again, 👍 / 👎.',
+    'Memory: when you tell it a lasting fact, it offers to remember it, and it stops asking again. See and edit everything it remembers under 🧠 Memory. Synced to your devices.',
+    'Plans: it can make you a plan with steps and due days. Tick the steps on the coach page; due steps show in Home\'s "Do this next" and it follows up.',
+    'More fixes it can propose (each waits for your Accept): budgets, goals, moving many records to a category, writing a shop the same way everywhere, moving money between accounts.',
+    'A warning when the answer has numbers that aren\'t in your records, so a made-up figure never passes as a fact.',
+    'Reviews by itself: a weekly review, a month review in the first week, and a warning near your spending limit, with the cheapest model (about $0.01 each), in a chat of its own, also sent to Telegram if your bot is linked. Turn it off in the coach\'s Settings.',
+    'Cheaper and faster: follow-up questions reuse the conversation at a tenth of the price, and Auto (now the default) picks the model for each message.',
+    'Fixed: the coach\'s monthly summary sent spending by category wrong, so its category numbers could be off. It now gets the real names and amounts.',
+  ] },
   { v: '1.157.0', items: ['Put your AI key right in the app, on the web and phone too: AI coach → ⚙ Settings (or the "Set up" bar) → paste it → Save key. It is kept sealed on your own server, works on all your devices, and is never shown again. No more Vercel settings needed (a key already there still works).'] },
   { v: '1.156.0', items: ['The AI coach is now a real chat app. The chat is open and ready when you arrive. Keep as many chats as you like: "New chat" starts one, the list on the left keeps the others with what each cost, and you can open or delete any of them.', 'A smarter start: "Needs attention" turns what needs doing into a question for the coach in one tap, and the "Start with" cards include guided ones (savings plan, next month) where the coach asks you a few questions first.', 'Changes the coach proposes now appear right in the chat, under its answer. The key setup moved to Settings (bottom left), so it never covers the chat.'] },
   { v: '1.155.0', items: ['The AI coach page is cleaner. Before a key is set, the page shows one setup card with numbered steps instead of an empty chat box. Once it is ready, you get a welcome with question cards to tap. Questions about your records show 3 at a time ("Show more" for the rest), with "Tell the coach…" as a small link.'] },

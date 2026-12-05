@@ -86,7 +86,7 @@ export function aiPrefs(state) {
   const p = { on: false, provider: 'claude', model: '', lastRoundAt: '', ...(state?.meta?.ai || {}) };
   if (!PROVIDERS[p.provider]) p.provider = 'claude';
   const known = (p.model === AUTO && modelsOf(p.provider).length > 0) || modelsOf(p.provider).some((m) => m.id === p.model) || customOk(p.provider, p.model);
-  if (!known) p.model = PROVIDERS[p.provider].default;
+  if (!known) p.model = modelsOf(p.provider).length ? AUTO : PROVIDERS[p.provider].default;
   return p;
 }
 
@@ -217,12 +217,38 @@ Accurate data is part of getting rich: when something in the records looks wrong
 
 You can look at everything, but you can NOT change anything yourself. To change data you call a propose_ tool: that only shows the owner a proposal with Accept / Reject. Never say a change is done; say it is waiting for their OK. Propose only what they asked for or what clearly fixes a mistake, one proposal per change, each with a short reason.
 
-Keep replies short and readable: plain sentences, short lists, amounts like "1 250 ${cur}".`;
+How you answer (the app shows your words in a chat):
+- SHORT by default: at most about 120 words, the most important thing first. Long only when they ask for a plan, a report or "more".
+- Don't write tables of numbers in text: call show_card and the app draws them from the records (tiles, bars, a trend line, a list of records). Mention only the 1-3 numbers that matter in your words.
+- End EVERY reply with suggest_replies: 2-4 short things they may tap next ("Tell me more", "Make it a plan", "Show the records"). When you ask them a question, the replies ARE the likely answers ("Yes, real income", "No, a transfer").
+- Markdown is fine: **bold**, short lists, nested lists with two spaces, ### small headings.
+- When they tell you a lasting fact or preference (what a category means, a goal, "keep the AI subscriptions"), call propose_remember so you don't ask again. Don't ask what the memory below already answers.
+- When they answer a question about a record, propose the fix right away (edit, recategorize, delete).
+- For a plan with steps (a savings plan, a catch-up plan), call propose_plan: the app keeps it and follows up. Check their plans below and ask about steps that are due.
+- Amounts like "1 250 ${cur}".`;
 }
+
+/** What the coach remembers and the plans it follows (both synced, owner-confirmed). */
+export function memoryContext(state, today) {
+  const notes = coachNotes(state);
+  const plans = coachPlans(state).filter((p) => !p.doneAt);
+  if (!notes.length && !plans.length) return '';
+  let out = '';
+  if (notes.length) out += `What you remember about the owner (they confirmed each one):\n${notes.map((x) => `- [${x.id}] ${x.text}`).join('\n')}\n`;
+  if (plans.length) {
+    out += `${out ? '\n' : ''}Their plans (follow up on due steps):\n${plans.map((p) => `- ${p.title}:\n${p.steps.map((st) => `  - [${st.done ? 'x' : st.due && st.due < today ? 'LATE' : ' '}] ${st.text}${st.due ? ` (due ${st.due})` : ''}`).join('\n')}`).join('\n')}\n`;
+  }
+  return out;
+}
+export const coachNotes = (state) => (Array.isArray(state?.settings?.coachNotes) ? state.settings.coachNotes : []);
+export const coachPlans = (state) => (Array.isArray(state?.settings?.coachPlans) ? state.settings.coachPlans : []);
 
 /** The data summary sent with the instructions (same text as "Ask an AI about my money", summary only). */
 export function dataContext(state, today) {
-  try { return buildPrompt(state, today, { records: 'none' }).text; } catch { return ''; }
+  let base = '';
+  try { base = buildPrompt(state, today, { records: 'none' }).text; } catch { base = ''; }
+  const mem = memoryContext(state, today);
+  return mem ? `${base}\n\n${mem}` : base;
 }
 
 // ---------- Tools ----------
@@ -253,6 +279,26 @@ export const TOOLS = [
     schema: obj({ match: str('A word from the note, e.g. a shop name'), type: str('income or expense', { enum: ['income', 'expense'] }), category: str('Category name'), reason: REASON }, ['match', 'type', 'category', 'reason']) },
   { name: 'propose_spending_limit', kind: 'propose', description: 'Propose a monthly spending limit for everyday spending (amount 0 turns the limit off).',
     schema: obj({ amount: num('Limit per month, 0 = off'), reason: REASON }, ['amount', 'reason']) },
+  { name: 'propose_budget', kind: 'propose', description: 'Propose a monthly budget for one spending category (amount 0 removes it). The app warns at 80%.',
+    schema: obj({ category: str('Category name'), amount: num('Budget per month in the main currency, 0 = none'), reason: REASON }, ['category', 'amount', 'reason']) },
+  { name: 'propose_goal', kind: 'propose', description: 'Propose a new savings goal.',
+    schema: obj({ name: str('Short name, e.g. "Car"'), target: num('Target amount in the main currency'), deadline: str('YYYY-MM-DD, optional'), emoji: str('One emoji, optional'), reason: REASON }, ['name', 'target', 'reason']) },
+  { name: 'propose_recategorize', kind: 'propose', description: 'Propose moving several records to one category at once (up to 200 ids, e.g. from find_records).',
+    schema: obj({ ids: { type: 'array', items: { type: 'string' }, description: 'Record ids' }, category: str('Category name'), reason: REASON }, ['ids', 'category', 'reason']) },
+  { name: 'propose_merge_names', kind: 'propose', description: 'Propose writing one shop or payer the same way everywhere: records whose note is exactly one of `names` get the note `to`.',
+    schema: obj({ names: { type: 'array', items: { type: 'string' }, description: 'The spellings to replace' }, to: str('The one spelling to keep'), reason: REASON }, ['names', 'to', 'reason']) },
+  { name: 'propose_move_money', kind: 'propose', description: 'Propose a transfer between two of their accounts in the same currency (e.g. move savings out of the spending card).',
+    schema: obj({ from: str('Account name money leaves'), to: str('Account name money goes to'), amount: num('Amount'), date: str('YYYY-MM-DD'), note: str('Short note, optional'), reason: REASON }, ['from', 'to', 'amount', 'date', 'reason']) },
+  { name: 'propose_remember', kind: 'propose', description: 'Propose remembering one lasting fact or preference about the owner, so you never ask again. One short sentence.',
+    schema: obj({ note: str('The fact, e.g. "Work fees are business costs, paid back by clients"'), reason: REASON }, ['note', 'reason']) },
+  { name: 'propose_forget', kind: 'propose', description: 'Propose forgetting a remembered fact that is wrong or out of date (its [id] from the memory list).',
+    schema: obj({ id: str('The note id'), reason: REASON }, ['id', 'reason']) },
+  { name: 'propose_plan', kind: 'propose', description: 'Propose a plan with 2-8 concrete steps, each with an optional due day. The app keeps it, shows checkboxes and you follow up on due steps.',
+    schema: obj({ title: str('Short title, e.g. "Emergency money into a deposit"'), steps: { type: 'array', items: obj({ text: str('One concrete step'), due: str('YYYY-MM-DD, optional') }, ['text']), description: 'The steps in order' }, reason: REASON }, ['title', 'steps', 'reason']) },
+  { name: 'show_card', kind: 'show', description: 'Show a card the app draws from the records under your message (never type these numbers yourself). kind: "month" = income/spent/kept/savings tiles for `month`; "categories" = spending by category bars for `month`; "trend" = income and spending over the last `months` months (3-24); "records" = a list of records matching `text`/`category`/`from`/`to`; "goals" = goals and progress; "plan" = their open plans.',
+    schema: obj({ kind: str('month, categories, trend, records, goals or plan', { enum: ['month', 'categories', 'trend', 'records', 'goals', 'plan'] }), month: str('YYYY-MM (month, categories)'), months: num('How many months (trend)'), text: str('Words in the note (records)'), category: str('Category name (records)'), from: str('YYYY-MM-DD (records)'), to: str('YYYY-MM-DD (records)'), title: str('A short title for the card, optional') }, ['kind']) },
+  { name: 'suggest_replies', kind: 'show', description: 'Buttons under your message the owner can tap instead of typing: 2-4 short replies (max 40 characters each). Call it at the end of every reply.',
+    schema: obj({ replies: { type: 'array', items: { type: 'string' }, description: '2-4 short replies' } }, ['replies']) },
   { name: 'ask_about_record', kind: 'ask', description: 'Ask the owner a question about one record you are unsure of ("Was this real?", "What was this?"). It shows on their coach screen with quick answers.',
     schema: obj({ id: str('The record id'), question: str('The question, short') }, ['id', 'question']) },
 ];
@@ -303,7 +349,7 @@ function monthTool(state, month) {
   if (!isMonth(month)) return { error: 'month must be YYYY-MM' };
   const s = M.monthSummary(state, month);
   const p = M.personalMonth(state, month);
-  const by = Object.entries(s.byCategory || {}).map(([id, v]) => [catName(state, id), v]).sort((a, b) => b[1] - a[1]);
+  const by = (s.byCategory || []).map((c) => [catName(state, c.id), c.amount]).sort((a, b) => b[1] - a[1]);
   return { month, records: s.count, income: n(s.income), spent: n(s.expense), kept: n(s.net), savings_rate: s.savingsRate == null ? null : `${Math.round(s.savingsRate * 100)}%`,
     work: { income: n(p.workIncome), costs: n(p.workCosts), profit: n(p.profit) }, personal: { income: n(p.personalIncome), spent: n(p.personalSpent), kept: n(p.kept) },
     spending_by_category: Object.fromEntries(by.map(([k, v]) => [k, n(v)])) };
@@ -425,6 +471,78 @@ export function checkProposal(state, name, input = {}, { rateOf = () => 1 } = {}
     const now = state.settings.limit?.on ? `${n(state.settings.limit.amount)} ${main}` : 'off';
     return { ok: true, title: amount ? `Spending limit: ${n(amount)} ${main} a month` : 'Turn the spending limit off', lines: [`Now: ${now}`], proposal: { name, reason, amount } };
   }
+  if (name === 'propose_budget') {
+    const cat = findCat(state, input.category, 'expense');
+    if (!cat) return fail(`no spending category called "${input.category}"`);
+    const amount = toBani(input.amount);
+    if (!(amount >= 0)) return fail('amount must be 0 or more');
+    const was = cat.budget > 0 ? `${n(cat.budget)} ${main}` : 'none';
+    return { ok: true, title: amount ? `Budget for ${cat.name}: ${n(amount)} ${main} a month` : `Remove the budget for ${cat.name}`, lines: [`Now: ${was}`], proposal: { name, reason, category: cat.id, amount } };
+  }
+  if (name === 'propose_goal') {
+    const gname = clip(input.name, 60);
+    if (!gname) return fail('the goal needs a name');
+    const target = toBani(input.target);
+    if (!(target > 0)) return fail('target must be more than 0');
+    if (input.deadline && !isDay(input.deadline)) return fail('deadline must be YYYY-MM-DD');
+    const emoji = clip(input.emoji, 4) || '🎯';
+    return { ok: true, title: `New goal: ${emoji} ${gname}`, lines: [`${n(target)} ${main}${input.deadline ? ` by ${input.deadline}` : ''}`], proposal: { name, reason, goal: { name: gname, target, deadline: input.deadline || null, emoji } } };
+  }
+  if (name === 'propose_recategorize') {
+    const ids = [...new Set((Array.isArray(input.ids) ? input.ids : []).map(String))].slice(0, 200);
+    const list = ids.map(txById).filter((t) => t && t.type !== 'transfer');
+    if (!list.length) return fail('none of those ids is an income or spending record');
+    const types = new Set(list.map((t) => t.type));
+    if (types.size > 1) return fail('mix of income and spending: propose them separately');
+    const cat = findCat(state, input.category, list[0].type);
+    if (!cat) return fail(`no ${list[0].type} category called "${input.category}"`);
+    const moving = list.filter((t) => t.category !== cat.id);
+    if (!moving.length) return fail('they are all in that category already');
+    const sum = moving.reduce((a, t) => a + M.B(t), 0);
+    return { ok: true, title: `Move ${moving.length} record${moving.length === 1 ? '' : 's'} to ${cat.name}`, lines: [`${n(sum)} ${main} in all`, ...moving.slice(0, 3).map((t) => `${t.date} · ${t.note || catName(state, t.category)} · ${n(t.amount)} ${t.currency || main}`), ...(moving.length > 3 ? [`and ${moving.length - 3} more`] : [])], proposal: { name, reason, ids: moving.map((t) => t.id), category: cat.id } };
+  }
+  if (name === 'propose_merge_names') {
+    const to = clip(input.to, 120);
+    if (!to) return fail('`to` is empty');
+    const names = new Set((Array.isArray(input.names) ? input.names : []).map((x) => clip(x, 120)).filter((x) => x && x !== to));
+    const hit = state.tx.filter((t) => t.note && names.has(t.note));
+    if (!hit.length) return fail('no record has exactly one of those notes');
+    return { ok: true, title: `Write it one way: "${to}"`, lines: [`${hit.length} record${hit.length === 1 ? '' : 's'}: ${[...names].slice(0, 4).map((x) => `"${x}"`).join(', ')} → "${to}"`], proposal: { name, reason, ids: hit.map((t) => t.id), to } };
+  }
+  if (name === 'propose_move_money') {
+    const from = findAcc(state, input.from);
+    const to = findAcc(state, input.to);
+    if (!from) return fail(`no account called "${input.from}"`);
+    if (!to) return fail(`no account called "${input.to}"`);
+    if (from.id === to.id) return fail('from and to are the same account');
+    if ((from.currency || main) !== (to.currency || main)) return fail('the accounts are in different currencies');
+    const amount = toBani(input.amount);
+    if (!(amount > 0)) return fail('amount must be more than 0');
+    if (!isDay(input.date)) return fail('date must be YYYY-MM-DD');
+    const currency = from.currency || main;
+    const rate = currency === main ? 1 : Number(rateOf(currency));
+    if (!(rate > 0)) return fail(`no ${currency} rate yet`);
+    const note = clip(input.note, 120);
+    return { ok: true, title: `Move ${n(amount)} ${currency}: ${from.name} → ${to.name}`, lines: [`${input.date}${note ? ` · ${note}` : ''}`], proposal: { name, reason, tx: { type: 'transfer', date: input.date, amount, currency, rate, base: Math.round(amount * rate), from: from.id, to: to.id, note } } };
+  }
+  if (name === 'propose_remember') {
+    const note = clip(input.note, 200);
+    if (!note) return fail('note is empty');
+    if (coachNotes(state).some((x) => fold(x.text) === fold(note))) return fail('already remembered');
+    return { ok: true, title: 'Remember this', lines: [note], proposal: { name, reason, note } };
+  }
+  if (name === 'propose_forget') {
+    const x = coachNotes(state).find((y) => y.id === input.id);
+    if (!x) return fail(`no remembered note ${input.id}`);
+    return { ok: true, title: 'Forget this', lines: [x.text], proposal: { name, reason, id: x.id } };
+  }
+  if (name === 'propose_plan') {
+    const title = clip(input.title, 80);
+    if (!title) return fail('the plan needs a title');
+    const steps = (Array.isArray(input.steps) ? input.steps : []).map((st) => ({ text: clip(st?.text, 160), due: isDay(st?.due) ? st.due : '' })).filter((st) => st.text).slice(0, 8);
+    if (!steps.length) return fail('the plan needs steps');
+    return { ok: true, title: `Plan: ${title}`, lines: steps.map((st, i) => `${i + 1}. ${st.text}${st.due ? ` (by ${st.due})` : ''}`), proposal: { name, reason, title, steps } };
+  }
   return fail(`unknown proposal ${name}`);
 }
 
@@ -466,9 +584,98 @@ export function applyProposal(state, p, now = Date.now()) {
       state.settings.limit = p.amount > 0 ? { on: true, amount: p.amount } : { ...(state.settings.limit || {}), on: false };
       state.settings.updatedAt = now;
       return { text: p.amount > 0 ? 'Spending limit set' : 'Spending limit off' };
+    case 'propose_budget': {
+      const cat = state.settings.categories.find((c) => c.id === p.category);
+      if (!cat) throw new Error('That category is gone.');
+      if (p.amount > 0) cat.budget = p.amount; else delete cat.budget;
+      M.touch(cat, now);
+      state.settings.updatedAt = now;
+      return { text: p.amount > 0 ? 'Budget set' : 'Budget removed' };
+    }
+    case 'propose_goal': {
+      const list = state.goals || (state.goals = []);
+      list.push({ ...p.goal, account: 'manual', saved: 0, id: `g-${M.uid()}`, createdAt: now, updatedAt: now, doneAt: null, by: 'ai' });
+      return { text: 'Goal added (see Goals)' };
+    }
+    case 'propose_recategorize': {
+      let k = 0;
+      for (const id of p.ids) { const x = state.tx.find((y) => y.id === id); if (x && x.type !== 'transfer') { x.category = p.category; delete x.sub; x.aiOk = now; M.touch(x, now); k++; } }
+      if (!k) throw new Error('Those records are gone.');
+      return { text: `${k} record${k === 1 ? '' : 's'} moved` };
+    }
+    case 'propose_merge_names': {
+      let k = 0;
+      for (const id of p.ids) { const x = state.tx.find((y) => y.id === id); if (x) { x.note = p.to; M.touch(x, now); k++; } }
+      if (!k) throw new Error('Those records are gone.');
+      return { text: `${k} note${k === 1 ? '' : 's'} renamed` };
+    }
+    case 'propose_move_money': {
+      const tx = { id: M.uid(), createdAt: now, updatedAt: now, ...p.tx, by: 'ai' };
+      state.tx.push(tx);
+      return { text: 'Transfer added', txId: tx.id };
+    }
+    case 'propose_remember': {
+      const list = Array.isArray(state.settings.coachNotes) ? state.settings.coachNotes : (state.settings.coachNotes = []);
+      list.push({ id: `n${now.toString(36)}${(seq++).toString(36)}`, text: p.note, at: now, updatedAt: now });
+      state.settings.updatedAt = now;
+      return { text: 'Remembered' };
+    }
+    case 'propose_forget':
+      forgetNote(state, p.id, now);
+      return { text: 'Forgotten' };
+    case 'propose_plan': {
+      const list = Array.isArray(state.settings.coachPlans) ? state.settings.coachPlans : (state.settings.coachPlans = []);
+      const id = `pl${now.toString(36)}${(seq++).toString(36)}`;
+      list.push({ id, title: p.title, steps: p.steps.map((st, i) => ({ id: `${id}s${i}`, text: st.text, due: st.due || '', done: 0 })), at: now, updatedAt: now, doneAt: 0 });
+      state.settings.updatedAt = now;
+      return { text: 'Plan saved: find it on the coach page' };
+    }
     default:
       throw new Error(`Unknown proposal ${p.name}`);
   }
+}
+
+/** Owner edits to memory and plans (synced lists: id + updatedAt, deletions in state.deleted). */
+const gone = (state, id, now) => { if (!state.deleted || typeof state.deleted !== 'object') state.deleted = {}; state.deleted[id] = now; };
+export function forgetNote(state, id, now = Date.now()) {
+  state.settings.coachNotes = coachNotes(state).filter((x) => x.id !== id);
+  gone(state, id, now);
+  state.settings.updatedAt = now;
+}
+export function editNote(state, id, text, now = Date.now()) {
+  const x = coachNotes(state).find((y) => y.id === id);
+  const t = clip(text, 200);
+  if (!x || !t) return false;
+  x.text = t;
+  x.updatedAt = now;
+  state.settings.updatedAt = now;
+  return true;
+}
+export function addNote(state, text, now = Date.now()) {
+  const t = clip(text, 200);
+  if (!t) return false;
+  (Array.isArray(state.settings.coachNotes) ? state.settings.coachNotes : (state.settings.coachNotes = [])).push({ id: `n${now.toString(36)}${(seq++).toString(36)}`, text: t, at: now, updatedAt: now });
+  state.settings.updatedAt = now;
+  return true;
+}
+export function tickStep(state, planId, stepId, done, now = Date.now()) {
+  const p = coachPlans(state).find((x) => x.id === planId);
+  const st = p?.steps.find((x) => x.id === stepId);
+  if (!st) return false;
+  st.done = done ? now : 0;
+  p.doneAt = p.steps.every((x) => x.done) ? now : 0;
+  p.updatedAt = now;
+  state.settings.updatedAt = now;
+  return true;
+}
+export function removePlan(state, planId, now = Date.now()) {
+  state.settings.coachPlans = coachPlans(state).filter((x) => x.id !== planId);
+  gone(state, planId, now);
+  state.settings.updatedAt = now;
+}
+/** Plan steps whose day has come and that aren't done: [{plan, step}]. */
+export function dueSteps(state, today) {
+  return coachPlans(state).filter((p) => !p.doneAt).flatMap((p) => p.steps.filter((st) => !st.done && st.due && st.due <= today).map((step) => ({ plan: p, step })));
 }
 
 /** Runs a READ tool. */
@@ -506,13 +713,23 @@ export function requestBody(provider, { model, system, context, history, effort 
     max_tokens: 16000,
     // Instructions and the data summary stay the same through a conversation: cached, so each step is cheaper.
     system: [{ type: 'text', text: system }, ...(context ? [{ type: 'text', text: context, cache_control: { type: 'ephemeral' } }] : [])],
-    messages: [...history],
+    messages: cacheTail(history),
     tools: toolDefs('claude'),
     thinking: { type: 'adaptive' },
     output_config: { effort },
     // A declined answer is retried on another Claude model (Haiku has no server-side fallback).
     ...(/^claude-haiku/.test(model || '') ? {} : { fallbacks: 'default' }),
   };
+}
+
+/** The conversation so far is cached too (Claude): each follow-up reads it at a tenth of the price. */
+export function cacheTail(history) {
+  const h = [...history];
+  const last = h.at(-1);
+  if (!last || last.role !== 'user' || !Array.isArray(last.content) || !last.content.length) return h;
+  const blocks = last.content.map((b, i) => (i === last.content.length - 1 && (b.type === 'text' || b.type === 'tool_result') ? { ...b, cache_control: { type: 'ephemeral' } } : b));
+  h[h.length - 1] = { ...last, content: blocks };
+  return h;
 }
 
 export const userMessage = (provider, text) => (provider === 'gemini' ? { role: 'user', parts: [{ text }] } : openaiLike(provider) ? { role: 'user', content: text } : { role: 'user', content: [{ type: 'text', text }] });
@@ -561,7 +778,8 @@ export function toolResults(provider, results) {
  * (or throws). Nothing in `state` changes here: proposals and questions come back for the
  * screen to show. Returns { history, text, proposals, questions, stop }.
  */
-export async function runTurn({ state, today, provider, model, effort, history = [], text, send, rateOf, maxSteps = MAX_STEPS, now = () => Date.now(), price = null }) {
+export async function runTurn({ state, today, provider, model, effort, history = [], text, send, rateOf, maxSteps = MAX_STEPS, now = () => Date.now(), price = null, onStep = null }) {
+  const tell = (e) => { try { onStep?.(e); } catch { /* the screen's problem, not the turn's */ } };
   const t0 = now();
   let usage = { ...ZERO_USAGE };
   let cost = 0;
@@ -573,6 +791,9 @@ export async function runTurn({ state, today, provider, model, effort, history =
   const proposals = [];
   const questions = [];
   const said = [];
+  const cards = [];
+  let replies = [];
+  const sources = [context];
   let stop = 'end';
   for (let step = 0; step < maxSteps; step++) {
     const r = readResponse(provider, await send(requestBody(provider, { model, system, context, history: h, effort: effort || modelInfo(model)?.effort || 'high' })));
@@ -584,14 +805,31 @@ export async function runTurn({ state, today, provider, model, effort, history =
     if (r.cost == null) exact = false;
     cost += r.cost ?? costOf(by, r.usage, price);
     h.push(r.message);
-    if (r.text) said.push(r.text);
+    if (r.text) { said.push(r.text); tell({ type: 'text', text: said.join('\n\n') }); }
     stop = r.stop;
     if (r.stop !== 'tool') break;
     const results = r.calls.map((c) => {
       const def = TOOL[c.name];
       if (!def) return { id: c.id, name: c.name, output: { error: 'unknown tool' }, error: true };
+      tell({ type: 'tool', name: c.name, label: stepLabel(c.name, c.input) });
       try {
-        if (def.kind === 'read') return { id: c.id, name: c.name, output: runReadTool(state, c.name, c.input, today) };
+        if (def.kind === 'read') {
+          const output = runReadTool(state, c.name, c.input, today);
+          sources.push(JSON.stringify(output));
+          return { id: c.id, name: c.name, output };
+        }
+        if (c.name === 'suggest_replies') {
+          replies = (Array.isArray(c.input?.replies) ? c.input.replies : []).map((x) => clip(x, 60)).filter(Boolean).slice(0, 4);
+          return { id: c.id, name: c.name, output: { shown: replies.length } };
+        }
+        if (c.name === 'show_card') {
+          const card = cardSpec(c.input);
+          if (!card) return { id: c.id, name: c.name, output: { error: 'unknown card kind' }, error: true };
+          cards.push(card);
+          // The card's numbers count as said by the app, so the check below knows them.
+          try { sources.push(JSON.stringify(cardData(state, card, today))); } catch { /* drawn later anyway */ }
+          return { id: c.id, name: c.name, output: { shown: true, note: 'The card is under your message; don\'t repeat its numbers.' } };
+        }
         if (def.kind === 'ask') {
           const t = state.tx.find((x) => x.id === c.input?.id);
           if (!t) return { id: c.id, name: c.name, output: { error: `no record with id ${c.input?.id}` }, error: true };
@@ -616,7 +854,130 @@ export async function runTurn({ state, today, provider, model, effort, history =
   if (stop === 'steps' && !out) out = 'That took too many steps. Ask a narrower question.';
   // A conversation must end on the model's turn for the next question; a cut-off tool round is dropped.
   while (h.length && (h.at(-1).role === 'user' || h.at(-1).role === 'tool')) h.pop();
-  return { history: h, text: out, proposals, questions, stop, usage, cost, exact, ms: now() - t0, model: served };
+  const unchecked = uncheckedNumbers(out, sources);
+  return { history: h, text: out, proposals, questions, cards, replies, unchecked, stop, usage, cost, exact, ms: now() - t0, model: served };
+}
+
+// ---------- What the screen shows while it works, cards, and the number check ----------
+
+const monthWord = (m) => { try { const [y, mo] = m.split('-').map(Number); return `${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][mo - 1]} ${y}`; } catch { return m; } };
+/** "Looking at November 2026…" while a tool runs. */
+export function stepLabel(name, input = {}) {
+  const i = input || {};
+  switch (name) {
+    case 'find_records': return `Searching your records${i.text ? ` for "${clip(i.text, 30)}"` : i.category ? ` in ${clip(i.category, 30)}` : ''}`;
+    case 'month_summary': return `Looking at ${isMonth(i.month) ? monthWord(i.month) : 'the month'}`;
+    case 'wealth_snapshot': return 'Checking your whole picture';
+    case 'categories_and_accounts': return 'Reading your categories and accounts';
+    case 'show_card': return 'Drawing a card';
+    case 'suggest_replies': return 'Writing reply buttons';
+    case 'ask_about_record': return 'Noting a question about a record';
+    case 'propose_remember': return 'Noting something to remember';
+    case 'propose_plan': return 'Writing a plan';
+    default: return name.startsWith('propose_') ? 'Preparing a change for you' : 'Working';
+  }
+}
+
+/** A card the AI asked for, cleaned. The numbers are drawn from the records when shown. */
+export function cardSpec(input = {}) {
+  const kinds = ['month', 'categories', 'trend', 'records', 'goals', 'plan'];
+  if (!kinds.includes(input?.kind)) return null;
+  const c = { kind: input.kind };
+  if (isMonth(input.month)) c.month = input.month;
+  if (input.kind === 'trend') c.months = Math.max(3, Math.min(24, Math.round(Number(input.months) || 12)));
+  for (const k of ['text', 'category']) if (input[k]) c[k] = clip(input[k], 60);
+  for (const k of ['from', 'to']) if (isDay(input[k])) c[k] = input[k];
+  if (input.title) c.title = clip(input.title, 60);
+  return c;
+}
+
+/** The numbers behind a card (bani), from the app's own functions. */
+export function cardData(state, c, today) {
+  const key = c.month || monthKey(today);
+  if (c.kind === 'month') {
+    const s = M.monthSummary(state, key);
+    return { month: key, income: s.income, spent: s.expense, kept: s.net, rate: s.savingsRate };
+  }
+  if (c.kind === 'categories') {
+    const s = M.monthSummary(state, key);
+    const rows = (s.byCategory || []).map((c) => ({ id: c.id, name: catName(state, c.id), value: c.amount, budget: M.category(state, c.id)?.budget || 0 })).filter((r) => r.value > 0).sort((a, b) => b.value - a.value);
+    return { month: key, total: s.expense, rows: rows.slice(0, 8), more: Math.max(0, rows.length - 8) };
+  }
+  if (c.kind === 'trend') {
+    const points = [];
+    for (let i = c.months - 1; i >= 0; i--) { const m = addMonths(monthKey(today), -i); const s = M.monthSummary(state, m); points.push({ month: m, income: s.income, spent: s.expense }); }
+    return { points };
+  }
+  if (c.kind === 'records') {
+    const r = findRecords(state, { text: c.text, category: c.category, from: c.from, to: c.to, limit: 12 });
+    return { count: r.count, net: toBani(r.net_in_main), ids: r.records.map((x) => x.id) };
+  }
+  if (c.kind === 'goals') {
+    return { goals: (state.goals || []).filter((g) => !g.archived).map((g) => { let st = {}; try { st = M.goalStatus(state, today, g) || {}; } catch { st = {}; } return { id: g.id, name: g.name, emoji: g.emoji || '🎯', target: st.target ?? g.target ?? 0, saved: st.current ?? g.saved ?? 0, done: !!g.doneAt }; }) };
+  }
+  if (c.kind === 'plan') return { plans: coachPlans(state).filter((p) => !p.doneAt).map((p) => p.id) };
+  return {};
+}
+
+// Numbers in the answer that appear nowhere in what the app gave the AI (records, cards,
+// summaries): shown as a small warning, so a made-up figure doesn't pass as a fact.
+const NUM_RE = /(?<![\w.,])(\d{1,3}(?:[ \u00a0\u202f,]\d{3})+|\d+)(?:[.,](\d{1,2}))?(?![\w%])/g;
+const numsIn = (text) => {
+  const out = [];
+  for (const m of String(text || '').matchAll(NUM_RE)) {
+    const whole = Number(m[1].replace(/[ \u00a0\u202f,]/g, ''));
+    const v = m[2] ? Number(`${whole}.${m[2]}`) : whole;
+    if (Number.isFinite(v)) out.push({ v, raw: m[0] });
+  }
+  return out;
+};
+export function uncheckedNumbers(text, sources = []) {
+  const known = new Set();
+  for (const src of sources) for (const { v } of numsIn(src)) { known.add(Math.round(v)); known.add(Math.round(v / 100)); }
+  // Amounts in bani inside JSON ("123456" = 1 234.56): their whole part counts too.
+  const near = (v) => { const r = Math.round(v); for (const k of [r, r - 1, r + 1]) if (known.has(k)) return true; return false; };
+  const out = [];
+  for (const { v, raw } of numsIn(text)) {
+    if (v < 100) continue; // small numbers: days, counts, percents
+    if (v >= 1900 && v <= 2100 && !/\s/.test(raw)) continue; // a year
+    if (near(v)) continue;
+    // "about 242 000": a rounded figure is fine when a known number rounds to it.
+    const step = v >= 100000 ? 1000 : v >= 10000 ? 100 : 10;
+    if (v % step === 0 && [...known].some((k) => Math.abs(k - v) < step / 2 + 1)) continue;
+    if (!out.includes(raw.trim())) out.push(raw.trim());
+  }
+  return out.slice(0, 5);
+}
+
+// ---------- The coach on its own: weekly review, month review, limit alert ----------
+
+/** The cheapest model of a provider (background jobs); Other keeps your model. */
+export function cheapModel(provider, current = '') {
+  const list = modelsOf(provider).slice().sort((a, b) => a.tier - b.tier);
+  return list[0]?.id || current;
+}
+const isoWeek = (d) => { const t = new Date(`${d}T12:00:00Z`); const day = (t.getUTCDay() + 6) % 7; t.setUTCDate(t.getUTCDate() - day + 3); const y = t.getUTCFullYear(); const w1 = new Date(Date.UTC(y, 0, 4)); return `${y}-W${String(1 + Math.round(((t - w1) / 86400000 - 3 + ((w1.getUTCDay() + 6) % 7)) / 7)).padStart(2, '0')}`; };
+/** What the coach should write by itself now, if anything: { kind, key, title, prompt } or null. */
+export function autoDue(state, today, meta = {}) {
+  if (!state?.tx?.length) return null;
+  const key = monthKey(today);
+  const day = Number(today.slice(8));
+  const prev = addMonths(key, -1);
+  if (day <= 7 && meta.autoMonth !== key && state.tx.some((t) => t.date?.startsWith(prev))) {
+    return { kind: 'month', key, title: `Your ${monthWord(prev)} in review`, prompt: `Write my review of ${monthWord(prev)} (${prev}). Show the month card and the categories card for ${prev}. In under 150 words: how it went against the month before, the biggest win, the biggest leak, and the ONE thing to change in ${monthWord(key)}. End with suggest_replies.` };
+  }
+  const lim = state.settings?.limit;
+  if (lim?.on && lim.amount > 0 && day < 25 && meta.autoLimit !== key) {
+    let st = null;
+    try { st = limitStatus(state, today); } catch { st = null; }
+    if (st && st.spent >= lim.amount * 0.8) return { kind: 'limit', key, title: 'Spending limit check', prompt: `I have used ${Math.round((st.spent / lim.amount) * 100)}% of my spending limit and it is day ${day}. Look at what I spent this month, show the categories card, and tell me in under 100 words exactly what to skip until the month ends. End with suggest_replies.` };
+  }
+  const week = isoWeek(today);
+  const weekAgo = addDays(today, -7);
+  if (meta.autoWeek !== week && state.tx.some((t) => t.date >= weekAgo && t.date <= today)) {
+    return { kind: 'week', key: week, title: `Weekly review · ${today}`, prompt: `Write my weekly review for the 7 days up to ${today}. In under 120 words: what I spent and on what, whether I am on track this month, how my plans are going (due steps), and ONE thing to do this week. Show one card if it helps. End with suggest_replies.` };
+  }
+  return null;
 }
 
 // ---------- Questions about your records ("Was this real?") ----------

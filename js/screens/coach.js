@@ -97,6 +97,8 @@ async function refreshKeys() {
     try { C.server = await cl.api('/api/ai', { op: 'status' }); } catch { C.server = null; }
   } else C.server = null;
   if (ctx.ui.tab === 'coach' || (ctx.ui.tab === 'settings' && ctx.ui.settingsTab === 'coach')) ctx.render();
+  load();
+  setTimeout(runAuto, 4000);
 }
 const signedIn = () => !!cloudEngine?.()?.config?.signedIn;
 const where = () => (isDesktop() ? 'on this computer' : 'on your server');
@@ -134,7 +136,21 @@ function demoReply(body) {
   const last = (body.messages || []).at(-1);
   const afterTool = last?.role === 'tool' || last?.content?.some?.((b) => b.type === 'tool_result') || last?.parts?.some?.((x) => x.functionResponse);
   const usage = { input_tokens: 1200, cache_read_input_tokens: 18400, output_tokens: 300 + demoStep * 40 };
-  if (afterTool) return { model: body.model, usage, stop_reason: 'end_turn', content: [{ type: 'text', text: 'Your food spending is **far above** what you earn room for. This week: cook at home 4 days and move 1 000 MDL to savings on payday, before you spend anything.\n\nI also found a record that looks like a typo: tap **Accept** if the fix is right.' }] };
+  // Tool rounds since your last message: the first draws a card and offers replies, the next ends.
+  const msgs = body.messages || [];
+  const isResult = (m) => m.role === 'tool' || m.content?.some?.((b) => b.type === 'tool_result') || m.parts?.some?.((x) => x.functionResponse);
+  let rounds = 0;
+  for (let i = msgs.length - 1; i >= 0 && (isResult(msgs[i]) || msgs[i].role === 'assistant' || msgs[i].role === 'model'); i--) if (isResult(msgs[i])) rounds++;
+  if (afterTool && rounds === 1) {
+    const prev = today().slice(0, 7);
+    return { model: body.model, usage, stop_reason: 'tool_use', content: [
+      { type: 'text', text: '### The short version\nYour spending is **above** what your income leaves room for.\n- Biggest leak: **food and eating out**\n  - most of it on weekends\n- Good news: your income is steady\n\n**This week:** cook at home 4 days and move money to savings on payday, *before* you spend anything.' },
+      { type: 'tool_use', id: `demo-c${demoStep}`, name: 'show_card', input: { kind: 'categories', month: prev } },
+      { type: 'tool_use', id: `demo-t${demoStep}`, name: 'show_card', input: { kind: 'trend', months: 6 } },
+      { type: 'tool_use', id: `demo-r${demoStep}`, name: 'suggest_replies', input: { replies: ['Make it a plan', 'Show the food records', 'Tell me more'] } },
+    ] };
+  }
+  if (afterTool) return { model: body.model, usage, stop_reason: 'end_turn', content: [{ type: 'text', text: 'I also found a record that looks like a typo: tap **Accept** if the fix is right.' }] };
   const t = [...ctx.state.tx].filter((x) => x.type === 'expense').sort((a, b) => b.amount - a.amount)[demoStep++ % 3];
   return { model: body.model, usage, stop_reason: 'tool_use', content: [
     { type: 'text', text: 'Let me look at your month first.' },
@@ -161,6 +177,19 @@ function demoAs(provider, j) {
 
 // ---------- Asking ----------
 
+// While it works: the steps it takes ("Looking at November…") and its words so far.
+function paintLive() {
+  const el = document.getElementById('coach-live');
+  if (!el) return;
+  const st = C.live?.steps || [];
+  el.innerHTML = liveHTML();
+  if (st.length || C.live?.text) scrollChat();
+}
+function liveHTML() {
+  const st = C.live?.steps || [];
+  return `${st.length ? `<ul class="coach-steps-live">${st.map((x, i) => `<li class="${i === st.length - 1 && !C.live.text ? 'now' : 'done'}">${esc(x)}</li>`).join('')}</ul>` : ''}${C.live?.text ? `<div class="coach-msg coach">${mdLite(C.live.text)}</div>` : ''}<div class="coach-msg coach thinking"><span class="coach-typing"><i></i><i></i><i></i></span></div>`;
+}
+
 async function ask(text, label = '') {
   const q = String(text || '').trim();
   if (q && !ctx.DEMO && !route(prefs().provider) && !C.busy) { C.draft = label ? '' : q; openSetup(); return; }
@@ -179,20 +208,24 @@ async function ask(text, label = '') {
   if (!pick.model) { C.error = 'Choose a model first: tap the 🧠 button at the top, then type the model name.'; ctx.render(); return; }
   C.provider = p.provider;
   const price = p.provider === 'other' ? AI.otherPrice(ctx.state) : null;
-  C.messages.push({ who: 'you', text: label || q });
+  C.messages.push({ who: 'you', text: label || q, sent: q, h0: C.history.length });
   if (!C.title) C.title = (label || q).slice(0, 60);
   C.busy = true;
+  C.live = { steps: [], text: '' };
   C.error = '';
   C.draft = '';
   ctx.render();
   scrollChat();
   try {
     const rateOf = (cur) => ctx.suggestedRate?.(cur) || null;
-    const r = await AI.runTurn({ state: ctx.state, today: today(), provider: p.provider, model: pick.model, effort: pick.effort, history: C.history, text: recap + note + q, send: (body) => send(p.provider, pick.model, body), rateOf, price });
+    const r = await AI.runTurn({ state: ctx.state, today: today(), provider: p.provider, model: pick.model, effort: pick.effort, history: C.history, text: recap + note + q, send: (body) => send(p.provider, pick.model, body), rateOf, price,
+      onStep: (e) => { if (e.type === 'tool') { if (C.live.steps.at(-1) !== e.label) C.live.steps.push(e.label); } else C.live.text = e.text; paintLive(); } });
     C.history = r.history;
     C.pendingNote = '';
     const used = { ms: r.ms, usage: r.usage, cost: r.cost, exact: !!r.exact, priced: !!price, model: r.model, auto: p.model === AI.AUTO ? pick.why : '' };
-    C.messages.push({ who: 'coach', text: r.text || '(no answer)', used });
+    const turn = C.messages.length;
+    C.messages.push({ who: 'coach', text: r.text || '(no answer)', used, cards: r.cards, replies: r.replies, unchecked: r.unchecked, steps: C.live.steps, fresh: true });
+    for (const x of r.proposals) x.turn = turn;
     AI.recordSpend(ctx.state.meta, today().slice(0, 7), r.model, r.cost);
     C.cost = (C.cost || 0) + (r.cost || 0);
     ctx.persist({ quiet: true });
@@ -205,30 +238,189 @@ async function ask(text, label = '') {
     C.draft = q;
   }
   C.busy = false;
+  C.live = null;
   keep();
   ctx.render();
   scrollChat();
+  setTimeout(() => { for (const m of C.messages) delete m.fresh; }, 1500);
+}
+
+// ---------- The coach on its own (weekly review, month review, limit alert) ----------
+// Runs at most once per week / month / alert, with the cheapest model, in a chat of its own
+// (your open chat isn't touched). Also sent to Telegram when the bot is linked.
+let autoRunning = false;
+async function runAuto() {
+  const p = prefs();
+  if (autoRunning || ctx.DEMO || !p.on || p.auto === false || C.busy || ctx.state._sealed || !route(p.provider)) return;
+  const meta = ctx.state.meta.ai || {};
+  const due = AI.autoDue(ctx.state, today(), meta);
+  if (!due) return;
+  autoRunning = true;
+  setPrefs({ [{ month: 'autoMonth', week: 'autoWeek', limit: 'autoLimit' }[due.kind]]: due.key });
+  const model = p.provider === 'other' ? p.model : AI.cheapModel(p.provider, p.model);
+  try {
+    const price = p.provider === 'other' ? AI.otherPrice(ctx.state) : null;
+    const r = await AI.runTurn({ state: ctx.state, today: today(), provider: p.provider, model, effort: 'low', history: [], text: due.prompt, send: (body) => send(p.provider, model, body), rateOf: (cur) => ctx.suggestedRate?.(cur) || null, price });
+    AI.recordSpend(ctx.state.meta, today().slice(0, 7), r.model, r.cost);
+    ctx.persist({ quiet: true });
+    saveActive();
+    C.chats.unshift({ id: `a${Date.now().toString(36)}`, title: due.title, at: today(), cost: r.cost || 0, auto: true, unread: true, provider: p.provider, history: r.history,
+      messages: [{ who: 'you', text: due.title, sent: due.prompt, h0: 0 }, { who: 'coach', text: r.text, used: { ms: r.ms, usage: r.usage, cost: r.cost, exact: !!r.exact, priced: !!price, model: r.model }, cards: r.cards, replies: r.replies, unchecked: r.unchecked }],
+      proposals: r.proposals.map((x) => ({ ...x, turn: 1 })), touched: 2 });
+    keep();
+    paintNav();
+    if (ctx.ui.tab === 'coach') ctx.render();
+    try {
+      const tg = await import('./telegram.js');
+      if (tg.isLinked?.() && r.text) tg.sendDirect(`🧭 ${due.title}\n\n${r.text.replace(/\*\*/g, '')}`.slice(0, 3900));
+    } catch { /* Telegram is optional */ }
+  } catch { /* tried once; next week again */ }
+  autoRunning = false;
 }
 const scrollChat = () => setTimeout(() => { const el = document.getElementById('coach-log'); if (el) el.scrollTop = el.scrollHeight; }, 0);
 
 // ---------- Drawing ----------
 
-// Light formatting for the coach's text: **bold**, lists, paragraphs. Escaped first.
+// Light formatting for the coach's text: **bold**, *italic*, `code`, ### headings, lists
+// (nested with two spaces), small tables, paragraphs. Escaped first.
 export function mdLite(text) {
-  const lines = esc(text).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').split('\n');
+  const inline = (l) => l.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[\s(])\*([^*\s][^*]*?)\*(?=[\s).,!?:;]|$)/g, '$1<i>$2</i>').replace(/`([^`]+)`/g, '<code>$1</code>');
+  const lines = esc(text).split('\n');
   let out = '';
-  let list = false;
-  for (const l of lines) {
-    const m = l.match(/^\s*(?:[-*•]|\d+[.)])\s+(.*)$/);
-    if (m) { if (!list) { out += '<ul>'; list = true; } out += `<li>${m[1]}</li>`; continue; }
-    if (list) { out += '</ul>'; list = false; }
-    if (l.trim()) out += `<p>${l}</p>`;
+  const stack = []; // open list depths
+  const close = (to = -1) => { while (stack.length && stack.at(-1) > to) { out += '</li></ul>'; stack.pop(); } };
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    // A table: | a | b | lines, the second one dashes.
+    if (/^\s*\|.*\|\s*$/.test(l) && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i + 1] || '')) {
+      close();
+      const cells = (x) => x.trim().replace(/^\||\|$/g, '').split('|').map((c) => inline(c.trim()));
+      const head = cells(l);
+      i += 1;
+      const rows = [];
+      while (i + 1 < lines.length && /^\s*\|.*\|\s*$/.test(lines[i + 1])) rows.push(cells(lines[++i]));
+      out += `<div class="coach-table"><table><thead><tr>${head.map((c) => `<th>${c}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+      continue;
+    }
+    const m = l.match(/^(\s*)(?:[-*•]|\d+[.)])\s+(.*)$/);
+    if (m) {
+      const depth = Math.min(3, Math.floor(m[1].replace(/\t/g, '  ').length / 2));
+      if (!stack.length || depth > stack.at(-1)) { out += '<ul>'; stack.push(depth); }
+      else { close(depth); if (stack.at(-1) === depth) out += '</li>'; else { out += '<ul>'; stack.push(depth); } }
+      out += `<li>${inline(m[2])}`;
+      continue;
+    }
+    close();
+    const h = l.match(/^\s*#{1,4}\s+(.*)$/);
+    if (h) { out += `<h4>${inline(h[1])}</h4>`; continue; }
+    // A line that is only bold is a small heading too.
+    const b = l.match(/^\s*\*\*([^*]+)\*\*:?\s*$/);
+    if (b) { out += `<h4>${b[1]}</h4>`; continue; }
+    if (l.trim()) out += `<p>${inline(l)}</p>`;
   }
-  return out + (list ? '</ul>' : '');
+  close();
+  return out;
 }
 
 const fm = (c, cur) => formatMoney(c, cur || ctx.state.settings.currency);
 const txLine = (t) => `${esc(t.note || M.category(ctx.state, t.category)?.name || '')} · ${esc(fm(t.amount, t.currency))} · ${esc(dayLabel(t.date))}`;
+
+// ---------- Cards: drawn by the app from your records (the AI only asks for them) ----------
+
+const pct = (a, b) => (b > 0 ? Math.round((a / b) * 100) : 0);
+const monthName = (m) => { try { return new Date(`${m}-15T12:00:00Z`).toLocaleString('en', { month: 'long', year: 'numeric', timeZone: 'UTC' }); } catch { return m; } };
+function recordRows(ids) {
+  return ids.map((id) => ctx.state.tx.find((t) => t.id === id)).filter(Boolean).map((t) => `<button type="button" class="coach-rec" data-act="coach-open-tx" data-id="${esc(t.id)}">
+    <span>${esc(t.note || M.category(ctx.state, t.category)?.name || '')}<small>${esc(dayLabel(t.date))} · ${esc(M.category(ctx.state, t.category)?.name || (t.type === 'transfer' ? 'Transfer' : ''))}</small></span>
+    <b class="${t.type === 'income' ? 'income' : ''}">${t.type === 'expense' ? '−' : t.type === 'income' ? '+' : ''}${esc(fm(t.amount, t.currency))}</b></button>`).join('');
+}
+function catRecords(month, catId) {
+  return ctx.state.tx.filter((t) => t.date?.startsWith(month) && t.category === catId && t.type !== 'transfer').sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 30).map((t) => t.id);
+}
+export function cardHTML(c, key = '') {
+  let d;
+  try { d = AI.cardData(ctx.state, c, today()); } catch { return ''; }
+  const title = (t) => `<p class="coach-card-h">${esc(c.title || t)}</p>`;
+  const src = (t) => `<p class="coach-card-src">From your records${t ? ` · ${t}` : ''}</p>`;
+  if (c.kind === 'month') {
+    const tile = (lbl, v, cls = '') => `<div class="coach-tile"><span>${lbl}</span><b class="${cls}">${v}</b></div>`;
+    return `<div class="coach-card" data-testid="coach-card">${title(monthName(d.month))}<div class="coach-tiles">${tile('Income', esc(fm(d.income)), 'income')}${tile('Spent', esc(fm(d.spent)))}${tile('Kept', esc(fm(d.kept)), d.kept >= 0 ? 'income' : 'expense')}${tile('Savings rate', d.rate == null ? '—' : `${Math.round(d.rate * 100)}%`)}</div>${src()}</div>`;
+  }
+  if (c.kind === 'categories') {
+    const max = Math.max(1, ...d.rows.map((r) => r.value));
+    return `<div class="coach-card" data-testid="coach-card">${title(`Spending by category · ${monthName(d.month)}`)}
+      <div class="coach-bars">${d.rows.length ? '' : '<p class="muted small">No spending recorded in this month.</p>'}${d.rows.map((r) => {
+        const k = `${key}:${r.id}`;
+        const recs = C.expand === k ? catRecords(d.month, r.id) : null;
+        return `<button type="button" class="coach-bar-row" data-act="coach-expand" data-k="${esc(k)}" aria-expanded="${!!recs}"><span class="coach-bar-l">${esc(r.name)}</span><span class="coach-bar-t"><i style="width:${Math.max(2, (r.value / max) * 100)}%" class="${r.budget && r.value > r.budget ? 'over' : ''}"></i></span><b>${esc(fm(r.value))}</b><small>${pct(r.value, d.total)}%${r.budget ? ` · budget ${esc(fm(r.budget))}` : ''}</small></button>${recs ? `<div class="coach-recs">${recordRows(recs)}</div>` : ''}`;
+      }).join('')}</div>${src(`${esc(fm(d.total))} in all${d.more ? `, ${d.more} smaller categories not shown` : ''} · tap a row for its records`)}</div>`;
+  }
+  if (c.kind === 'trend') {
+    const max = Math.max(1, ...d.points.flatMap((x) => [x.income, x.spent]));
+    return `<div class="coach-card" data-testid="coach-card">${title(`Income and spending · last ${d.points.length} months`)}
+      <div class="coach-trend">${d.points.map((x) => `<div class="coach-trend-col" title="${esc(monthName(x.month))}: income ${esc(fm(x.income))}, spent ${esc(fm(x.spent))}"><div class="coach-trend-bars"><i class="in" style="height:${(x.income / max) * 100}%"></i><i class="out" style="height:${(x.spent / max) * 100}%"></i></div><span>${esc(monthName(x.month).slice(0, 3))}</span></div>`).join('')}</div>
+      <p class="coach-legend"><i class="in"></i> Income <i class="out"></i> Spent</p>${src('hover a month for its numbers')}</div>`;
+  }
+  if (c.kind === 'records') {
+    return `<div class="coach-card" data-testid="coach-card">${title(c.text ? `Records: "${c.text}"` : c.category ? `Records: ${c.category}` : 'Records')}<div class="coach-recs">${recordRows(d.ids) || '<p class="muted small">None found.</p>'}</div>${src(`${d.count} record${d.count === 1 ? '' : 's'}${d.count > d.ids.length ? `, newest ${d.ids.length} shown` : ''} · tap one to open it`)}</div>`;
+  }
+  if (c.kind === 'goals') {
+    return `<div class="coach-card" data-testid="coach-card">${title('Your goals')}<div class="coach-goals">${d.goals.map((g) => `<div class="coach-goal"><span>${esc(g.emoji)} ${esc(g.name)}${g.done ? ' ✓' : ''}</span><span class="coach-bar-t"><i style="width:${Math.min(100, pct(g.saved, g.target))}%"></i></span><small>${esc(fm(g.saved))} of ${esc(fm(g.target))} · ${pct(g.saved, g.target)}%</small></div>`).join('') || '<p class="muted small">No goals yet.</p>'}</div>${src()}</div>`;
+  }
+  if (c.kind === 'plan') return plansHTML(true);
+  return '';
+}
+
+// ---------- Plans and memory ----------
+
+function plansHTML(inCard = false) {
+  const plans = AI.coachPlans(ctx.state).filter((p) => !p.doneAt);
+  if (!plans.length) return inCard ? '<div class="coach-card"><p class="muted small">No open plans.</p></div>' : '';
+  const t = today();
+  return `<div class="${inCard ? 'coach-card' : 'coach-plans'}" data-testid="coach-plans">${inCard ? '' : '<h3 class="coach-sec-h">Your plans</h3>'}${plans.map((p) => {
+    const done = p.steps.filter((x) => x.done).length;
+    return `<div class="coach-plan"><div class="coach-plan-h"><b>${esc(p.title)}</b><small>${done} of ${p.steps.length} done</small><button type="button" class="coach-plan-x" data-act="coach-plan-del" data-id="${esc(p.id)}" aria-label="Delete this plan" title="Delete plan">✕</button></div>
+      <ul class="coach-plan-steps">${p.steps.map((st) => `<li class="${st.done ? 'done' : st.due && st.due < t ? 'late' : ''}"><label><input type="checkbox" data-coach-step="${esc(p.id)}|${esc(st.id)}" ${st.done ? 'checked' : ''}> <span>${esc(st.text)}</span>${st.due ? `<small>${st.done ? '' : st.due < t ? 'late · ' : ''}${esc(dayLabel(st.due))}</small>` : ''}</label></li>`).join('')}</ul></div>`;
+  }).join('')}</div>`;
+}
+
+function memorySheetHTML() {
+  const notes = AI.coachNotes(ctx.state);
+  return `<h3>What the coach remembers <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></h3>
+    <p class="muted small" style="margin-top:0">Facts you confirmed. They go with every question, so it doesn't ask again. Synced to your devices.</p>
+    <ul class="coach-mem">${notes.map((x) => `<li><input type="text" value="${esc(x.text)}" data-coach-note="${esc(x.id)}" aria-label="Remembered fact"><button type="button" class="icon-btn" data-act="coach-note-del" data-id="${esc(x.id)}" aria-label="Forget">✕</button></li>`).join('') || '<li class="muted small">Nothing yet. When you tell the coach a lasting fact, it offers to remember it.</li>'}</ul>
+    <form class="coach-mem-add" data-coach-note-form><input type="text" id="coach-note-new" placeholder="Add a fact, e.g. Work fees are paid back by clients" maxlength="200" data-testid="coach-note-new"><button type="submit" class="btn sm" data-testid="coach-note-add">Add</button></form>`;
+}
+function openMemory() {
+  ctx.openSheet(memorySheetHTML(), (sheet) => {
+    sheet.addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (el && el.dataset.act.startsWith('coach-')) { e.stopPropagation(); onClick(el.dataset.act, el); } });
+    sheet.addEventListener('change', (e) => { const id = e.target?.dataset?.coachNote; if (id) { e.stopPropagation(); if (AI.editNote(ctx.state, id, e.target.value)) { ctx.commit(); ctx.toast('Saved'); } } });
+    sheet.addEventListener('submit', (e) => { e.preventDefault(); e.stopPropagation(); const i = sheet.querySelector('#coach-note-new'); if (AI.addNote(ctx.state, i?.value || '')) { ctx.commit(); openMemory(); } });
+  });
+}
+
+// ---------- One message ----------
+
+function messageHTML(m, i, last) {
+  if (m.who === 'you') return `<div class="coach-msg you"><p>${esc(m.text)}</p></div>`;
+  const long = m.text.length > 1100 && !m.open;
+  const cards = (m.cards || []).map((c, k) => cardHTML(c, `${i}.${k}`)).join('');
+  const props = C.proposals.filter((x) => x.turn === i);
+  const warn = m.unchecked?.length ? `<p class="coach-warn" data-testid="coach-unchecked">⚠ Not found in your records: ${m.unchecked.map(esc).join(', ')}. They may be suggestions or estimates: check before you act.</p>` : '';
+  const replies = last && !C.busy && m.replies?.length ? `<div class="coach-replies" data-testid="coach-replies">${m.replies.map((r) => `<button type="button" class="coach-reply" data-act="coach-reply" data-text="${esc(r)}">${esc(r)}</button>`).join('')}</div>` : '';
+  const acts = `<div class="coach-acts">
+      <button type="button" class="coach-act" data-act="coach-copy" data-i="${i}" title="Copy" aria-label="Copy">⧉</button>
+      ${last && !C.busy ? `<button type="button" class="coach-act" data-act="coach-retry" data-i="${i}" title="Try again" aria-label="Try again" data-testid="coach-retry">↻</button>` : ''}
+      <button type="button" class="coach-act${m.rate === 1 ? ' on' : ''}" data-act="coach-rate" data-i="${i}" data-v="1" title="Helpful" aria-label="Helpful">👍</button>
+      <button type="button" class="coach-act${m.rate === -1 ? ' on' : ''}" data-act="coach-rate" data-i="${i}" data-v="-1" title="Not helpful" aria-label="Not helpful">👎</button>
+      ${m.used ? usedLine(m.used) : ''}</div>`;
+  const steps = m.steps?.length ? `<details class="coach-did"><summary>${m.steps.length} step${m.steps.length === 1 ? '' : 's'}: ${esc(m.steps.slice(0, 3).join(' · '))}${m.steps.length > 3 ? '…' : ''}</summary><ul>${m.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>` : '';
+  return `<div class="coach-turn${m.fresh ? ' fresh' : ''}">${steps}
+    <div class="coach-msg coach${long ? ' long' : ''}">${mdLite(m.text)}${long ? `<button type="button" class="coach-more" data-act="coach-open-msg" data-i="${i}">Show all</button>` : ''}</div>
+    ${warn}${cards ? `<div class="coach-cards">${cards}</div>` : ''}
+    ${props.length ? `<div class="coach-pblock" data-testid="coach-proposals"><h3 class="coach-sec-h">Waiting for your OK <span class="coach-count">${props.length}</span></h3><ul class="coach-list">${props.map(proposalHTML).join('')}</ul>${props.length > 1 ? `<div class="btns"><button type="button" class="btn sm" data-act="coach-accept-all" data-turn="${i}">Accept all</button><button type="button" class="btn sm" data-act="coach-reject-all" data-turn="${i}">Reject all</button></div>` : ''}</div>` : ''}
+    ${acts}${replies}</div>`;
+}
 
 function questionsNow() {
   const local = AI.recordQuestions(ctx.state, today());
@@ -381,6 +573,8 @@ export function setupCard(opt = {}) {
     <p class="small" data-testid="coach-where">${where}</p>
     ${keyRow}
     <p class="muted small">Get a key: ${esc(prov.keyHint)}.</p>
+    <label class="motion-setting"><span><b>Reviews by itself</b><small>A weekly review, a month review in the first week and a warning near your spending limit, written with the cheapest model (about $0.01 each) into a chat of its own${'' } and sent to Telegram if your bot is linked.</small></span><input type="checkbox" data-coach="auto" ${p.auto !== false ? 'checked' : ''} aria-label="Reviews by itself" data-testid="coach-auto"></label>
+    <div class="coach-now"><span>Memory: <b>${AI.coachNotes(ctx.state).length} fact${AI.coachNotes(ctx.state).length === 1 ? '' : 's'}</b></span><button type="button" class="btn sm" data-act="coach-memory" data-testid="coach-memory-btn">See and edit…</button></div>
     ${spendTable()}
     ${C.messages.length || C.chats.length ? '<div class="btns"><button type="button" class="btn sm" data-act="coach-clear">Delete all chats on this device</button></div>' : ''}
   </section>`;
@@ -464,6 +658,7 @@ function welcomeHTML(ready, qs) {
     <div class="coach-spark" aria-hidden="true">✦</div>
     <h2>${greeting()}. What shall we work on?</h2>
     ${connect}
+    ${plansHTML() ? `<div class="coach-sec">${plansHTML()}</div>` : ''}
     ${attentionHTML()}
     ${qs.length ? `<div class="coach-sec">${questionsHTML(qs, ready)}</div>` : ''}
     <div class="coach-sec"><h3 class="coach-sec-h">Start with</h3>
@@ -496,7 +691,7 @@ function chatListHTML() {
   const groups = {};
   for (const c of C.chats) (groups[dayGroup(c.at || today())] ||= []).push(c);
   const items = ['Today', 'Yesterday', 'Earlier'].filter((g) => groups[g]).map((g) => `<p class="coach-group">${g}</p>${groups[g].map((c) => `<div class="coach-item${c.id === C.active ? ' on' : ''}">
-      <button type="button" class="coach-item-b" data-act="coach-open-chat" data-id="${esc(c.id)}"><b>${esc(c.title || 'Chat')}</b><span>${c.cost ? (c.cost < 0.01 ? '< $0.01' : esc(AI.usd(c.cost))) : `${(c.messages || []).filter((m) => m.who === 'you').length} question${(c.messages || []).filter((m) => m.who === 'you').length === 1 ? '' : 's'}`}</span></button>
+      <button type="button" class="coach-item-b" data-act="coach-open-chat" data-id="${esc(c.id)}"><b>${c.unread ? '<i class="coach-unread" aria-label="New"></i>' : ''}${c.auto ? '🧭 ' : ''}${esc(c.title || 'Chat')}</b><span>${c.cost ? (c.cost < 0.01 ? '< $0.01' : esc(AI.usd(c.cost))) : `${(c.messages || []).filter((m) => m.who === 'you').length} question${(c.messages || []).filter((m) => m.who === 'you').length === 1 ? '' : 's'}`}</span></button>
       <button type="button" class="coach-item-x" data-act="coach-del-chat" data-id="${esc(c.id)}" aria-label="Delete this chat" title="Delete">✕</button></div>`).join('')}`).join('');
   const m = AI.spendIn(ctx.state, today().slice(0, 7));
   return `<aside class="coach-chats${C.showList ? ' open' : ''}" aria-label="Your chats">
@@ -504,7 +699,7 @@ function chatListHTML() {
     <div class="coach-items">${items || (C.active || C.messages.length ? '' : '<p class="coach-group">Today</p><div class="coach-item on"><span class="coach-item-b"><b>New chat</b><span>Ask anything</span></span></div>')}</div>
     <div class="coach-spendbox"><p class="coach-group" style="margin:0 0 4px">${esc(AI.PROVIDERS[prefs().provider].label)}</p>
       <p class="small" style="margin:0">This month: <b>${esc(AI.usd(m.usd))}</b> · ${m.n} question${m.n === 1 ? '' : 's'}</p></div>
-    <button type="button" class="btn sm coach-settings-btn" data-act="coach-settings" data-testid="coach-settings">⚙ Settings</button>
+    <div class="coach-side-btns"><button type="button" class="btn sm" data-act="coach-memory" data-testid="coach-memory">🧠 Memory${AI.coachNotes(ctx.state).length ? ` · ${AI.coachNotes(ctx.state).length}` : ''}</button><button type="button" class="btn sm coach-settings-btn" data-act="coach-settings" data-testid="coach-settings">⚙ Settings</button></div>
   </aside>`;
 }
 
@@ -517,12 +712,13 @@ function view() {
   const qs = questionsNow();
   const inChat = C.messages.length > 0 || C.busy;
   const modelBtn = `<button type="button" class="btn sm coach-model-btn" data-act="coach-models" data-testid="coach-model-btn">${esc(AI.PROVIDERS[p.provider].label)} · ${esc(AI.modelName(p.model).replace(/^Claude /, ''))} ▾</button>`;
-  const qsBtn = inChat && qs.length ? `<button type="button" class="btn sm${C.showQs ? ' on' : ''}" data-act="coach-qs" data-testid="coach-qs-btn">🔍 ${qs.length} to check</button>` : '';
-  const proposals = C.proposals.length ? `<div class="coach-pblock" data-testid="coach-proposals"><h3 class="coach-sec-h">Waiting for your OK <span class="coach-count">${C.proposals.length}</span></h3>
-      <ul class="coach-list">${C.proposals.map(proposalHTML).join('')}</ul>
-      ${C.proposals.length > 1 ? '<div class="btns"><button type="button" class="btn sm" data-act="coach-accept-all">Accept all</button><button type="button" class="btn sm" data-act="coach-reject-all">Reject all</button></div>' : ''}</div>` : '';
+  const qsBtn = inChat && qs.length ? `<button type="button" class="btn sm${C.showQs ? ' on' : ''}" data-act="coach-qs" data-testid="coach-qs-btn">🔍 ${qs.length}<span class="coach-qs-txt"> to check</span></button>` : '';
+  const loose = C.proposals.filter((x) => x.turn == null || x.turn >= C.messages.length);
+  const proposals = loose.length ? `<div class="coach-pblock" data-testid="coach-proposals"><h3 class="coach-sec-h">Waiting for your OK <span class="coach-count">${loose.length}</span></h3>
+      <ul class="coach-list">${loose.map(proposalHTML).join('')}</ul>
+      ${loose.length > 1 ? '<div class="btns"><button type="button" class="btn sm" data-act="coach-accept-all">Accept all</button><button type="button" class="btn sm" data-act="coach-reject-all">Reject all</button></div>' : ''}</div>` : '';
   const log = inChat
-    ? `${C.showQs && qs.length ? `<div class="coach-sec">${questionsHTML(qs, ready)}</div>` : ''}${C.messages.map((m) => `<div class="coach-msg ${m.who}">${m.who === 'coach' ? mdLite(m.text) : `<p>${esc(m.text)}</p>`}</div>${m.used ? usedLine(m.used) : ''}`).join('')}${C.busy ? '<div class="coach-msg coach thinking"><span class="coach-typing"><i></i><i></i><i></i></span></div>' : ''}${proposals}`
+    ? `${C.showQs && qs.length ? `<div class="coach-sec">${questionsHTML(qs, ready)}</div>` : ''}${C.messages.map((m, i) => messageHTML(m, i, i === C.messages.length - 1)).join('')}${C.busy ? `<div id="coach-live">${liveHTML()}</div>` : ''}${proposals}`
     : welcomeHTML(ready, qs) + proposals;
   return `<div class="coach-app">
     ${chatListHTML()}
@@ -605,9 +801,43 @@ export function onClick(act, el) {
   if (act === 'coach-open') { location.hash = '#coach'; return true; }
   if (act === 'coach-starter') { if (C.messages.length && !el.closest('.coach-msg')) newChat(); ask(el.dataset.text, el.dataset.label || ''); return true; }
   if (act === 'coach-new') { newChat(); ctx.render(); setTimeout(() => document.getElementById('coach-input')?.focus(), 0); return true; }
-  if (act === 'coach-open-chat') { openChat(el.dataset.id); ctx.render(); scrollChat(); return true; }
+  if (act === 'coach-open-chat') { openChat(el.dataset.id); const c = C.chats.find((x) => x.id === el.dataset.id); if (c?.unread) { c.unread = false; keep(); paintNav(); } ctx.render(); scrollChat(); return true; }
   if (act === 'coach-del-chat') { deleteChat(el.dataset.id); ctx.render(); ctx.toast('Chat deleted'); return true; }
   if (act === 'coach-settings') { openSetup(); return true; }
+  if (act === 'coach-memory') { openMemory(); return true; }
+  if (act === 'coach-note-del') { AI.forgetNote(ctx.state, el.dataset.id); ctx.commit(); openMemory(); ctx.toast('Forgotten', 'Undo', ctx.undo); return true; }
+  if (act === 'coach-plan-del') { AI.removePlan(ctx.state, el.dataset.id); ctx.commit(); ctx.toast('Plan deleted', 'Undo', ctx.undo); return true; }
+  if (act === 'coach-reply') { ask(el.dataset.text); return true; }
+  if (act === 'coach-open-msg') { const m = C.messages[Number(el.dataset.i)]; if (m) { m.open = true; ctx.render(); } return true; }
+  if (act === 'coach-expand') { C.expand = C.expand === el.dataset.k ? '' : el.dataset.k; ctx.render(); return true; }
+  if (act === 'coach-open-tx') { const t = ctx.state.tx.find((x) => x.id === el.dataset.id); if (t) ctx.openTxSheet(t); return true; }
+  if (act === 'coach-copy') {
+    const m = C.messages[Number(el.dataset.i)];
+    if (m) navigator.clipboard?.writeText(m.text).then(() => ctx.toast('Copied'), () => ctx.toast('Could not copy'));
+    return true;
+  }
+  if (act === 'coach-rate') {
+    const m = C.messages[Number(el.dataset.i)];
+    if (!m) return true;
+    const v = Number(el.dataset.v);
+    m.rate = m.rate === v ? 0 : v;
+    if (m.rate === -1) tellModel('(The owner found your last answer not helpful: be more specific, shorter and use their numbers.)');
+    keep();
+    ctx.render();
+    if (m.rate) ctx.toast(m.rate === 1 ? 'Thanks: noted' : 'Noted: the next answer will try harder');
+    return true;
+  }
+  if (act === 'coach-retry') {
+    // Ask the same thing again: the last answer and its proposals go away first.
+    const i = Number(el.dataset.i);
+    const you = C.messages[i - 1];
+    if (!you || you.who !== 'you' || C.busy) return true;
+    C.history = C.history.slice(0, you.h0 ?? C.history.length);
+    C.proposals = C.proposals.filter((x) => x.turn !== i);
+    C.messages = C.messages.slice(0, i - 1);
+    ask(you.sent || you.text, you.sent && you.sent !== you.text ? you.text : '');
+    return true;
+  }
   if (act === 'coach-qs') { C.showQs = !C.showQs; ctx.render(); if (C.showQs) setTimeout(() => { const l = document.getElementById('coach-log'); if (l) l.scrollTop = 0; }, 0); return true; }
   if (act === 'coach-list') { C.showList = !C.showList; ctx.render(); return true; }
   if (act === 'coach-models') { openModels(); return true; }
@@ -641,8 +871,9 @@ export function onClick(act, el) {
     return true;
   }
   if (act === 'coach-accept-all') {
-    if (C.proposals.length > 3) ctx.backupNow?.();
-    const all = [...C.proposals];
+    const turn = el.dataset.turn != null ? Number(el.dataset.turn) : null;
+    const all = C.proposals.filter((x) => turn == null || x.turn === turn);
+    if (all.length > 3) ctx.backupNow?.();
     const done = all.map(applyOne).filter(Boolean).length;
     keep();
     ctx.commit();
@@ -650,8 +881,10 @@ export function onClick(act, el) {
     return true;
   }
   if (act === 'coach-reject' || act === 'coach-reject-all') {
-    const gone = act === 'coach-reject' ? C.proposals.filter((x) => x.id === el.dataset.id) : C.proposals;
-    C.proposals = act === 'coach-reject' ? C.proposals.filter((x) => x.id !== el.dataset.id) : [];
+    const turn = el.dataset.turn != null ? Number(el.dataset.turn) : null;
+    const hit = (x) => (act === 'coach-reject' ? x.id === el.dataset.id : turn == null || x.turn === turn);
+    const gone = C.proposals.filter(hit);
+    C.proposals = C.proposals.filter((x) => !hit(x));
     tellModel(`(Owner rejected: ${gone.map((x) => x.title).join('; ')}.)`);
     keep();
     ctx.render();
@@ -687,8 +920,20 @@ export function onClick(act, el) {
 }
 
 export function onChange(el) {
+  const step = el?.dataset?.coachStep;
+  if (step) {
+    const [pid, sid] = step.split('|');
+    if (AI.tickStep(ctx.state, pid, sid, el.checked)) {
+      const done = AI.coachPlans(ctx.state).find((x) => x.id === pid)?.doneAt;
+      tellModel(`(Owner ${el.checked ? 'did' : 'un-ticked'} a plan step: ${AI.coachPlans(ctx.state).find((x) => x.id === pid)?.steps.find((x) => x.id === sid)?.text}.)`);
+      ctx.commit();
+      if (el.checked) ctx.toast(done ? '🎉 Plan done!' : 'Step done ✓');
+    }
+    return true;
+  }
   const k = el?.dataset?.coach;
   if (!k) return false;
+  if (k === 'auto') { setPrefs({ auto: el.checked }); ctx.toast(el.checked ? 'The coach will write your reviews by itself' : 'Reviews only when you ask'); ctx.render(); return true; }
   if (k === 'on') { setPrefs({ on: el.checked }); paintNav(); ctx.toast(el.checked ? 'AI coach is on: find it in the sidebar' : 'AI coach is off'); }
   ctx.render();
   return true;
@@ -702,7 +947,9 @@ export function paintNav() {
   const on = prefs().on && !ctx.state._sealed;
   a.hidden = !!ctx.state._sealed;
   const b = a.querySelector('[data-badge="coach"]');
-  const due = on ? AI.roundDue(ctx.state, today()) : 0;
+  load();
+  const unread = C.chats.filter((c) => c.unread).length;
+  const due = on ? AI.roundDue(ctx.state, today()) + unread : 0;
   if (b) { b.textContent = due ? String(due) : ''; b.className = `nb${due ? ' on gold' : ''}`; }
 }
 

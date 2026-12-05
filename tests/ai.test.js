@@ -27,12 +27,12 @@ function sample() {
 }
 const TODAY = '2026-12-05';
 
-test('the coach is off until turned on, and defaults to Claude Opus 5.5', () => {
+test('the coach is off until turned on, and defaults to Claude on Auto', () => {
   const p = AI.aiPrefs(defaultState());
   assert.equal(p.on, false);
   assert.equal(p.provider, 'claude');
-  assert.equal(p.model, 'claude-opus-5-5');
-  assert.equal(AI.aiPrefs({ meta: { ai: { provider: 'gemini' } } }).model, 'gemini-2.5-pro');
+  assert.equal(p.model, 'auto');
+  assert.equal(AI.aiPrefs({ meta: { ai: { provider: 'gemini' } } }).model, 'auto');
   assert.equal(AI.aiPrefs({ meta: { ai: { provider: 'nope' } } }).provider, 'claude');
 });
 
@@ -54,7 +54,7 @@ test('every tool has a schema both providers accept', () => {
     assert.ok(!JSON.stringify(t.input_schema).includes('additionalProperties'), 'Gemini refuses additionalProperties');
   }
   // Every change goes through a proposal: no tool writes directly.
-  assert.ok(AI.TOOLS.every((t) => ['read', 'propose', 'ask'].includes(t.kind)));
+  assert.ok(AI.TOOLS.every((t) => ['read', 'propose', 'ask', 'show'].includes(t.kind)));
 });
 
 test('read tools answer from the app\'s own numbers', () => {
@@ -231,7 +231,7 @@ test('Auto picks the right model for each message', () => {
   assert.equal(AI.pickAuto('gemini', 'add lunch 120').model, 'gemini-2.5-flash');
   assert.equal(AI.aiPrefs({ meta: { ai: { model: 'auto' } } }).model, 'auto');
   assert.equal(AI.aiPrefs({ meta: { ai: { model: 'claude-fable-5-2' } } }).model, 'claude-fable-5-2');
-  assert.equal(AI.aiPrefs({ meta: { ai: { model: 'gpt-9' } } }).model, 'claude-opus-5-5');
+  assert.equal(AI.aiPrefs({ meta: { ai: { model: 'gpt-9' } } }).model, 'auto');
 });
 
 test('what an answer cost: tokens from both providers, priced per model', () => {
@@ -281,7 +281,7 @@ test('a turn reports time, tokens, cost and the model that answered', async () =
 test('OpenRouter: one key for many companies, OpenAI-style messages, exact cost from OpenRouter', async () => {
   // Model names: company/model; any listed or typed one is kept.
   assert.equal(AI.aiPrefs({ meta: { ai: { provider: 'openrouter', model: 'mistralai/mistral-large' } } }).model, 'mistralai/mistral-large');
-  assert.equal(AI.aiPrefs({ meta: { ai: { provider: 'openrouter', model: 'no slash' } } }).model, 'openai/gpt-5');
+  assert.equal(AI.aiPrefs({ meta: { ai: { provider: 'openrouter', model: 'no slash' } } }).model, 'auto');
   assert.equal(AI.customOk('openrouter', 'openai/gpt-5'), true);
   assert.equal(AI.customOk('openrouter', '../x'), false);
   assert.equal(AI.pickAuto('openrouter', 'Make me a 5 year plan to buy an apartment').model, 'openai/gpt-5');
@@ -357,4 +357,130 @@ test('Other: any OpenAI-style service, only standard fields, priced with your ow
   const r0 = await AI.runTurn({ state: sample(), today: TODAY, provider: 'other', model: 'gpt-5', text: 'hi',
     send: async () => ({ usage: { prompt_tokens: 1000 }, choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: 'ok' } }] }) });
   assert.equal(r0.cost, 0);
+});
+
+// ---------- 1.158.0: a smarter coach ----------
+
+test('a turn streams its steps, draws cards, offers reply buttons and checks its numbers', async () => {
+  const s = sample();
+  const replies = [
+    { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'a', name: 'month_summary', input: { month: '2026-11' } }] },
+    { stop_reason: 'tool_use', content: [
+      { type: 'text', text: 'November: you spent 10 000 and kept 9 999 999.' },
+      { type: 'tool_use', id: 'b', name: 'show_card', input: { kind: 'categories', month: '2026-11' } },
+      { type: 'tool_use', id: 'c', name: 'suggest_replies', input: { replies: ['Tell me more', 'Make it a plan', '', 'x'.repeat(90), 'fifth'] } },
+    ] },
+    { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Cut the party budget.' }] },
+  ];
+  const steps = [];
+  const r = await AI.runTurn({ state: s, today: TODAY, provider: 'claude', model: 'claude-opus-5-5', text: 'November?', send: async () => replies.shift(), onStep: (e) => steps.push(e) });
+  assert.deepEqual(steps.filter((e) => e.type === 'tool').map((e) => e.label), ['Looking at November 2026', 'Drawing a card', 'Writing reply buttons']);
+  assert.ok(steps.some((e) => e.type === 'text' && /November/.test(e.text)), 'text shows before the end');
+  assert.deepEqual(r.cards, [{ kind: 'categories', month: '2026-11' }]);
+  assert.equal(r.replies.length, 4);
+  assert.equal(r.replies[2].length, 60);
+  assert.deepEqual(r.unchecked, ['9 999 999'], 'the made-up number is flagged, the real one is not');
+});
+
+test('the number check: real, rounded and bani amounts pass; years and small numbers are ignored', () => {
+  const src = [JSON.stringify({ spent: '19974', total: 24198200, kept: '1250.5' })];
+  assert.deepEqual(AI.uncheckedNumbers('You spent 19 974 MDL, about 242 000 in all, kept 1 250.50 in 2026, on 3 days. Also 77 777.', src), ['77 777']);
+});
+
+test('cards are cleaned and drawn from the records', () => {
+  const s = sample();
+  assert.equal(AI.cardSpec({ kind: 'nope' }), null);
+  assert.deepEqual(AI.cardSpec({ kind: 'trend', months: 99, month: 'x' }), { kind: 'trend', months: 24 });
+  const cats = AI.cardData(s, { kind: 'categories', month: '2026-11' }, TODAY);
+  assert.equal(cats.rows[0].name.length > 0, true);
+  assert.equal(cats.rows[0].value >= cats.rows.at(-1).value, true);
+  const m = AI.cardData(s, { kind: 'month', month: '2026-11' }, TODAY);
+  assert.equal(m.income, 2000000);
+  assert.equal(AI.cardData(s, { kind: 'trend', months: 3 }, TODAY).points.length, 3);
+  assert.deepEqual(AI.cardData(s, { kind: 'records', text: 'gym' }, TODAY).count, 3);
+});
+
+test('memory and plans: proposed, accepted, edited, ticked; they go to the coach with every question', () => {
+  const s = sample();
+  const rem = AI.checkProposal(s, 'propose_remember', { note: 'Gym is a fixed cost they keep', reason: 'they said so' });
+  assert.ok(rem.ok);
+  AI.applyProposal(s, rem.proposal, 1000);
+  assert.equal(AI.coachNotes(s).length, 1);
+  assert.equal(AI.checkProposal(s, 'propose_remember', { note: 'gym is a fixed cost they keep', reason: 'x' }).ok, false, 'not twice');
+  const id = AI.coachNotes(s)[0].id;
+  assert.ok(AI.editNote(s, id, 'Gym stays', 2000));
+  assert.match(AI.memoryContext(s, TODAY), /Gym stays/);
+  assert.match(AI.dataContext(s, TODAY), /remember/);
+  const plan = AI.checkProposal(s, 'propose_plan', { title: 'Deposit', steps: [{ text: 'Compare 3 banks', due: '2026-12-03' }, { text: 'Open the deposit', due: '2026-12-20' }, { text: '' }], reason: 'idle cash' });
+  assert.equal(plan.lines.length, 2);
+  AI.applyProposal(s, plan.proposal, 3000);
+  const p = AI.coachPlans(s)[0];
+  assert.equal(AI.dueSteps(s, TODAY).length, 1, 'the first step is late');
+  assert.match(AI.memoryContext(s, TODAY), /\[LATE\] Compare 3 banks/);
+  AI.tickStep(s, p.id, p.steps[0].id, true, 4000);
+  assert.equal(AI.dueSteps(s, TODAY).length, 0);
+  AI.tickStep(s, p.id, p.steps[1].id, true, 5000);
+  assert.ok(AI.coachPlans(s)[0].doneAt, 'all steps done: the plan is done');
+  AI.forgetNote(s, id, 6000);
+  assert.equal(AI.coachNotes(s).length, 0);
+  assert.equal(s.deleted[id], 6000, 'the deletion syncs');
+});
+
+test('new changes it can propose: budget, goal, recategorize, merge names, move money', () => {
+  const s = sample();
+  const food = s.settings.categories.find((c) => c.id === 'food');
+  const b = AI.checkProposal(s, 'propose_budget', { category: food.name, amount: 3000, reason: 'r' });
+  AI.applyProposal(s, b.proposal, 10);
+  assert.equal(food.budget, 300000);
+  const g = AI.checkProposal(s, 'propose_goal', { name: 'Car', target: 50000, deadline: '2027-12-31', reason: 'r' });
+  AI.applyProposal(s, g.proposal, 10);
+  assert.equal(s.goals.at(-1).target, 5000000);
+  const rc = AI.checkProposal(s, 'propose_recategorize', { ids: ['gym1', 'gym2', 'gym3', 'in1'], category: food.name, reason: 'r' });
+  assert.equal(rc.ok, false, 'income and spending mixed');
+  const rc2 = AI.checkProposal(s, 'propose_recategorize', { ids: ['gym1', 'gym2', 'nope'], category: food.name, reason: 'r' });
+  AI.applyProposal(s, rc2.proposal, 10);
+  assert.equal(s.tx.find((t) => t.id === 'gym2').category, 'food');
+  const mg = AI.checkProposal(s, 'propose_merge_names', { names: ['groceries 1', 'groceries 2'], to: 'Groceries', reason: 'r' });
+  assert.match(mg.lines[0], /^8 records/);
+  AI.applyProposal(s, mg.proposal, 10);
+  assert.equal(s.tx.filter((t) => t.note === 'Groceries').length, 8);
+  const accs = s.settings.accounts.filter((a) => (a.currency || s.settings.currency) === s.settings.currency);
+  if (accs.length >= 2) {
+    const mv = AI.checkProposal(s, 'propose_move_money', { from: accs[0].name, to: accs[1].name, amount: 100, date: TODAY, reason: 'r' });
+    assert.ok(mv.ok, mv.error);
+    AI.applyProposal(s, mv.proposal, 10);
+    assert.equal(s.tx.at(-1).type, 'transfer');
+  }
+});
+
+test('the conversation is cached for Claude without touching the history', () => {
+  const h = [AI.userMessage('claude', 'hi')];
+  const body = AI.requestBody('claude', { model: 'claude-opus-5-5', system: 'S', context: 'C', history: h });
+  assert.deepEqual(body.messages.at(-1).content.at(-1).cache_control, { type: 'ephemeral' });
+  assert.equal(h[0].content[0].cache_control, undefined);
+});
+
+test('the coach writes on its own: month review first week, limit alert, weekly review, each once', () => {
+  const s = sample();
+  assert.equal(AI.autoDue(s, '2026-12-05', {}).kind, 'month');
+  assert.equal(AI.autoDue(s, '2026-12-05', { autoMonth: '2026-12' }).kind, 'week');
+  assert.equal(AI.autoDue(s, '2026-12-05', { autoMonth: '2026-12', autoWeek: AI.autoDue(s, '2026-12-05', { autoMonth: '2026-12' }).key }), null);
+  s.settings.limit = { on: true, amount: 100000 };
+  assert.equal(AI.autoDue(s, '2026-12-05', { autoMonth: '2026-12' }).kind, 'limit');
+  assert.equal(AI.cheapModel('claude'), 'claude-haiku-5-5');
+});
+
+test('month_summary lists spending by category with names and amounts', () => {
+  const r = AI.runReadTool(sample(), 'month_summary', { month: '2026-11' }, TODAY);
+  const entries = Object.entries(r.spending_by_category);
+  assert.ok(entries.length >= 2);
+  assert.ok(entries.every(([k, v]) => !/^\d+$/.test(k) && /^\d/.test(v)), JSON.stringify(entries));
+});
+
+test('a due plan step shows in Home\'s "Do this next"', async () => {
+  const { nextSteps } = await import('../js/nextsteps.js');
+  const s = sample();
+  const plan = AI.checkProposal(s, 'propose_plan', { title: 'Deposit', steps: [{ text: 'Compare 3 banks', due: '2026-12-01' }], reason: 'r' });
+  AI.applyProposal(s, plan.proposal, 1);
+  assert.ok(nextSteps(s, TODAY, { max: 20 }).some((x) => /Compare 3 banks/.test(x.title)));
 });

@@ -220,8 +220,16 @@ Rules that keep three agents from tripping over each other:
   `electron/ai.cjs` (safeStorage, `window.desktop.ai`), web/phone `api/ai.mjs` + `api/_ai.mjs`:
   the key is typed in the app (op `setKey`, kept AES-GCM sealed with SESSION_SECRET in `sys_ai_keys`, never
   sent back) or Vercel env ANTHROPIC_API_KEY / GEMINI_API_KEY / OPENROUTER_API_KEY, Other: OTHER_AI_URL + OTHER_AI_KEY (env wins).
-  Several chats (localStorage `fh-ai-chat` `{chats, active, asked}`), list on the left of #coach. Prefs in `meta.ai` (device-only); the chat
-  stays in localStorage (not kept with encryption on). Default model claude-opus-5-5.
+  Several chats (localStorage `fh-ai-chat` `{chats, active, asked}`), list on the left of #coach.
+  Since 1.158.0: SHOW tools (`show_card`: month/categories/trend/records/goals/plan cards drawn by the app
+  from model.js data via `cardData`; `suggest_replies`: tap-to-answer buttons), memory (`settings.coachNotes`,
+  synced BY_ID, `propose_remember`/`propose_forget`, sent in `memoryContext`), plans (`settings.coachPlans`,
+  `propose_plan`, ticks, `dueSteps` → Home step), more proposals (budget, goal, recategorize, merge names,
+  move money), live steps (`runTurn` `onStep`, `stepLabel`), the number check (`uncheckedNumbers`: figures
+  not in what the app gave the AI get a warning), conversation caching (`cacheTail`), reviews by itself
+  (`autoDue`: month review days 1-7, limit ≥80%, weekly; cheapest model, own chat, Telegram if linked;
+  `meta.ai.auto`). Default model is Auto. Prefs in `meta.ai` (device-only); the chat
+  stays in localStorage (not kept with encryption on). Default model Auto (pickAuto).
   OpenRouter (provider `openrouter`): OpenAI-style chat/completions at openrouter.ai, model ids
   `company/model` (`OR_MODEL_RE`, any typed one allowed), cost taken from the answer's `usage.cost`
   (`exact`), tool answers are one `role:'tool'` message each.
