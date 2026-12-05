@@ -59,13 +59,10 @@ A personal finance app that replaces the "finance 2026" Google Sheet: the same d
 ## Use it
 
 ### On your phone (recommended)
-1. In this repo: **Settings → Pages → Source: GitHub Actions**.
-2. Merge to `main`. The *Deploy to GitHub Pages* workflow publishes the app at `https://vicuvi1.github.io/finance-helper-app/`.
-3. Open that link on your phone:
+1. The web app and its server run on Vercel (project **finance**, at `https://mega-system-ten.vercel.app`). Every push to the default branch deploys it by itself.
+2. Open that link on your phone:
    - **Android (Chrome):** Settings tab → *Install*, or the browser menu → *Add to Home screen*.
    - **iPhone (Safari):** Share → *Add to Home Screen*.
-
-> GitHub Pages on a private repo needs a paid GitHub plan. If the repo is private, make it public (your *data* never goes to GitHub, only the app code) or host the folder anywhere that serves static files.
 
 ### On your computer (desktop app)
 1. Open the repo's **Releases** (right side of the GitHub page) and download **Finance-Helper-Setup-x.y.z.exe** from the newest release.

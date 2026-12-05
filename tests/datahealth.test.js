@@ -42,3 +42,15 @@ test('checks say plainly what is wrong', () => {
   assert.match(healthChecks({ lock: { on: false } })[0].text, /Settings → Security/);
   assert.equal(deviceName('Mozilla/5.0 (Windows NT 10.0) Electron/33'), 'Desktop app · Windows');
 });
+
+test('the version check says when the site is behind the newest release', async () => {
+  const { updateCheck } = await import('../js/datahealth.js');
+  assert.equal(updateCheck({ version: '1.140.0', waiting: false }).title, 'Up to date (v1.140.0)');
+  const behind = updateCheck({ version: '1.140.0', waiting: false, latest: '1.151.0' });
+  assert.equal(behind.level, 'bad');
+  assert.match(behind.title, /v1\.151\.0 is out, this is v1\.140\.0/);
+  assert.match(behind.text, /Vercel/);
+  assert.equal(updateCheck({ version: '1.151.0', waiting: false, latest: '1.151.0' }).level, 'ok');
+  assert.equal(updateCheck({ version: '1.152.0', waiting: false, latest: '1.151.0' }).level, 'ok');
+  assert.equal(updateCheck({ version: '1.140.0', waiting: true, latest: '1.151.0' }).title, 'A new version is ready');
+});

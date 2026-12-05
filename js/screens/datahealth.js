@@ -16,6 +16,23 @@ let srvBackupAt = 0; // the newest server backup
 let dev = null; // {usage, quota}
 let loading = false;
 let loadedAt = 0;
+let latest = ''; // the newest release on GitHub (web only)
+
+// The web app asks GitHub which release is the newest, at most every 6 hours (the desktop app's
+// updater already knows). Only the public release list is read; nothing is sent.
+const LATEST_KEY = 'finance-helper.latest-release';
+async function newestRelease() {
+  try {
+    const c = JSON.parse(localStorage.getItem(LATEST_KEY) || 'null');
+    if (c?.v && Date.now() - c.at < 6 * 3600_000) return c.v;
+  } catch { /* ignore */ }
+  const r = await fetch('https://api.github.com/repos/vicuvi1/Finance-Helper-App/releases/latest', { headers: { accept: 'application/vnd.github+json' } });
+  if (!r.ok) return '';
+  const v = String((await r.json())?.tag_name || '').replace(/^v/, '');
+  if (!/^\d+\.\d+\.\d+$/.test(v)) return '';
+  try { localStorage.setItem(LATEST_KEY, JSON.stringify({ v, at: Date.now() })); } catch { /* full */ }
+  return v;
+}
 
 async function load(force = false) {
   if (loading || (!force && Date.now() - loadedAt < 60_000)) return;
@@ -23,6 +40,7 @@ async function load(force = false) {
   const cloud = cloudEngine();
   const jobs = [];
   if (navigator.storage?.estimate) jobs.push(navigator.storage.estimate().then((e) => { dev = { usage: e.usage || 0, quota: e.quota || 0 }; }).catch(() => {}));
+  if (!window.desktop && navigator.onLine !== false) jobs.push(newestRelease().then((v) => { latest = v; }).catch(() => {}));
   if (cloud?.config.signedIn) {
     jobs.push(cloud.api('/api/money', { op: 'stats' }).then((r) => { srv = r; }).catch((e) => { srv = { error: e.message }; }));
     jobs.push(cloud.api('/api/money', { op: 'backups' }).then((r) => { srvBackupAt = r.backups?.[0]?.at || 0; }).catch(() => {}));
@@ -58,7 +76,7 @@ export function card() {
     sync: cloud ? { signedIn: cloud.config.signedIn, okAt: cloud.config.okAt, dirty: cloud.config.dirty, error: cloud.status.state === 'error' ? cloud.status.error : '' } : null,
     server, device,
     bot: bot && bot.configured !== undefined ? bot : null,
-    update: { version: APP_VERSION, waiting: webUpdateWaiting() || u.status === 'ready' || u.status === 'available' },
+    update: { version: APP_VERSION, waiting: webUpdateWaiting() || u.status === 'ready' || u.status === 'available', latest },
     lock: { on: !!state.meta?.lock, minutes: state.meta?.lockAfter ?? 5 },
     lastBackup: Math.max(state.meta?.lastBackup || 0, lastServerBackup(), srvBackupAt),
   });

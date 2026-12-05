@@ -3,6 +3,7 @@
 // Pure and tested (tests/datahealth.test.js); js/screens/datahealth.js draws it.
 
 import { addMonths, monthKey } from './dates.js';
+import { isNewerVersion } from './version.js';
 
 /** The server's room: Turso's free plan holds 5 GB (an assumption the page says out loud). */
 export const SERVER_LIMIT = 5 * 1024 ** 3;
@@ -88,9 +89,21 @@ export function healthChecks({ sync, server, device, bot, update, lastBackup, lo
   }
   if (bot) out.push({ id: 'bot', level: bot.on ? (bot.lastError ? 'warn' : 'ok') : 'warn', title: bot.on ? 'Telegram bot on' : 'Telegram bot off', text: bot.on ? (bot.lastError ? `Last problem: ${bot.lastError}` : `@${bot.bot} answers day and night.`) : (bot.why || 'Turn it on in Settings → Telegram & Binance.') });
   if (lock) out.push(lock.on && lock.minutes > 0 ? { id: 'lock', level: 'ok', title: 'Auto-lock on', text: `This device asks for its PIN after ${lock.minutes} minute${lock.minutes === 1 ? '' : 's'} away.` } : lock.on ? { id: 'lock', level: 'warn', title: 'Locks only at start', text: 'Choose "Lock after N minutes away" in Settings → Security.' } : { id: 'lock', level: 'warn', title: 'No auto-lock on this device', text: 'Set a PIN in Settings → Security: the app then locks itself when you step away.' })
-  if (update) out.push({ id: 'update', level: update.waiting ? 'warn' : 'ok', title: update.waiting ? 'A new version is ready' : `Up to date (v${update.version})`, text: update.waiting ? 'Restart or reload to use it.' : 'Updates come by themselves.' });
+  if (update) out.push(updateCheck(update));
   if (lastBackup !== undefined) out.push({ id: 'backup', level: lastBackup && now - lastBackup < 8 * 86400_000 ? 'ok' : 'warn', title: 'Backups', text: lastBackup ? `Last backup ${ago(now - lastBackup)}.` : 'No backup yet. Your server makes one every night once you are signed in (Settings → Data & backups).' });
   return out;
+}
+
+/**
+ * The version check. `latest` is the newest release on GitHub (web only): when this copy is older
+ * and no new version is waiting, the site isn't being deployed, so it says so instead of "Up to date".
+ */
+export function updateCheck({ version, waiting, latest = '' }) {
+  if (waiting) return { id: 'update', level: 'warn', title: 'A new version is ready', text: 'Restart or reload to use it.' };
+  if (latest && isNewerVersion(latest, version)) {
+    return { id: 'update', level: 'bad', title: `Behind: v${latest} is out, this is v${version}`, text: 'Reload the page. If this stays, your server is not getting new versions: check Vercel → finance → Settings → Git (it must be connected to the repo).' };
+  }
+  return { id: 'update', level: 'ok', title: `Up to date (v${version})`, text: latest ? 'Same as the newest release. Updates come by themselves.' : 'Updates come by themselves.' };
 }
 
 export function ago(ms) {
