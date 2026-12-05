@@ -75,9 +75,15 @@ const FOLD = 'fh-ai-list-folded';
 const foldedList = () => { try { return localStorage.getItem(FOLD) === '1'; } catch { return false; } };
 const foldList = (on) => { try { localStorage.setItem(FOLD, on ? '1' : '0'); } catch { /* private mode */ } };
 
+// With encryption on, nothing of the coach stays on the device in plain text: not the chats, not
+// the records "Today's changes" keeps for Undo. What a time before encryption left is removed.
+function wipeKept() {
+  try { localStorage.removeItem(KEEP); localStorage.removeItem(CHANGES); } catch { /* private mode */ }
+}
 function load() {
   if (C.loaded) return;
   C.loaded = true;
+  if (!ctx.DEMO && isEncrypted()) { wipeKept(); return; }
   try {
     const raw = JSON.parse(localStorage.getItem(KEEP) || 'null');
     if (!raw) return;
@@ -93,7 +99,8 @@ function load() {
   } catch { /* nothing kept */ }
 }
 function keep() {
-  if (ctx.DEMO || isEncrypted()) return;
+  if (ctx.DEMO) return;
+  if (isEncrypted()) { wipeKept(); return; }
   saveActive();
   // The kept conversation starts at one of your questions (never inside a tool round), and each
   // message's place in it (h0, for "edit and ask again") moves with what was cut.
@@ -417,11 +424,16 @@ const attachHTML = () => `<label class="coach-attach" title="Add a photo of a re
 // ---------- Today's changes (each with its own Undo) ----------
 const CHANGES = 'fh-ai-changes';
 function changes() {
-  if (!C.changes) { try { C.changes = JSON.parse(localStorage.getItem(CHANGES) || '[]'); } catch { C.changes = []; } }
+  if (!C.changes) { try { C.changes = !ctx.DEMO && isEncrypted() ? [] : JSON.parse(localStorage.getItem(CHANGES) || '[]'); } catch { C.changes = []; } }
   C.changes = (C.changes || []).filter((x) => x.day === today());
   return C.changes;
 }
-function saveChanges() { if (ctx.DEMO) return; try { localStorage.setItem(CHANGES, JSON.stringify(changes())); } catch { /* full */ } }
+// The changes hold copies of your records: with encryption on they live only until the app closes.
+function saveChanges() {
+  if (ctx.DEMO) return;
+  if (isEncrypted()) { wipeKept(); return; }
+  try { localStorage.setItem(CHANGES, JSON.stringify(changes())); } catch { /* full */ }
+}
 /** Accepts proposals and remembers what they changed, so each can be undone on its own today. */
 function acceptTracked(list) {
   const snap = P.snapshotOf(ctx.state);
