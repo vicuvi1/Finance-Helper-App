@@ -6,6 +6,9 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.164.2', items: [
+    'Fixed: in the sidebar, the "+19,5k" badge no longer covers your total and the dollars/euros line; it moves under the total when there is no room.',
+  ] },
   { v: '1.164.1', items: [
     'The coach asks you to confirm much less: clear mistakes come straight as fixes (Accept is the confirmation), it asks one question at a time only when it can\'t tell, and it remembers your answers instead of asking again.',
     'A nicer thinking animation: one calm line says what the coach is doing right now, with a soft light passing through it.',

@@ -7604,3 +7604,7 @@ body:has(.coach-app) .buddy { display: none; }
 @keyframes coach-turnstar { 0% { transform: rotate(0); box-shadow: 0 0 0 0 color-mix(in srgb, var(--gold) 40%, transparent); } 50% { transform: rotate(180deg); box-shadow: 0 0 0 7px color-mix(in srgb, var(--gold) 0%, transparent); } 100% { transform: rotate(360deg); box-shadow: 0 0 0 0 color-mix(in srgb, var(--gold) 0%, transparent); } }
 .coach-steps-live li.done { animation: none; }
 @media (prefers-reduced-motion: reduce) { .coach-thinking-t, .coach-thinking-t.swap, .coach-ava.thinking { animation: none; } .coach-thinking-t { -webkit-text-fill-color: var(--muted); } }
+/* Sidebar money card: the +/− badge moves under the total when both don't fit (never on top of it). */
+.sc-total-wrap { flex-wrap: wrap; row-gap: 4px; align-items: center; }
+.sc-total-wrap .sc-total { flex: 0 1 auto; min-width: 0; }
+.sc-total-wrap .sc-badge { flex: none; }
