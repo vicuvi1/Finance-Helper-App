@@ -214,7 +214,14 @@ export function readReminder(text, today) {
   if (!m) return null;
   let body = m[m.length - 1];
   let date = null;
-  const take = (re, fn) => { if (date) return; const x = body.match(re); if (x) { date = fn(x); body = body.replace(x[0], ' '); } };
+  // Only what really was a day leaves the text: "buy 2 tickets on the 27th" keeps its "2 tickets".
+  const take = (re, fn) => {
+    if (date) return;
+    for (const x of body.matchAll(new RegExp(re.source, `${re.flags}g`))) {
+      const d = fn(x);
+      if (d) { date = d; body = `${body.slice(0, x.index)} ${body.slice(x.index + x[0].length)}`; return; }
+    }
+  };
   take(/(?:(?<![\p{L}\p{N}])(?=[\p{L}\p{N}])|(?<=[\p{L}\p{N}])(?![\p{L}\p{N}]))(tomorrow|maine)(?:(?<![\p{L}\p{N}])(?=[\p{L}\p{N}])|(?<=[\p{L}\p{N}])(?![\p{L}\p{N}]))|завтра/u, () => addDays(today, 1));
   take(/(?:(?<![\p{L}\p{N}])(?=[\p{L}\p{N}])|(?<=[\p{L}\p{N}])(?![\p{L}\p{N}]))(today|azi)(?:(?<![\p{L}\p{N}])(?=[\p{L}\p{N}])|(?<=[\p{L}\p{N}])(?![\p{L}\p{N}]))|сегодня/u, () => today);
   take(/(?:(?<![\p{L}\p{N}])(?=[\p{L}\p{N}])|(?<=[\p{L}\p{N}])(?![\p{L}\p{N}]))in (\d{1,3}) days?(?:(?<![\p{L}\p{N}])(?=[\p{L}\p{N}])|(?<=[\p{L}\p{N}])(?![\p{L}\p{N}]))|(?:(?<![\p{L}\p{N}])(?=[\p{L}\p{N}])|(?<=[\p{L}\p{N}])(?![\p{L}\p{N}]))peste (\d{1,3}) zile(?:(?<![\p{L}\p{N}])(?=[\p{L}\p{N}])|(?<=[\p{L}\p{N}])(?![\p{L}\p{N}]))|через (\d{1,3}) дн\S*/u, (x) => addDays(today, Number(x[1] || x[2] || x[3])));
@@ -228,6 +235,7 @@ export function readReminder(text, today) {
   });
   take(/(?:(?<![\p{L}\p{N}])(?=[\p{L}\p{N}])|(?<=[\p{L}\p{N}])(?![\p{L}\p{N}]))(?:on the |on |pe |la )(\d{1,2})(?:st|nd|rd|th)?(?:(?<![\p{L}\p{N}])(?=[\p{L}\p{N}])|(?<=[\p{L}\p{N}])(?![\p{L}\p{N}]))|(\d{1,2})-?го(?:(?<![\p{L}\p{N}])(?=[\p{L}\p{N}])|(?<=[\p{L}\p{N}])(?![\p{L}\p{N}]))/u, (x) => {
     const n = Math.min(Number(x[1] || x[2]), 31);
+    if (n < 1) return null; // "on the 0" is not a day
     let k = monthKey(today);
     if (n < Number(today.slice(8))) k = addMonths(k, 1);
     return `${k}-${String(Math.min(n, daysInMonth(k))).padStart(2, '0')}`;
