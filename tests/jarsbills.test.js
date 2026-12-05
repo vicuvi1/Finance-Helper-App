@@ -3,7 +3,7 @@
 // Made-up numbers only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultState, jarStatus, expectedIncome, isBillCategory, moveWorkCostsOutOfJars, NO_JAR } from '../js/model.js';
+import { defaultState, jarStatus, expectedIncome, isBillCategory, moveWorkCostsOutOfJars, NO_JAR, insights } from '../js/model.js';
 import { safeToSpend } from '../js/safespend.js';
 
 const tx = (date, type, amount, extra = {}) => ({ id: `${date}-${type}-${amount}-${Math.random()}`, type, amount, currency: 'MDL', rate: 1, base: amount, date, category: type === 'income' ? 'work' : 'food', account: 'card', note: '', ...extra });
@@ -51,6 +51,24 @@ test('bills: Home & bills and rent-like names are bills; your own choice wins', 
   assert.equal(isBillCategory(s, 'rent2'), true);
   s.settings.categories.find((c) => c.id === 'home').bill = false;
   assert.equal(isBillCategory(s, 'home'), false);
+  // "rent" inside another word is not rent; Russian "коммунальные" is a bill.
+  s.settings.categories.push({ id: 'par', name: 'Gifts for parents', type: 'expense', jar: 'living' }, { id: 'ren', name: 'Car rental', type: 'expense', jar: 'living' }, { id: 'kom', name: 'Коммунальные услуги', type: 'expense', jar: 'living' });
+  assert.equal(isBillCategory(s, 'par'), false);
+  assert.equal(isBillCategory(s, 'ren'), true);
+  assert.equal(isBillCategory(s, 'kom'), true);
+});
+
+test('the "is it a work cost?" hint is not for Taxi or Coffee', () => {
+  const s = defaultState();
+  s.settings.categories.push({ id: 'taxi', name: 'Taxi', type: 'expense', jar: 'living' }, { id: 'fees', name: 'Work fees', type: 'expense', jar: 'living' });
+  const add = (category, lei, i) => s.tx.push({ id: `x${i}`, type: 'expense', amount: lei * 100, base: lei * 100, currency: 'MDL', date: '2026-10-05', category, account: 'wallet', note: '' });
+  s.tx.push({ id: 'in', type: 'income', amount: 1000000, base: 1000000, currency: 'MDL', date: '2026-10-01', category: 'work', account: 'wallet', note: '' });
+  add('taxi', 5000, 1);
+  const hint = () => insights(s, '2026-10', '2026-11-05').find((x) => /over by/.test(x.title))?.text || '';
+  assert.match(hint(), /Taxi/);
+  assert.doesNotMatch(hint(), /work cost/);
+  s.tx.find((t) => t.id === 'x1').category = 'fees';
+  assert.match(hint(), /If Work fees is a work cost/);
 });
 
 test("safe to spend: paying the rent today doesn't use up today's share", () => {

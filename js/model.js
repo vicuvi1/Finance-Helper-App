@@ -642,13 +642,14 @@ export function jarStatus(state, key, today = null) {
 // A spending category can sit outside the jars (business costs like work
 // fees or taxes): it still counts as spending, but no jar budget pays for it.
 export const NO_JAR = 'none';
-const WORKISH = /work|business|job|fee|tax|client|office|lucru|munc|afacer|tax[aă]|impozit|комис|налог|работ/i;
+const WORKISH = /work|business|job|\bfees?\b|\btax(es?|a|ă)?\b|client|office|lucru|munc|afacer|impozit|комис|налог|работ/i; // not "Coffee", not "Taxi"
 export const jarOf = (state, catId) => category(state, catId)?.jar || jarFallback(state);
 
 // Fixed bills (rent, utilities, internet…): real spending, but not "daily"
 // spending, so they don't use up today's safe-to-spend. A category's own
 // choice wins; otherwise its name decides.
-const BILLISH = /bill|rent|chiri|apart|utilit|factur|comunal|internet|subscript|abonam|insur|asigur|mortgage|ipotec|credit|coммун|аренд|квартир/i;
+// "rent" as a word's start (not "Parents"); "коммун" in Cyrillic letters.
+const BILLISH = /bill|\brent|chiri|apart|utilit|factur|comunal|internet|subscript|abonam|insur|asigur|mortgage|ipotec|credit|коммун|аренд|квартир/i;
 export const isBillCategory = (state, catId) => {
   const c = category(state, catId);
   if (!c) return false;
