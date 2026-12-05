@@ -5,6 +5,7 @@
 const { app, BrowserWindow, protocol, net, shell, Menu, ipcMain, safeStorage, globalShortcut, Tray, nativeImage, dialog, powerMonitor, Notification } = require('electron');
 const { createTelegram } = require('./telegram.cjs');
 const { createBinance } = require('./binance.cjs');
+const { createAI } = require('./ai.cjs');
 const { createDrive } = require('./gdrive.cjs');
 const { createFolderSync } = require('./folder.cjs');
 const path = require('node:path');
@@ -114,7 +115,7 @@ ipcMain.handle('app-info', () => ({ version: app.getVersion(), platform: process
 // cross-site rules are needed and the session only ever goes to the server
 // address the person chose: https only (http just for 127.0.0.1 in tests),
 // only the sign-in and Money endpoints, JSON in and out.
-const CLOUD_PATHS = new Set(['/api/login', '/api/money', '/api/telegram', '/api/calendar']);
+const CLOUD_PATHS = new Set(['/api/login', '/api/money', '/api/telegram', '/api/calendar', '/api/ai']);
 ipcMain.handle('cloud-request', async (_e, base, p, body, token) => {
   let u;
   try { u = new URL(String(p), String(base)); } catch { return { status: 0, json: { error: 'Bad server address' } }; }
@@ -145,6 +146,13 @@ ipcMain.handle('notify', (_e, title, body) => {
 });
 
 // ---------- Binance (read-only key, stored encrypted) ----------
+
+// ---------- AI coach (keys encrypted here; js/ai.js builds the request) ----------
+const aiCoach = createAI({ app, net, safeStorage });
+ipcMain.handle('ai-status', () => aiCoach.status());
+ipcMain.handle('ai-set-key', (_e, provider, key) => aiCoach.setKey(String(provider), String(key || '')));
+ipcMain.handle('ai-forget', (_e, provider) => aiCoach.forget(String(provider)));
+ipcMain.handle('ai-call', (_e, provider, model, body) => aiCoach.call(String(provider), String(model), body));
 
 const binance = createBinance({ app, net, safeStorage });
 ipcMain.handle('binance-status', () => binance.status());

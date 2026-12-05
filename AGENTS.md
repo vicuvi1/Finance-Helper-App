@@ -91,7 +91,7 @@ Rules that keep three agents from tripping over each other:
   FINANCE_BOT_TOKEN, chat MONEY_CHAT_ID or TELEGRAM_CHAT_ID; on/off from Settings → Telegram &
   Binance; the desktop's own reader disconnects while it is on). It answers plain-word questions without AI
   (`js/botask.js`: periods/subjects in EN/RO/RU, follow-ups via `sys_bot_ctx`), takes several records per
-  message (`tg-<id>-<n>`, Undo all) and reminders (`sys_bot_reminders`, sent with the morning job). At most 12 functions (Hobby); now 7 (login, db, money, telegram, cron, calendar, capture).
+  message (`tg-<id>-<n>`, Undo all) and reminders (`sys_bot_reminders`, sent with the morning job). At most 12 functions (Hobby); now 8 (login, db, money, telegram, cron, calendar, capture, ai).
   `api/capture.mjs` takes payments from the phone (iPhone Shortcuts on Apple Pay, Android MacroDroid
   forwarding the bank's notification/SMS) with a secret link; `js/phonepay.js` reads them (tested), ids `ph-…`.
 - Money's server copy keeps Life System's exact format (`settings.app_sync_finance` =
@@ -203,6 +203,18 @@ Rules that keep three agents from tripping over each other:
   package.json. CI (`desktop.yml` job `android`) builds it and adds `finance-helper.apk` to each
   release; signed with secrets FH_KEYSTORE_B64 / FH_KEYSTORE_PASSWORD (never commit a keystore).
   Local build: Android SDK in `/opt/android-sdk`, `cd android && gradle assembleRelease`.
+- AI coach (optional, Settings → AI coach, off by default; sidebar link only while on): brain in
+  `js/ai.js` (pure, tested: `tests/ai.test.js`), screen `js/screens/coach.js` (#coach). A strict
+  personal-finance tutor (English). The AI NEVER changes data: READ tools answer from model.js
+  functions (it never does the math), PROPOSE tools only create proposals the owner Accepts or
+  Rejects; `applyProposal` runs after the tap as a normal edit (Undo, Change history, sync).
+  Add new abilities as a tool in `TOOLS` + `checkProposal`/`applyProposal`, never a direct write.
+  Weekly "questions about your records" (`recordQuestions`: duplicates, big amounts, no note,
+  "Other", unchecked phone records, unbilled monthly payments; ≥2 days old, last 90 days);
+  "It's right" stamps `tx.aiOk`. Home step via `roundDue` in nextsteps.js. Keys: desktop
+  `electron/ai.cjs` (safeStorage, `window.desktop.ai`), web/phone `api/ai.mjs` + `api/_ai.mjs`
+  (Vercel env ANTHROPIC_API_KEY / GEMINI_API_KEY). Prefs in `meta.ai` (device-only); the chat
+  stays in localStorage (not kept with encryption on). Default model claude-opus-5-5.
 - Calculator: math in `js/calc.js` (pure, no eval), floating panel `js/screens/calc.js`
   (position, open state and tape in localStorage: device-only, never synced).
 - End-to-end: `npm run e2e` (`e2e/*.e2e.mjs`, Playwright; on Linux `xvfb-run -a npm run e2e`

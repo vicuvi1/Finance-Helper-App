@@ -27,6 +27,9 @@ import { parseQuick } from './quickadd.js';
 import * as CloseMonth from './screens/closemonth.js';
 import * as Wrapped from './screens/wrapped.js';
 import { isClosed as monthClosed } from './closemonth.js';
+import * as Coach from './screens/coach.js'; // the AI coach: chat, proposals you accept, questions about records
+import CoachScreen from './screens/coach.js';
+import * as AI from './ai.js';
 import * as Standalone from './standalone.js'; // standalone app: cloud sync, Life import, update badge, notifications
 import * as Binance from './screens/binance.js';
 import * as Sync from './screens/sync.js';
@@ -598,6 +601,7 @@ function renderSidebar() {
   badge('telegram', Telegram.isLinked?.() ? '● On' : '', 'soft');
   const rc = Checkup.badge(today);
   badge('reality', rc.text, rc.kind);
+  Coach.paintNav();
 
   const ambState = AmbientMusic.getState();
   const currentTrack = AmbientMusic.TRACKS.find((t) => t.id === ambState.track) || AmbientMusic.TRACKS[0];
@@ -1813,6 +1817,7 @@ function viewSettings() {
     { id: 'sources', icon: '💼', label: 'Income sources', sub: 'Job 1, Job 2, clients', desc: 'Your own tags for where money comes from. Pick one when you log income, and see each one in Reports.', html: () => IncomeSources.settingsCard() },
     { id: 'data', icon: '💾', label: 'Data & backups', sub: 'Import, export, backups, sync', desc: 'Where your data lives, automatic backups, sync between devices and Excel import.', html: () => cards.data + Standalone.dataCards() + ArchiveCard.settingsCard() + ChangesScreen.settingsCard() + Backups.settingsCard() + Sync.settingsCard() },
     { id: 'connect', icon: '🔗', label: 'Telegram & Binance', sub: 'Your bot, crypto balances', desc: 'Your own Telegram bot for logging from your phone, and Binance balances (read-only).', html: () => Standalone.botCard() + Telegram.settingsCard() + TgBlocks.settingsCard() + Binance.settingsCard() },
+    { id: 'coach', icon: '🧠', label: 'AI coach', sub: 'Claude or Gemini, your key', desc: 'A strict money coach that answers from your records, asks about records that look wrong, and proposes changes you accept or reject. Off until you turn it on.', html: () => Coach.settingsCard() },
     { id: 'buddy', icon: '🤖', label: 'Bit, your buddy', sub: 'Show, name, color', desc: 'Bit, the little robot that cheers you on: show or hide it, its name and color.', html: () => Buddy.settingsCard() },
     { id: 'security', icon: '🔒', label: 'Security', sub: 'PIN, encryption, hide amounts', desc: 'A PIN when the app opens, your data locked with a password, and hiding every amount until you press Space.', html: () => Security.settingsCard() + Security.privacyCard() },
     { id: 'about', icon: 'ℹ️', label: 'About & updates', sub: 'Version, check, erase', desc: 'Your version and updates, a quick health check, and erasing everything.', badgeText: `v${APP_VERSION}`, badgeClass: 'gold', html: () => Updates.settingsCard() + SelfCheck.settingsCard() + cards.danger },
@@ -3655,6 +3660,7 @@ document.addEventListener('click', (e) => {
   }
   if (RecordX.onClick(act, el)) return; // fields, tags, bulk "Set field" / "Add tag"
   if (Standalone.onClick(act, el)) return;
+  if (Coach.onClick(act, el)) return;
   if (SCREENS[ui.tab]?.onClick?.(act, el)) return;
   if (act === 'acc-open') AccountsScreen.openAccount(el.dataset.id);
   else if (act === 'person-open') PeopleScreen.openPerson(el.dataset.id);
@@ -4042,7 +4048,8 @@ const SCREENS = {
   rates: RatesScreen,
   telegram: TelegramHub,
   bot: TelegramHub,
-  settings: { view: viewSettings, onClick: (a, el) => IncomeSources.onClick(a, el) || Security.onClick(a, el) || Cats.onClick(a, el) || Rules.onClick(a, el) || Telegram.onClick(a) || TgBlocks.onClick(a, el) || Buddy.onClick(a, el) || Binance.onClick(a) || Sync.onClick(a) || SelfCheck.onClick(a) || Backups.onClick(a, el) || (a.startsWith('update-') && (Updates.onClick(a), true)), onChange: (el) => Security.onChange(el) || Cats.onChange(el) || Telegram.onChange(el) || Buddy.onChange(el) || WorkHour.onChange(el) },
+  coach: CoachScreen,
+  settings: { view: viewSettings, onClick: (a, el) => IncomeSources.onClick(a, el) || Security.onClick(a, el) || Cats.onClick(a, el) || Rules.onClick(a, el) || Telegram.onClick(a) || TgBlocks.onClick(a, el) || Buddy.onClick(a, el) || Binance.onClick(a) || Sync.onClick(a) || SelfCheck.onClick(a) || Backups.onClick(a, el) || (a.startsWith('update-') && (Updates.onClick(a), true)), onChange: (el) => Coach.onChange(el) || Security.onChange(el) || Cats.onChange(el) || Telegram.onChange(el) || Buddy.onChange(el) || WorkHour.onChange(el) },
 };
 
 function openMoreSheet() {
@@ -4053,6 +4060,7 @@ function openMoreSheet() {
       ${item('plan', 'Plan', 'Budgets, bills, subscriptions, regular income')}
       ${item('people', 'People & loans', 'Track who owes you, debts, IOUs & client invoices')}
       ${item('telegram', 'Telegram bot', 'Phone sync, custom keyboard buttons & bot commands')}
+      ${AI.aiPrefs(state).on ? item('coach', 'AI coach', 'Ask anything, answer its questions about your records') : ''}
       ${item('reports', 'Reports', 'Any period, year in review, income for taxes')}
       ${item('rates', 'Rates & converter', 'Exchange rates, good day to convert USD?')}
       ${item('changes', 'Change history', 'Every change on this device, with Put back')}

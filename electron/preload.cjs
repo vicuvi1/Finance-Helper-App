@@ -7,6 +7,12 @@ contextBridge.exposeInMainWorld('desktop', {
   isDesktop: true,
   fetchText: (url) => ipcRenderer.invoke('fetch-text', url),
   appInfo: () => ipcRenderer.invoke('app-info'),
+  ai: {
+    status: () => ipcRenderer.invoke('ai-status'),
+    setKey: (provider, key) => ipcRenderer.invoke('ai-set-key', provider, key),
+    forget: (provider) => ipcRenderer.invoke('ai-forget', provider),
+    call: (provider, model, body) => ipcRenderer.invoke('ai-call', provider, model, body),
+  },
   binance: {
     status: () => ipcRenderer.invoke('binance-status'),
     connect: (key, secret) => ipcRenderer.invoke('binance-connect', key, secret),

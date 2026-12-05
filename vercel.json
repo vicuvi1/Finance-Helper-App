@@ -27,6 +27,9 @@
       "maxDuration": 60,
       "includeFiles": "js/**"
     },
+    "api/ai.mjs": {
+      "maxDuration": 60
+    },
     "api/calendar.mjs": {
       "maxDuration": 20,
       "includeFiles": "js/**"
