@@ -297,25 +297,25 @@ function subscriptionsTab(state, today, rules, scheduled) {
   const livingCount = expenseRules.filter((r) => getSubGroup(r, catOf(r.category).name).id === 'living').length;
 
   return `
-    <!-- Top KPIs -->
+    <p class="plan-intro muted">What if you cancelled some? Untick a bill to see what you'd keep a month and a year. Nothing changes until you press Pause.${ctx.ui.showPresets || expenseRules.length === 0 ? '' : ' <button type="button" class="linkish" data-act="plan-toggle-presets">Add a popular subscription</button>'}</p>
     <div class="sub-kpi-grid">
       <div class="sub-kpi-card">
-        <span class="k">Selected Monthly Burn</span>
+        <span class="k">A month (ticked)</span>
         <b class="v">${ctx.money(monthlySelected)}</b>
         <span class="sub-sub">${selectedRules.length} of ${activeRules.length} active items selected</span>
       </div>
       <div class="sub-kpi-card">
-        <span class="k">Annual Total</span>
+        <span class="k">A year</span>
         <b class="v">${ctx.money(annualSelected)}</b>
-        <span class="sub-sub">${ctx.money(Math.round(annualSelected / 365))}/day average</span>
+        <span class="sub-sub">${ctx.money(Math.round(annualSelected / 365))} a day</span>
       </div>
       <div class="sub-kpi-card">
-        <span class="k">Active Subscriptions</span>
+        <span class="k">Active</span>
         <b class="v">${activeRules.length}</b>
-        <span class="sub-sub">${pausedRules.length} currently paused</span>
+        <span class="sub-sub">${pausedRules.length} paused</span>
       </div>
       <div class="sub-kpi-card">
-        <span class="k">Next Renewal</span>
+        <span class="k">Next payment</span>
         <b class="v" style="font-size:18px">${nextRenewal ? esc(titleOf(nextRenewal.rule)) : 'None'}</b>
         <span class="sub-sub">${nextRenewal ? `${dayLabel(nextRenewal.date)} (${when(nextRenewal.date, today)})` : 'All caught up'}</span>
       </div>
@@ -518,13 +518,13 @@ function calendarTab(state, today, due, up, sugg) {
 }
 
 // Cash-Flow Forecast Tab
-function forecastCard() {
+function forecastCard({ events = true } = {}) {
   const days = ctx.ui.fcDays || 60;
   const f = forecast(ctx.state, todayISO(), { days });
   const lei = (c) => Math.round(c / 100) * 100;
   const chip = (n) => `<button class="chip" aria-pressed="${days === n}" data-act="fc-days" data-n="${n}">${n} days</button>`;
   const short = f.low.value < 0;
-  const next = f.events.slice(0, 6);
+  const next = events ? f.events.slice(0, 6) : [];
   return `<section class="card"><h2>Cash-flow forecast <span class="right">${chip(30)}${chip(60)}${chip(90)}</span></h2>
     <div class="fc-stats">
       <div><span class="k">Spending money now</span><b>${ctx.money(lei(f.start))}</b></div>
@@ -665,6 +665,34 @@ function subsFinderCard(state, today) {
 
 // ---------- Main View ----------
 
+// Four tabs, each with its own small tabs. ctx.ui.planTab is still the small tab's id
+// (other screens open 'repeating', 'budgets', 'subtable'…), so old links keep working.
+export const PLAN_GROUPS = [
+  { id: 'coming', name: 'Coming up', tabs: [] },
+  { id: 'bills', name: 'Bills & subscriptions', tabs: [['subtable', 'Subscriptions'], ['repeating', 'All repeating'], ['yearly', 'Keep or cancel'], ['subs', 'What if']] },
+  { id: 'budgets', name: 'Budgets', tabs: [] },
+  { id: 'future', name: 'Big plans', tabs: [['planned', 'Planned expenses'], ['life', 'Future planner'], ['debts', 'Debts']] },
+];
+const OLD = { calendar: 'coming', forecast: 'coming' };
+export function planGroup(tab) {
+  const t = OLD[tab] || tab;
+  return PLAN_GROUPS.find((g) => g.id === t || g.tabs.some(([id]) => id === t)) || PLAN_GROUPS[0];
+}
+
+// Coming up: what is due, the next 30 days, and where your money goes from here.
+function comingTab(state, today, due, up, sugg) {
+  const bills = up.filter((x) => x.rule.type === 'expense').reduce((a, x) => a + (inBase(x.rule) || 0), 0);
+  const income = up.filter((x) => x.rule.type === 'income').reduce((a, x) => a + (inBase(x.rule) || 0), 0);
+  const nBills = up.filter((x) => x.rule.type === 'expense').length;
+  const sumLine = up.length
+    ? `<p class="plan-next" data-testid="plan-next">Next 30 days: <b class="expense">${ctx.money(bills)}</b> in ${nBills} bill${nBills === 1 ? '' : 's'}${income ? ` · <b class="income">${ctx.money(income)}</b> coming in` : ''}${due.length ? ` · <b class="expense">${due.length} due now</b>` : ''}</p>`
+    : '';
+  return `${sumLine}<div class="plan-coming">
+    <div class="plan-coming-main">${forecastCard({ events: false })}</div>
+    <div class="plan-coming-side">${calendarTab(state, today, due, up, sugg)}</div>
+  </div>`;
+}
+
 export function view() {
   const { state } = ctx;
   const today = todayISO();
@@ -679,16 +707,14 @@ export function view() {
   Planned.init();
   Debts.init();
   Life.init();
-  const tab = ctx.ui.planTab || 'subtable';
+  const group = planGroup(ctx.ui.planTab || 'coming');
+  const tab = group.tabs.length ? (group.tabs.some(([id]) => id === ctx.ui.planTab) ? ctx.ui.planTab : group.tabs[0][0]) : group.id;
   const expenseRules = rules.filter((r) => r.type === 'expense');
 
   let tabContent = '';
   switch (tab) {
-    case 'calendar':
-      tabContent = calendarTab(state, today, due, up, sugg);
-      break;
-    case 'forecast':
-      tabContent = forecastCard();
+    case 'coming':
+      tabContent = comingTab(state, today, due, up, sugg);
       break;
     case 'budgets':
       tabContent = budgetCard() + Budgets.cards();
@@ -719,28 +745,24 @@ export function view() {
   return `
     <header class="top">
       <div>
-        <h1>Plan &amp; Subscriptions</h1>
-        <div class="sub">Recurring subscriptions, AI tools, scheduled bills, and cash flow</div>
+        <h1>Plan</h1>
+        <div class="sub">What's coming, your bills and budgets, and the big things ahead</div>
       </div>
       <div class="top-actions">
-        <button class="btn" data-act="plan-toggle-presets">⚡ AI &amp; Popular Subs</button>
-        <button class="btn" data-act="rec-once">+ Schedule payment</button>
-        <button class="btn primary" data-act="rec-new">+ Add recurring</button>
+        <button class="btn" data-act="rec-once">+ Schedule a payment</button>
+        <button class="btn primary" data-act="rec-new">+ Add repeating</button>
       </div>
     </header>
 
-    <div class="chips plan-tabs">
-      <button class="chip" data-act="plan-tab" data-tab="subtable" aria-pressed="${tab === 'subtable'}" data-testid="plan-tab-subtable">🧾 Subscriptions</button>
-      <button class="chip" data-act="plan-tab" data-tab="planned" aria-pressed="${tab === 'planned'}" data-testid="plan-tab-planned">🗓️ Planned</button>
-      <button class="chip" data-act="plan-tab" data-tab="life" aria-pressed="${tab === 'life'}" data-testid="plan-tab-life">🧭 Future planner</button>
-      ${Debts.hasDebts(state) || tab === 'debts' ? `<button class="chip" data-act="plan-tab" data-tab="debts" aria-pressed="${tab === 'debts'}" data-testid="plan-tab-debts">🏦 Debts</button>` : ''}
-      <button class="chip" data-act="plan-tab" data-tab="subs" aria-pressed="${tab === 'subs'}">✨ All bills &amp; what-if <span class="tab-badge">${expenseRules.length}</span></button>
-      <button class="chip" data-act="plan-tab" data-tab="repeating" aria-pressed="${tab === 'repeating'}" data-testid="plan-tab-repeating">🔁 Repeating ${due.length ? `<span class="tab-badge bad">${due.length}</span>` : ''}</button>
-      <button class="chip" data-act="plan-tab" data-tab="calendar" aria-pressed="${tab === 'calendar'}">📅 Payment Timeline ${due.length ? `<span class="tab-badge bad">${due.length} due</span>` : ''}</button>
-      <button class="chip" data-act="plan-tab" data-tab="forecast" aria-pressed="${tab === 'forecast'}">📈 Cash-Flow Forecast</button>
-      <button class="chip" data-act="plan-tab" data-tab="budgets" aria-pressed="${tab === 'budgets'}">🎯 Budgets</button>
-      <button class="chip" data-act="plan-tab" data-tab="yearly" aria-pressed="${tab === 'yearly'}">💳 Subscriptions per year</button>
+    <div class="chips plan-tabs plan-groups" role="tablist">
+      ${PLAN_GROUPS.map((g) => {
+    const badge = g.id === 'coming' && due.length ? ` <span class="tab-badge bad">${due.length} due</span>` : g.id === 'bills' && expenseRules.length ? ` <span class="tab-badge">${expenseRules.length}</span>` : '';
+    return `<button class="chip" role="tab" data-act="plan-tab" data-tab="${g.tabs.length ? (g.id === group.id ? tab : g.tabs[0][0]) : g.id}" aria-pressed="${g.id === group.id}" data-testid="plan-group-${g.id}">${esc(g.name)}${badge}</button>`;
+  }).join('')}
     </div>
+    ${group.tabs.length ? `<div class="seg plan-subtabs">${group.tabs
+    .filter(([id]) => id !== 'debts' || Debts.hasDebts(state) || tab === 'debts')
+    .map(([id, name]) => `<button type="button" data-act="plan-tab" data-tab="${id}" aria-pressed="${tab === id}" data-testid="plan-tab-${id}">${esc(name)}</button>`).join('')}</div>` : ''}
 
     <div class="plan-tab-body">
       ${tabContent}

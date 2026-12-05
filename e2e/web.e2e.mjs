@@ -91,6 +91,7 @@ test('a record for an earlier day: Yesterday under the Date, and "yesterday" in 
 test('subscriptions table: add one in USD, edit it, pick a type; Quick add keeps the subcategory', async () => {
   const { page, errors, context } = await openPage(browser, server.url);
   await page.goto(`${server.url}#plan`);
+  await page.click('[data-testid="plan-group-bills"]');
   await page.waitForSelector('[data-testid="sub-table"]');
   await page.click('[data-testid="sub-view-table"]');
   await page.waitForSelector('[data-st-new="name"]');
@@ -333,6 +334,7 @@ test('Bank statement: phone payments matched and checked, what the bank lacks is
 test('Future planner: add a goal, see if it fits, a slider changes the answer', async () => {
   const { page, errors, context } = await openPage(browser, server.url);
   await page.goto(`${server.url}#plan`);
+  await page.click('[data-testid="plan-group-future"]');
   await page.waitForSelector('[data-testid="plan-tab-life"]');
   await page.click('[data-testid="plan-tab-life"]');
   await page.waitForSelector('[data-testid="life-planner"]');
@@ -411,6 +413,7 @@ test('Offline: a small pill says so, and goes when the internet is back', async 
 test('subscriptions: add one from the sheet, it gets its logo, shows on the calendar, edit it', async () => {
   const { page, errors, context } = await openPage(browser, server.url);
   await page.goto(`${server.url}#plan`);
+  await page.click('[data-testid="plan-group-bills"]');
   await page.waitForSelector('[data-testid="sub-table"]');
   await page.click('[data-testid="sub-view-cards"]');
   await page.click('[data-testid="sub-new-btn"]');
@@ -440,6 +443,7 @@ test('subscriptions: add one from the sheet, it gets its logo, shows on the cale
 test('Is it worth it?: + counts a use and shows the cost per use', async () => {
   const { page, errors, context } = await openPage(browser, server.url);
   await page.goto(`${server.url}#plan`);
+  await page.click('[data-testid="plan-group-bills"]');
   await page.waitForSelector('[data-testid="sub-table"]');
   await page.click('[data-testid="sub-view-table"]');
   await page.waitForSelector('[data-st-new="name"]');
@@ -486,6 +490,7 @@ test('Reports → Ask an AI: copies a fresh text with the records, and shows it'
 test('Plan → Planned: add a big expense, it is spread over the months', async () => {
   const { page, errors, context } = await openPage(browser, server.url);
   await page.goto(`${server.url}#plan`);
+  await page.click('[data-testid="plan-group-future"]');
   await page.waitForSelector('[data-testid="plan-tab-planned"]');
   await page.click('[data-testid="plan-tab-planned"]');
   await page.waitForSelector('[data-testid="planned-card"]');

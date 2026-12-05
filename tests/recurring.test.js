@@ -121,7 +121,7 @@ test('Plan screen renders Subscriptions Hub, What-If simulator, and tabs', async
   ctx.ui = { planTab: 'subs' };
 
   const html = PlanScreen.view();
-  assert.match(html, /Plan &amp; Subscriptions/);
+  assert.match(html, /<h1>Plan<\/h1>/);
   assert.match(html, /ChatGPT Plus/);
   assert.match(html, /Netflix/);
   assert.match(html, /sub-kpi-grid/);

@@ -6932,3 +6932,14 @@ tr.week-row b.bad { color: var(--expense); } tr.week-row b.good { color: var(--i
   .rep-sum-line { font-size: 1.15rem; }
 }
 @media (min-width: 900px) { .rep-head-btns { flex-wrap: nowrap; } .rep-head-btns .btn { white-space: nowrap; } }
+
+/* Plan (1.146): four tabs (Coming up, Bills & subscriptions, Budgets, Big plans), small tabs inside. */
+.plan-groups { margin-bottom: 12px; }
+.plan-subtabs { display: inline-flex; grid-template-columns: none; flex-wrap: wrap; margin-bottom: 16px; }
+.plan-subtabs button { padding: 8px 14px; }
+.plan-next { font-size: 15px; margin: 0 0 14px; color: var(--muted); }
+.plan-next b { font-weight: 650; }
+.plan-coming { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.plan-coming-side > .card, .plan-coming-main > .card { margin-bottom: 16px; }
+.plan-intro { margin: 0 0 14px; }
+@media (max-width: 1100px) { .plan-coming { grid-template-columns: minmax(0, 1fr); } }
