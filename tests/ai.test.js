@@ -507,6 +507,66 @@ test('Claude: thinking from earlier questions is not sent back (the instructions
   assert.equal(body.messages[3].content.some((b) => b.type === 'thinking'), false);
 });
 
+// What every AI service insists on: no empty answer inside a conversation, and every tool call
+// followed by its result. A conversation that breaks this is refused at the NEXT question.
+function conversationProblems(provider, messages) {
+  const bad = [];
+  messages.forEach((m, i) => {
+    const next = messages[i + 1];
+    if (provider === 'gemini') {
+      if (m.role !== 'model') return;
+      if (!m.parts.some((p) => p.functionCall || (typeof p.text === 'string' && p.text.trim()))) bad.push(`empty answer at ${i}`);
+      if (m.parts.some((p) => p.functionCall) && !next?.parts?.some((p) => p.functionResponse)) bad.push(`tool call without result at ${i}`);
+    } else if (AI.openaiLike(provider)) {
+      if (m.role !== 'assistant') return;
+      if (!m.tool_calls?.length && !String(m.content || '').trim()) bad.push(`empty answer at ${i}`);
+      for (const c of m.tool_calls || []) if (!messages.slice(i + 1).some((x) => x.role === 'tool' && x.tool_call_id === c.id)) bad.push(`tool call without result at ${i}`);
+    } else {
+      if (m.role !== 'assistant') return;
+      if (!m.content.some((b) => b.type === 'tool_use' || (b.type === 'text' && b.text.trim()))) bad.push(`empty answer at ${i}`);
+      for (const b of m.content) if (b.type === 'tool_use' && !(next?.role === 'user' && next.content.some((x) => x.type === 'tool_result' && x.tool_use_id === b.id))) bad.push(`tool call without result at ${i}`);
+    }
+  });
+  return bad;
+}
+const messagesOf = (provider, body) => (provider === 'gemini' ? body.contents : provider === 'claude' ? body.messages : body.messages.slice(1));
+// One made-up answer in each service's shape: words and/or one tool call.
+function fakeAnswer(provider, { text = '', tool = null } = {}) {
+  if (provider === 'gemini') return { candidates: [{ finishReason: 'STOP', content: { role: 'model', parts: [...(text ? [{ text }] : []), ...(tool ? [{ functionCall: { name: tool, args: {} } }] : [])] } }] };
+  if (AI.openaiLike(provider)) return { choices: [{ finish_reason: tool ? 'tool_calls' : 'stop', message: { role: 'assistant', content: text, ...(tool ? { tool_calls: [{ id: 'c1', type: 'function', function: { name: tool, arguments: '{}' } }] } : {}) } }] };
+  return { stop_reason: tool ? 'tool_use' : 'end_turn', content: [...(text ? [{ type: 'text', text }] : []), ...(tool ? [{ type: 'tool_use', id: 'c1', name: tool, input: {} }] : [])] };
+}
+
+for (const provider of ['claude', 'gemini', 'openrouter']) {
+  test(`${provider}: after "too many steps" the next question is still accepted (no tool call left without its result)`, async () => {
+    const s = sample();
+    const first = await AI.runTurn({ state: s, today: TODAY, provider, model: 'm', text: 'hi', send: async () => fakeAnswer(provider, { tool: 'wealth_snapshot' }), maxSteps: 2 });
+    assert.equal(first.stop, 'steps');
+    assert.deepEqual(conversationProblems(provider, first.history), []);
+    const sent = [];
+    await AI.runTurn({ state: s, today: TODAY, provider, model: 'm', history: first.history, text: 'and now?', send: async (b) => { sent.push(b); return fakeAnswer(provider, { text: 'Fine.' }); } });
+    assert.deepEqual(conversationProblems(provider, messagesOf(provider, sent[0])), []);
+  });
+
+  test(`${provider}: an answer that ends with nothing after its buttons does not break the next question`, async () => {
+    const s = sample();
+    // Words and reply buttons, then (after the buttons' result) the AI has nothing more to say.
+    const replies = [fakeAnswer(provider, { text: 'You are on track.', tool: 'suggest_replies' }), fakeAnswer(provider, {})];
+    const first = await AI.runTurn({ state: s, today: TODAY, provider, model: 'm', text: 'hi', send: async () => replies.shift() });
+    assert.equal(first.text, 'You are on track.');
+    assert.deepEqual(conversationProblems(provider, first.history), []);
+    const sent = [];
+    await AI.runTurn({ state: s, today: TODAY, provider, model: 'm', history: first.history, text: 'and now?', send: async (b) => { sent.push(b); return fakeAnswer(provider, { text: 'Fine.' }); } });
+    assert.deepEqual(conversationProblems(provider, messagesOf(provider, sent[0])), []);
+  });
+}
+
+test('a declined answer with no words is kept as words, so the chat goes on', async () => {
+  const r = await AI.runTurn({ state: sample(), today: TODAY, provider: 'claude', model: 'm', text: 'hi', send: async () => ({ stop_reason: 'refusal', content: [] }) });
+  assert.match(r.text, /declined/);
+  assert.deepEqual(conversationProblems('claude', r.history), []);
+});
+
 test('a "forget this" proposal can be accepted (its id is a note, not a record)', () => {
   const s = sample();
   AI.addNote(s, 'Gym is paid by work', 1000);

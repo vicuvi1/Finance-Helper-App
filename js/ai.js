@@ -813,6 +813,16 @@ export function toolResults(provider, results) {
   return { role: 'user', content: results.map((r) => ({ type: 'tool_result', tool_use_id: r.id, content: JSON.stringify(r.output), ...(r.error ? { is_error: true } : {}) })) };
 }
 
+/** The model's turn as plain words, in each provider's shape. */
+const wordsMessage = (provider, text) => (provider === 'gemini' ? { role: 'model', parts: [{ text }] } : openaiLike(provider) ? { role: 'assistant', content: text } : { role: 'assistant', content: [{ type: 'text', text }] });
+/** An answer with no words and no tool call: every service refuses it inside a conversation. */
+function emptyAnswer(provider, m) {
+  if (!m) return false;
+  if (provider === 'gemini') return m.role === 'model' && !(m.parts || []).some((p) => p.functionCall || (typeof p.text === 'string' && !p.thought && p.text.trim()));
+  if (openaiLike(provider)) return m.role === 'assistant' && !m.tool_calls?.length && !(typeof m.content === 'string' ? m.content.trim() : m.content?.length);
+  return m.role === 'assistant' && Array.isArray(m.content) && !m.content.some((b) => b.type === 'tool_use' || (b.type === 'text' && String(b.text || '').trim()));
+}
+
 /**
  * One question to the coach, with the tool loop. `send(body)` returns the provider's JSON
  * (or throws). Nothing in `state` changes here: proposals and questions come back for the
@@ -894,8 +904,13 @@ export async function runTurn({ state, today, provider, model, effort, history =
   let out = said.join('\n\n');
   if (stop === 'refusal') out = out || 'The AI declined to answer this one. Try asking it another way.';
   if (stop === 'steps' && !out) out = 'That took too many steps. Ask a narrower question.';
-  // A conversation must end on the model's turn for the next question; a cut-off tool round is dropped.
+  // The kept conversation must be one the AI takes back at the next question: it ends on the
+  // model's turn, every tool call has its result, and no answer is empty. Out of steps: the last
+  // tool round stays (calls with their results) and the closing words are added as the answer.
+  if (stop === 'steps' && h.length && (h.at(-1).role === 'user' || h.at(-1).role === 'tool')) h.push(wordsMessage(provider, out));
   while (h.length && (h.at(-1).role === 'user' || h.at(-1).role === 'tool')) h.pop();
+  // Nothing more to say after the reply buttons, or declined without a word: kept as words.
+  if (h.length > history.length && emptyAnswer(provider, h.at(-1))) h[h.length - 1] = wordsMessage(provider, said.length ? '(…)' : out || '(no answer)');
   const unchecked = uncheckedNumbers(out, sources);
   return { history: image ? dropImages(h) : h, text: out, proposals, questions, cards, replies, unchecked, stop, usage, cost, exact, ms: now() - t0, model: served };
 }
