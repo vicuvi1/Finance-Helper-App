@@ -80,3 +80,31 @@ test('Other: the address comes from the settings (https, or http on this compute
   assert.equal(seen.url, 'https://api.openai.com/v1/chat/completions');
   assert.equal(JSON.parse(seen.init.body).model, 'gpt-5-mini');
 });
+
+// Keys typed in the app (web/phone): sealed on the server, never sent back.
+test('keys typed in the app are sealed, and only work with the server secret', async () => {
+  const { sealKey, openKey, keyLooksOk } = await import('../api/_ai.mjs');
+  const sealed = sealKey('secret-1', 'sk-ant-made-up-key-123');
+  assert.ok(!sealed.includes('made-up'), 'not readable in the database');
+  assert.equal(openKey('secret-1', sealed), 'sk-ant-made-up-key-123');
+  assert.equal(openKey('secret-2', sealed), '', 'another secret opens nothing');
+  assert.notEqual(sealKey('secret-1', 'x'.repeat(10)), sealKey('secret-1', 'x'.repeat(10)), 'fresh nonce each time');
+  assert.equal(keyLooksOk('sk-ant-abc12345'), true);
+  assert.equal(keyLooksOk('has space key'), false);
+  assert.equal(keyLooksOk('short'), false);
+});
+
+test('status says which keys work without ever returning one; Vercel keys win', async () => {
+  const { statusOf, setKey } = await import('../api/ai.mjs');
+  const st = statusOf({ claude: 'sk-ant-made-up-1', other: { url: 'https://api.example-ai.test/v1', key: 'k-made-up-1' } }, { GEMINI_API_KEY: 'AIza-made-up' });
+  assert.deepEqual([st.claude, st.gemini, st.openrouter, st.other], [true, true, false, true]);
+  assert.deepEqual(st.saved, { claude: true, gemini: false, openrouter: false, other: true });
+  assert.equal(st.vercel.gemini, true);
+  assert.equal(st.otherHost, 'api.example-ai.test');
+  assert.ok(!JSON.stringify(st).includes('made-up'), 'no key in the answer');
+  // Bad input is refused before the database is touched.
+  const noDb = () => { throw new Error('database touched'); };
+  assert.match((await setKey({ secret: 's' }, { provider: 'claude', key: 'bad key' }, noDb)).error, /does not look right/);
+  assert.match((await setKey({ secret: 's' }, { provider: 'other', url: 'http://evil.test/v1', key: 'k-made-up-1' }, noDb)).error, /https/);
+  assert.match((await setKey({ secret: 's' }, { provider: 'nope', key: 'sk-made-up-123' }, noDb)).error, /Unknown/);
+});

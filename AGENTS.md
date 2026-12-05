@@ -217,8 +217,10 @@ Rules that keep three agents from tripping over each other:
   Weekly "questions about your records" (`recordQuestions`: duplicates, big amounts, no note,
   "Other", unchecked phone records, unbilled monthly payments; ≥2 days old, last 90 days);
   "It's right" stamps `tx.aiOk`. Home step via `roundDue` in nextsteps.js. Keys: desktop
-  `electron/ai.cjs` (safeStorage, `window.desktop.ai`), web/phone `api/ai.mjs` + `api/_ai.mjs`
-  (Vercel env ANTHROPIC_API_KEY / GEMINI_API_KEY / OPENROUTER_API_KEY, Other: OTHER_AI_URL + OTHER_AI_KEY). Prefs in `meta.ai` (device-only); the chat
+  `electron/ai.cjs` (safeStorage, `window.desktop.ai`), web/phone `api/ai.mjs` + `api/_ai.mjs`:
+  the key is typed in the app (op `setKey`, kept AES-GCM sealed with SESSION_SECRET in `sys_ai_keys`, never
+  sent back) or Vercel env ANTHROPIC_API_KEY / GEMINI_API_KEY / OPENROUTER_API_KEY, Other: OTHER_AI_URL + OTHER_AI_KEY (env wins).
+  Several chats (localStorage `fh-ai-chat` `{chats, active, asked}`), list on the left of #coach. Prefs in `meta.ai` (device-only); the chat
   stays in localStorage (not kept with encryption on). Default model claude-opus-5-5.
   OpenRouter (provider `openrouter`): OpenAI-style chat/completions at openrouter.ai, model ids
   `company/model` (`OR_MODEL_RE`, any typed one allowed), cost taken from the answer's `usage.cost`

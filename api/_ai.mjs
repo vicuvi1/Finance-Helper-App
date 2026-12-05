@@ -2,6 +2,8 @@
 // the same rules in electron/ai.cjs. The page builds the request body (js/ai.js);
 // only these three hosts, or the one Other address set in the server's settings, are ever called, with the key added here, never in the page.
 
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto'
+
 export const MODEL_RE = /^[a-z0-9][a-z0-9.\-]{1,60}$/
 export const OR_MODEL_RE = /^[a-z0-9][a-z0-9._-]{0,40}\/[a-z0-9][a-z0-9._:-]{0,80}$/ // company/model
 export const MAX_BODY = 1_500_000
@@ -70,3 +72,29 @@ export async function callProvider(provider, model, body, key, fetchImpl = fetch
   try { json = JSON.parse(raw) } catch { json = { error: { message: raw.slice(0, 300) } } }
   return { status: r.status, json }
 }
+
+// ---------- Keys typed in the app (web/phone), kept on your server ----------
+// The page sends a key once (signed in); the server keeps it sealed with AES-256-GCM
+// in sys_ai_keys (a sys_ table: /api/db never serves it) and never sends it back.
+// The sealing key comes from SESSION_SECRET (or the database token), so a copy of
+// the database alone doesn't reveal it. Keys in Vercel's settings still win.
+export const AI_PROVIDERS = ['claude', 'gemini', 'openrouter', 'other']
+const sealer = (secret) => createHash('sha256').update('fh-ai-keys:' + secret).digest()
+export function sealKey(secret, plain) {
+  const iv = randomBytes(12)
+  const c = createCipheriv('aes-256-gcm', sealer(secret), iv)
+  const enc = Buffer.concat([c.update(String(plain), 'utf8'), c.final()])
+  return [iv, c.getAuthTag(), enc].map((b) => b.toString('base64url')).join('.')
+}
+export function openKey(secret, sealed) {
+  try {
+    const [iv, tag, enc] = String(sealed).split('.').map((x) => Buffer.from(x, 'base64url'))
+    const d = createDecipheriv('aes-256-gcm', sealer(secret), iv)
+    d.setAuthTag(tag)
+    return Buffer.concat([d.update(enc), d.final()]).toString('utf8')
+  } catch {
+    return ''
+  }
+}
+/** A key looks like one: printable, no spaces, not huge. */
+export const keyLooksOk = (k) => typeof k === 'string' && /^[\x21-\x7e]{8,500}$/.test(k.trim())

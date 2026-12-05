@@ -1,12 +1,60 @@
 // POST /api/ai (Bearer session): the AI coach for the web app and the phone.
-//   {op:'status'}                         → {claude, gemini, openrouter, other}  which keys the server has
+//   {op:'status'}                         → {claude, gemini, openrouter, other, saved:{…}, otherHost}
+//   {op:'setKey', provider, key, url?}    → same as status. Typed in the app; '' removes it.
 //   {op:'call', provider, model, body}    → the provider's JSON answer
-// The keys live only in Vercel's settings: ANTHROPIC_API_KEY (console.anthropic.com) and
-// GEMINI_API_KEY (aistudio.google.com), OPENROUTER_API_KEY (openrouter.ai), and for any other
-// OpenAI-style service OTHER_AI_URL (its address) with OTHER_AI_KEY. The coach never changes data here: it only answers;
-// every change it proposes waits for your tap in the app.
-import { bearer, config, readBody, requireSession, send } from './_lib.mjs'
-import { callProvider, keyFor, otherUrl } from './_ai.mjs'
+// Keys: typed in the app (kept sealed in sys_ai_keys, never sent back: see api/_ai.mjs), or in
+// Vercel's settings (they win): ANTHROPIC_API_KEY, GEMINI_API_KEY, OPENROUTER_API_KEY, and for
+// any other OpenAI-style service OTHER_AI_URL with OTHER_AI_KEY. The coach never changes data
+// here: it only answers; every change it proposes waits for your tap in the app.
+import { bearer, config, readBody, requireSession, run, send } from './_lib.mjs'
+import { AI_PROVIDERS, callProvider, keyFor, keyLooksOk, openKey, otherUrl, sealKey } from './_ai.mjs'
+
+const T_KEYS = 'CREATE TABLE IF NOT EXISTS sys_ai_keys (provider TEXT PRIMARY KEY, enc TEXT NOT NULL, at INTEGER NOT NULL)'
+
+/** The keys typed in the app: { claude: 'sk-…', other: {url, key} }. */
+export async function savedKeys(cfg, fetchImpl = fetch) {
+  const [, rows] = await run(cfg, [[T_KEYS], ['SELECT provider, enc FROM sys_ai_keys']], fetchImpl).catch(() => [null, []])
+  const out = {}
+  for (const [p, enc] of rows || []) {
+    const v = openKey(cfg.secret, enc)
+    if (!v) continue
+    if (p === 'other') { try { out.other = JSON.parse(v) } catch { /* broken: ignore */ } } else out[p] = v
+  }
+  return out
+}
+
+/** Which keys work, from Vercel or typed in the app (never the keys themselves). */
+export function statusOf(saved, env = process.env) {
+  const otherAddr = otherUrl(env.OTHER_AI_URL) ? env.OTHER_AI_URL : saved.other?.url || ''
+  let otherHost = ''
+  try { otherHost = otherAddr ? new URL(otherAddr).host : '' } catch { /* none */ }
+  return {
+    claude: !!(keyFor('claude', env) || saved.claude),
+    gemini: !!(keyFor('gemini', env) || saved.gemini),
+    openrouter: !!(keyFor('openrouter', env) || saved.openrouter),
+    other: !!otherUrl(otherAddr),
+    saved: Object.fromEntries(AI_PROVIDERS.map((p) => [p, !!saved[p]])),
+    vercel: { claude: !!keyFor('claude', env), gemini: !!keyFor('gemini', env), openrouter: !!keyFor('openrouter', env), other: !!otherUrl(env.OTHER_AI_URL) },
+    otherHost
+  }
+}
+
+export async function setKey(cfg, { provider, key = '', url = '' }, fetchImpl = fetch, now = Date.now()) {
+  if (!AI_PROVIDERS.includes(provider)) return { error: 'Unknown AI provider' }
+  key = String(key || '').trim()
+  url = String(url || '').trim()
+  if (provider === 'other' ? !url && !key : !key) {
+    await run(cfg, [[T_KEYS], ['DELETE FROM sys_ai_keys WHERE provider = ?', [provider]]], fetchImpl)
+    return { ok: true }
+  }
+  if (provider === 'other') {
+    if (!otherUrl(url)) return { error: 'The address must start with https:// (or http://localhost for a model on your PC) and end in /v1.' }
+    if (key && !keyLooksOk(key)) return { error: 'That key does not look right: copy it again, without spaces.' }
+  } else if (!keyLooksOk(key)) return { error: 'That key does not look right: copy it again, without spaces.' }
+  const plain = provider === 'other' ? JSON.stringify({ url, key }) : key
+  await run(cfg, [[T_KEYS], ['INSERT INTO sys_ai_keys (provider, enc, at) VALUES (?, ?, ?) ON CONFLICT(provider) DO UPDATE SET enc = excluded.enc, at = excluded.at', [provider, sealKey(cfg.secret, plain), now]]], fetchImpl)
+  return { ok: true }
+}
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return send(res, 405, { error: 'POST only' })
@@ -19,13 +67,25 @@ export default async function handler(req, res) {
   } catch {
     return send(res, 400, { error: 'Bad request' })
   }
-  if (body?.op === 'status') return send(res, 200, { claude: !!keyFor('claude'), gemini: !!keyFor('gemini'), openrouter: !!keyFor('openrouter'), other: !!otherUrl(process.env.OTHER_AI_URL) })
+  if (body?.op === 'status') return send(res, 200, statusOf(await savedKeys(cfg)))
+  if (body?.op === 'setKey') {
+    try {
+      const r = await setKey(cfg, body)
+      if (r.error) return send(res, 400, { error: r.error })
+      return send(res, 200, statusOf(await savedKeys(cfg)))
+    } catch {
+      return send(res, 503, { error: 'Your server\'s database did not answer. Try again in a minute.' })
+    }
+  }
   if (body?.op !== 'call') return send(res, 400, { error: 'Unknown op' })
-  const key = keyFor(body.provider)
-  if (body.provider === 'other' && !otherUrl(process.env.OTHER_AI_URL)) return send(res, 400, { error: 'No OTHER_AI_URL on the server: add the service\'s address (https://…/v1) in Vercel → Settings → Environment Variables, then redeploy.' })
-  if (!key && body.provider !== 'other') return send(res, 400, { error: `No ${({ gemini: 'GEMINI_API_KEY', openrouter: 'OPENROUTER_API_KEY' })[body.provider] || 'ANTHROPIC_API_KEY'} on the server: add it in Vercel → Settings → Environment Variables, then redeploy.` })
+  const saved = await savedKeys(cfg)
+  const envUrl = otherUrl(process.env.OTHER_AI_URL) ? process.env.OTHER_AI_URL : ''
+  const url = envUrl || saved.other?.url || ''
+  const key = body.provider === 'other' ? (envUrl ? keyFor('other') : saved.other?.key || '') : keyFor(body.provider) || saved[body.provider] || ''
+  if (body.provider === 'other' && !otherUrl(url)) return send(res, 400, { error: 'No address for Other yet: add it in the coach (Choose AI → Other).' })
+  if (!key && body.provider !== 'other') return send(res, 400, { error: 'No key for this AI yet: add it in the coach (⚙ Settings).' })
   try {
-    const r = await callProvider(body.provider, body.model, body.body || {}, key, fetch, process.env.OTHER_AI_URL || '')
+    const r = await callProvider(body.provider, body.model, body.body || {}, key, fetch, url)
     return send(res, 200, { status: r.status, json: r.json })
   } catch (e) {
     return send(res, 502, { error: `The AI could not be reached: ${String(e?.message || e).split('\n')[0]}` })

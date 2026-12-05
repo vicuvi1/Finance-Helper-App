@@ -98,6 +98,21 @@ async function refreshKeys() {
   } else C.server = null;
   if (ctx.ui.tab === 'coach' || (ctx.ui.tab === 'settings' && ctx.ui.settingsTab === 'coach')) ctx.render();
 }
+const signedIn = () => !!cloudEngine?.()?.config?.signedIn;
+const where = () => (isDesktop() ? 'on this computer' : 'on your server');
+/** Keeps a key: encrypted on this computer (desktop), else sealed on your server. '' removes it. */
+async function storeKey(provider, key, url = '') {
+  if (isDesktop()) {
+    C.keys = provider === 'other' ? (key || url ? await window.desktop.ai.setOther(url, key) : await window.desktop.ai.forget('other'))
+      : key ? await window.desktop.ai.setKey(provider, key) : await window.desktop.ai.forget(provider);
+    return;
+  }
+  const cl = cloudEngine?.();
+  if (!cl?.config?.signedIn) throw new Error('Sign in to your server first: Settings → Data & backups.');
+  C.server = await cl.api('/api/ai', { op: 'setKey', provider, key, url });
+}
+const savedHere = (provider) => (isDesktop() ? !!C.keys?.[provider] : !!C.server?.saved?.[provider]);
+const cleanErr = (e) => String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 const route = (provider) => (C.keys?.[provider] ? 'desktop' : C.server?.[provider] ? 'server' : '');
 
 async function send(provider, model, body) {
@@ -309,14 +324,15 @@ function modelSheetHTML(tab) {
 function otherTabHTML(p) {
   const pr = ctx.state.meta?.ai?.otherPrice || {};
   const model = p.provider === 'other' ? p.model : '';
-  const saved = C.keys?.other ? `<p class="small">🔒 Saved on this computer: <b>${esc(C.keys.otherHost || 'your address')}</b>${C.keys?.other ? ' · <button type="button" class="linkish" data-act="coach-forget-other">Remove</button>' : ''}</p>` : '';
-  const where = isDesktop()
+  const host = isDesktop() ? C.keys?.otherHost : C.server?.otherHost;
+  const saved = savedHere('other') ? `<p class="small">🔒 Saved ${where()}: <b>${esc(host || 'your address')}</b> · <button type="button" class="linkish" data-act="coach-forget-other">Remove</button></p>` : '';
+  const where_ = isDesktop() || signedIn()
     ? `${saved}<label class="field"><span>Address (the service's API, ending in /v1)</span><input type="url" id="coach-other-url" placeholder="https://api.openai.com/v1  ·  http://localhost:11434/v1 for Ollama" spellcheck="false" data-testid="coach-other-url"></label>
-       <label class="field"><span>API key (leave empty for a model on this PC)</span><input type="password" id="coach-other-key" autocomplete="off" placeholder="sk-…" data-testid="coach-other-key"></label>
+       <label class="field"><span>API key${isDesktop() ? ' (leave empty for a model on this PC)' : ''}</span><input type="password" id="coach-other-key" autocomplete="off" placeholder="sk-…" data-testid="coach-other-key"></label>
        <div class="btns"><button type="button" class="btn sm" data-act="coach-save-other" data-testid="coach-save-other">Save address and key</button></div>`
-    : `<p class="muted small">On the web and phone the coach uses your own server: add <code>OTHER_AI_URL</code> (the address, e.g. https://api.openai.com/v1) and <code>OTHER_AI_KEY</code> in Vercel → Settings → Environment Variables, then redeploy. ${C.server?.other ? '✓ Your server has it.' : ''} A model on your PC can't be reached from the web.</p>`;
+    : '<p class="muted small">Sign in to your server first (Settings → Data & backups), then type the address and key here. A model on your PC can\'t be reached from the web.</p>';
   return `<p class="small" style="margin-top:4px">Any service that speaks OpenAI's chat format: <b>OpenAI</b> itself, <b>Groq</b>, <b>Mistral</b>, <b>DeepSeek</b>, <b>xAI</b>, <b>Together</b>… or a model running on this computer with <b>Ollama</b> or <b>LM Studio</b> (free, private, nothing leaves the PC). The model must be able to use tools (function calling), or the coach can't look at your records.</p>
-    ${where}
+    ${where_}
     <label class="field" style="margin-top:10px"><span>Model name (as the service writes it)</span><input type="text" id="coach-custom-model" value="${esc(model)}" placeholder="e.g. gpt-5, llama-3.3-70b-versatile, qwen3:14b" spellcheck="false" data-testid="coach-custom-model"></label>
     <div class="coach-prices"><label class="field"><span>Price in, $ per million tokens</span><input type="number" min="0" step="any" id="coach-price-in" value="${esc(pr.in ?? '')}" placeholder="optional" data-testid="coach-price-in"></label>
       <label class="field"><span>Price out, $ per million tokens</span><input type="number" min="0" step="any" id="coach-price-out" value="${esc(pr.out ?? '')}" placeholder="optional" data-testid="coach-price-out"></label></div>
@@ -349,13 +365,15 @@ export function setupCard(opt = {}) {
   if (opt.first) return connectCard(p);
   const prov = AI.PROVIDERS[p.provider];
   const r = route(p.provider);
-  const where = ctx.DEMO ? '👀 Preview: example answers, no key needed' : r === 'desktop' ? '🔒 Key saved on this computer (encrypted)' : r === 'server' ? '☁️ Using the key on your server' : '⚠️ No key yet';
+  const where = ctx.DEMO ? '👀 Preview: example answers, no key needed' : r === 'desktop' ? '🔒 Key saved on this computer (encrypted)' : r === 'server' ? '☁️ Key saved on your server' : '⚠️ No key yet';
+  const fromVercel = !isDesktop() && C.server?.vercel?.[p.provider];
   const keyRow = p.provider === 'other'
-    ? `<p class="muted small">${isDesktop() ? (C.keys?.other ? `🔒 Address saved: <b>${esc(C.keys.otherHost)}</b>. ` : '') + 'Set the address, key and model in <b>Choose model… → Other</b>.' : 'On the web and phone: add <code>OTHER_AI_URL</code> and <code>OTHER_AI_KEY</code> in Vercel → Settings → Environment Variables, then redeploy. Pick the model in <b>Choose model… → Other</b>.'}</p>`
-    : isDesktop()
-    ? `<label class="field"><span>${esc(prov.label)} (${esc(prov.by)}) API key ${C.keys?.[p.provider] ? '(saved: type a new one to replace it)' : ''}</span><input type="password" id="coach-key" autocomplete="off" placeholder="${{ claude: 'sk-ant-…', gemini: 'AIza…', openrouter: 'sk-or-…' }[p.provider]}" data-testid="coach-key"></label>
-       <div class="btns"><button type="button" class="btn primary sm" data-act="coach-save-key" data-testid="coach-save-key">Save key</button>${C.keys?.[p.provider] ? '<button type="button" class="btn sm" data-act="coach-forget-key">Remove key</button>' : ''}</div>`
-    : `<p class="muted small">On the web and phone the coach uses your own server. Add <code>${AI.KEY_ENV[p.provider]}</code> in Vercel → Settings → Environment Variables, then redeploy. ${cloudEngine?.()?.config?.signedIn ? '' : 'Sign in to your server first (Settings → Data & backups).'}</p>`;
+    ? `<p class="muted small">${savedHere('other') ? `🔒 Address saved ${where()}: <b>${esc((isDesktop() ? C.keys?.otherHost : C.server?.otherHost) || '')}</b>. ` : ''}Set the address, key and model in <b>Choose model… → Other</b>.</p>`
+    : !isDesktop() && !signedIn()
+    ? '<p class="muted small">Sign in to your server first (Settings → Data & backups); then paste your key here.</p>'
+    : `<label class="field"><span>${esc(prov.label)} (${esc(prov.by)}) API key ${savedHere(p.provider) ? '(saved: type a new one to replace it)' : ''}</span><input type="password" id="coach-key" autocomplete="off" placeholder="${{ claude: 'sk-ant-…', gemini: 'AIza…', openrouter: 'sk-or-…' }[p.provider]}" data-testid="coach-key"></label>
+       <div class="btns"><button type="button" class="btn primary sm" data-act="coach-save-key" data-testid="coach-save-key">Save key</button>${savedHere(p.provider) ? '<button type="button" class="btn sm" data-act="coach-forget-key">Remove key</button>' : ''}</div>
+       <p class="muted small">${isDesktop() ? 'Encrypted on this computer.' : 'Kept sealed on your own server, for this app on every device. It is never shown again or sent to the page.'}${fromVercel ? ' A key in your Vercel settings is used first.' : ''}</p>`;
   return `<section class="card" data-testid="coach-setup"><h2>AI coach</h2>
     <p class="muted small" style="margin-top:0">A strict personal-finance tutor that sees your records and pushes you to grow rich. It can <b>look</b> at everything but <b>changes nothing</b> by itself: every change it suggests waits for your Accept. Your questions and the records it needs are sent to ${esc(prov.label)}; the key never is in the page.</p>
     <label class="motion-setting"><span><b>Turn the coach on</b><small>Adds "AI coach" to the sidebar and a weekly round of questions about your records.</small></span><input type="checkbox" data-coach="on" ${p.on ? 'checked' : ''} aria-label="Turn the AI coach on" data-testid="coach-on"></label>
@@ -372,18 +390,18 @@ export function setupCard(opt = {}) {
 function connectCard(p) {
   const prov = AI.PROVIDERS[p.provider];
   const signedIn = !!cloudEngine?.()?.config?.signedIn;
-  const env = p.provider === 'other' ? 'OTHER_AI_URL</code> and <code>OTHER_AI_KEY' : AI.KEY_ENV[p.provider];
   const steps = isDesktop()
     ? (p.provider === 'other'
       ? ['Tap <b>Choose AI</b> → <b>Other</b>.', 'Type the address, the key (if it needs one) and the model name.', 'Save. The chat opens here.']
       : [`Get a ${esc(prov.label)} API key: ${esc(prov.keyHint)}.`, 'Paste it below and tap <b>Save key</b>. It is encrypted on this computer and never sent anywhere else.', 'Ask your first question.'])
-    : [
-      ...(signedIn ? [] : ['Sign in to your server: Settings → Data & backups.']),
-      p.provider === 'other' ? 'Have the address and key of an OpenAI-style service ready.' : `Get a ${esc(prov.label)} API key: ${esc(prov.keyHint)}.`,
-      `Open <b>Vercel → finance → Settings → Environment Variables</b>, add <code>${env}</code>, save, then <b>Redeploy</b>.`,
-      'Come back and reload this page. The key stays on your server, never in the page.',
-    ];
-  const keyField = isDesktop() && p.provider !== 'other'
+    : p.provider === 'other'
+      ? [...(signedIn ? [] : ['Sign in to your server: Settings → Data & backups.']), 'Tap <b>Choose AI</b> → <b>Other</b>.', 'Type the address, the key and the model name, then save.']
+      : [
+        ...(signedIn ? [] : ['Sign in to your server: Settings → Data & backups.']),
+        `Get a ${esc(prov.label)} API key: ${esc(prov.keyHint)}.`,
+        'Paste it below and tap <b>Save key</b>. It is kept sealed on your own server (for this app on all your devices) and never shown again.',
+      ];
+  const keyField = (isDesktop() || signedIn) && p.provider !== 'other'
     ? `<div class="coach-keyrow"><input type="password" id="coach-key" autocomplete="off" placeholder="${{ claude: 'sk-ant-…', gemini: 'AIza…', openrouter: 'sk-or-…' }[p.provider]}" aria-label="${esc(prov.label)} API key" data-testid="coach-key"><button type="button" class="btn primary" data-act="coach-save-key" data-testid="coach-save-key">Save key</button></div>`
     : '';
   return `<section class="card coach-connect" data-testid="coach-setup">
@@ -393,7 +411,6 @@ function connectCard(p) {
     <div class="coach-now"><span>AI: <b>${esc(prov.label)}</b> <span class="muted">(${esc(prov.by)})</span></span><button type="button" class="btn sm" data-act="coach-models" data-testid="coach-models">Choose AI…</button></div>
     <ol class="coach-steps">${steps.map((x) => `<li>${x}</li>`).join('')}</ol>
     ${keyField}
-    ${isDesktop() ? '' : '<p class="muted small">Easier: in the desktop app you just paste the key in this card.</p>'}
     ${p.on ? '' : `<label class="motion-setting"><span><b>Weekly questions about your records</b><small>A badge in the sidebar when the coach has new questions.</small></span><input type="checkbox" data-coach="on" aria-label="Turn the AI coach on" data-testid="coach-on"></label>`}
   </section>`;
 }
@@ -441,7 +458,7 @@ function attentionHTML() {
 function welcomeHTML(ready, qs) {
   const p = prefs();
   const connect = ready ? '' : `<div class="coach-connectbar" data-testid="coach-connectbar"><span class="coach-connect-ic" aria-hidden="true">🔑</span>
-      <div><b>Connect your AI to get answers</b><p>One-time: add a ${esc(AI.PROVIDERS[p.provider].label)} key${isDesktop() ? ' here on this computer' : ' to your server'}. You can type now; it asks when you send.</p></div>
+      <div><b>Connect your AI to get answers</b><p>One-time: paste your ${esc(AI.PROVIDERS[p.provider].label)} key here in the app. You can type now; it asks when you send.</p></div>
       <button type="button" class="btn primary sm" data-act="coach-settings" data-testid="coach-connect">Set up ›</button></div>`;
   return `<div class="coach-welcome">
     <div class="coach-spark" aria-hidden="true">✦</div>
@@ -653,18 +670,19 @@ export function onClick(act, el) {
   if (act === 'coach-round-done') { setPrefs({ lastRoundAt: today() }); ctx.render(); ctx.toast('See you next week'); return true; }
   if (act === 'coach-clear') { clearChat(); ctx.render(); return true; }
   if (act === 'coach-save-key') {
-    const v = document.getElementById('coach-key')?.value || '';
-    window.desktop.ai.setKey(prefs().provider, v).then((k) => { C.keys = k; ctx.toast('Key saved, encrypted on this computer'); if (el.closest('.sheet')) ctx.closeSheet(); ctx.render(); }).catch((e) => ctx.toast(String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')));
+    const v = (document.getElementById('coach-key')?.value || '').trim();
+    if (!v) { ctx.toast('Paste your key first'); return true; }
+    storeKey(prefs().provider, v).then(() => { ctx.toast(`Key saved ${where()}`); if (el.closest('.sheet')) ctx.closeSheet(); ctx.render(); }).catch((e) => ctx.toast(cleanErr(e)));
     return true;
   }
   if (act === 'coach-save-other') {
     const url = document.getElementById('coach-other-url')?.value || '';
     const key = document.getElementById('coach-other-key')?.value || '';
-    window.desktop.ai.setOther(url, key).then((k) => { C.keys = k; ctx.toast('Saved, encrypted on this computer'); openModels('other'); ctx.render(); }).catch((e) => ctx.toast(String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')));
+    storeKey('other', key, url).then(() => { ctx.toast(`Saved ${where()}`); openModels('other'); ctx.render(); }).catch((e) => ctx.toast(cleanErr(e)));
     return true;
   }
-  if (act === 'coach-forget-other') { window.desktop.ai.forget('other').then((k) => { C.keys = k; ctx.toast('Removed from this computer'); openModels('other'); ctx.render(); }); return true; }
-  if (act === 'coach-forget-key') { window.desktop.ai.forget(prefs().provider).then((k) => { C.keys = k; ctx.toast('Key removed from this computer'); ctx.render(); }); return true; }
+  if (act === 'coach-forget-other') { storeKey('other', '', '').then(() => { ctx.toast(`Removed ${where()}`); openModels('other'); ctx.render(); }).catch((e) => ctx.toast(cleanErr(e))); return true; }
+  if (act === 'coach-forget-key') { storeKey(prefs().provider, '').then(() => { ctx.toast(`Key removed ${where()}`); if (el.closest('.sheet')) ctx.closeSheet(); ctx.render(); }).catch((e) => ctx.toast(cleanErr(e))); return true; }
   return false;
 }
 
