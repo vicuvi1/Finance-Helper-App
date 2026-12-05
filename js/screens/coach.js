@@ -119,7 +119,11 @@ function keep() {
     const cut = (c.history || []).length - history.length;
     return { ...c, history, messages: (c.messages || []).slice(-80).map((m) => (cut && m.h0 != null ? { ...m, h0: Math.max(0, m.h0 - cut) } : m)) };
   });
-  try { localStorage.setItem(KEEP, JSON.stringify({ chats: slim, active: C.active, asked: C.asked })); } catch { /* full or private */ }
+  const put = (chats) => { try { localStorage.setItem(KEEP, JSON.stringify({ chats, active: C.active, asked: C.asked })); return true; } catch { return false; } };
+  if (put(slim)) return;
+  // The device's storage is full (many long chats): rather than keep nothing from now on, older
+  // chats keep their words but not the AI's working copy of them, then fewer chats are kept.
+  for (const n of [40, 20, 10, 5, 1]) if (put(slim.slice(0, n).map((c) => (c.id === C.active ? c : { ...c, history: [] })))) return;
 }
 function clearChat() {
   Object.assign(C, blank(), { chats: [], active: '', asked: [], error: '' });
