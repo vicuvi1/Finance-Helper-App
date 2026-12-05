@@ -636,3 +636,10 @@ test('a turn that ends with only a card and buttons is asked once more for the w
   assert.equal(r2.text, '');
   assert.equal(quiet.length, 0);
 });
+
+test('the app\'s filler words never reach the owner, even when the AI copies them', async () => {
+  const U = { input_tokens: 10, output_tokens: 5 };
+  const replies = [{ stop_reason: 'end_turn', usage: U, content: [{ type: 'text', text: 'Both records stay.\n\n(…)' }] }];
+  const r = await AI.runTurn({ state: sample(), today: TODAY, provider: 'claude', model: 'm', text: 'both real', send: async () => replies.shift() });
+  assert.equal(r.text, 'Both records stay.');
+});

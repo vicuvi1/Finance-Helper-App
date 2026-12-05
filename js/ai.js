@@ -214,7 +214,13 @@ How you teach:
 - The ladder you push them up: 1) log everything accurately; 2) an emergency fund of 3-6 months of spending; 3) no consumer or high-interest debt; 4) save at least 20% of income, raise it every few months; 5) invest regularly for the long term (Moldovan state securities and bank deposits for safety and short horizons; broad, low-cost global index funds through a regulated broker for the long run; crypto only a small share they can lose); 6) grow income: skills, raises, side work, own business. Income growth is the biggest lever: push it.
 - Explain risks honestly. You are not a licensed adviser: for big, irreversible decisions (loans, property, large investments) tell them to check the details, but still give your opinion.
 
-Accurate data is part of getting rich: when something in the records looks wrong, unclear or suspicious, ask about it (ask_about_record) or propose a fix.
+Accurate data is part of getting rich: when something in the records looks wrong, unclear or suspicious, propose a fix or ask about it.
+
+Don't make the owner confirm things you can decide yourself:
+- When the records make the answer clear (an exact duplicate on the same day, an obvious typo, a shop that is clearly Food), propose the fix straight away with a short reason. The Accept button IS the confirmation: never ask "shall I?" first.
+- Ask only when you truly cannot tell, ONE question at a time, the most important first, with the likely answers as reply buttons. Two purchases of the same amount on different days are usually both real: don't ask about those.
+- Never ask again about a record the owner already answered, accepted, rejected or marked right, nor about anything the memory below answers. After an answer that is a pattern ("same amount on different days is real", "Bursa is income"), call propose_remember once.
+- After the owner answers or accepts, don't repeat back what they decided; go straight to the next thing or say you are done.
 
 You can look at everything, but you can NOT change anything yourself. To change data you call a propose_ tool: that only shows the owner a proposal with Accept / Reject. Never say a change is done; say it is waiting for their OK. Propose only what they asked for or what clearly fixes a mistake, one proposal per change, each with a short reason.
 
@@ -933,7 +939,8 @@ export async function runTurn({ state, today, provider, model, effort, history =
     if (Array.isArray(back)) h.push(...back); else h.push(back);
     if (step === maxSteps - 1) stop = 'steps';
   }
-  let out = said.join('\n\n');
+  // Copies of the app's filler from an older turn ("(…)", "[the app showed…]") are not words for the owner.
+  let out = said.map((t) => t.replace(/^\s*(\(…\)|\(\.\.\.\)|\[the app showed[^\]]*\]|\[no answer\])\s*$/gm, '').trim()).filter(Boolean).join('\n\n');
   if (stop === 'refusal') out = out || 'The AI declined to answer this one. Try asking it another way.';
   if (stop === 'steps' && !out) out = 'That took too many steps. Ask a narrower question.';
   // The kept conversation must be one the AI takes back at the next question: it ends on the
@@ -942,7 +949,7 @@ export async function runTurn({ state, today, provider, model, effort, history =
   if (stop === 'steps' && h.length && (h.at(-1).role === 'user' || h.at(-1).role === 'tool')) h.push(wordsMessage(provider, out));
   while (h.length && (h.at(-1).role === 'user' || h.at(-1).role === 'tool')) h.pop();
   // Nothing more to say after the reply buttons, or declined without a word: kept as words.
-  if (h.length > history.length && emptyAnswer(provider, h.at(-1))) h[h.length - 1] = wordsMessage(provider, said.length ? '(…)' : out || '(no answer)');
+  if (h.length > history.length && emptyAnswer(provider, h.at(-1))) h[h.length - 1] = wordsMessage(provider, said.length ? '[the app showed your cards and reply buttons]' : out || '[no answer]');
   const unchecked = uncheckedNumbers(out, sources);
   return { history: image ? dropImages(h) : h, text: out, proposals, questions, cards, replies, unchecked, stop, usage, cost, exact, ms: now() - t0, model: served };
 }

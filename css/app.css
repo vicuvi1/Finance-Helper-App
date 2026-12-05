@@ -7587,3 +7587,20 @@ body:has(.coach-app) .buddy { display: none; }
 /* "Read all" says "Show less" once open. */
 .coach-fold[open] > summary { font-size: 0; }
 .coach-fold[open] > summary::before { content: 'Show less'; font-size: 13px; }
+/* Tighter turns: less empty space between a question and its answer. */
+.coach-app .coach-inner { gap: 14px; }
+.coach-app .coach-turn + .coach-you-row, .coach-app .coach-row + .coach-you-row { margin-top: 10px; }
+/* Thinking (1.164.1): one calm line that says what it is doing, with light passing through the words. */
+.coach-thinking { padding: 6px 0 2px; }
+.coach-thinking-t { display: inline-block; font-size: 15px; font-weight: 500; color: var(--muted);
+  background: linear-gradient(100deg, var(--muted) 0%, var(--muted) 40%, var(--gold) 50%, var(--muted) 60%, var(--muted) 100%);
+  background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  animation: coach-shine 2.2s linear infinite; }
+.coach-thinking-t.swap { animation: coach-shine 2.2s linear infinite, coach-swap .35s ease-out; }
+@keyframes coach-shine { from { background-position: 125% 0; } to { background-position: -125% 0; } }
+@keyframes coach-swap { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.coach-ava.thinking { animation: coach-turnstar 3.2s ease-in-out infinite; box-shadow: 0 0 0 0 color-mix(in srgb, var(--gold) 45%, transparent); }
+.coach-ava.thinking::after { display: none; }
+@keyframes coach-turnstar { 0% { transform: rotate(0); box-shadow: 0 0 0 0 color-mix(in srgb, var(--gold) 40%, transparent); } 50% { transform: rotate(180deg); box-shadow: 0 0 0 7px color-mix(in srgb, var(--gold) 0%, transparent); } 100% { transform: rotate(360deg); box-shadow: 0 0 0 0 color-mix(in srgb, var(--gold) 0%, transparent); } }
+.coach-steps-live li.done { animation: none; }
+@media (prefers-reduced-motion: reduce) { .coach-thinking-t, .coach-thinking-t.swap, .coach-ava.thinking { animation: none; } .coach-thinking-t { -webkit-text-fill-color: var(--muted); } }

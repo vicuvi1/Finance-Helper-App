@@ -6,6 +6,11 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.164.1', items: [
+    'The coach asks you to confirm much less: clear mistakes come straight as fixes (Accept is the confirmation), it asks one question at a time only when it can\'t tell, and it remembers your answers instead of asking again.',
+    'A nicer thinking animation: one calm line says what the coach is doing right now, with a soft light passing through it.',
+    'Fixed: "Tell the coach…" no longer sends the question without your answer, and a stray "(…)" no longer shows in answers. "Writing reply buttons" isn\'t listed as a step any more, and turns sit closer together.',
+  ] },
   { v: '1.164.0', items: [
     'On a wide screen the AI coach uses the empty space on the right: where your money stands right now, what needs attention, records to check, the questions in this chat (tap one to jump to it) and what to ask next. Hide it with ⇥.',
     '"Read all" says "Show less" once open, and rounded figures like "about 43 000" no longer get the "not found in your records" warning.',

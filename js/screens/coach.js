@@ -294,31 +294,34 @@ function paintLive() {
   const st = C.live?.steps || [];
   const turn = el.querySelector('.coach-turn');
   if (!turn) { el.innerHTML = liveHTML(); scrollChat(); return; }
+  // Finished steps get a tick; the one running now is the shimmering line under them.
+  const done = C.live?.text ? st : st.slice(0, -1);
   let ul = turn.querySelector('.coach-steps-live');
-  if (st.length && !ul) { ul = document.createElement('ul'); ul.className = 'coach-steps-live'; turn.prepend(ul); }
-  if (ul) {
-    // New steps are added; the earlier ones only get their tick.
-    [...ul.children].forEach((li) => { li.className = 'done'; });
-    for (let i = ul.children.length; i < st.length; i++) { const li = document.createElement('li'); li.textContent = st[i]; ul.appendChild(li); }
-    if (!C.live?.text && ul.lastElementChild) ul.lastElementChild.className = 'now';
-  }
+  if (done.length && !ul) { ul = document.createElement('ul'); ul.className = 'coach-steps-live'; turn.prepend(ul); }
+  if (ul) for (let i = ul.children.length; i < done.length; i++) { const li = document.createElement('li'); li.className = 'done'; li.textContent = done[i]; ul.appendChild(li); }
+  const think = turn.querySelector('.coach-thinking-t');
   if (C.live?.text) {
-    let msg = turn.querySelector('.coach-msg:not(.coach-skel)');
-    turn.querySelector('.coach-skel')?.remove();
+    let msg = turn.querySelector('.coach-msg');
+    turn.querySelector('.coach-thinking')?.remove();
     if (!msg) { msg = document.createElement('div'); msg.className = 'coach-msg coach'; turn.appendChild(msg); }
     msg.innerHTML = mdLite(C.live.text);
+  } else if (think) {
+    const t = st.length ? `${st.at(-1)}…` : 'Thinking…';
+    if (think.textContent !== t) { think.textContent = t; think.classList.remove('swap'); void think.offsetWidth; think.classList.add('swap'); }
   }
   scrollChat();
 }
 function liveHTML() {
   const st = C.live?.steps || [];
-  return `<div class="coach-row"><span class="coach-ava thinking" aria-hidden="true">✦</span><div class="coach-turn">${st.length ? `<ul class="coach-steps-live">${st.map((x, i) => `<li class="${i === st.length - 1 && !C.live.text ? 'now' : 'done'}">${esc(x)}</li>`).join('')}</ul>` : ''}${C.live?.text ? `<div class="coach-msg coach">${mdLite(C.live.text)}</div>` : '<div class="coach-msg coach coach-skel" aria-label="Thinking"><i></i><i></i><i></i></div>'}</div></div>`;
+  return `<div class="coach-row"><span class="coach-ava thinking" aria-hidden="true">✦</span><div class="coach-turn">${(C.live?.text ? st : st.slice(0, -1)).length ? `<ul class="coach-steps-live">${(C.live?.text ? st : st.slice(0, -1)).map((x) => `<li class="done">${esc(x)}</li>`).join('')}</ul>` : ''}${C.live?.text ? `<div class="coach-msg coach">${mdLite(C.live.text)}</div>` : `<div class="coach-thinking" role="status"><span class="coach-thinking-t">${esc(st.length ? `${st.at(-1)}…` : 'Thinking…')}</span></div>`}</div></div>`;
 }
 
 async function ask(text, label = '', opt = {}) {
   const image = C.image || null;
   const q = String(text || '').trim() || (image ? 'Read this receipt photo and propose the records.' : '');
   if (image && !String(text || '').trim()) label = label || 'Receipt photo';
+  // "Tell the coach…" fills in the question: sent without an answer, the coach would get nothing.
+  if (/^About record .*\):$/s.test(q)) { ctx.toast('Type your answer after the colon first'); document.getElementById('coach-input')?.focus(); return; }
   if (q && !ctx.DEMO && !route(prefs().provider) && !C.busy) { C.draft = label ? '' : q; openSetup(); return; }
   // What you decided since the last answer (accepted, rejected, answered) goes along, so the coach knows.
   const note = C.pendingNote ? `${C.pendingNote}\n\n` : '';
@@ -892,7 +895,9 @@ function messageHTML(m, i, last) {
       <button type="button" class="coach-act${m.pinned ? ' on' : ''}" data-act="coach-pin-msg" data-i="${i}" title="${m.pinned ? 'Unpin' : 'Pin to the top of this chat'}" aria-label="${m.pinned ? 'Unpin' : 'Pin'}">📌</button>
       <button type="button" class="coach-act" data-act="coach-tg" data-i="${i}" title="Send to Telegram" aria-label="Send to Telegram">✈</button>
       ${m.used ? `<span class="coach-info" tabindex="0" aria-label="Details: time, tokens, cost, model" title="${esc(AI.usd(m.used.cost || 0))}${when ? ` · ${esc(when)}` : ''}">ⓘ<span class="coach-info-pop">${usedLine(m.used)}</span></span>` : ''}</div>`;
-  const steps = m.steps?.length ? `<details class="coach-did"><summary>${m.steps.length} step${m.steps.length === 1 ? '' : 's'}: ${esc(m.steps.slice(0, 3).join(' · '))}${m.steps.length > 3 ? '…' : ''}</summary><ul>${m.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>` : '';
+  // Drawing cards and buttons isn't work worth listing: only the looking-up steps show.
+  const did = (m.steps || []).filter((x) => x !== 'Writing reply buttons' && x !== 'Drawing a card');
+  const steps = did.length ? `<details class="coach-did"><summary>${did.length} step${did.length === 1 ? '' : 's'}: ${esc(did.slice(0, 3).join(' · '))}${did.length > 3 ? '…' : ''}</summary><ul>${did.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>` : '';
   return `<div class="coach-row" id="coach-m-${i}"><span class="coach-ava${m.mood ? ` mood-${m.mood}` : ''}" aria-hidden="true" title="${{ good: 'Good news', warn: 'Worth a look', bad: 'Over your limit' }[m.mood] || ''}">✦</span><div class="coach-turn${m.fresh ? ' fresh' : ''}"${m.at ? ` data-at="${m.at}"` : ''}>${steps}
     <div class="coach-msg coach${long ? ' long' : ''}">${fold || mdLite(m.text)}${long ? `<button type="button" class="coach-more" data-act="coach-open-msg" data-i="${i}">Show all</button>` : ''}</div>
     ${warn}${cards ? `<div class="coach-cards">${cards}</div>` : ''}
