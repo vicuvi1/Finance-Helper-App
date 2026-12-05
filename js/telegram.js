@@ -47,7 +47,9 @@ export function parseQuick(text, state) {
   t = t.replace(/(^|\s)(yesterday|ieri|вчера)(?=\s|$)/i, () => { daysAgo = 1; return ' '; }).replace(/\s+/g, ' ').trim();
   if (/^\+/.test(t)) { type = 'income'; t = t.slice(1).trim(); }
   // The amount: the first run of digits and + - * / ( ) with , or .
-  const m = t.match(/(^|\s)(\(?\d[\d\s.,]*(?:[+\-*/x×]\s*\(?\d[\d.,]*\)?)*\)?)(?=\s|$|[a-zа-яăâîșț$€]|lei|mdl)/i);
+  // A space inside a number only groups thousands ("1 200"): "iphone 15 1200" is not 151 200.
+  const NUM = '(?:\\d{1,3}(?:\\s\\d{3})+(?![\\d])(?:[.,]\\d+)?|\\d[\\d.,]*)';
+  const m = t.match(new RegExp(`(^|\\s)(\\(?${NUM}(?:\\s*[+\\-*/x×]\\s*\\(?${NUM}\\)?)*\\)?)(?=\\s|$|[a-zа-яăâîșț$€]|lei|mdl)`, 'i'));
   if (!m) return null;
   const amount = evalAmount(m[2].replace(/\s+/g, ''));
   if (!amount || amount <= 0) return null;
