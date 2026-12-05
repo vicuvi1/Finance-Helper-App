@@ -23,10 +23,16 @@ export function favsCard() {
   </section>`;
 }
 
-export function emergencyCard() {
+export function emergencyCard({ compact = false } = {}) {
   const state = ctx.state;
   if (!state.tx.length) return '';
   const r = emergencyFund(state, todayISO());
+  // Goals page, once you're covered (6 months or more): one calm line is enough.
+  if (compact && r.ok && r.months >= 6) {
+    return `<section class="card ef ef-ok ef-line" data-testid="emergency"><span class="ef-ic" aria-hidden="true">🛟</span>
+      <span><b>Emergency fund covered: <span data-testid="emergency-months">${monthsText(r.months)} months</span></b> <span class="muted">of ${r.basis === 'essential' ? 'essential spending' : 'spending'}. Extra savings can go to your goals.</span></span>
+      <button type="button" class="card-link" data-go="settings">Change</button></section>`;
+  }
   if (!r.ok) {
     return `<section class="card ef" data-testid="emergency"><h2>Emergency fund</h2><p class="muted small" style="margin:0">Needs about a month of spending records to work out your months of cover.</p></section>`;
   }

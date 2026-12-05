@@ -6866,3 +6866,27 @@ tr.week-row b.bad { color: var(--expense); } tr.week-row b.good { color: var(--i
 .sbp-brand.on { background: color-mix(in srgb, var(--gold) 18%, var(--surface)); color: var(--text); }
 .sb-btns { flex-wrap: wrap; }
 .sb-btns .sb-sp { flex: 1; }
+
+/* Goals (1.143): one summary card, a slim emergency line, one plan line per goal,
+   reached goals in gold (not the goal's colour, which could read as an error). */
+.g-sum-row { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 16px 28px; align-items: start; }
+.g-sum-cell { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.g-sum-cell .k { color: var(--muted); font-size: 12.5px; }
+.g-sum-cell b { font: 500 20px/1.2 var(--display); font-variant-numeric: tabular-nums; }
+.g-sum-cell b.g-sum-big { font-size: 30px; }
+.g-sum-cell small { color: var(--muted); font-size: 12px; }
+.g-sum-more { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-top: 12px; font-size: 13px; }
+.g-sum-more details { flex: 1 1 260px; }
+.g-sum-more summary { cursor: pointer; color: var(--muted); }
+.g-sum-more summary:hover { color: var(--text); }
+@media (max-width: 640px) { .g-sum-row { grid-template-columns: 1fr 1fr; } .g-sum-row .g-sum-cell:first-child { grid-column: 1 / -1; } }
+.ef-line { display: flex; align-items: center; gap: 12px; padding-block: 12px; }
+.ef-line .ef-ic { font-size: 20px; }
+.ef-line > span:nth-child(2) { flex: 1; }
+.gc-left { margin: 0; font-size: 13px; color: var(--muted); }
+.gc-plan { margin: 4px 0 2px; font-weight: 600; color: var(--text); line-height: 1.4; }
+.gc-plan.ok { color: var(--income); }
+.gc-plan.warn { color: var(--warn); }
+.gc-src { margin: 0; }
+.goal-card.done { --g1: var(--gold); --g2: var(--gold); --g1-ring: var(--gold); border-color: color-mix(in srgb, var(--gold) 50%, var(--line)); background: color-mix(in srgb, var(--gold) 6%, var(--surface)); }
+.goal-card.done::before { color: var(--gold); }
