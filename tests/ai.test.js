@@ -506,3 +506,18 @@ test('Claude: thinking from earlier questions is not sent back (the instructions
   const body = requestBody('claude', { model: 'claude-sonnet-5-5', system: 's', context: 'c', history });
   assert.equal(body.messages[3].content.some((b) => b.type === 'thinking'), false);
 });
+
+test('a "forget this" proposal can be accepted (its id is a note, not a record)', () => {
+  const s = sample();
+  AI.addNote(s, 'Gym is paid by work', 1000);
+  const id = AI.coachNotes(s)[0].id;
+  const chk = AI.checkProposal(s, 'propose_forget', { id, reason: 'out of date' });
+  assert.ok(chk.ok);
+  assert.equal(AI.applyProposal(s, chk.proposal, 2000).text, 'Forgotten');
+  assert.equal(AI.coachNotes(s).length, 0);
+  assert.equal(s.deleted[id], 2000, 'stays forgotten on the other devices');
+  // A note that is gone already (forgotten on another device) says so, in its own words.
+  assert.throws(() => AI.applyProposal(s, chk.proposal, 3000), /already forgotten/);
+  // A record that is gone still stops a record proposal.
+  assert.throws(() => AI.applyProposal(s, { name: 'propose_delete_record', id: 'nope' }), /record is gone/);
+});

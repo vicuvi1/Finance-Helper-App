@@ -552,8 +552,9 @@ export function checkProposal(state, name, input = {}, { rateOf = () => 1 } = {}
 
 /** Applies an accepted proposal. Returns a short text of what changed, or throws. */
 export function applyProposal(state, p, now = Date.now()) {
-  const t = p.id ? state.tx.find((x) => x.id === p.id) : null;
-  if (p.id && !t) throw new Error('That record is gone (deleted or changed on another device).');
+  // "Forget this" names a remembered note by its id, not a record.
+  const t = p.id && p.name !== 'propose_forget' ? state.tx.find((x) => x.id === p.id) : null;
+  if (p.id && p.name !== 'propose_forget' && !t) throw new Error('That record is gone (deleted or changed on another device).');
   switch (p.name) {
     case 'propose_add_record': {
       const tx = { id: M.uid(), createdAt: now, updatedAt: now, ...p.tx, by: 'ai' };
@@ -625,6 +626,7 @@ export function applyProposal(state, p, now = Date.now()) {
       return { text: 'Remembered' };
     }
     case 'propose_forget':
+      if (!coachNotes(state).some((x) => x.id === p.id)) throw new Error('That note is already forgotten.');
       forgetNote(state, p.id, now);
       return { text: 'Forgotten' };
     case 'propose_plan': {
