@@ -26,6 +26,11 @@ test('codes and declined payments are skipped; money in is income', () => {
   assert.equal(readPayment({ text: 'Tranzactie refuzata: fonduri insuficiente 300 MDL' }).kind, 'skip');
   assert.equal(readPayment({ text: 'Alimentare cont +2 000,00 MDL' }).kind, 'income');
   assert.equal(readPayment({ text: 'Hello' }).kind, 'skip');
+  // A money-in word inside the shop's name is not money in ("Alimentara" is a grocery).
+  const shop = readPayment({ text: 'Plata 85,00 MDL la ALIMENTARA SRL, card *4821' });
+  assert.deepEqual([shop.kind, shop.amount, shop.merchant], ['expense', 8500, 'Alimentara']);
+  assert.equal(readPayment({ text: 'Plata 40 MDL la REFUND CAFE, card *4821' }).kind, 'expense');
+  assert.equal(readPayment({ text: 'Alimentare card *4821 cu 500 MDL de la Ion Popa' }).kind, 'income');
 });
 
 test('iPhone Shortcuts fields', () => {

@@ -92,8 +92,10 @@ export function readPayment(input = {}) {
   if (text) {
     const f = findAmount(text);
     if (!out.amount && f) { out.amount = f.amount; out.currency = f.currency; }
-    if (!out.merchant) out.merchant = tidy(findMerchant(text));
-    if (INCOME.test(text)) out.kind = 'income';
+    const shop = findMerchant(text);
+    if (!out.merchant) out.merchant = tidy(shop);
+    // Money-in words count in the bank's own words, not inside the shop's name ("la ALIMENTARA" is a grocery).
+    if (INCOME.test(shop ? text.replace(shop, ' ') : text)) out.kind = 'income';
   }
   const digits = `${text} ${out.card}`.match(/(?:\*+|x{2,}|•+|card\s*(?:nr\.?|no\.?)?\s*|карт\S*\s*)(\d{4})\b/i) || out.card.match(/(\d{4})\s*$/);
   if (digits) out.last4 = digits[1];
