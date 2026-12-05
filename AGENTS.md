@@ -228,7 +228,7 @@ Rules that keep three agents from tripping over each other:
   move money), live steps (`runTurn` `onStep`, `stepLabel`), the number check (`uncheckedNumbers`: figures
   not in what the app gave the AI get a warning), conversation caching (`cacheTail`), reviews by itself
   (`autoDue`: month review days 1-7, limit ≥80%, weekly; cheapest model, own chat, Telegram if linked;
-  `meta.ai.auto`). Default model is Auto. Prefs in `meta.ai` (device-only); the chat
+  `meta.ai.auto`). Since 1.160.0: older questions' Claude thinking blocks are dropped before sending (`dropOldThinking`: the system/context changes between questions, and a block bound to an old prefix is refused); slash commands (`COMMANDS`), cards changeable in place (`C.cardOpt`), cards pinned to Home (`meta.pinnedCards`, device-only, `pinnedHome()`), focus mode (F). Default model is Auto. Prefs in `meta.ai` (device-only); the chat
   stays in localStorage (not kept with encryption on). Default model Auto (pickAuto).
   OpenRouter (provider `openrouter`): OpenAI-style chat/completions at openrouter.ai, model ids
   `company/model` (`OR_MODEL_RE`, any typed one allowed), cost taken from the answer's `usage.cost`

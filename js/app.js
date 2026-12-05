@@ -1162,6 +1162,7 @@ function viewHome() {
   ${MoneyB.topHTML()}
   ${MoneyB2.reviewCard(today)}
   ${stepsCard(today)}
+  ${Coach.pinnedHome()}
   ${on('afford') ? Afford.homeRow() : ''}
   ${on('pay') ? payCard(today) : ''}
   ${on('cash') ? CashCount.card(today) : ''}

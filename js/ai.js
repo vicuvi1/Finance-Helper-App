@@ -713,13 +713,31 @@ export function requestBody(provider, { model, system, context, history, effort 
     max_tokens: 16000,
     // Instructions and the data summary stay the same through a conversation: cached, so each step is cheaper.
     system: [{ type: 'text', text: system }, ...(context ? [{ type: 'text', text: context, cache_control: { type: 'ephemeral' } }] : [])],
-    messages: cacheTail(history),
+    messages: cacheTail(dropOldThinking(history)),
     tools: toolDefs('claude'),
     thinking: { type: 'adaptive' },
     output_config: { effort },
     // A declined answer is retried on another Claude model (Haiku has no server-side fallback).
     ...(/^claude-haiku/.test(model || '') ? {} : { fallbacks: 'default' }),
   };
+}
+
+/**
+ * Claude ties each thinking block to the exact instructions it was written with. The data summary and
+ * the memory are part of those and change between questions (a new record, a fact it remembered), so
+ * thinking from earlier questions would be refused ("bound to a different conversation"). Only the
+ * current question's thinking goes back (it is needed between its tool calls); the words stay.
+ */
+export function dropOldThinking(history) {
+  const isQuestion = (m) => m.role === 'user' && Array.isArray(m.content) && m.content.some((b) => b.type === 'text');
+  let start = -1;
+  for (let i = history.length - 1; i >= 0; i--) if (isQuestion(history[i])) { start = i; break; }
+  return history.map((m, i) => {
+    if (i >= start || m.role !== 'assistant' || !Array.isArray(m.content)) return m;
+    const content = m.content.filter((b) => b.type !== 'thinking' && b.type !== 'redacted_thinking');
+    if (content.length === m.content.length) return m;
+    return { ...m, content: content.length ? content : [{ type: 'text', text: '(…)' }] };
+  });
 }
 
 /** The conversation so far is cached too (Claude): each follow-up reads it at a tenth of the price. */

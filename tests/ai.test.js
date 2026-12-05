@@ -484,3 +484,25 @@ test('a due plan step shows in Home\'s "Do this next"', async () => {
   AI.applyProposal(s, plan.proposal, 1);
   assert.ok(nextSteps(s, TODAY, { max: 20 }).some((x) => /Compare 3 banks/.test(x.title)));
 });
+
+test('Claude: thinking from earlier questions is not sent back (the instructions change between questions)', async () => {
+  const { dropOldThinking, requestBody } = await import('../js/ai.js');
+  const think = { type: 'thinking', thinking: 'hmm', signature: 'sig' };
+  const history = [
+    { role: 'user', content: [{ type: 'text', text: 'first question' }] },
+    { role: 'assistant', content: [think, { type: 'tool_use', id: 't1', name: 'month_summary', input: {} }] },
+    { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: '{}' }] },
+    { role: 'assistant', content: [think, { type: 'text', text: 'first answer' }] },
+    { role: 'user', content: [{ type: 'text', text: 'second question' }] },
+    { role: 'assistant', content: [think, { type: 'tool_use', id: 't2', name: 'month_summary', input: {} }] },
+    { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't2', content: '{}' }] },
+  ];
+  const out = dropOldThinking(history);
+  assert.equal(out[1].content.some((b) => b.type === 'thinking'), false, 'earlier question: no thinking');
+  assert.equal(out[1].content[0].type, 'tool_use', 'its tool call stays');
+  assert.deepEqual(out[3].content, [{ type: 'text', text: 'first answer' }], 'its words stay');
+  assert.equal(out[5].content[0].type, 'thinking', 'the current question keeps its thinking between tool calls');
+  assert.equal(history[1].content.length, 2, 'the saved conversation is not changed');
+  const body = requestBody('claude', { model: 'claude-sonnet-5-5', system: 's', context: 'c', history });
+  assert.equal(body.messages[3].content.some((b) => b.type === 'thinking'), false);
+});

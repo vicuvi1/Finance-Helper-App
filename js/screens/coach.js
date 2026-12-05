@@ -15,7 +15,7 @@ import { markNotDuplicate } from '../dupes.js';
 import { nextSteps, verdict } from '../nextsteps.js';
 import { safeToSpend } from '../safespend.js';
 import { sound } from '../audio.js';
-import { todayISO, dayLabel } from '../dates.js';
+import { todayISO, dayLabel, addMonths } from '../dates.js';
 import { formatMoney } from '../money.js';
 import { isEncrypted } from '../store.js';
 import { cloudEngine } from '../standalone.js';
@@ -23,7 +23,7 @@ import { lineChart } from '../charts.js';
 
 const KEEP = 'fh-ai-chat';
 const C = { history: [], messages: [], proposals: [], asked: [], busy: false, error: '', draft: '', keys: null, server: null, loaded: false, provider: '',
-  chats: [], active: '', title: '', cost: 0, showQs: false, showList: false, allQs: false };
+  chats: [], active: '', title: '', cost: 0, showQs: false, showList: false, allQs: false, cardOpt: {}, focus: false };
 const FIELDS = ['history', 'messages', 'proposals', 'provider', 'title', 'cost'];
 const blank = () => ({ history: [], messages: [], proposals: [], provider: '', title: '', cost: 0 });
 
@@ -42,6 +42,7 @@ function saveActive() {
   c.touched = C.messages.length;
 }
 function openChat(id) {
+  C.cardOpt = {};
   saveActive();
   const c = C.chats.find((x) => x.id === id);
   if (!c) return;
@@ -49,6 +50,7 @@ function openChat(id) {
   keep();
 }
 function newChat() {
+  C.cardOpt = {};
   saveActive();
   Object.assign(C, blank(), { active: '', error: '', draft: '', showQs: false, showList: false });
   keep();
@@ -198,8 +200,23 @@ function paintLive() {
   const el = document.getElementById('coach-live');
   if (!el) return;
   const st = C.live?.steps || [];
-  el.innerHTML = liveHTML();
-  if (st.length || C.live?.text) scrollChat();
+  const turn = el.querySelector('.coach-turn');
+  if (!turn) { el.innerHTML = liveHTML(); scrollChat(); return; }
+  let ul = turn.querySelector('.coach-steps-live');
+  if (st.length && !ul) { ul = document.createElement('ul'); ul.className = 'coach-steps-live'; turn.prepend(ul); }
+  if (ul) {
+    // New steps are added; the earlier ones only get their tick.
+    [...ul.children].forEach((li) => { li.className = 'done'; });
+    for (let i = ul.children.length; i < st.length; i++) { const li = document.createElement('li'); li.textContent = st[i]; ul.appendChild(li); }
+    if (!C.live?.text && ul.lastElementChild) ul.lastElementChild.className = 'now';
+  }
+  if (C.live?.text) {
+    let msg = turn.querySelector('.coach-msg:not(.coach-skel)');
+    turn.querySelector('.coach-skel')?.remove();
+    if (!msg) { msg = document.createElement('div'); msg.className = 'coach-msg coach'; turn.appendChild(msg); }
+    msg.innerHTML = mdLite(C.live.text);
+  }
+  scrollChat();
 }
 function liveHTML() {
   const st = C.live?.steps || [];
@@ -226,6 +243,7 @@ async function ask(text, label = '') {
   const price = p.provider === 'other' ? AI.otherPrice(ctx.state) : null;
   C.messages.push({ who: 'you', text: label || q, sent: q, h0: C.history.length, at: Date.now() });
   follow = true;
+  view_.atEnd = true;
   if (!C.title) C.title = (label || q).slice(0, 60);
   C.busy = true;
   C.live = { steps: [], text: '' };
@@ -241,7 +259,7 @@ async function ask(text, label = '') {
     C.pendingNote = '';
     const used = { ms: r.ms, usage: r.usage, cost: r.cost, exact: !!r.exact, priced: !!price, model: r.model, auto: p.model === AI.AUTO ? pick.why : '' };
     const turn = C.messages.length;
-    C.messages.push({ who: 'coach', text: r.text || '(no answer)', used, cards: r.cards, replies: r.replies, unchecked: r.unchecked, steps: C.live.steps, fresh: true, at: Date.now() });
+    C.messages.push({ who: 'coach', text: r.text || '(no answer)', used, cards: r.cards, replies: r.replies, unchecked: r.unchecked, steps: C.live.steps, fresh: true, at: Date.now(), mood: moodNow(r) });
     for (const x of r.proposals) x.turn = turn;
     AI.recordSpend(ctx.state.meta, today().slice(0, 7), r.model, r.cost);
     C.cost = (C.cost || 0) + (r.cost || 0);
@@ -260,6 +278,15 @@ async function ask(text, label = '') {
   ctx.render();
   scrollChat();
   setTimeout(() => { for (const m of C.messages) delete m.fresh; }, 1500);
+}
+
+// The ✦ next to an answer: green for good news, amber for a warning, red when over the limit.
+function moodNow(r) {
+  let tone = '';
+  try { tone = verdict(ctx.state, today()).tone; } catch { tone = ''; }
+  if (tone === 'bad') return 'bad';
+  if (r?.unchecked?.length || tone === 'warn') return 'warn';
+  return tone === 'good' ? 'good' : '';
 }
 
 // ---------- The coach on its own (weekly review, month review, limit alert) ----------
@@ -295,11 +322,12 @@ async function runAuto() {
   autoRunning = false;
 }
 const nearBottom = (el) => el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+const view_ = { chat: null, top: 0, atEnd: true };
 let follow = true;
 const scrollChat = (force = false) => setTimeout(() => {
   const el = document.getElementById('coach-log');
   if (!el) return;
-  if (force || follow) { el.scrollTo({ top: el.scrollHeight, behavior: force ? 'auto' : 'smooth' }); follow = true; }
+  if (force || follow) { el.scrollTo({ top: el.scrollHeight, behavior: force === 'smooth' ? 'smooth' : 'auto' }); follow = true; }
   else document.getElementById('coach-down')?.removeAttribute('hidden');
 }, 0);
 // A small sound and a tap on phones for good moments (only with Settings → Extras → Tactile sounds on).
@@ -366,18 +394,32 @@ function recordRows(ids) {
 function catRecords(month, catId) {
   return ctx.state.tx.filter((t) => t.date?.startsWith(month) && t.category === catId && t.type !== 'transfer').sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 30).map((t) => t.id);
 }
-export function cardHTML(c, key = '') {
+export function cardHTML(c0, key = '', opt = {}) {
+  const c = { ...c0, ...(C.cardOpt[key] || {}) };
   let d;
   try { d = AI.cardData(ctx.state, c, today()); } catch { return ''; }
   const ICON = { month: '📅', categories: '🧺', trend: '📈', records: '🧾', goals: '🎯', plan: '🧭' };
-  const title = (t) => `<p class="coach-card-h"><span class="coach-card-ic" aria-hidden="true">${ICON[c.kind] || '✦'}</span>${esc(c.title || t)}</p>`;
+  const cur = today().slice(0, 7);
+  // ‹ › on month cards, 3 / 6 / 12 on the trend: the card changes right here.
+  const nav = (c.kind === 'month' || c.kind === 'categories') && d.month ? `<span class="coach-card-nav"><button type="button" data-act="coach-card-month" data-k="${esc(key)}" data-m="${esc(addMonths(d.month, -1))}" aria-label="Month before">‹</button><button type="button" data-act="coach-card-month" data-k="${esc(key)}" data-m="${esc(addMonths(d.month, 1))}" aria-label="Month after" ${d.month >= cur ? 'disabled' : ''}>›</button></span>` : '';
+  const span = c.kind === 'trend' ? `<span class="coach-seg">${[3, 6, 12].map((n) => `<button type="button" data-act="coach-card-months" data-k="${esc(key)}" data-n="${n}" class="${(d.points?.length || 0) === n ? 'on' : ''}">${n}</button>`).join('')}</span>` : '';
+  // The spec that gets pinned: the current month keeps rolling over.
+  const spec = { ...c };
+  delete spec.title;
+  if (spec.month === cur) delete spec.month;
+  const pin = opt.home
+    ? `<button type="button" class="coach-card-pin on" data-act="coach-unpin-card" data-i="${opt.idx}" aria-label="Remove from Home" title="Remove from Home">✕</button>`
+    : c.kind === 'plan' ? '' : `<button type="button" class="coach-card-pin" data-act="coach-pin-card" data-spec="${esc(JSON.stringify(spec))}" aria-label="Pin this card to Home" title="Pin to Home">📌</button>`;
+  const title = (t) => `<p class="coach-card-h"><span class="coach-card-ic" aria-hidden="true">${ICON[c.kind] || '✦'}</span><span class="coach-card-t">${esc(c.title && !C.cardOpt[key] ? c.title : t)}</span>${nav}${span}${pin}</p>`;
+  const big = (v, ck) => `<i class="coach-num" data-count="${Math.round(v)}" data-ck="${esc(`${key}:${ck}:${v}`)}">${esc(fm(v))}</i>`;
   const src = (t) => `<p class="coach-card-src">From your records${t ? ` · ${t}` : ''}</p>`;
   if (c.kind === 'month') {
     // Income and Spent open their records right here.
     const tile = (lbl, v, cls = '', open = '') => (open ? `<button type="button" class="coach-tile" data-act="coach-expand" data-k="${esc(`${key}:${open}`)}" aria-expanded="${C.expand === `${key}:${open}`}"><span>${lbl} ›</span><b class="${cls}">${v}</b></button>` : `<div class="coach-tile"><span>${lbl}</span><b class="${cls}">${v}</b></div>`);
     const openType = C.expand === `${key}:income` ? 'income' : C.expand === `${key}:expense` ? 'expense' : '';
+    // (records below are the month on the card, which ‹ › may have changed)
     const recs = openType ? ctx.state.tx.filter((t) => t.date?.startsWith(d.month) && t.type === openType).sort((a, b) => b.amount - a.amount).slice(0, 12).map((t) => t.id) : [];
-    return `<div class="coach-card" data-testid="coach-card">${title(monthName(d.month))}<div class="coach-tiles">${tile('Income', esc(fm(d.income)), 'income', 'income')}${tile('Spent', esc(fm(d.spent)), '', 'expense')}${tile('Kept', esc(fm(d.kept)), d.kept >= 0 ? 'income' : 'expense')}${tile('Savings rate', d.rate == null ? '—' : `${Math.round(d.rate * 100)}%`)}</div>${recs.length ? `<p class="coach-card-sub">Biggest ${openType === 'income' ? 'income' : 'spending'} this month</p><div class="coach-recs">${recordRows(recs)}</div>` : ''}${src('tap Income or Spent for the records')}</div>`;
+    return `<div class="coach-card" data-testid="coach-card">${title(monthName(d.month))}<div class="coach-tiles">${tile('Income', big(d.income, 'in'), 'income', 'income')}${tile('Spent', big(d.spent, 'out'), '', 'expense')}${tile('Kept', big(d.kept, 'kept'), d.kept >= 0 ? 'income' : 'expense')}${tile('Savings rate', d.rate == null ? '—' : `${Math.round(d.rate * 100)}%`)}</div>${recs.length ? `<p class="coach-card-sub">Biggest ${openType === 'income' ? 'income' : 'spending'} this month</p><div class="coach-recs">${recordRows(recs)}</div>` : ''}${src('tap Income or Spent for the records')}</div>`;
   }
   if (c.kind === 'categories') {
     const max = Math.max(1, ...d.rows.map((r) => r.value));
@@ -394,7 +436,7 @@ export function cardHTML(c, key = '') {
     const avgIn = Math.round(d.points.reduce((a, x) => a + x.income, 0) / d.points.length);
     const avgOut = Math.round(d.points.reduce((a, x) => a + x.spent, 0) / d.points.length);
     return `<div class="coach-card coach-card-wide" data-testid="coach-card">${title(`Income and spending · last ${d.points.length} months`)}
-      <div class="coach-trend-stats"><span><i class="out"></i> Spent, average <b>${esc(fm(avgOut))}</b></span><span><i class="in"></i> Income, average <b>${esc(fm(avgIn))}</b></span></div>
+      <div class="coach-trend-stats"><span><i class="out"></i> Spent, average <b>${big(avgOut, 'aout')}</b></span><span><i class="in"></i> Income, average <b>${big(avgIn, 'ain')}</b></span></div>
       <div class="coach-line">${lineChart(pts((x) => x.spent), (v) => fm(v), { label: 'Spending by month', width: 620, height: 150 })}</div>
       <div class="coach-line in">${lineChart(pts((x) => x.income), (v) => fm(v), { label: 'Income by month', color: 'var(--income)', width: 620, height: 110 })}</div>
       ${src('hover the lines for each month')}</div>`;
@@ -403,10 +445,32 @@ export function cardHTML(c, key = '') {
     return `<div class="coach-card" data-testid="coach-card">${title(c.text ? `Records: "${c.text}"` : c.category ? `Records: ${c.category}` : 'Records')}<div class="coach-recs">${recordRows(d.ids) || '<p class="muted small">None found.</p>'}</div>${src(`${d.count} record${d.count === 1 ? '' : 's'}${d.count > d.ids.length ? `, newest ${d.ids.length} shown` : ''} · tap one to open it`)}</div>`;
   }
   if (c.kind === 'goals') {
-    return `<div class="coach-card" data-testid="coach-card">${title('Your goals')}<div class="coach-goals">${d.goals.map((g) => `<div class="coach-goal"><span>${esc(g.emoji)} ${esc(g.name)}${g.done ? ' ✓' : ''}</span><span class="coach-bar-t"><i style="width:${Math.min(100, pct(g.saved, g.target))}%"></i></span><small>${esc(fm(g.saved))} of ${esc(fm(g.target))} · ${pct(g.saved, g.target)}%</small></div>`).join('') || '<p class="muted small">No goals yet.</p>'}</div>${src()}</div>`;
+    return `<div class="coach-card" data-testid="coach-card">${title('Your goals')}<div class="coach-goals">${d.goals.map((g) => `<div class="coach-goal"><span>${esc(g.emoji)} ${esc(g.name)}${g.done ? ' ✓' : ''}</span><span class="coach-bar-t"><i style="--w:${Math.min(100, pct(g.saved, g.target))}%"></i></span><small>${esc(fm(g.saved))} of ${esc(fm(g.target))} · ${pct(g.saved, g.target)}%</small>${whatIfHTML(g)}</div>`).join('') || '<p class="muted small">No goals yet.</p>'}</div>${src(d.goals.some((g) => !g.done && g.target > g.saved) ? 'drag to see when you\'d get there' : '')}</div>`;
   }
   if (c.kind === 'plan') return plansHTML(true);
   return '';
+}
+
+// What if you saved X a month: drag, and the finish month moves (nothing is saved).
+const STEP = 10000; // 100 a slider step, in bani
+function whatIfAt(left, v) {
+  const months = Math.ceil(left / Math.max(1, v));
+  return { months, when: monthName(addMonths(today().slice(0, 7), months)) };
+}
+function whatIfHTML(g) {
+  const left = g.target - g.saved;
+  if (g.done || left <= 0) return '';
+  const max = Math.max(STEP * 2, Math.ceil(left / STEP) * STEP);
+  const v = Math.min(max, Math.max(STEP, Math.round(left / 12 / STEP) * STEP));
+  const r = whatIfAt(left, v);
+  return `<label class="coach-whatif"><span>Save <b data-wv>${esc(fm(v))}</b> a month → there by <b data-wd>${esc(r.when)}</b> <small data-wm>(${r.months} month${r.months === 1 ? '' : 's'})</small></span><input type="range" min="${STEP}" max="${max}" step="${STEP}" value="${v}" data-whatif="${left}" aria-label="Save per month for ${esc(g.name)}"></label>`;
+}
+
+/** Cards you pinned from the coach, on Home (this device only). */
+export function pinnedHome() {
+  const list = ctx.state.meta?.pinnedCards || [];
+  if (!list.length || ctx.state._sealed) return '';
+  return `<section class="card coach-pins" data-testid="coach-pins"><h2>Pinned from the coach <button class="card-link right" data-go="coach">Open coach</button></h2><div class="coach-cards">${list.map((c, i) => cardHTML(c, `home:${i}`, { home: true, idx: i })).join('')}</div></section>`;
 }
 
 // ---------- Plans and memory ----------
@@ -448,20 +512,25 @@ function openMemory() {
 
 function messageHTML(m, i, last) {
   const when = m.at ? new Date(m.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
-  if (m.who === 'you') return `<div class="coach-msg you"${when ? ` title="${esc(when)}"` : ''}><p>${esc(m.text)}</p></div>`;
+  if (m.who === 'you') {
+    const lastYou = !C.busy && C.messages.slice(i + 1).every((x) => x.who !== 'you');
+    return `<div class="coach-you-row" id="coach-m-${i}">${lastYou ? `<button type="button" class="coach-edit" data-act="coach-edit" data-i="${i}" aria-label="Edit your question" title="Edit and ask again">✎</button>` : ''}<div class="coach-msg you"${when ? ` title="${esc(when)}"` : ''}><p>${esc(m.text)}</p></div></div>`;
+  }
   const long = m.text.length > 1100 && !m.open;
   const cards = (m.cards || []).map((c, k) => cardHTML(c, `${i}.${k}`)).join('');
   const props = C.proposals.filter((x) => x.turn === i);
   const warn = m.unchecked?.length ? `<p class="coach-warn" data-testid="coach-unchecked">⚠ Not found in your records: ${m.unchecked.map(esc).join(', ')}. They may be suggestions or estimates: check before you act.</p>` : '';
   const replies = last && !C.busy && m.replies?.length ? `<div class="coach-replies" data-testid="coach-replies">${m.replies.map((r) => `<button type="button" class="coach-reply" data-act="coach-reply" data-text="${esc(r)}">${esc(r)}</button>`).join('')}</div>` : '';
-  const acts = `<div class="coach-acts">
+  const acts = `<div class="coach-acts${last ? ' last' : ''}">
       <button type="button" class="coach-act" data-act="coach-copy" data-i="${i}" title="Copy" aria-label="Copy">⧉</button>
       ${last && !C.busy ? `<button type="button" class="coach-act" data-act="coach-retry" data-i="${i}" title="Try again" aria-label="Try again" data-testid="coach-retry">↻</button>` : ''}
       <button type="button" class="coach-act${m.rate === 1 ? ' on' : ''}" data-act="coach-rate" data-i="${i}" data-v="1" title="Helpful" aria-label="Helpful">👍</button>
       <button type="button" class="coach-act${m.rate === -1 ? ' on' : ''}" data-act="coach-rate" data-i="${i}" data-v="-1" title="Not helpful" aria-label="Not helpful">👎</button>
+      <button type="button" class="coach-act${m.pinned ? ' on' : ''}" data-act="coach-pin-msg" data-i="${i}" title="${m.pinned ? 'Unpin' : 'Pin to the top of this chat'}" aria-label="${m.pinned ? 'Unpin' : 'Pin'}">📌</button>
+      <button type="button" class="coach-act" data-act="coach-tg" data-i="${i}" title="Send to Telegram" aria-label="Send to Telegram">✈</button>
       ${m.used ? `<span class="coach-info" tabindex="0" aria-label="Details: time, tokens, cost, model" title="${esc(AI.usd(m.used.cost || 0))}${when ? ` · ${esc(when)}` : ''}">ⓘ<span class="coach-info-pop">${usedLine(m.used)}</span></span>` : ''}</div>`;
   const steps = m.steps?.length ? `<details class="coach-did"><summary>${m.steps.length} step${m.steps.length === 1 ? '' : 's'}: ${esc(m.steps.slice(0, 3).join(' · '))}${m.steps.length > 3 ? '…' : ''}</summary><ul>${m.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>` : '';
-  return `<div class="coach-row"><span class="coach-ava" aria-hidden="true">✦</span><div class="coach-turn${m.fresh ? ' fresh' : ''}">${steps}
+  return `<div class="coach-row" id="coach-m-${i}"><span class="coach-ava${m.mood ? ` mood-${m.mood}` : ''}" aria-hidden="true" title="${{ good: 'Good news', warn: 'Worth a look', bad: 'Over your limit' }[m.mood] || ''}">✦</span><div class="coach-turn${m.fresh ? ' fresh' : ''}"${m.at ? ` data-at="${m.at}"` : ''}>${steps}
     <div class="coach-msg coach${long ? ' long' : ''}">${mdLite(m.text)}${long ? `<button type="button" class="coach-more" data-act="coach-open-msg" data-i="${i}">Show all</button>` : ''}</div>
     ${warn}${cards ? `<div class="coach-cards">${cards}</div>` : ''}
     ${props.length ? `<div class="coach-pblock" data-testid="coach-proposals"><h3 class="coach-sec-h">Waiting for your OK <span class="coach-count">${props.length}</span></h3><ul class="coach-list">${props.map(proposalHTML).join('')}</ul>${props.length > 1 ? `<div class="btns"><button type="button" class="btn sm" data-act="coach-accept-all" data-turn="${i}">Accept all</button><button type="button" class="btn sm" data-act="coach-reject-all" data-turn="${i}">Reject all</button></div>` : ''}</div>` : ''}
@@ -487,10 +556,16 @@ function questionHTML(q, ready = true) {
   </li>`;
 }
 
+// "Note: "a" → "b"" shows as the old value struck through and the new one highlighted.
+function diffLine(l) {
+  const m = /^([A-Z][\w ]{0,24}):\s*(.+?)\s+→\s+(.+)$/.exec(String(l));
+  if (!m) return `<p class="small coach-p-line">${esc(l)}</p>`;
+  return `<p class="small coach-p-line coach-diff"><span class="coach-diff-l">${esc(m[1])}</span><del>${esc(m[2])}</del><span aria-hidden="true">→</span><ins>${esc(m[3])}</ins></p>`;
+}
 function proposalHTML(p) {
   return `<li class="coach-p" data-testid="coach-proposal">
     <b>${esc(p.title)}</b>
-    ${p.lines.map((l) => `<p class="small coach-p-line">${esc(l)}</p>`).join('')}
+    ${p.lines.map(diffLine).join('')}
     ${p.reason ? `<p class="muted small">Why: ${esc(p.reason)}</p>` : ''}
     <div class="btns"><button type="button" class="btn sm primary" data-act="coach-accept" data-id="${esc(p.id)}" data-testid="coach-accept">Accept</button><button type="button" class="btn sm" data-act="coach-reject" data-id="${esc(p.id)}">Reject</button></div>
   </li>`;
@@ -682,6 +757,23 @@ function startCard(x) {
   </button>`;
 }
 
+// This week: a dot for each day you logged something or talked to the coach.
+function streakHTML() {
+  if (!ctx.state.tx.length) return '';
+  const t = today();
+  const talked = new Set();
+  for (const c of [...C.chats, { messages: C.messages }]) for (const m of c.messages || []) if (m.at) talked.add(new Date(m.at - new Date(m.at).getTimezoneOffset() * 60000).toISOString().slice(0, 10));
+  const days = [];
+  for (let k = 6; k >= 0; k--) {
+    const d = new Date(`${t}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() - k);
+    const iso = d.toISOString().slice(0, 10);
+    days.push({ iso, l: d.toLocaleString('en', { weekday: 'narrow', timeZone: 'UTC' }), on: talked.has(iso) || ctx.state.tx.some((x) => x.date === iso) });
+  }
+  const n = days.filter((x) => x.on).length;
+  return `<div class="coach-streak" aria-label="${n} of the last 7 days with something logged or asked"><span class="coach-streak-l">This week</span>${days.map((x) => `<span class="coach-dot${x.on ? ' on' : ''}${x.iso === t ? ' today' : ''}" title="${esc(dayLabel(x.iso))}${x.on ? ': logged' : ''}"><i></i><small>${x.l}</small></span>`).join('')}<span class="coach-streak-n">${n} of 7 days</span></div>`;
+}
+
 // Under the greeting: one line on the month and three live numbers.
 function pulseHTML() {
   if (!ctx.state.tx.length) return '';
@@ -691,8 +783,9 @@ function pulseHTML() {
   try { sf = safeToSpend(ctx.state, t); } catch { sf = null; }
   try { m = M.monthSummary(ctx.state, t.slice(0, 7)); } catch { m = null; }
   const tile = (lbl, val, cls = '') => `<div class="coach-pulse-t"><span>${lbl}</span><b class="${cls}">${val}</b></div>`;
+  const big = (v, k) => `<i class="coach-num" data-count="${Math.round(v)}" data-ck="pulse:${k}:${v}">${esc(fm(v))}</i>`;
   return `<p class="coach-verdict tone-${esc(v?.tone || 'calm')}">${esc(v?.title || '')}${v?.sub ? ` <span>· ${esc(v.sub)}</span>` : ''}</p>
-    <div class="coach-pulse">${sf ? tile('Safe to spend today', esc(fm(Math.max(0, sf.leftToday ?? sf.perDay ?? 0)))) : ''}${m ? tile('Spent this month', esc(fm(m.expense))) : ''}${m ? tile('Savings rate', m.savingsRate == null ? '—' : `${Math.round(m.savingsRate * 100)}%`, m.savingsRate > 0.2 ? 'income' : '') : ''}</div>`;
+    <div class="coach-pulse">${sf ? tile('Safe to spend today', big(Math.max(0, sf.leftToday ?? sf.perDay ?? 0), 'safe')) : ''}${m ? tile('Spent this month', big(m.expense, 'spent')) : ''}${m ? tile('Savings rate', m.savingsRate == null ? '—' : `${Math.round(m.savingsRate * 100)}%`, m.savingsRate > 0.2 ? 'income' : '') : ''}</div>`;
 }
 
 // "Needs attention": the app's own "Do this next" steps, each one a chat with the coach.
@@ -717,6 +810,7 @@ function welcomeHTML(ready, qs) {
     <div class="coach-spark" aria-hidden="true">✦</div>
     <h2>${greeting()}. What shall we work on?</h2>
     ${pulseHTML()}
+    ${streakHTML()}
     ${connect}
     ${plansHTML() ? `<div class="coach-sec">${plansHTML()}</div>` : ''}
     ${attentionHTML()}
@@ -765,25 +859,97 @@ function chatItem(c) {
         ${cost ? `<span class="coach-item-cost">${esc(cost)}</span>` : ''}</button>
       <span class="coach-item-tools"><button type="button" class="coach-item-pin" data-act="coach-pin-chat" data-id="${esc(c.id)}" aria-label="${c.pinned ? 'Unpin' : 'Pin'} this chat" title="${c.pinned ? 'Unpin' : 'Pin'}">${c.pinned ? '★' : '☆'}</button><button type="button" class="coach-item-x" data-act="coach-del-chat" data-id="${esc(c.id)}" aria-label="Delete this chat" title="Delete">✕</button></span></div>`;
 }
+const TOPICS = [
+  ['Spending', /spen[dt]|food|budget|limit|categor|shop|bill|grocer|leak|cost/],
+  ['Savings & goals', /sav(e|ing)|goal|plan|emergency|invest|buffer|debt|loan/],
+  ['Income & work', /income|salary|invoice|work|business|client|pay ?day/],
+];
+function topicOf(c) {
+  if (c.auto) return 'Reviews';
+  const text = `${c.title || ''} ${(c.messages || []).find((m) => m.who === 'you')?.text || ''}`.toLowerCase();
+  return TOPICS.find(([, re]) => re.test(text))?.[0] || 'Other';
+}
+const GROUP = 'fh-ai-list-group';
+const groupMode = () => { try { return localStorage.getItem(GROUP) || 'date'; } catch { return 'date'; } };
+
 function chatListHTML() {
   saveActive();
   const q = (C.search || '').trim().toLowerCase();
   const hit = (c) => !q || (c.title || '').toLowerCase().includes(q) || (c.messages || []).some((m) => String(m.text || '').toLowerCase().includes(q));
   const list = C.chats.filter(hit);
   const groups = {};
-  for (const c of list) (groups[c.pinned ? 'Pinned' : dayGroup(c.at || today())] ||= []).push(c);
-  const items = ['Pinned', 'Today', 'Yesterday', 'Earlier'].filter((g) => groups[g]).map((g) => `<p class="coach-group">${g}</p>${groups[g].map(chatItem).join('')}`).join('');
+  const byTopic = groupMode() === 'topic';
+  for (const c of list) (groups[c.pinned ? 'Pinned' : byTopic ? topicOf(c) : dayGroup(c.at || today())] ||= []).push(c);
+  const order = byTopic ? ['Pinned', ...TOPICS.map((x) => x[0]), 'Reviews', 'Other'] : ['Pinned', 'Today', 'Yesterday', 'Earlier'];
+  const items = order.filter((g) => groups[g]).map((g) => `<p class="coach-group">${g}</p>${groups[g].map(chatItem).join('')}`).join('');
   const m = AI.spendIn(ctx.state, today().slice(0, 7));
   const empty = q ? '<p class="muted small coach-noresult">No chat matches.</p>' : C.active || C.messages.length ? '' : '<p class="coach-group">Today</p><div class="coach-item on"><span class="coach-item-ic" aria-hidden="true">💬</span><span class="coach-item-b"><span class="coach-item-top"><b>New chat</b></span><span class="coach-item-sub">Ask anything</span></span></div>';
   return `<aside class="coach-chats${C.showList ? ' open' : ''}" aria-label="Your chats">
     <div class="coach-chats-top"><button type="button" class="btn primary coach-new" data-act="coach-new" data-testid="coach-new">＋ New chat</button><button type="button" class="icon-btn coach-fold" data-act="coach-fold" aria-label="Hide the chat list" title="Hide the list">«</button></div>
     ${C.chats.length > 3 ? `<input type="search" class="coach-search" id="coach-search" placeholder="Search chats" value="${esc(C.search || '')}" aria-label="Search chats" data-testid="coach-search">` : ''}
+    ${C.chats.length > 1 ? `<div class="coach-seg coach-groupby" role="group" aria-label="Group chats by"><button type="button" data-act="coach-group-by" data-v="date" class="${byTopic ? '' : 'on'}">By date</button><button type="button" data-act="coach-group-by" data-v="topic" class="${byTopic ? 'on' : ''}" data-testid="coach-by-topic">By topic</button></div>` : ''}
     <div class="coach-items">${items || empty}</div>
     <div class="coach-spendbox"><p class="coach-group" style="margin:0 0 4px">${esc(AI.PROVIDERS[prefs().provider].label)}</p>
       <p class="small" style="margin:0">This month: <b>${esc(AI.usd(m.usd))}</b> · ${m.n} question${m.n === 1 ? '' : 's'}</p></div>
     <div class="coach-side-btns"><button type="button" class="btn sm" data-act="coach-memory" data-testid="coach-memory">🧠 Memory${AI.coachNotes(ctx.state).length ? ` · ${AI.coachNotes(ctx.state).length}` : ''}</button><button type="button" class="btn sm coach-settings-btn" data-act="coach-settings" data-testid="coach-settings">⚙ Settings</button></div>
   </aside>
   <div class="coach-rail" aria-label="Chats"><button type="button" class="icon-btn" data-act="coach-fold" aria-label="Show the chat list" title="Show the list">»</button><button type="button" class="icon-btn" data-act="coach-new" aria-label="New chat" title="New chat">＋</button></div>`;
+}
+
+// Messages you pinned, on top of the chat; tap one to jump to it.
+function pinBarHTML() {
+  const pins = C.messages.map((m, i) => ({ m, i })).filter((x) => x.m.pinned);
+  if (!pins.length) return '';
+  return `<div class="coach-pinbar" data-testid="coach-pinbar"><span aria-hidden="true">📌</span>${pins.map((x) => `<button type="button" data-act="coach-jump" data-i="${x.i}">${esc(plain(x.m.text).slice(0, 70))}</button>`).join('')}</div>`;
+}
+// A thin strip on the right: one mark per card or change in this chat.
+function jumpHTML() {
+  const marks = [];
+  C.messages.forEach((m, i) => {
+    if (m.who !== 'coach') return;
+    const props = C.proposals.filter((x) => x.turn === i).length;
+    if (m.cards?.length) marks.push({ i, ic: '📊', t: `${m.cards.length} card${m.cards.length === 1 ? '' : 's'}` });
+    if (props) marks.push({ i, ic: '✍️', t: `${props} change${props === 1 ? '' : 's'} waiting` });
+  });
+  if (marks.length < 2) return '';
+  return `<nav class="coach-jump" aria-label="Jump to cards and changes">${marks.map((x) => `<button type="button" data-act="coach-jump" data-i="${x.i}" title="${esc(x.t)}" aria-label="${esc(x.t)}">${x.ic}</button>`).join('')}</nav>`;
+}
+
+// ---------- Slash commands: type / in the box ----------
+const COMMANDS = [
+  { c: '/review', d: 'Review my month so far', prompt: 'Review my month so far: what went well, what didn\'t, and one thing to do this week.' },
+  { c: '/plan', d: 'Make me a plan for…', fill: 'Make me a plan with steps for ' },
+  { c: '/afford', d: 'Can I afford…', fill: 'Can I afford ' },
+  { c: '/limit', d: 'My spending limit', prompt: 'How am I doing against my spending limit, and what should my limit be?' },
+  { c: '/goal', d: 'Check my goals', prompt: 'Look at my goals: which is on track, which isn\'t, and what to change.' },
+  { c: '/recap', d: 'Last month in a few lines', prompt: 'Give me last month\'s recap in a few lines, with a card.' },
+  { c: '/new', d: 'Start a new chat', run: 'new' },
+  { c: '/memory', d: 'What the coach remembers', run: 'memory' },
+  { c: '/focus', d: 'Focus mode (F)', run: 'focus' },
+];
+let slashAt = 0;
+const slashMatches = (v) => (/^\/\S*$/.test(v) ? COMMANDS.filter((x) => x.c.startsWith(v.toLowerCase())) : []);
+function paintSlash(v) {
+  const el = document.getElementById('coach-slash');
+  if (!el) return;
+  const list = slashMatches(v);
+  if (!list.length) { el.hidden = true; el.innerHTML = ''; return; }
+  slashAt = Math.min(slashAt, list.length - 1);
+  el.hidden = false;
+  el.innerHTML = list.map((x, k) => `<button type="button" role="option" class="${k === slashAt ? 'on' : ''}" aria-selected="${k === slashAt}" data-act="coach-slash" data-c="${esc(x.c)}"><b>${esc(x.c)}</b><span>${esc(x.d)}</span></button>`).join('');
+}
+function runSlash(c) {
+  const x = COMMANDS.find((k) => k.c === c);
+  const input = document.getElementById('coach-input');
+  paintSlash('');
+  if (!x) return;
+  if (x.fill) { C.draft = x.fill; if (input) { input.value = x.fill; input.focus(); input.setSelectionRange(x.fill.length, x.fill.length); } return; }
+  if (input) input.value = '';
+  C.draft = '';
+  if (x.run === 'new') { newChat(); ctx.render(); setTimeout(() => document.getElementById('coach-input')?.focus(), 0); return; }
+  if (x.run === 'memory') { openMemory(); return; }
+  if (x.run === 'focus') { C.focus = !C.focus; ctx.render(); return; }
+  ask(x.prompt, x.d);
 }
 
 function view() {
@@ -803,18 +969,21 @@ function view() {
   const log = inChat
     ? `${C.showQs && qs.length ? `<div class="coach-sec">${questionsHTML(qs, ready)}</div>` : ''}${C.messages.map((m, i) => messageHTML(m, i, i === C.messages.length - 1)).join('')}${C.busy ? `<div id="coach-live">${liveHTML()}</div>` : ''}${proposals}`
     : welcomeHTML(ready, qs) + proposals;
-  return `<div class="coach-app${foldedList() ? ' folded' : ''}">
+  return `<div class="coach-app${foldedList() ? ' folded' : ''}${C.focus ? ' focus' : ''}">
     ${chatListHTML()}
     <section class="coach-main" data-testid="coach-chat">
       <header class="coach-bar">
         <button type="button" class="icon-btn coach-list-btn" data-act="coach-list" aria-label="Your chats">☰</button>
         <h1 class="coach-title">${esc(C.title || 'New chat')}</h1>
-        <div class="coach-bar-r">${qsBtn}${modelBtn}<button type="button" class="icon-btn" data-act="coach-new" aria-label="New chat" title="New chat">＋</button></div>
+        <div class="coach-bar-r">${qsBtn}${modelBtn}<button type="button" class="icon-btn coach-focus-btn${C.focus ? ' on' : ''}" data-act="coach-focus" aria-label="${C.focus ? 'Leave focus mode' : 'Focus mode'}" title="${C.focus ? 'Leave focus mode (F or Esc)' : 'Focus mode (F)'}" data-testid="coach-focus">${C.focus ? '⤡' : '⤢'}</button><button type="button" class="icon-btn" data-act="coach-new" aria-label="New chat" title="New chat">＋</button></div>
       </header>
+      ${pinBarHTML()}
       <div class="coach-log" id="coach-log" aria-live="polite"><div class="coach-inner">${log}</div></div>
+      ${jumpHTML()}
       <button type="button" class="coach-down" id="coach-down" data-act="coach-down" hidden>↓ New answer</button>
       <div class="coach-compose">
         ${C.error ? `<p class="coach-err" role="alert" data-testid="coach-error">${esc(C.error)}</p>` : ''}
+        <div class="coach-slash" id="coach-slash" role="listbox" aria-label="Commands" hidden></div>
         <form class="coach-form" data-coach-form>
           <textarea id="coach-input" rows="1" placeholder="${inChat ? 'Reply to your coach…' : 'Ask about your money, or tell me what to change…'}" data-testid="coach-input" ${C.busy ? 'disabled' : ''}>${esc(C.draft)}</textarea>
           <button type="submit" class="btn primary coach-send${C.busy ? ' busy' : ''}" ${C.busy ? 'disabled' : ''} data-testid="coach-send" aria-label="Send">➤</button>
@@ -890,7 +1059,64 @@ export function onClick(act, el) {
   if (act === 'coach-del-chat') { removeChatWithUndo(el.dataset.id); return true; }
   if (act === 'coach-settings') { openSetup(); return true; }
   if (act === 'coach-memory') { openMemory(); return true; }
-  if (act === 'coach-down') { scrollChat(true); el.hidden = true; return true; }
+  if (act === 'coach-down') { scrollChat('smooth'); el.hidden = true; return true; }
+  if (act === 'coach-focus') { C.focus = !C.focus; ctx.render(); return true; }
+  if (act === 'coach-slash') { runSlash(el.dataset.c); return true; }
+  if (act === 'coach-group-by') { try { localStorage.setItem(GROUP, el.dataset.v); } catch { /* private mode */ } ctx.render(); return true; }
+  if (act === 'coach-jump') {
+    const row = document.getElementById(`coach-m-${el.dataset.i}`);
+    if (row) { row.scrollIntoView({ behavior: 'smooth', block: 'start' }); row.classList.add('coach-flash'); setTimeout(() => row.classList.remove('coach-flash'), 1200); }
+    return true;
+  }
+  if (act === 'coach-card-month') { C.cardOpt[el.dataset.k] = { ...(C.cardOpt[el.dataset.k] || {}), month: el.dataset.m }; C.expand = ''; ctx.render(); return true; }
+  if (act === 'coach-card-months') { C.cardOpt[el.dataset.k] = { ...(C.cardOpt[el.dataset.k] || {}), months: Number(el.dataset.n) }; ctx.render(); return true; }
+  if (act === 'coach-pin-card') {
+    let spec;
+    try { spec = JSON.parse(el.dataset.spec); } catch { return true; }
+    const list = ctx.state.meta.pinnedCards ||= [];
+    if (list.some((x) => JSON.stringify(x) === JSON.stringify(spec))) { ctx.toast('Already on Home'); return true; }
+    if (list.length >= 4) list.shift();
+    list.push(spec);
+    ctx.persist({ quiet: true });
+    ctx.toast('Pinned to Home', 'Undo', () => { const i = list.indexOf(spec); if (i >= 0) list.splice(i, 1); ctx.persist({ quiet: true }); ctx.render(); });
+    return true;
+  }
+  if (act === 'coach-unpin-card') {
+    const list = ctx.state.meta.pinnedCards || [];
+    const i = Number(el.dataset.i);
+    const gone = list.splice(i, 1)[0];
+    ctx.persist({ quiet: true });
+    ctx.render();
+    if (gone) ctx.toast('Removed from Home', 'Undo', () => { list.splice(i, 0, gone); ctx.persist({ quiet: true }); ctx.render(); });
+    return true;
+  }
+  if (act === 'coach-pin-msg') { const m = C.messages[Number(el.dataset.i)]; if (m) { m.pinned = !m.pinned; keep(); ctx.render(); } return true; }
+  if (act === 'coach-tg') {
+    const m = C.messages[Number(el.dataset.i)];
+    if (!m) return true;
+    if (ctx.DEMO) { ctx.toast('Preview: nothing is sent'); return true; }
+    import('./telegram.js').then((tg) => {
+      if (!tg.isLinked?.()) { ctx.toast('Link your Telegram bot first (Telegram bot page)'); return; }
+      tg.sendDirect(`✦ ${m.text.replace(/\*\*/g, '')}`.slice(0, 3900));
+      ctx.toast('Sent to Telegram');
+    }).catch(() => ctx.toast('Could not send'));
+    return true;
+  }
+  if (act === 'coach-edit') {
+    // Fix your last question: it and its answer go away, and the text comes back into the box.
+    const i = Number(el.dataset.i);
+    const you = C.messages[i];
+    if (!you || you.who !== 'you' || C.busy) return true;
+    C.history = C.history.slice(0, you.h0 ?? C.history.length);
+    C.proposals = C.proposals.filter((x) => x.turn !== i + 1);
+    C.messages = C.messages.slice(0, i);
+    if (!C.messages.length) C.title = '';
+    C.draft = you.sent || you.text;
+    keep();
+    ctx.render();
+    setTimeout(() => { const t = document.getElementById('coach-input'); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); grow(t); } }, 0);
+    return true;
+  }
   if (act === 'coach-fold') { foldList(!foldedList()); ctx.render(); return true; }
   if (act === 'coach-pin-chat') { saveActive(); const c = C.chats.find((x) => x.id === el.dataset.id); if (c) { c.pinned = !c.pinned; keep(); ctx.render(); } return true; }
   if (act === 'coach-note-del') { AI.forgetNote(ctx.state, el.dataset.id); ctx.commit(); openMemory(); ctx.toast('Forgotten', 'Undo', ctx.undo); return true; }
@@ -1049,6 +1275,62 @@ function grow(t) {
   t.style.height = `${Math.min(180, t.scrollHeight)}px`;
 }
 
+// After each render: a new answer types itself out, big numbers count up the first time.
+const typed = new Set();
+const counted = new Set();
+// Reduced motion (and automated browsers, which read the text at once) get it whole.
+const calm = () => !!navigator.webdriver || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+function enhance() {
+  if (!document.querySelector('.coach-app, .coach-pins')) return;
+  for (const turn of document.querySelectorAll('.coach-turn.fresh[data-at]')) {
+    const at = turn.dataset.at;
+    const msg = turn.querySelector(':scope > .coach-msg.coach');
+    if (!msg || typed.has(at)) continue;
+    typed.add(at);
+    if (calm()) continue;
+    typeOut(msg);
+  }
+  for (const el of document.querySelectorAll('[data-count]')) {
+    const k = el.dataset.ck;
+    if (counted.has(k)) continue;
+    counted.add(k);
+    const v = Number(el.dataset.count);
+    if (!v || calm()) continue;
+    const t0 = performance.now();
+    const step = (now) => {
+      const p = Math.min(1, (now - t0) / 650);
+      el.textContent = fm(Math.round(v * (1 - (1 - p) ** 3)));
+      if (p < 1 && el.isConnected) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+}
+function typeOut(msg) {
+  const walker = document.createTreeWalker(msg, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  while (walker.nextNode()) nodes.push([walker.currentNode, walker.currentNode.nodeValue]);
+  const total = nodes.reduce((a, [, t]) => a + t.length, 0);
+  if (total < 20) return;
+  for (const [n] of nodes) n.nodeValue = '';
+  msg.classList.add('typing');
+  const ms = Math.min(1400, 250 + total * 3);
+  const t0 = performance.now();
+  let ni = 0, shown = 0, done = 0; // node being written, its characters shown, characters in earlier nodes
+  const step = (now) => {
+    if (!msg.isConnected) return;
+    const want = Math.ceil(Math.min(1, (now - t0) / ms) * total);
+    while (ni < nodes.length && done + nodes[ni][1].length <= want) { nodes[ni][0].nodeValue = nodes[ni][1]; done += nodes[ni][1].length; ni++; shown = 0; }
+    if (ni < nodes.length) {
+      const [n, t] = nodes[ni];
+      let k = want - done;
+      if (k > shown) { const sp = t.indexOf(' ', k); k = sp === -1 ? t.length : sp; n.nodeValue = t.slice(0, k); shown = k; }
+    }
+    if (want < total) requestAnimationFrame(step);
+    else { for (const [n, t] of nodes) n.nodeValue = t; msg.classList.remove('typing'); }
+  };
+  requestAnimationFrame(step);
+}
+
 let started = false;
 export function init() {
   if (started || typeof document === 'undefined') return;
@@ -1061,6 +1343,19 @@ export function init() {
   });
   // ↑ from an empty box goes to the reply buttons; ←/→ move between them.
   document.addEventListener('keydown', (e) => {
+    if (e.target?.id === 'coach-input') {
+      const list = slashMatches(e.target.value);
+      if (list.length && !document.getElementById('coach-slash')?.hidden) {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopImmediatePropagation(); slashAt = (slashAt + (e.key === 'ArrowDown' ? 1 : list.length - 1)) % list.length; paintSlash(e.target.value); return; }
+        if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); e.stopImmediatePropagation(); runSlash(list[slashAt].c); return; }
+        if (e.key === 'Escape') { e.preventDefault(); paintSlash(''); return; }
+      }
+    }
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '') || e.target?.isContentEditable;
+    if (!typing && !e.metaKey && !e.ctrlKey && !e.altKey && document.querySelector('.coach-app') && !document.querySelector('.sheet')) {
+      if (e.key === 'f' || e.key === 'F') { e.preventDefault(); C.focus = !C.focus; ctx.render(); return; }
+      if (e.key === 'Escape' && C.focus) { C.focus = false; ctx.render(); return; }
+    }
     const rs = [...document.querySelectorAll('.coach-reply')];
     if (e.target?.id === 'coach-input' && e.key === 'ArrowUp' && !e.target.value && rs.length) { e.preventDefault(); rs[0].focus(); return; }
     if (e.target?.classList?.contains('coach-reply')) {
@@ -1082,6 +1377,17 @@ export function init() {
       const n = e.target.value.length;
       const c = document.getElementById('coach-chars');
       if (c) { c.hidden = n < 300; c.textContent = `${n} characters`; }
+      slashAt = 0;
+      paintSlash(e.target.value);
+    }
+    if (e.target?.dataset?.whatif) {
+      const left = Number(e.target.dataset.whatif);
+      const v = Number(e.target.value);
+      const r = whatIfAt(left, v);
+      const box = e.target.closest('.coach-whatif');
+      box.querySelector('[data-wv]').textContent = fm(v);
+      box.querySelector('[data-wd]').textContent = r.when;
+      box.querySelector('[data-wm]').textContent = `(${r.months} month${r.months === 1 ? '' : 's'})`;
     }
     if (e.target?.id === 'coach-search') {
       C.search = e.target.value;
@@ -1091,9 +1397,56 @@ export function init() {
       if (s2) { s2.focus(); s2.setSelectionRange(pos, pos); }
     }
   });
+  // Select words in an answer: "Ask about this" puts them in your message.
+  const quote = document.createElement('button');
+  quote.type = 'button';
+  quote.className = 'coach-quote';
+  quote.textContent = '❝ Ask about this';
+  quote.hidden = true;
+  document.body.appendChild(quote);
+  quote.addEventListener('mousedown', (e) => e.preventDefault());
+  quote.addEventListener('click', () => {
+    const t = String(window.getSelection?.() || '').trim().replace(/\s+/g, ' ').slice(0, 300);
+    quote.hidden = true;
+    if (!t) return;
+    const input = document.getElementById('coach-input');
+    const text = `About "${t}": `;
+    C.draft = text;
+    if (input) { input.value = text; input.focus(); input.setSelectionRange(text.length, text.length); grow(input); }
+    window.getSelection?.().removeAllRanges();
+  });
+  document.addEventListener('mouseup', () => setTimeout(() => {
+    const sel = window.getSelection?.();
+    const t = String(sel || '').trim();
+    const node = sel?.anchorNode?.parentElement;
+    if (!t || t.length < 3 || !node?.closest?.('.coach-msg.coach')) { quote.hidden = true; return; }
+    const r = sel.getRangeAt(0).getBoundingClientRect();
+    quote.style.left = `${Math.max(8, Math.min(window.innerWidth - 160, r.left + r.width / 2 - 70))}px`;
+    quote.style.top = `${Math.max(8, r.top - 40)}px`;
+    quote.hidden = false;
+  }, 0));
+  document.addEventListener('scroll', () => { quote.hidden = true; }, true);
+  let lastLog = null;
+  let queued = false;
+  new MutationObserver(() => {
+    const log = document.getElementById('coach-log');
+    if (log && log !== lastLog) {
+      // A new chat opens at its end; the same chat stays where you were reading.
+      const same = lastLog && view_.chat === C.active;
+      log.scrollTop = !same || view_.atEnd ? log.scrollHeight : view_.top;
+      lastLog = log;
+      view_.chat = C.active;
+    }
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; enhance(); });
+  }).observe(document.getElementById('app') || document.body, { childList: true, subtree: true });
+
   // Follow new text only while you're at the bottom.
   document.addEventListener('scroll', (e) => {
     if (e.target?.id !== 'coach-log') return;
+    view_.top = e.target.scrollTop;
+    view_.atEnd = nearBottom(e.target);
     follow = nearBottom(e.target);
     if (follow) document.getElementById('coach-down')?.setAttribute('hidden', '');
   }, true);

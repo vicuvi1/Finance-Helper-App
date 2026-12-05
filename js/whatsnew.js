@@ -6,6 +6,16 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.160.0', items: [
+    'Fixed: the coach could stop with "Invalid signature in thinking block" after it remembered something in the middle of a chat. Its earlier thinking is no longer sent back, so long chats keep working.',
+    'Smoother: answers type themselves out word by word, the steps while it works no longer flash, the chat stays where you were reading when it updates, and the animations are lighter.',
+    'Select words in an answer to "Ask about this". A ✎ on your last question lets you fix it and ask again. Pin an answer (📌) to the top of the chat, or send it to Telegram (✈).',
+    'Cards you can change in place: ‹ › for the month, 3 / 6 / 12 months on the trend. 📌 on a card puts it on Home ("Pinned from the coach"). On the goals card, drag "save X a month" to see when you\'d get there.',
+    'Changes it proposes show the old value struck through and the new one highlighted.',
+    'Type / in the box for commands: /review, /plan, /afford, /limit, /goal, /recap, /new, /memory, /focus.',
+    'Chats can be grouped by topic (Spending, Savings & goals, Income & work, Reviews). A small strip on the right jumps to the cards and changes in a long chat. The welcome shows this week as 7 dots.',
+    'The ✦ next to an answer turns green for good news, amber for a warning and red when you are over your limit. Big numbers count up. Press F for focus mode (just you and the coach); Esc leaves it.',
+  ] },
   { v: '1.159.0', items: [
     'The AI coach looks and feels better. Your messages sit on the right in gold, the coach\'s on the left with a ✦ next to them, and the time shows when you point at a message. Time, tokens and cost hide behind ⓘ.',
     'A calmer welcome: one line on your month and three live numbers (safe to spend today, spent this month, savings rate), start cards in two rows, and your plans as progress rings (2 of 4).',
