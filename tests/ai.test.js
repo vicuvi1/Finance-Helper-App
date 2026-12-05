@@ -217,3 +217,63 @@ test('a weekly round is due only with the coach on and a week gone', () => {
   s.meta.ai.lastRoundAt = '2026-11-27';
   assert.ok(AI.roundDue(s, TODAY) > 0);
 });
+
+test('Auto picks the right model for each message', () => {
+  const pick = (t) => AI.pickAuto('claude', t).model;
+  assert.equal(pick('Make me a 12-month plan to grow my savings and start investing'), 'claude-fable-5-2');
+  assert.equal(pick('How am I doing this month? Be honest.'), 'claude-opus-5-5');
+  assert.equal(pick('Where am I wasting money?'), 'claude-opus-5-5');
+  assert.equal(pick('can I afford a 3000 phone?'), 'claude-sonnet-5-5');
+  assert.equal(pick('add lunch 120 yesterday'), 'claude-haiku-5-5');
+  assert.equal(AI.pickAuto('claude', 'add lunch 120').effort, 'low');
+  // Gemini has two models: the big plan goes to Pro, the small change to Flash.
+  assert.equal(AI.pickAuto('gemini', 'Make me a 12-month plan to grow my savings').model, 'gemini-2.5-pro');
+  assert.equal(AI.pickAuto('gemini', 'add lunch 120').model, 'gemini-2.5-flash');
+  assert.equal(AI.aiPrefs({ meta: { ai: { model: 'auto' } } }).model, 'auto');
+  assert.equal(AI.aiPrefs({ meta: { ai: { model: 'claude-fable-5-2' } } }).model, 'claude-fable-5-2');
+  assert.equal(AI.aiPrefs({ meta: { ai: { model: 'gpt-9' } } }).model, 'claude-opus-5-5');
+});
+
+test('what an answer cost: tokens from both providers, priced per model', () => {
+  const c = AI.usageOf('claude', { usage: { input_tokens: 1000, cache_read_input_tokens: 19000, cache_creation_input_tokens: 0, output_tokens: 600 } });
+  assert.deepEqual(c, { input: 1000, cacheRead: 19000, cacheWrite: 0, output: 600 });
+  const g = AI.usageOf('gemini', { usageMetadata: { promptTokenCount: 5000, cachedContentTokenCount: 1000, candidatesTokenCount: 300, thoughtsTokenCount: 200 } });
+  assert.deepEqual(g, { input: 4000, cacheRead: 1000, cacheWrite: 0, output: 500 });
+  // Haiku 5.5: 1000 × 0.1 + 19000 × 0.01 + 600 × 0.5 = 590 → $0.00059
+  assert.ok(Math.abs(AI.costOf('claude-haiku-5-5', c) - 0.00059) < 1e-9);
+  assert.ok(AI.costOf('claude-fable-5-2', c) > AI.costOf('claude-opus-5-5', c));
+  assert.equal(AI.costOf('unknown', c), 0);
+  assert.equal(AI.usd(0.00059), '$0.0006');
+  assert.equal(AI.usd(0.0123), '$0.012');
+  assert.equal(AI.usd(0.345), '$0.34');
+  const t = AI.typicalCost('claude-opus-5-5');
+  assert.ok(t.lo > 0 && t.hi > t.lo);
+});
+
+test('AI spending adds up by month and model, keeping 12 months', () => {
+  const meta = {};
+  AI.recordSpend(meta, '2026-12', 'claude-opus-5-5', 0.1);
+  AI.recordSpend(meta, '2026-12', 'claude-haiku-5-5', 0.001);
+  const m = AI.spendIn({ meta }, '2026-12');
+  assert.equal(m.n, 2);
+  assert.ok(Math.abs(m.usd - 0.101) < 1e-9);
+  assert.equal(m.byModel['claude-opus-5-5'].n, 1);
+  for (let i = 1; i <= 13; i++) AI.recordSpend(meta, `2025-${String(i).padStart(2, '0')}`.replace('2025-13', '2024-12'), 'x', 0);
+  assert.equal(Object.keys(meta.ai.spend).length, 12);
+  assert.ok(meta.ai.spend['2026-12']);
+});
+
+test('a turn reports time, tokens, cost and the model that answered', async () => {
+  let t = 1000;
+  const replies = [
+    { model: 'claude-opus-5-5', stop_reason: 'tool_use', usage: { input_tokens: 100, output_tokens: 50 }, content: [{ type: 'tool_use', id: 'a', name: 'wealth_snapshot', input: {} }] },
+    { model: 'claude-opus-5-5', stop_reason: 'end_turn', usage: { input_tokens: 200, cache_read_input_tokens: 1000, output_tokens: 80 }, content: [{ type: 'text', text: 'Save more.' }] },
+  ];
+  const sent = [];
+  const r = await AI.runTurn({ state: sample(), today: TODAY, provider: 'claude', model: 'claude-opus-5-5', effort: 'medium', text: 'hi', send: async (b) => { sent.push(b); t += 1700; return replies.shift(); }, now: () => t });
+  assert.equal(r.ms, 3400);
+  assert.deepEqual(r.usage, { input: 300, cacheRead: 1000, cacheWrite: 0, output: 130 });
+  assert.ok(Math.abs(r.cost - AI.costOf('claude-opus-5-5', r.usage)) < 1e-12);
+  assert.equal(r.model, 'claude-opus-5-5');
+  assert.equal(sent[0].output_config.effort, 'medium');
+});
