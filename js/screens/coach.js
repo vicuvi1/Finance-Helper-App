@@ -625,7 +625,7 @@ async function runAuto() {
     if (ctx.ui.tab === 'coach') ctx.render();
     try {
       const tg = await import('./telegram.js');
-      if (tg.isLinked?.() && r.text) tg.sendDirect(`🧭 ${due.title}\n\n${r.text.replace(/\*\*/g, '')}`.slice(0, 3900));
+      if (tg.isLinked?.() && r.text) tg.sendDirect(`🧭 <b>${esc(due.title)}</b>\n\n${P.tgHTML(r.text)}`); // the bot sends HTML: a bare < or & would be refused
     } catch { /* Telegram is optional */ }
   } catch { /* tried once; next week again */ }
   autoRunning = false;

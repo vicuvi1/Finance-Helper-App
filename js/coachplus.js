@@ -346,14 +346,20 @@ export const paydayAccounts = (state) => {
 /** The coach's markdown as Telegram HTML: **bold**, *italic*, `code`, headings, bullets. */
 export function tgHTML(md, max = 3500) {
   const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  let src = String(md || '');
+  let src = String(md || '').replace(/\u0000/g, '');
   if (src.length > max) src = `${src.slice(0, max).replace(/\s+\S*$/, '')}…`;
-  return src.split('\n').map((line) => esc(line)
-    .replace(/^#{1,6}\s+(.*)$/, '<b>$1</b>')
-    .replace(/^(\s*)[-*]\s+/, (m, sp) => `${sp}• `)
-    .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>')
-    .replace(/(^|[^*\w])\*([^*\s][^*\n]*?)\*(?!\w)/g, '$1<i>$2</i>')
-    .replace(/`([^`\n]+)`/g, '<code>$1</code>')).join('\n');
+  // Telegram refuses a whole message when its tags cross, so `code` is set aside first (kept as
+  // typed, stars and all) and put back last: bold and italic can only wrap it, never cut into it.
+  return src.split('\n').map((line) => {
+    const code = [];
+    return esc(line)
+      .replace(/`([^`\n]+)`/g, (m, c) => `\u0000${code.push(c) - 1}\u0000`)
+      .replace(/^#{1,6}\s+(.*)$/, (m, t) => `<b>${t.replace(/\*\*/g, '')}</b>`)
+      .replace(/^(\s*)[-*]\s+/, (m, sp) => `${sp}• `)
+      .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>')
+      .replace(/(^|[^*\w])\*([^*\s][^*\n]*?)\*(?!\w)/g, '$1<i>$2</i>')
+      .replace(/\u0000(\d+)\u0000/g, (m, i) => `<code>${code[i]}</code>`);
+  }).join('\n');
 }
 /** Accept / Reject buttons under a Telegram answer, one row per proposal (callback aiy:<id> / ain:<id>). */
 export function proposalButtons(proposals) {

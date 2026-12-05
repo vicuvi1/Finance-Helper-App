@@ -191,6 +191,11 @@ test('ai: a streaming send reports the words as they come', async () => {
 test('telegram: markdown to Telegram HTML, buttons, the bot\'s model', () => {
   assert.equal(P.tgHTML('### Title\n- **Food** is <high> & *rising*\n`x`'), '<b>Title</b>\n• <b>Food</b> is &lt;high&gt; &amp; <i>rising</i>\n<code>x</code>');
   assert.ok(P.tgHTML('a '.repeat(3000)).length < 3600);
+  // Telegram refuses a message whose tags cross (the whole answer would never arrive).
+  const crossed = (html) => { const open = []; for (const m of html.matchAll(/<(\/?)(b|i|code)>/g)) { if (!m[1]) open.push(m[2]); else if (open.pop() !== m[2]) return true; } return open.length > 0; };
+  for (const md of ['**a `b** c`', 'use `a*b*c` now', '*a `b* c`', '**use `x` now**', '### **Food** and `code`', '`a` **b** `c*` *d*']) assert.equal(crossed(P.tgHTML(md)), false, md);
+  assert.equal(P.tgHTML('**use `x` now**'), '<b>use <code>x</code> now</b>');
+  assert.equal(P.tgHTML('`**a < b**`'), '<code>**a &lt; b**</code>', 'code stays as typed');
   assert.deepEqual(P.proposalButtons([{ id: 'p1', title: 'Add lunch' }])[0][0], { text: '✓ Add lunch', callback_data: 'aiy:p1' });
   assert.equal(P.botModel({}), null);
   const m = P.botModel({ gemini: 'k', claude: 'k' });
