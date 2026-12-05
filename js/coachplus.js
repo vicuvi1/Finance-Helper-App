@@ -275,10 +275,22 @@ export function changeOf(before, state) {
   }
   for (const key of new Set([...Object.keys(before.settings), ...Object.keys(state.settings)])) {
     if (['categories', 'accounts', 'updatedAt'].includes(key)) continue;
-    if (JSON.stringify(before.settings[key]) !== JSON.stringify(state.settings[key])) out.settings[key] = clone(before.settings[key]);
+    if (JSON.stringify(before.settings[key]) === JSON.stringify(state.settings[key])) continue;
+    // Lists kept by id (remembered facts, plans, rules…): item by item, so undoing this change
+    // later doesn't take away what was added to the same list after it.
+    if (idList(before.settings[key]) && idList(state.settings[key])) {
+      const was = new Map((before.settings[key] || []).map((x) => [x.id, x]));
+      const now = new Map((state.settings[key] || []).map((x) => [x.id, x]));
+      (out.settingLists ||= {})[key] = {
+        added: [...now.keys()].filter((id) => !was.has(id)),
+        changed: clone([...was.values()].filter((x) => now.has(x.id) && JSON.stringify(now.get(x.id)) !== JSON.stringify(x))),
+        removed: clone([...was.values()].filter((x) => !now.has(x.id))),
+      };
+    } else out.settings[key] = clone(before.settings[key]);
   }
   return out;
 }
+const idList = (v) => v === undefined || (Array.isArray(v) && v.every((x) => x && typeof x === 'object' && typeof x.id === 'string'));
 /** Puts it back: added records go (with a deletion marker), changed and removed ones return. */
 export function revertChange(state, ch, now = Date.now()) {
   for (const [k, get] of LISTS) {
@@ -303,7 +315,24 @@ export function revertChange(state, ch, now = Date.now()) {
     if (ch.settings[key] === undefined) delete state.settings[key];
     else state.settings[key] = clone(ch.settings[key]);
   }
-  if (keys.length || ch.lists?.categories || ch.lists?.accounts) state.settings.updatedAt = now;
+  const listKeys = Object.keys(ch.settingLists || {});
+  for (const key of listKeys) {
+    const c = ch.settingLists[key];
+    const list = Array.isArray(state.settings[key]) ? state.settings[key].slice() : [];
+    for (const id of c.added || []) {
+      const i = list.findIndex((x) => x?.id === id);
+      if (i >= 0) list.splice(i, 1);
+      state.deleted = { ...(state.deleted || {}), [id]: now };
+    }
+    for (const old of [...(c.changed || []), ...(c.removed || [])]) {
+      const i = list.findIndex((x) => x?.id === old.id);
+      const back = { ...clone(old), updatedAt: now };
+      if (i >= 0) list[i] = back; else list.push(back);
+      if (state.deleted?.[old.id]) { const d = { ...state.deleted }; delete d[old.id]; state.deleted = d; }
+    }
+    state.settings[key] = list;
+  }
+  if (keys.length || listKeys.length || ch.lists?.categories || ch.lists?.accounts) state.settings.updatedAt = now;
   return state;
 }
 

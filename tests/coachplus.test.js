@@ -130,6 +130,30 @@ test('undo one change: added records go, changed ones come back, settings return
   assert.deepEqual(s.settings.limit, before.settings.limit);
 });
 
+test('undo one change: undoing an older fact, plan or rule keeps the ones added after it', async () => {
+  const AI = await import('../js/ai.js');
+  const s = defaultState();
+  const accept = (name, input, now) => { const snap = P.snapshotOf(s); AI.applyProposal(s, AI.checkProposal(s, name, input).proposal, now); return P.changeOf(snap, s); };
+  const first = accept('propose_remember', { note: 'Gym is paid by work', reason: 'r' }, 1000);
+  accept('propose_remember', { note: 'Rent is due on the 5th', reason: 'r' }, 2000);
+  const plan = accept('propose_plan', { title: 'Deposit', steps: [{ text: 'Compare 3 banks' }], reason: 'r' }, 3000);
+  accept('propose_plan', { title: 'Car', steps: [{ text: 'Save 500 a month' }], reason: 'r' }, 4000);
+  const gymId = AI.coachNotes(s)[0].id;
+  P.revertChange(s, first, 5000);
+  assert.deepEqual(AI.coachNotes(s).map((x) => x.text), ['Rent is due on the 5th'], 'the later fact stays');
+  assert.equal(s.deleted[gymId], 5000, 'the undone fact stays gone on the other devices');
+  P.revertChange(s, plan, 6000);
+  assert.deepEqual(AI.coachPlans(s).map((x) => x.title), ['Car'], 'the later plan stays');
+  // Undoing "forget" brings the fact back (and lifts its deletion marker).
+  const rentId = AI.coachNotes(s)[0].id;
+  const forget = accept('propose_forget', { id: rentId, reason: 'r' }, 7000);
+  assert.equal(AI.coachNotes(s).length, 0);
+  P.revertChange(s, forget, 8000);
+  assert.deepEqual(AI.coachNotes(s).map((x) => x.text), ['Rent is due on the 5th']);
+  assert.equal(s.deleted[rentId], undefined);
+  assert.equal(s.settings.updatedAt, 8000);
+});
+
 test('afford card: the purchase against Safe to spend', () => {
   const s = defaultState();
   s.tx.push(tx('in', 'income', 2000000, '2026-11-01'));
