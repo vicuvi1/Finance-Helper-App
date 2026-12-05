@@ -6,6 +6,15 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.159.0', items: [
+    'The AI coach looks and feels better. Your messages sit on the right in gold, the coach\'s on the left with a ✦ next to them, and the time shows when you point at a message. Time, tokens and cost hide behind ⓘ.',
+    'A calmer welcome: one line on your month and three live numbers (safe to spend today, spent this month, savings rate), start cards in two rows, and your plans as progress rings (2 of 4).',
+    'Cards under answers share one look. "Income and spending" is now the app\'s smooth line chart with a guide when you hover, category bars grow in, and tapping Income or Spent on a month card lists that month\'s biggest records.',
+    'The chat list: an icon, a preview of the last answer and the date for each chat. Search your chats, pin the important ones (☆), rename a chat with a double-click, and hide the list with « for more room.',
+    'Writing: the box grows as you type and counts long messages. The send button pulses while the coach thinks, and gray lines show where the answer will appear. Press ↑ in the empty box to pick a suggested reply. The chat no longer jumps while you read; "↓ New answer" brings you down.',
+    'A small sound (and a tap on phones) when you accept a change or finish a plan, if Tactile sounds is on in Settings → Extras.',
+    'On a phone the chat list opens from the bottom, the message box stays at the bottom, and you can swipe a chat left to delete it (with Undo).',
+  ] },
   { v: '1.158.0', items: [
     'The AI coach got much smarter. While it works you see what it is doing ("Looking at November…"), and its words appear as they come. Answers are short by default, with "Show all" for long ones.',
     'Real cards under its answers, drawn by the app from your records (the AI can\'t invent them): month tiles, spending by category (tap a row to see its records), income and spending over the months, a list of records, your goals.',

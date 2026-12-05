@@ -12,11 +12,14 @@ import { ctx, esc } from '../ctx.js';
 import * as AI from '../ai.js';
 import * as M from '../model.js';
 import { markNotDuplicate } from '../dupes.js';
-import { nextSteps } from '../nextsteps.js';
+import { nextSteps, verdict } from '../nextsteps.js';
+import { safeToSpend } from '../safespend.js';
+import { sound } from '../audio.js';
 import { todayISO, dayLabel } from '../dates.js';
 import { formatMoney } from '../money.js';
 import { isEncrypted } from '../store.js';
 import { cloudEngine } from '../standalone.js';
+import { lineChart } from '../charts.js';
 
 const KEEP = 'fh-ai-chat';
 const C = { history: [], messages: [], proposals: [], asked: [], busy: false, error: '', draft: '', keys: null, server: null, loaded: false, provider: '',
@@ -55,6 +58,19 @@ function deleteChat(id) {
   if (C.active === id) Object.assign(C, blank(), { active: '', error: '' });
   keep();
 }
+
+function removeChatWithUndo(id) {
+  saveActive();
+  const i = C.chats.findIndex((x) => x.id === id);
+  const c = C.chats[i];
+  if (!c) return;
+  deleteChat(id);
+  ctx.render();
+  ctx.toast('Chat deleted', 'Undo', () => { C.chats.splice(Math.max(0, i), 0, c); keep(); ctx.render(); });
+}
+const FOLD = 'fh-ai-list-folded';
+const foldedList = () => { try { return localStorage.getItem(FOLD) === '1'; } catch { return false; } };
+const foldList = (on) => { try { localStorage.setItem(FOLD, on ? '1' : '0'); } catch { /* private mode */ } };
 
 function load() {
   if (C.loaded) return;
@@ -187,7 +203,7 @@ function paintLive() {
 }
 function liveHTML() {
   const st = C.live?.steps || [];
-  return `${st.length ? `<ul class="coach-steps-live">${st.map((x, i) => `<li class="${i === st.length - 1 && !C.live.text ? 'now' : 'done'}">${esc(x)}</li>`).join('')}</ul>` : ''}${C.live?.text ? `<div class="coach-msg coach">${mdLite(C.live.text)}</div>` : ''}<div class="coach-msg coach thinking"><span class="coach-typing"><i></i><i></i><i></i></span></div>`;
+  return `<div class="coach-row"><span class="coach-ava thinking" aria-hidden="true">✦</span><div class="coach-turn">${st.length ? `<ul class="coach-steps-live">${st.map((x, i) => `<li class="${i === st.length - 1 && !C.live.text ? 'now' : 'done'}">${esc(x)}</li>`).join('')}</ul>` : ''}${C.live?.text ? `<div class="coach-msg coach">${mdLite(C.live.text)}</div>` : '<div class="coach-msg coach coach-skel" aria-label="Thinking"><i></i><i></i><i></i></div>'}</div></div>`;
 }
 
 async function ask(text, label = '') {
@@ -208,7 +224,8 @@ async function ask(text, label = '') {
   if (!pick.model) { C.error = 'Choose a model first: tap the 🧠 button at the top, then type the model name.'; ctx.render(); return; }
   C.provider = p.provider;
   const price = p.provider === 'other' ? AI.otherPrice(ctx.state) : null;
-  C.messages.push({ who: 'you', text: label || q, sent: q, h0: C.history.length });
+  C.messages.push({ who: 'you', text: label || q, sent: q, h0: C.history.length, at: Date.now() });
+  follow = true;
   if (!C.title) C.title = (label || q).slice(0, 60);
   C.busy = true;
   C.live = { steps: [], text: '' };
@@ -224,7 +241,7 @@ async function ask(text, label = '') {
     C.pendingNote = '';
     const used = { ms: r.ms, usage: r.usage, cost: r.cost, exact: !!r.exact, priced: !!price, model: r.model, auto: p.model === AI.AUTO ? pick.why : '' };
     const turn = C.messages.length;
-    C.messages.push({ who: 'coach', text: r.text || '(no answer)', used, cards: r.cards, replies: r.replies, unchecked: r.unchecked, steps: C.live.steps, fresh: true });
+    C.messages.push({ who: 'coach', text: r.text || '(no answer)', used, cards: r.cards, replies: r.replies, unchecked: r.unchecked, steps: C.live.steps, fresh: true, at: Date.now() });
     for (const x of r.proposals) x.turn = turn;
     AI.recordSpend(ctx.state.meta, today().slice(0, 7), r.model, r.cost);
     C.cost = (C.cost || 0) + (r.cost || 0);
@@ -277,7 +294,19 @@ async function runAuto() {
   } catch { /* tried once; next week again */ }
   autoRunning = false;
 }
-const scrollChat = () => setTimeout(() => { const el = document.getElementById('coach-log'); if (el) el.scrollTop = el.scrollHeight; }, 0);
+const nearBottom = (el) => el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+let follow = true;
+const scrollChat = (force = false) => setTimeout(() => {
+  const el = document.getElementById('coach-log');
+  if (!el) return;
+  if (force || follow) { el.scrollTo({ top: el.scrollHeight, behavior: force ? 'auto' : 'smooth' }); follow = true; }
+  else document.getElementById('coach-down')?.removeAttribute('hidden');
+}, 0);
+// A small sound and a tap on phones for good moments (only with Settings → Extras → Tactile sounds on).
+function cheer() {
+  try { sound.income(ctx.state); } catch { /* no audio */ }
+  if (ctx.state.settings.sound !== false) try { navigator.vibrate?.(18); } catch { /* none */ }
+}
 
 // ---------- Drawing ----------
 
@@ -340,11 +369,15 @@ function catRecords(month, catId) {
 export function cardHTML(c, key = '') {
   let d;
   try { d = AI.cardData(ctx.state, c, today()); } catch { return ''; }
-  const title = (t) => `<p class="coach-card-h">${esc(c.title || t)}</p>`;
+  const ICON = { month: '📅', categories: '🧺', trend: '📈', records: '🧾', goals: '🎯', plan: '🧭' };
+  const title = (t) => `<p class="coach-card-h"><span class="coach-card-ic" aria-hidden="true">${ICON[c.kind] || '✦'}</span>${esc(c.title || t)}</p>`;
   const src = (t) => `<p class="coach-card-src">From your records${t ? ` · ${t}` : ''}</p>`;
   if (c.kind === 'month') {
-    const tile = (lbl, v, cls = '') => `<div class="coach-tile"><span>${lbl}</span><b class="${cls}">${v}</b></div>`;
-    return `<div class="coach-card" data-testid="coach-card">${title(monthName(d.month))}<div class="coach-tiles">${tile('Income', esc(fm(d.income)), 'income')}${tile('Spent', esc(fm(d.spent)))}${tile('Kept', esc(fm(d.kept)), d.kept >= 0 ? 'income' : 'expense')}${tile('Savings rate', d.rate == null ? '—' : `${Math.round(d.rate * 100)}%`)}</div>${src()}</div>`;
+    // Income and Spent open their records right here.
+    const tile = (lbl, v, cls = '', open = '') => (open ? `<button type="button" class="coach-tile" data-act="coach-expand" data-k="${esc(`${key}:${open}`)}" aria-expanded="${C.expand === `${key}:${open}`}"><span>${lbl} ›</span><b class="${cls}">${v}</b></button>` : `<div class="coach-tile"><span>${lbl}</span><b class="${cls}">${v}</b></div>`);
+    const openType = C.expand === `${key}:income` ? 'income' : C.expand === `${key}:expense` ? 'expense' : '';
+    const recs = openType ? ctx.state.tx.filter((t) => t.date?.startsWith(d.month) && t.type === openType).sort((a, b) => b.amount - a.amount).slice(0, 12).map((t) => t.id) : [];
+    return `<div class="coach-card" data-testid="coach-card">${title(monthName(d.month))}<div class="coach-tiles">${tile('Income', esc(fm(d.income)), 'income', 'income')}${tile('Spent', esc(fm(d.spent)), '', 'expense')}${tile('Kept', esc(fm(d.kept)), d.kept >= 0 ? 'income' : 'expense')}${tile('Savings rate', d.rate == null ? '—' : `${Math.round(d.rate * 100)}%`)}</div>${recs.length ? `<p class="coach-card-sub">Biggest ${openType === 'income' ? 'income' : 'spending'} this month</p><div class="coach-recs">${recordRows(recs)}</div>` : ''}${src('tap Income or Spent for the records')}</div>`;
   }
   if (c.kind === 'categories') {
     const max = Math.max(1, ...d.rows.map((r) => r.value));
@@ -352,14 +385,19 @@ export function cardHTML(c, key = '') {
       <div class="coach-bars">${d.rows.length ? '' : '<p class="muted small">No spending recorded in this month.</p>'}${d.rows.map((r) => {
         const k = `${key}:${r.id}`;
         const recs = C.expand === k ? catRecords(d.month, r.id) : null;
-        return `<button type="button" class="coach-bar-row" data-act="coach-expand" data-k="${esc(k)}" aria-expanded="${!!recs}"><span class="coach-bar-l">${esc(r.name)}</span><span class="coach-bar-t"><i style="width:${Math.max(2, (r.value / max) * 100)}%" class="${r.budget && r.value > r.budget ? 'over' : ''}"></i></span><b>${esc(fm(r.value))}</b><small>${pct(r.value, d.total)}%${r.budget ? ` · budget ${esc(fm(r.budget))}` : ''}</small></button>${recs ? `<div class="coach-recs">${recordRows(recs)}</div>` : ''}`;
+        return `<button type="button" class="coach-bar-row" data-act="coach-expand" data-k="${esc(k)}" aria-expanded="${!!recs}"><span class="coach-bar-l">${esc(r.name)}</span><span class="coach-bar-t"><i style="--w:${Math.max(2, (r.value / max) * 100)}%" class="${r.budget && r.value > r.budget ? 'over' : ''}"></i></span><b>${esc(fm(r.value))}</b><small>${pct(r.value, d.total)}%${r.budget ? ` · budget ${esc(fm(r.budget))}` : ''}</small></button>${recs ? `<div class="coach-recs">${recordRows(recs)}</div>` : ''}`;
       }).join('')}</div>${src(`${esc(fm(d.total))} in all${d.more ? `, ${d.more} smaller categories not shown` : ''} · tap a row for its records`)}</div>`;
   }
   if (c.kind === 'trend') {
-    const max = Math.max(1, ...d.points.flatMap((x) => [x.income, x.spent]));
-    return `<div class="coach-card" data-testid="coach-card">${title(`Income and spending · last ${d.points.length} months`)}
-      <div class="coach-trend">${d.points.map((x) => `<div class="coach-trend-col" title="${esc(monthName(x.month))}: income ${esc(fm(x.income))}, spent ${esc(fm(x.spent))}"><div class="coach-trend-bars"><i class="in" style="height:${(x.income / max) * 100}%"></i><i class="out" style="height:${(x.spent / max) * 100}%"></i></div><span>${esc(monthName(x.month).slice(0, 3))}</span></div>`).join('')}</div>
-      <p class="coach-legend"><i class="in"></i> Income <i class="out"></i> Spent</p>${src('hover a month for its numbers')}</div>`;
+    // The app's own smooth line (hover guide), one for spending and one for income.
+    const pts = (f) => d.points.map((x) => ({ date: `${x.month}-01`, label: monthName(x.month).slice(0, 3), value: f(x) }));
+    const avgIn = Math.round(d.points.reduce((a, x) => a + x.income, 0) / d.points.length);
+    const avgOut = Math.round(d.points.reduce((a, x) => a + x.spent, 0) / d.points.length);
+    return `<div class="coach-card coach-card-wide" data-testid="coach-card">${title(`Income and spending · last ${d.points.length} months`)}
+      <div class="coach-trend-stats"><span><i class="out"></i> Spent, average <b>${esc(fm(avgOut))}</b></span><span><i class="in"></i> Income, average <b>${esc(fm(avgIn))}</b></span></div>
+      <div class="coach-line">${lineChart(pts((x) => x.spent), (v) => fm(v), { label: 'Spending by month', width: 620, height: 150 })}</div>
+      <div class="coach-line in">${lineChart(pts((x) => x.income), (v) => fm(v), { label: 'Income by month', color: 'var(--income)', width: 620, height: 110 })}</div>
+      ${src('hover the lines for each month')}</div>`;
   }
   if (c.kind === 'records') {
     return `<div class="coach-card" data-testid="coach-card">${title(c.text ? `Records: "${c.text}"` : c.category ? `Records: ${c.category}` : 'Records')}<div class="coach-recs">${recordRows(d.ids) || '<p class="muted small">None found.</p>'}</div>${src(`${d.count} record${d.count === 1 ? '' : 's'}${d.count > d.ids.length ? `, newest ${d.ids.length} shown` : ''} · tap one to open it`)}</div>`;
@@ -379,6 +417,13 @@ function plansHTML(inCard = false) {
   const t = today();
   return `<div class="${inCard ? 'coach-card' : 'coach-plans'}" data-testid="coach-plans">${inCard ? '' : '<h3 class="coach-sec-h">Your plans</h3>'}${plans.map((p) => {
     const done = p.steps.filter((x) => x.done).length;
+    const ring = `<span class="coach-ring" style="--p:${Math.round((done / p.steps.length) * 100)}" aria-label="${done} of ${p.steps.length} done"><b>${done}/${p.steps.length}</b></span>`;
+    const next = p.steps.find((x) => !x.done);
+    if (!inCard) {
+      return `<details class="coach-plan coach-plan-ring"><summary>${ring}<span class="coach-plan-t"><b>${esc(p.title)}</b><small>${next ? `Next: ${esc(next.text)}${next.due ? ` · ${esc(dayLabel(next.due))}` : ''}` : 'All done'}</small></span></summary>
+        <ul class="coach-plan-steps">${p.steps.map((st) => `<li class="${st.done ? 'done' : st.due && st.due < t ? 'late' : ''}"><label><input type="checkbox" data-coach-step="${esc(p.id)}|${esc(st.id)}" ${st.done ? 'checked' : ''}> <span>${esc(st.text)}</span>${st.due ? `<small>${st.done ? '' : st.due < t ? 'late · ' : ''}${esc(dayLabel(st.due))}</small>` : ''}</label></li>`).join('')}</ul>
+        <button type="button" class="linkish coach-plan-del" data-act="coach-plan-del" data-id="${esc(p.id)}">Delete plan</button></details>`;
+    }
     return `<div class="coach-plan"><div class="coach-plan-h"><b>${esc(p.title)}</b><small>${done} of ${p.steps.length} done</small><button type="button" class="coach-plan-x" data-act="coach-plan-del" data-id="${esc(p.id)}" aria-label="Delete this plan" title="Delete plan">✕</button></div>
       <ul class="coach-plan-steps">${p.steps.map((st) => `<li class="${st.done ? 'done' : st.due && st.due < t ? 'late' : ''}"><label><input type="checkbox" data-coach-step="${esc(p.id)}|${esc(st.id)}" ${st.done ? 'checked' : ''}> <span>${esc(st.text)}</span>${st.due ? `<small>${st.done ? '' : st.due < t ? 'late · ' : ''}${esc(dayLabel(st.due))}</small>` : ''}</label></li>`).join('')}</ul></div>`;
   }).join('')}</div>`;
@@ -402,7 +447,8 @@ function openMemory() {
 // ---------- One message ----------
 
 function messageHTML(m, i, last) {
-  if (m.who === 'you') return `<div class="coach-msg you"><p>${esc(m.text)}</p></div>`;
+  const when = m.at ? new Date(m.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+  if (m.who === 'you') return `<div class="coach-msg you"${when ? ` title="${esc(when)}"` : ''}><p>${esc(m.text)}</p></div>`;
   const long = m.text.length > 1100 && !m.open;
   const cards = (m.cards || []).map((c, k) => cardHTML(c, `${i}.${k}`)).join('');
   const props = C.proposals.filter((x) => x.turn === i);
@@ -413,13 +459,13 @@ function messageHTML(m, i, last) {
       ${last && !C.busy ? `<button type="button" class="coach-act" data-act="coach-retry" data-i="${i}" title="Try again" aria-label="Try again" data-testid="coach-retry">↻</button>` : ''}
       <button type="button" class="coach-act${m.rate === 1 ? ' on' : ''}" data-act="coach-rate" data-i="${i}" data-v="1" title="Helpful" aria-label="Helpful">👍</button>
       <button type="button" class="coach-act${m.rate === -1 ? ' on' : ''}" data-act="coach-rate" data-i="${i}" data-v="-1" title="Not helpful" aria-label="Not helpful">👎</button>
-      ${m.used ? usedLine(m.used) : ''}</div>`;
+      ${m.used ? `<span class="coach-info" tabindex="0" aria-label="Details: time, tokens, cost, model" title="${esc(AI.usd(m.used.cost || 0))}${when ? ` · ${esc(when)}` : ''}">ⓘ<span class="coach-info-pop">${usedLine(m.used)}</span></span>` : ''}</div>`;
   const steps = m.steps?.length ? `<details class="coach-did"><summary>${m.steps.length} step${m.steps.length === 1 ? '' : 's'}: ${esc(m.steps.slice(0, 3).join(' · '))}${m.steps.length > 3 ? '…' : ''}</summary><ul>${m.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>` : '';
-  return `<div class="coach-turn${m.fresh ? ' fresh' : ''}">${steps}
+  return `<div class="coach-row"><span class="coach-ava" aria-hidden="true">✦</span><div class="coach-turn${m.fresh ? ' fresh' : ''}">${steps}
     <div class="coach-msg coach${long ? ' long' : ''}">${mdLite(m.text)}${long ? `<button type="button" class="coach-more" data-act="coach-open-msg" data-i="${i}">Show all</button>` : ''}</div>
     ${warn}${cards ? `<div class="coach-cards">${cards}</div>` : ''}
     ${props.length ? `<div class="coach-pblock" data-testid="coach-proposals"><h3 class="coach-sec-h">Waiting for your OK <span class="coach-count">${props.length}</span></h3><ul class="coach-list">${props.map(proposalHTML).join('')}</ul>${props.length > 1 ? `<div class="btns"><button type="button" class="btn sm" data-act="coach-accept-all" data-turn="${i}">Accept all</button><button type="button" class="btn sm" data-act="coach-reject-all" data-turn="${i}">Reject all</button></div>` : ''}</div>` : ''}
-    ${acts}${replies}</div>`;
+    ${acts}${replies}</div></div>`;
 }
 
 function questionsNow() {
@@ -632,8 +678,21 @@ function greeting() {
 function startCard(x) {
   return `<button type="button" class="coach-start" data-act="coach-starter" data-text="${esc(x.prompt)}" data-label="${esc(x.title)}">
     <span class="coach-start-ic" aria-hidden="true">${x.icon}</span>
-    <span class="coach-start-b"><b>${esc(x.title)}${x.guided ? ' <span class="coach-guided">Guided</span>' : ''}</b><span>${esc(x.sub)}</span></span>
+    <span class="coach-start-b"><b>${esc(x.title)}${x.guided ? ' <i class="coach-guided" title="Guided: it asks you a few questions first" aria-label="Guided"></i>' : ''}</b><span>${esc(x.sub)}</span></span>
   </button>`;
+}
+
+// Under the greeting: one line on the month and three live numbers.
+function pulseHTML() {
+  if (!ctx.state.tx.length) return '';
+  const t = today();
+  let v = null, sf = null, m = null;
+  try { v = verdict(ctx.state, t); } catch { v = null; }
+  try { sf = safeToSpend(ctx.state, t); } catch { sf = null; }
+  try { m = M.monthSummary(ctx.state, t.slice(0, 7)); } catch { m = null; }
+  const tile = (lbl, val, cls = '') => `<div class="coach-pulse-t"><span>${lbl}</span><b class="${cls}">${val}</b></div>`;
+  return `<p class="coach-verdict tone-${esc(v?.tone || 'calm')}">${esc(v?.title || '')}${v?.sub ? ` <span>· ${esc(v.sub)}</span>` : ''}</p>
+    <div class="coach-pulse">${sf ? tile('Safe to spend today', esc(fm(Math.max(0, sf.leftToday ?? sf.perDay ?? 0)))) : ''}${m ? tile('Spent this month', esc(fm(m.expense))) : ''}${m ? tile('Savings rate', m.savingsRate == null ? '—' : `${Math.round(m.savingsRate * 100)}%`, m.savingsRate > 0.2 ? 'income' : '') : ''}</div>`;
 }
 
 // "Needs attention": the app's own "Do this next" steps, each one a chat with the coach.
@@ -657,6 +716,7 @@ function welcomeHTML(ready, qs) {
   return `<div class="coach-welcome">
     <div class="coach-spark" aria-hidden="true">✦</div>
     <h2>${greeting()}. What shall we work on?</h2>
+    ${pulseHTML()}
     ${connect}
     ${plansHTML() ? `<div class="coach-sec">${plansHTML()}</div>` : ''}
     ${attentionHTML()}
@@ -686,21 +746,44 @@ function dayGroup(d) {
   return 'Earlier';
 }
 
+const plain = (t) => String(t || '').replace(/[#*`|>_-]+/g, ' ').replace(/\s+/g, ' ').trim();
+const shortDate = (d) => { try { return new Date(`${d}T12:00:00Z`).toLocaleString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }); } catch { return d; } };
+function chatIcon(c) {
+  if (c.auto) return '🧭';
+  if ((c.proposals || []).length) return '✍️';
+  if ((c.messages || []).some((m) => m.cards?.length)) return '📊';
+  return '💬';
+}
+function chatItem(c) {
+  const last = [...(c.messages || [])].reverse().find((m) => m.who === 'coach');
+  const cost = c.cost ? (c.cost < 0.01 ? '< $0.01' : AI.usd(c.cost)) : '';
+  return `<div class="coach-item${c.id === C.active ? ' on' : ''}${c.pinned ? ' pinned' : ''}" data-chat="${esc(c.id)}">
+      <span class="coach-item-ic" aria-hidden="true">${chatIcon(c)}</span>
+      <button type="button" class="coach-item-b" data-act="coach-open-chat" data-id="${esc(c.id)}" title="Double-click to rename">
+        <span class="coach-item-top"><b>${c.unread ? '<i class="coach-unread" aria-label="New"></i>' : ''}${esc(c.title || 'Chat')}</b><small>${esc(c.at === today() ? '' : shortDate(c.at || today()))}</small></span>
+        <span class="coach-item-sub">${esc(plain(last?.text).slice(0, 70) || 'No answer yet')}</span>
+        ${cost ? `<span class="coach-item-cost">${esc(cost)}</span>` : ''}</button>
+      <span class="coach-item-tools"><button type="button" class="coach-item-pin" data-act="coach-pin-chat" data-id="${esc(c.id)}" aria-label="${c.pinned ? 'Unpin' : 'Pin'} this chat" title="${c.pinned ? 'Unpin' : 'Pin'}">${c.pinned ? '★' : '☆'}</button><button type="button" class="coach-item-x" data-act="coach-del-chat" data-id="${esc(c.id)}" aria-label="Delete this chat" title="Delete">✕</button></span></div>`;
+}
 function chatListHTML() {
   saveActive();
+  const q = (C.search || '').trim().toLowerCase();
+  const hit = (c) => !q || (c.title || '').toLowerCase().includes(q) || (c.messages || []).some((m) => String(m.text || '').toLowerCase().includes(q));
+  const list = C.chats.filter(hit);
   const groups = {};
-  for (const c of C.chats) (groups[dayGroup(c.at || today())] ||= []).push(c);
-  const items = ['Today', 'Yesterday', 'Earlier'].filter((g) => groups[g]).map((g) => `<p class="coach-group">${g}</p>${groups[g].map((c) => `<div class="coach-item${c.id === C.active ? ' on' : ''}">
-      <button type="button" class="coach-item-b" data-act="coach-open-chat" data-id="${esc(c.id)}"><b>${c.unread ? '<i class="coach-unread" aria-label="New"></i>' : ''}${c.auto ? '🧭 ' : ''}${esc(c.title || 'Chat')}</b><span>${c.cost ? (c.cost < 0.01 ? '< $0.01' : esc(AI.usd(c.cost))) : `${(c.messages || []).filter((m) => m.who === 'you').length} question${(c.messages || []).filter((m) => m.who === 'you').length === 1 ? '' : 's'}`}</span></button>
-      <button type="button" class="coach-item-x" data-act="coach-del-chat" data-id="${esc(c.id)}" aria-label="Delete this chat" title="Delete">✕</button></div>`).join('')}`).join('');
+  for (const c of list) (groups[c.pinned ? 'Pinned' : dayGroup(c.at || today())] ||= []).push(c);
+  const items = ['Pinned', 'Today', 'Yesterday', 'Earlier'].filter((g) => groups[g]).map((g) => `<p class="coach-group">${g}</p>${groups[g].map(chatItem).join('')}`).join('');
   const m = AI.spendIn(ctx.state, today().slice(0, 7));
+  const empty = q ? '<p class="muted small coach-noresult">No chat matches.</p>' : C.active || C.messages.length ? '' : '<p class="coach-group">Today</p><div class="coach-item on"><span class="coach-item-ic" aria-hidden="true">💬</span><span class="coach-item-b"><span class="coach-item-top"><b>New chat</b></span><span class="coach-item-sub">Ask anything</span></span></div>';
   return `<aside class="coach-chats${C.showList ? ' open' : ''}" aria-label="Your chats">
-    <button type="button" class="btn primary coach-new" data-act="coach-new" data-testid="coach-new">＋ New chat</button>
-    <div class="coach-items">${items || (C.active || C.messages.length ? '' : '<p class="coach-group">Today</p><div class="coach-item on"><span class="coach-item-b"><b>New chat</b><span>Ask anything</span></span></div>')}</div>
+    <div class="coach-chats-top"><button type="button" class="btn primary coach-new" data-act="coach-new" data-testid="coach-new">＋ New chat</button><button type="button" class="icon-btn coach-fold" data-act="coach-fold" aria-label="Hide the chat list" title="Hide the list">«</button></div>
+    ${C.chats.length > 3 ? `<input type="search" class="coach-search" id="coach-search" placeholder="Search chats" value="${esc(C.search || '')}" aria-label="Search chats" data-testid="coach-search">` : ''}
+    <div class="coach-items">${items || empty}</div>
     <div class="coach-spendbox"><p class="coach-group" style="margin:0 0 4px">${esc(AI.PROVIDERS[prefs().provider].label)}</p>
       <p class="small" style="margin:0">This month: <b>${esc(AI.usd(m.usd))}</b> · ${m.n} question${m.n === 1 ? '' : 's'}</p></div>
     <div class="coach-side-btns"><button type="button" class="btn sm" data-act="coach-memory" data-testid="coach-memory">🧠 Memory${AI.coachNotes(ctx.state).length ? ` · ${AI.coachNotes(ctx.state).length}` : ''}</button><button type="button" class="btn sm coach-settings-btn" data-act="coach-settings" data-testid="coach-settings">⚙ Settings</button></div>
-  </aside>`;
+  </aside>
+  <div class="coach-rail" aria-label="Chats"><button type="button" class="icon-btn" data-act="coach-fold" aria-label="Show the chat list" title="Show the list">»</button><button type="button" class="icon-btn" data-act="coach-new" aria-label="New chat" title="New chat">＋</button></div>`;
 }
 
 function view() {
@@ -720,7 +803,7 @@ function view() {
   const log = inChat
     ? `${C.showQs && qs.length ? `<div class="coach-sec">${questionsHTML(qs, ready)}</div>` : ''}${C.messages.map((m, i) => messageHTML(m, i, i === C.messages.length - 1)).join('')}${C.busy ? `<div id="coach-live">${liveHTML()}</div>` : ''}${proposals}`
     : welcomeHTML(ready, qs) + proposals;
-  return `<div class="coach-app">
+  return `<div class="coach-app${foldedList() ? ' folded' : ''}">
     ${chatListHTML()}
     <section class="coach-main" data-testid="coach-chat">
       <header class="coach-bar">
@@ -729,13 +812,15 @@ function view() {
         <div class="coach-bar-r">${qsBtn}${modelBtn}<button type="button" class="icon-btn" data-act="coach-new" aria-label="New chat" title="New chat">＋</button></div>
       </header>
       <div class="coach-log" id="coach-log" aria-live="polite"><div class="coach-inner">${log}</div></div>
+      <button type="button" class="coach-down" id="coach-down" data-act="coach-down" hidden>↓ New answer</button>
       <div class="coach-compose">
         ${C.error ? `<p class="coach-err" role="alert" data-testid="coach-error">${esc(C.error)}</p>` : ''}
         <form class="coach-form" data-coach-form>
           <textarea id="coach-input" rows="1" placeholder="${inChat ? 'Reply to your coach…' : 'Ask about your money, or tell me what to change…'}" data-testid="coach-input" ${C.busy ? 'disabled' : ''}>${esc(C.draft)}</textarea>
-          <button type="submit" class="btn primary coach-send" ${C.busy ? 'disabled' : ''} data-testid="coach-send" aria-label="Send">➤</button>
+          <button type="submit" class="btn primary coach-send${C.busy ? ' busy' : ''}" ${C.busy ? 'disabled' : ''} data-testid="coach-send" aria-label="Send">➤</button>
         </form>
-        <p class="coach-foot">${ctx.DEMO ? 'Preview: example answers · ' : ''}It changes nothing until you tap Accept · Enter to send, Shift+Enter for a new line</p>
+        <p class="coach-count-chars" id="coach-chars" hidden></p>
+        <p class="coach-foot">${ctx.DEMO ? 'Preview: example answers · ' : ''}It changes nothing until you tap Accept · Enter to send · Shift+Enter new line · ↑ picks a suggested reply</p>
       </div>
     </section>
   </div>`;
@@ -802,9 +887,12 @@ export function onClick(act, el) {
   if (act === 'coach-starter') { if (C.messages.length && !el.closest('.coach-msg')) newChat(); ask(el.dataset.text, el.dataset.label || ''); return true; }
   if (act === 'coach-new') { newChat(); ctx.render(); setTimeout(() => document.getElementById('coach-input')?.focus(), 0); return true; }
   if (act === 'coach-open-chat') { openChat(el.dataset.id); const c = C.chats.find((x) => x.id === el.dataset.id); if (c?.unread) { c.unread = false; keep(); paintNav(); } ctx.render(); scrollChat(); return true; }
-  if (act === 'coach-del-chat') { deleteChat(el.dataset.id); ctx.render(); ctx.toast('Chat deleted'); return true; }
+  if (act === 'coach-del-chat') { removeChatWithUndo(el.dataset.id); return true; }
   if (act === 'coach-settings') { openSetup(); return true; }
   if (act === 'coach-memory') { openMemory(); return true; }
+  if (act === 'coach-down') { scrollChat(true); el.hidden = true; return true; }
+  if (act === 'coach-fold') { foldList(!foldedList()); ctx.render(); return true; }
+  if (act === 'coach-pin-chat') { saveActive(); const c = C.chats.find((x) => x.id === el.dataset.id); if (c) { c.pinned = !c.pinned; keep(); ctx.render(); } return true; }
   if (act === 'coach-note-del') { AI.forgetNote(ctx.state, el.dataset.id); ctx.commit(); openMemory(); ctx.toast('Forgotten', 'Undo', ctx.undo); return true; }
   if (act === 'coach-plan-del') { AI.removePlan(ctx.state, el.dataset.id); ctx.commit(); ctx.toast('Plan deleted', 'Undo', ctx.undo); return true; }
   if (act === 'coach-reply') { ask(el.dataset.text); return true; }
@@ -867,7 +955,7 @@ export function onClick(act, el) {
     const text = applyOne(p);
     keep();
     ctx.commit();
-    if (text) { ctx.toast(text, 'Undo', ctx.undo); tellModel(`(Owner accepted: ${p.title}.)`); }
+    if (text) { cheer(); ctx.toast(text, 'Undo', ctx.undo); tellModel(`(Owner accepted: ${p.title}.)`); }
     return true;
   }
   if (act === 'coach-accept-all') {
@@ -895,6 +983,7 @@ export function onClick(act, el) {
     const q = questionsNow().find((x) => x.id === el.dataset.q);
     if (!q) return true;
     C.draft = `About record ${q.txIds.join(' and ')} (${q.text}): `;
+    follow = true;
     ctx.render();
     setTimeout(() => { const i = document.getElementById('coach-input'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 0);
     return true;
@@ -927,7 +1016,7 @@ export function onChange(el) {
       const done = AI.coachPlans(ctx.state).find((x) => x.id === pid)?.doneAt;
       tellModel(`(Owner ${el.checked ? 'did' : 'un-ticked'} a plan step: ${AI.coachPlans(ctx.state).find((x) => x.id === pid)?.steps.find((x) => x.id === sid)?.text}.)`);
       ctx.commit();
-      if (el.checked) ctx.toast(done ? '🎉 Plan done!' : 'Step done ✓');
+      if (el.checked) { cheer(); ctx.toast(done ? '🎉 Plan done!' : 'Step done ✓'); }
     }
     return true;
   }
@@ -953,6 +1042,13 @@ export function paintNav() {
   if (b) { b.textContent = due ? String(due) : ''; b.className = `nb${due ? ' on gold' : ''}`; }
 }
 
+// The message box grows with what you type (CSS field-sizing where supported, this elsewhere).
+function grow(t) {
+  if (!t || CSS?.supports?.('field-sizing', 'content')) return;
+  t.style.height = 'auto';
+  t.style.height = `${Math.min(180, t.scrollHeight)}px`;
+}
+
 let started = false;
 export function init() {
   if (started || typeof document === 'undefined') return;
@@ -963,12 +1059,78 @@ export function init() {
     e.preventDefault();
     ask(document.getElementById('coach-input')?.value || '');
   });
+  // ↑ from an empty box goes to the reply buttons; ←/→ move between them.
+  document.addEventListener('keydown', (e) => {
+    const rs = [...document.querySelectorAll('.coach-reply')];
+    if (e.target?.id === 'coach-input' && e.key === 'ArrowUp' && !e.target.value && rs.length) { e.preventDefault(); rs[0].focus(); return; }
+    if (e.target?.classList?.contains('coach-reply')) {
+      const i = rs.indexOf(e.target);
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); (rs[i + 1] || document.getElementById('coach-input'))?.focus(); }
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); (rs[i - 1] || rs[0]).focus(); }
+      if (e.key === 'Escape') document.getElementById('coach-input')?.focus();
+    }
+  });
   document.addEventListener('keydown', (e) => {
     if (e.target?.id !== 'coach-input' || e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
     e.preventDefault();
     e.target.closest('form')?.requestSubmit();
   });
-  document.addEventListener('input', (e) => { if (e.target?.id === 'coach-input') C.draft = e.target.value; });
+  document.addEventListener('input', (e) => {
+    if (e.target?.id === 'coach-input') {
+      C.draft = e.target.value;
+      grow(e.target);
+      const n = e.target.value.length;
+      const c = document.getElementById('coach-chars');
+      if (c) { c.hidden = n < 300; c.textContent = `${n} characters`; }
+    }
+    if (e.target?.id === 'coach-search') {
+      C.search = e.target.value;
+      const pos = e.target.selectionStart;
+      ctx.render();
+      const s2 = document.getElementById('coach-search');
+      if (s2) { s2.focus(); s2.setSelectionRange(pos, pos); }
+    }
+  });
+  // Follow new text only while you're at the bottom.
+  document.addEventListener('scroll', (e) => {
+    if (e.target?.id !== 'coach-log') return;
+    follow = nearBottom(e.target);
+    if (follow) document.getElementById('coach-down')?.setAttribute('hidden', '');
+  }, true);
+  // Double-click a chat to rename it.
+  document.addEventListener('dblclick', (e) => {
+    const b = e.target.closest?.('.coach-item-b[data-id]');
+    if (!b) return;
+    const c = C.chats.find((x) => x.id === b.dataset.id);
+    if (!c) return;
+    const input = document.createElement('input');
+    input.className = 'coach-rename';
+    input.value = c.title || '';
+    input.setAttribute('aria-label', 'Chat name');
+    b.replaceWith(input);
+    input.focus();
+    input.select();
+    const done = (save) => { if (save && input.value.trim()) { c.title = input.value.trim().slice(0, 60); if (c.id === C.active) C.title = c.title; keep(); } ctx.render(); };
+    input.addEventListener('keydown', (k) => { if (k.key === 'Enter') done(true); if (k.key === 'Escape') done(false); });
+    input.addEventListener('blur', () => done(true));
+  });
+  // Swipe a chat left on a phone to delete it (Undo in the toast).
+  let sx = 0, sy = 0, item = null;
+  document.addEventListener('touchstart', (e) => { item = e.target.closest?.('.coach-item[data-chat]'); if (item) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; } }, { passive: true });
+  document.addEventListener('touchmove', (e) => {
+    if (!item) return;
+    const dx = e.touches[0].clientX - sx;
+    if (Math.abs(e.touches[0].clientY - sy) > 24) { item.style.transform = ''; item = null; return; }
+    if (dx < 0) item.style.transform = `translateX(${Math.max(dx, -120)}px)`;
+  }, { passive: true });
+  document.addEventListener('touchend', (e) => {
+    if (!item) return;
+    const dx = (e.changedTouches[0]?.clientX || sx) - sx;
+    const id = item.dataset.chat;
+    item.style.transform = '';
+    item = null;
+    if (dx < -90) removeChatWithUndo(id);
+  });
 }
 
 export default { view, onClick, onChange };
