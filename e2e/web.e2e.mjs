@@ -526,6 +526,59 @@ test('Plan → Planned: add a big expense, it is spread over the months', async 
   await context.close();
 });
 
+test('Log table: changing a record to "Move" makes a real move between two accounts', async () => {
+  const { page, errors, context } = await openPage(browser, server.url);
+  await page.goto(`${server.url}#log`);
+  await page.waitForSelector('#app header.top');
+  await page.click('[data-view="table"]').catch(() => {});
+  await page.waitForSelector('#tx-table');
+  const day = (await page.$$eval('[data-day-add]', (b) => b.map((x) => x.dataset.dayAdd))).sort().at(-1);
+  await page.click(`[data-day-add="${day}"]`);
+  await page.waitForSelector(`[data-day-quick="${day}"]:visible`);
+  await page.fill(`[data-day-quick="${day}"]`, '40 e2e to move');
+  await page.press(`[data-day-quick="${day}"]`, 'Enter');
+  const stored = () => page.evaluate(() => JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).tx.find((t) => t.note === 'e2e to move'));
+  await page.waitForFunction(() => JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).tx.some((t) => t.note === 'e2e to move'));
+  const before = await stored();
+  assert.equal(before.type, 'expense');
+  await page.selectOption(`#tx-table tr[data-id="${before.id}"] [data-col="type"]`, 'transfer');
+  await page.waitForFunction((id) => JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).tx.find((t) => t.id === id)?.from, before.id);
+  const after = await stored();
+  // It was left as "Spent" with no account: no balance counted it any more.
+  assert.equal(after.type, 'transfer');
+  assert.equal(after.from, before.account);
+  assert.ok(after.to && after.to !== after.from);
+  assert.equal(after.account, undefined);
+  assert.equal(after.category, undefined);
+  assert.equal(await page.$eval(`#tx-table tr[data-id="${before.id}"] [data-col="type"]`, (el) => el.value), 'transfer');
+  // A move into another currency: a new amount changes what arrives too (same rate).
+  await page.evaluate((d) => {
+    const st = JSON.parse(globalThis.__fhStore.getItem('finance-helper.state'));
+    st.settings.accounts.push({ id: 'e2e-usd', name: 'E2E dollars', kind: 'card', currency: 'USD', start: 0, color: 3 });
+    const to = st.settings.accounts.find((a) => !a.archived && a.id !== 'e2e-usd').id;
+    st.tx.push({ id: 'mv-usd', type: 'transfer', amount: 10000, currency: 'USD', rate: 17.5, base: 175000, toAmount: 175000, from: 'e2e-usd', to, date: d, note: 'e2e dollars home', createdAt: Date.now(), updatedAt: Date.now() });
+    globalThis.__fhStore.setItem('finance-helper.state', JSON.stringify(st));
+  }, day);
+  await page.reload();
+  await page.waitForSelector('#tx-table tr[data-id="mv-usd"]');
+  await page.fill('#tx-table tr[data-id="mv-usd"] [data-col="amount"]', '200');
+  await page.press('#tx-table tr[data-id="mv-usd"] [data-col="amount"]', 'Tab');
+  await page.waitForFunction(() => JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).tx.find((t) => t.id === 'mv-usd')?.amount === 20000);
+  const mv = await page.evaluate(() => JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).tx.find((t) => t.id === 'mv-usd'));
+  assert.deepEqual([mv.amount, mv.toAmount, mv.base], [20000, 350000, 350000]);
+  // The new row with its date cleared: the record still gets a day (one without a day is dropped at the next start).
+  await page.waitForSelector('#tx-table tr[data-draft] [data-col="date"]');
+  await page.fill('#tx-table tr[data-draft] [data-col="date"]', '');
+  await page.fill('#tx-table tr[data-draft] [data-col="amount"]', '12');
+  await page.fill('#tx-table tr[data-draft] [data-col="note"]', 'e2e no date');
+  await page.press('#tx-table tr[data-draft] [data-col="note"]', 'Enter');
+  await page.waitForFunction(() => JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).tx.some((t) => t.note === 'e2e no date'));
+  const nd = await page.evaluate(() => JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).tx.find((t) => t.note === 'e2e no date'));
+  assert.match(nd.date, /^\d{4}-\d{2}-\d{2}$/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('Log table: ＋ on a past day, type a record in its row; drag a record onto another day', async () => {
   const { page, errors, context } = await openPage(browser, server.url);
   await page.goto(`${server.url}#log`);
