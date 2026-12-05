@@ -784,6 +784,12 @@ test('AI coach: off until turned on; asks, proposes a change that waits for Acce
   await page.keyboard.press('Enter');
   await page.waitForSelector('[data-testid="coach-proposal"]');
   assert.match(await page.textContent('[data-testid="coach-chat"]'), /Tap Accept to fix it/);
+  // Under the answer: time, tokens, cost and the model.
+  assert.match(await page.textContent('[data-testid="coach-used"]'), /tokens[\s\S]*\$[\s\S]*Opus 5\.5/);
+  // Pick Auto in the model sheet: a small change goes to the fastest model.
+  await page.click('[data-testid="coach-model-btn"]');
+  await page.click('[data-testid="coach-model-auto"]');
+  await page.waitForFunction(() => /Auto/.test(document.querySelector('[data-testid="coach-model-btn"]').textContent));
   const calls = await page.evaluate(() => globalThis.__aiCalls);
   assert.equal(calls.length, 3);
   assert.equal(calls[0].model, 'claude-opus-5-5');

@@ -215,6 +215,9 @@ Rules that keep three agents from tripping over each other:
   `electron/ai.cjs` (safeStorage, `window.desktop.ai`), web/phone `api/ai.mjs` + `api/_ai.mjs`
   (Vercel env ANTHROPIC_API_KEY / GEMINI_API_KEY). Prefs in `meta.ai` (device-only); the chat
   stays in localStorage (not kept with encryption on). Default model claude-opus-5-5.
+  Models and prices: `MODELS` in js/ai.js (update prices there); "Auto" = `pickAuto` (Fable for big
+  plans, Opus for reviews, Sonnet for questions, Haiku for small edits). Each answer shows time,
+  tokens, cost and model (`usedLine`); spending per month/model in `meta.ai.spend` (device-only).
 - Calculator: math in `js/calc.js` (pure, no eval), floating panel `js/screens/calc.js`
   (position, open state and tape in localStorage: device-only, never synced).
 - End-to-end: `npm run e2e` (`e2e/*.e2e.mjs`, Playwright; on Linux `xvfb-run -a npm run e2e`

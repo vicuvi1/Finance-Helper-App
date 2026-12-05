@@ -18,24 +18,35 @@ import { addDays, addMonths, monthKey } from './dates.js';
 import { buildPrompt } from './aiprompt.js';
 import { evalAmount } from './money.js';
 
+// The models you can pick, with what each is good at for money work and its price per
+// million tokens in US dollars (input / output / cache read / cache write). Claude prices
+// are Anthropic's list prices; Gemini's are approximate (Google changes them often).
+export const MODELS = [
+  { id: 'claude-fable-5-2', provider: 'claude', name: 'Claude Fable 5.2', tag: 'Smartest', tier: 4, effort: 'high',
+    use: 'A big plan from zero (a year of saving, investing, buying a home), rethinking everything when life changed, a deep honest review of your money.',
+    not: 'Small questions: it is slow and costly for them.', speed: 'Slowest', price: { in: 8, out: 40, cacheRead: 0.2, cacheWrite: 10 } },
+  { id: 'claude-opus-5-5', provider: 'claude', name: 'Claude Opus 5.5', tag: 'Recommended', tier: 3, effort: 'high',
+    use: 'How your month or year went, where money leaks, checking records for mistakes, catch-up plans, weekly and monthly reviews.',
+    not: '', speed: 'Quick', price: { in: 4, out: 20, cacheRead: 0.2, cacheWrite: 5 } },
+  { id: 'claude-sonnet-5-5', provider: 'claude', name: 'Claude Sonnet 5.5', tag: 'Good and cheaper', tier: 2, effort: 'medium',
+    use: 'Questions about one category or month, today\'s spending, "can I afford this?", short explanations.',
+    not: 'A whole new long-term plan.', speed: 'Quick', price: { in: 2, out: 10, cacheRead: 0.1, cacheWrite: 2.5 } },
+  { id: 'claude-haiku-5-5', provider: 'claude', name: 'Claude Haiku 5.5', tag: 'Fastest, almost free', tier: 1, effort: 'low',
+    use: 'Tiny jobs: add a record, fix a category or note, "what did I spend today?".',
+    not: 'Planning, reviews, advice. It makes more mistakes.', speed: 'Fastest', price: { in: 0.1, out: 0.5, cacheRead: 0.01, cacheWrite: 0.125 } },
+  { id: 'gemini-2.5-pro', provider: 'gemini', name: 'Gemini 2.5 Pro', tag: 'Smartest Gemini', tier: 3, effort: 'high',
+    use: 'Reviews, plans and checking records for mistakes.', not: 'Tiny jobs: slower and costlier than Flash.', speed: 'Quick', approx: true, price: { in: 1.25, out: 10, cacheRead: 0.31, cacheWrite: 1.25 } },
+  { id: 'gemini-2.5-flash', provider: 'gemini', name: 'Gemini 2.5 Flash', tag: 'Fast and cheap', tier: 1, effort: 'low',
+    use: 'Quick questions and small fixes.', not: 'Long plans and deep reviews.', speed: 'Fastest', approx: true, price: { in: 0.3, out: 2.5, cacheRead: 0.075, cacheWrite: 0.3 } },
+];
+export const AUTO = 'auto';
+export const modelInfo = (id) => MODELS.find((m) => m.id === id) || null;
+export const modelsOf = (provider) => MODELS.filter((m) => m.provider === provider);
+export const modelName = (id) => (id === AUTO ? 'Auto' : modelInfo(id)?.name || String(id || ''));
+
 export const PROVIDERS = {
-  claude: {
-    label: 'Claude (Anthropic)',
-    models: [
-      { id: 'claude-opus-5-5', label: 'Claude Opus 5.5: smartest (recommended)' },
-      { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5: fast, cheaper' },
-      { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5: cheapest' },
-    ],
-    keyHint: 'console.anthropic.com → API keys (the Max plan does not include API use: the API has its own credits)',
-  },
-  gemini: {
-    label: 'Gemini (Google)',
-    models: [
-      { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro' },
-      { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash: cheaper' },
-    ],
-    keyHint: 'aistudio.google.com → Get API key',
-  },
+  claude: { label: 'Claude', by: 'Anthropic', default: 'claude-opus-5-5', keyHint: 'console.anthropic.com → API keys (the Max plan does not include API use: the API has its own credits)' },
+  gemini: { label: 'Gemini', by: 'Google', default: 'gemini-2.5-pro', keyHint: 'aistudio.google.com → Get API key' },
 };
 export const MAX_STEPS = 8; // model calls per question (each tool round is one)
 
@@ -43,9 +54,87 @@ export const MAX_STEPS = 8; // model calls per question (each tool round is one)
 export function aiPrefs(state) {
   const p = { on: false, provider: 'claude', model: '', lastRoundAt: '', ...(state?.meta?.ai || {}) };
   if (!PROVIDERS[p.provider]) p.provider = 'claude';
-  if (!p.model) p.model = PROVIDERS[p.provider].models[0].id;
+  const known = p.model === AUTO || modelsOf(p.provider).some((m) => m.id === p.model) || (p.provider === 'gemini' && /^gemini[a-z0-9.\-]*$/.test(p.model || ''));
+  if (!known) p.model = PROVIDERS[p.provider].default;
   return p;
 }
+
+// ---------- Auto: the right model for each message ----------
+const BIG = /\b(plan|planning|strategy|strategi\w*|roadmap|retire\w*|pension|invest\w*|portfolio|wealth|rich|freedom|mortgage|apartment|house|home loan|car loan|rethink|from zero|from scratch|long[- ]term|\d+[- ]?(year|month)s?|next year|life changed)\b/i;
+const DEEP = /\b(deep|everything|whole|honest review|full review|all my)\b/i;
+const REVIEW = /\b(review|report|month|week|year|how am i doing|how did i|waste|wasting|leak|mistake|mistakes|check|analy[sz]e|why|compare|trend|catch[- ]?up|behind|budget|habits?)\b/i;
+const SMALL = /^(add|log|fix|change|rename|delete|remove|mark|set|move|put|make)\b/i;
+
+/**
+ * Which model Auto uses for this message: { model, effort, why }. Big plans go to the
+ * smartest model, reviews to the strong everyday one, quick questions to the cheaper one,
+ * tiny edits to the fastest.
+ */
+export function pickAuto(provider, text) {
+  const t = String(text || '').trim();
+  const list = modelsOf(provider).sort((a, b) => b.tier - a.tier);
+  const at = (tier) => list.find((m) => m.tier <= tier) || list[list.length - 1];
+  let tier;
+  let why;
+  if ((BIG.test(t) && (DEEP.test(t) || /\bplan\b/i.test(t) || t.length > 140)) || (DEEP.test(t) && REVIEW.test(t) && t.length > 60)) { tier = 4; why = 'a big plan or a deep review'; }
+  else if (REVIEW.test(t) || BIG.test(t) || t.length > 240) { tier = 3; why = 'a review or advice'; }
+  else if (SMALL.test(t) && t.length <= 80 && !/\?/.test(t)) { tier = 1; why = 'a small change'; }
+  else { tier = 2; why = 'a quick question'; }
+  const m = at(tier);
+  return { model: m.id, effort: m.effort, why };
+}
+
+// ---------- What it cost ----------
+/** Tokens from one answer, the same shape for both providers. */
+export function usageOf(provider, json) {
+  if (provider === 'gemini') {
+    const u = json?.usageMetadata || {};
+    const cached = u.cachedContentTokenCount || 0;
+    return { input: Math.max(0, (u.promptTokenCount || 0) - cached), cacheRead: cached, cacheWrite: 0, output: (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0) };
+  }
+  const u = json?.usage || {};
+  return { input: u.input_tokens || 0, cacheRead: u.cache_read_input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0, output: u.output_tokens || 0 };
+}
+export const addUsage = (a, b) => ({ input: a.input + b.input, cacheRead: a.cacheRead + b.cacheRead, cacheWrite: a.cacheWrite + b.cacheWrite, output: a.output + b.output });
+export const ZERO_USAGE = Object.freeze({ input: 0, cacheRead: 0, cacheWrite: 0, output: 0 });
+
+/** US dollars for these tokens on this model (0 when the price is unknown). */
+export function costOf(modelId, u) {
+  const p = modelInfo(modelId)?.price;
+  if (!p || !u) return 0;
+  return (u.input * p.in + u.cacheRead * p.cacheRead + u.cacheWrite * p.cacheWrite + u.output * p.out) / 1e6;
+}
+
+/** "$0.0006", "$0.012", "$0.34": enough digits to see a small cost. */
+export function usd(x) {
+  const v = Number(x) || 0;
+  if (v === 0) return '$0';
+  if (v < 0.001) return `$${v.toFixed(4)}`;
+  if (v < 0.1) return `$${v.toFixed(3)}`;
+  return `$${v.toFixed(2)}`;
+}
+
+/** What one question usually costs on a model (a typical coach question: ~3 steps). */
+export function typicalCost(modelId) {
+  const lo = costOf(modelId, { input: 4000, cacheRead: 20000, cacheWrite: 18000, output: 800 });
+  const hi = costOf(modelId, { input: 12000, cacheRead: 70000, cacheWrite: 25000, output: 4000 });
+  return { lo, hi };
+}
+
+/** Adds one answer to this device's AI spending (meta.ai.spend, by month, last 12 months). */
+export function recordSpend(meta, month, modelId, usdCost) {
+  const ai = (meta.ai = meta.ai || {});
+  const sp = (ai.spend = ai.spend && typeof ai.spend === 'object' ? ai.spend : {});
+  const m = (sp[month] = sp[month] || { usd: 0, n: 0, byModel: {} });
+  m.usd += usdCost;
+  m.n += 1;
+  const b = (m.byModel[modelId] = m.byModel[modelId] || { usd: 0, n: 0 });
+  b.usd += usdCost;
+  b.n += 1;
+  for (const k of Object.keys(sp).sort().slice(0, -12)) delete sp[k];
+  return m;
+}
+export const spendIn = (state, month) => state?.meta?.ai?.spend?.[month] || { usd: 0, n: 0, byModel: {} };
 
 const n = (bani) => { const v = Math.round(Number(bani) || 0) / 100; return Number.isInteger(v) ? String(v) : v.toFixed(2); };
 const toBani = (x) => {
@@ -356,7 +445,7 @@ export function runReadTool(state, name, input = {}, today) {
 // ---------- Providers (request bodies and responses) ----------
 // The page builds the body; the desktop app or the server adds the address and the key.
 
-export function requestBody(provider, { model, system, context, history }) {
+export function requestBody(provider, { model, system, context, history, effort = 'high' }) {
   if (provider === 'gemini') {
     return { systemInstruction: { parts: [{ text: system }, ...(context ? [{ text: context }] : [])] }, contents: [...history], tools: toolDefs('gemini') };
   }
@@ -368,7 +457,7 @@ export function requestBody(provider, { model, system, context, history }) {
     messages: [...history],
     tools: toolDefs('claude'),
     thinking: { type: 'adaptive' },
-    output_config: { effort: 'high' },
+    output_config: { effort },
     // A declined answer is retried on another Claude model (Haiku has no server-side fallback).
     ...(/^claude-haiku/.test(model || '') ? {} : { fallbacks: 'default' }),
   };
@@ -384,13 +473,13 @@ export function readResponse(provider, json) {
     const calls = parts.filter((p) => p.functionCall).map((p, i) => ({ id: `g${i}`, name: p.functionCall.name, input: p.functionCall.args || {} }));
     const text = parts.filter((p) => typeof p.text === 'string' && !p.thought).map((p) => p.text).join('').trim();
     const blocked = cand?.finishReason === 'SAFETY' || json?.promptFeedback?.blockReason;
-    return { text, calls, message: { role: 'model', parts: parts.length ? parts : [{ text: text || '' }] }, stop: blocked ? 'refusal' : calls.length ? 'tool' : cand?.finishReason === 'MAX_TOKENS' ? 'max' : 'end' };
+    return { text, calls, message: { role: 'model', parts: parts.length ? parts : [{ text: text || '' }] }, stop: blocked ? 'refusal' : calls.length ? 'tool' : cand?.finishReason === 'MAX_TOKENS' ? 'max' : 'end', usage: usageOf('gemini', json), served: json?.modelVersion || '' };
   }
   const content = Array.isArray(json?.content) ? json.content : [];
   const calls = content.filter((b) => b.type === 'tool_use').map((b) => ({ id: b.id, name: b.name, input: b.input || {} }));
   const text = content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
   const stop = json?.stop_reason === 'refusal' ? 'refusal' : json?.stop_reason === 'tool_use' || calls.length ? 'tool' : json?.stop_reason === 'max_tokens' ? 'max' : 'end';
-  return { text, calls, message: { role: 'assistant', content }, stop };
+  return { text, calls, message: { role: 'assistant', content }, stop, usage: usageOf('claude', json), served: json?.model || '' };
 }
 
 export function toolResults(provider, results) {
@@ -403,7 +492,11 @@ export function toolResults(provider, results) {
  * (or throws). Nothing in `state` changes here: proposals and questions come back for the
  * screen to show. Returns { history, text, proposals, questions, stop }.
  */
-export async function runTurn({ state, today, provider, model, history = [], text, send, rateOf, maxSteps = MAX_STEPS }) {
+export async function runTurn({ state, today, provider, model, effort, history = [], text, send, rateOf, maxSteps = MAX_STEPS, now = () => Date.now() }) {
+  const t0 = now();
+  let usage = { ...ZERO_USAGE };
+  let cost = 0;
+  let served = model;
   const h = [...history, userMessage(provider, text)];
   const system = systemPrompt(state, today);
   const context = dataContext(state, today);
@@ -412,7 +505,12 @@ export async function runTurn({ state, today, provider, model, history = [], tex
   const said = [];
   let stop = 'end';
   for (let step = 0; step < maxSteps; step++) {
-    const r = readResponse(provider, await send(requestBody(provider, { model, system, context, history: h })));
+    const r = readResponse(provider, await send(requestBody(provider, { model, system, context, history: h, effort: effort || modelInfo(model)?.effort || 'high' })));
+    // A declined answer may be finished by a fallback model: price each step by the model that answered.
+    const by = modelInfo(r.served) ? r.served : model;
+    if (by !== model) served = by;
+    usage = addUsage(usage, r.usage || ZERO_USAGE);
+    cost += costOf(by, r.usage);
     h.push(r.message);
     if (r.text) said.push(r.text);
     stop = r.stop;
@@ -445,7 +543,7 @@ export async function runTurn({ state, today, provider, model, history = [], tex
   if (stop === 'steps' && !out) out = 'That took too many steps. Ask a narrower question.';
   // A conversation must end on the model's turn for the next question; a cut-off tool round is dropped.
   while (h.length && h.at(-1).role === 'user') h.pop();
-  return { history: h, text: out, proposals, questions, stop };
+  return { history: h, text: out, proposals, questions, stop, usage, cost, ms: now() - t0, model: served };
 }
 
 // ---------- Questions about your records ("Was this real?") ----------

@@ -29,7 +29,7 @@ function load() {
   C.loaded = true;
   try {
     const raw = JSON.parse(localStorage.getItem(KEEP) || 'null');
-    if (raw && raw.provider === prefs().provider) Object.assign(C, { history: raw.history || [], messages: raw.messages || [], proposals: raw.proposals || [], asked: raw.asked || [], provider: raw.provider });
+    if (raw) Object.assign(C, { history: raw.provider === prefs().provider ? raw.history || [] : [], messages: raw.messages || [], proposals: raw.proposals || [], asked: raw.asked || [], provider: raw.provider === prefs().provider ? raw.provider : '' });
   } catch { /* nothing kept */ }
 }
 function keep() {
@@ -77,9 +77,10 @@ let demoStep = 0;
 function demoReply(body) {
   const last = (body.messages || []).at(-1);
   const afterTool = last?.content?.some?.((b) => b.type === 'tool_result');
-  if (afterTool) return { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Your food spending is **far above** what you earn room for. This week: cook at home 4 days and move 1 000 MDL to savings on payday, before you spend anything.\n\nI also found a record that looks like a typo: tap **Accept** if the fix is right.' }] };
+  const usage = { input_tokens: 1200, cache_read_input_tokens: 18400, output_tokens: 300 + demoStep * 40 };
+  if (afterTool) return { model: body.model, usage, stop_reason: 'end_turn', content: [{ type: 'text', text: 'Your food spending is **far above** what you earn room for. This week: cook at home 4 days and move 1 000 MDL to savings on payday, before you spend anything.\n\nI also found a record that looks like a typo: tap **Accept** if the fix is right.' }] };
   const t = [...ctx.state.tx].filter((x) => x.type === 'expense').sort((a, b) => b.amount - a.amount)[demoStep++ % 3];
-  return { stop_reason: 'tool_use', content: [
+  return { model: body.model, usage, stop_reason: 'tool_use', content: [
     { type: 'text', text: 'Let me look at your month first.' },
     { type: 'tool_use', id: `demo-${demoStep}`, name: 'month_summary', input: { month: today().slice(0, 7) } },
     ...(t ? [{ type: 'tool_use', id: `demo-p${demoStep}`, name: 'propose_edit_record', input: { id: t.id, note: `${t.note || 'Payment'} (checked)`, reason: 'Example: a clearer note' } }] : []),
@@ -94,8 +95,15 @@ async function ask(text) {
   const note = C.pendingNote ? `${C.pendingNote}\n\n` : '';
   if (!q || C.busy || ctx.state._sealed) return;
   const p = prefs();
-  if (C.provider && C.provider !== p.provider) clearChat();
+  // Another AI mid-chat: it can't read the other one's conversation, so it gets the last exchanges as text.
+  let recap = '';
+  if (C.provider && C.provider !== p.provider) {
+    C.history = [];
+    const last = C.messages.slice(-8).map((m) => `${m.who === 'you' ? 'Owner' : 'Coach'}: ${m.text.slice(0, 600)}`).join('\n');
+    if (last) recap = `(Earlier in this chat, with another AI:\n${last})\n\n`;
+  }
   C.provider = p.provider;
+  const pick = p.model === AI.AUTO ? AI.pickAuto(p.provider, q) : { model: p.model, effort: AI.modelInfo(p.model)?.effort };
   C.messages.push({ who: 'you', text: q });
   C.busy = true;
   C.error = '';
@@ -104,10 +112,13 @@ async function ask(text) {
   scrollChat();
   try {
     const rateOf = (cur) => ctx.suggestedRate?.(cur) || null;
-    const r = await AI.runTurn({ state: ctx.state, today: today(), provider: p.provider, model: p.model, history: C.history, text: note + q, send: (body) => send(p.provider, p.model, body), rateOf });
+    const r = await AI.runTurn({ state: ctx.state, today: today(), provider: p.provider, model: pick.model, effort: pick.effort, history: C.history, text: recap + note + q, send: (body) => send(p.provider, pick.model, body), rateOf });
     C.history = r.history;
     C.pendingNote = '';
-    C.messages.push({ who: 'coach', text: r.text || '(no answer)' });
+    const used = { ms: r.ms, usage: r.usage, cost: r.cost, model: r.model, auto: p.model === AI.AUTO ? pick.why : '' };
+    C.messages.push({ who: 'coach', text: r.text || '(no answer)', used });
+    AI.recordSpend(ctx.state.meta, today().slice(0, 7), r.model, r.cost);
+    ctx.persist({ quiet: true });
     C.proposals.push(...r.proposals);
     for (const x of r.questions) if (!C.asked.some((a) => a.id === x.id)) C.asked.push(x);
   } catch (e) {
@@ -169,27 +180,95 @@ function proposalHTML(p) {
   </li>`;
 }
 
+const num = (x) => Math.round(x || 0).toLocaleString('en').replace(/,/g, ' ');
+/** "⏱ 3.4 s · 20 230 tokens (19 615 read · 615 written) · $0.0006 · Haiku 5.5" under an answer. */
+export function usedLine(u) {
+  const read = (u.usage?.input || 0) + (u.usage?.cacheRead || 0) + (u.usage?.cacheWrite || 0);
+  const wrote = u.usage?.output || 0;
+  const approx = AI.modelInfo(u.model)?.approx ? '≈' : '';
+  return `<div class="coach-used" data-testid="coach-used"><span>⏱ ${((u.ms || 0) / 1000).toFixed(1)} s</span><span>${num(read + wrote)} tokens <i>(${num(read)} read · ${num(wrote)} written)</i></span><b>${approx}${esc(AI.usd(u.cost))}</b><span>${esc(AI.modelName(u.model).replace(/^Claude /, ''))}${u.auto ? ` <i>· Auto: ${esc(u.auto)}</i>` : ''}</span></div>`;
+}
+
+function spendLine() {
+  const m = AI.spendIn(ctx.state, today().slice(0, 7));
+  return m.n ? `This month: <b>${esc(AI.usd(m.usd))}</b> on ${m.n} question${m.n === 1 ? '' : 's'}` : 'No AI costs this month yet';
+}
+
+function modelCard(m, cur, mine) {
+  const t = AI.typicalCost(m.id);
+  const avg = mine?.n ? ` · your average ${AI.usd(mine.usd / mine.n)} (${mine.n})` : '';
+  return `<button type="button" class="coach-model${m.id === cur ? ' on' : ''}" data-act="coach-pick" data-model="${m.id}" data-testid="coach-model-${m.id}">
+    <span class="coach-model-h"><b>${esc(m.name)}</b><span class="coach-tag">${esc(m.tag)}</span>${m.id === cur ? '<span class="coach-check">✓</span>' : ''}</span>
+    <span class="coach-model-t"><b>Use it for:</b> ${esc(m.use)}</span>
+    ${m.not ? `<span class="coach-model-t"><b>Not for:</b> ${esc(m.not)}</span>` : ''}
+    <span class="coach-model-f">${esc(m.speed)} · ${m.approx ? 'roughly' : 'about'} ${esc(AI.usd(t.lo))} – ${esc(AI.usd(t.hi))} per question${esc(avg)}</span>
+  </button>`;
+}
+
+function modelSheetHTML(tab) {
+  const p = prefs();
+  const cur = tab === p.provider ? p.model : '';
+  const spend = AI.spendIn(ctx.state, today().slice(0, 7)).byModel;
+  const list = AI.modelsOf(tab);
+  const big = list.slice().sort((a, b) => b.tier - a.tier);
+  const autoText = tab === 'claude'
+    ? 'Chooses the right model for each message: <b>Fable 5.2</b> for a big plan or a deep review, <b>Opus 5.5</b> for reviews, leaks and mistakes, <b>Sonnet 5.5</b> for quick questions, <b>Haiku 5.5</b> for small changes. It also sets how hard it thinks. Under each answer you see which one it used.'
+    : `Chooses for each message: <b>${esc(big[0].name)}</b> for plans and reviews, <b>${esc(big.at(-1).name)}</b> for quick questions and small changes.`;
+  const custom = tab === 'gemini' && p.provider === 'gemini' && !list.some((m) => m.id === p.model) && p.model !== AI.AUTO ? p.model : '';
+  return `<h3>Which AI answers <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></h3>
+    <p class="muted small" style="margin-top:0">You can switch any time, even in the middle of a chat. A bigger model plans better but is slower and costs more.</p>
+    <div class="coach-tabs">${Object.entries(AI.PROVIDERS).map(([id, x]) => `<button type="button" class="coach-tab${id === tab ? ' on' : ''}" data-act="coach-prov" data-prov="${id}"><b>${esc(x.label)}${id === p.provider ? ' <span class="coach-check">✓</span>' : ''}</b><span>${esc(x.by)}</span></button>`).join('')}</div>
+    <p class="small">Now using: <b>${esc(AI.PROVIDERS[p.provider].label)} · ${esc(AI.modelName(p.model).replace(/^Claude /, ''))}</b> · ${spendLine()}</p>
+    <div class="coach-models">
+      <button type="button" class="coach-model${cur === AI.AUTO ? ' on' : ''}" data-act="coach-pick" data-model="auto" data-prov="${tab}" data-testid="coach-model-auto">
+        <span class="coach-model-h"><b>Auto</b><span class="coach-tag">Picks for you</span>${cur === AI.AUTO ? '<span class="coach-check">✓</span>' : ''}</span>
+        <span class="coach-model-t">${autoText}</span>
+        <span class="coach-model-f">Pays for the big model only when the job needs it</span>
+      </button>
+      ${list.map((m) => modelCard(m, cur, spend[m.id])).join('')}
+    </div>
+    ${tab === 'gemini' ? `<label class="field" style="margin-top:10px"><span>Another Gemini model (type its name)</span><input type="text" id="coach-gemini-model" value="${esc(custom)}" placeholder="e.g. gemini-3-pro" spellcheck="false"></label><div class="btns"><button type="button" class="btn sm" data-act="coach-pick-custom">Use this model</button></div>` : ''}
+    <details class="coach-which"><summary>Which one for what?</summary>
+      <p class="small">Start with <b>Auto</b>. Pick a model yourself when you want to: <b>Fable</b> once a quarter for a full plan, <b>Opus</b> for your weekly and monthly review, <b>Sonnet</b> for everyday questions, <b>Haiku</b> to fix records. Prices are what the AI company charges your key; the app adds nothing.</p></details>`;
+}
+
+let sheetTab = '';
+function openModels(tab = prefs().provider) {
+  sheetTab = tab;
+  ctx.openSheet(modelSheetHTML(tab), (sheet) => {
+    // Taps inside a sheet don't reach the app's global handler: route them here.
+    sheet.addEventListener('click', (e) => {
+      const el = e.target.closest('[data-act]');
+      if (el && el.dataset.act.startsWith('coach-')) { e.stopPropagation(); onClick(el.dataset.act, el); }
+    });
+  });
+}
+
+function spendTable() {
+  const m = AI.spendIn(ctx.state, today().slice(0, 7));
+  if (!m.n) return '';
+  const rows = Object.entries(m.byModel).sort((a, b) => b[1].usd - a[1].usd)
+    .map(([id, x]) => `<tr><td>${esc(AI.modelName(id))}</td><td>${x.n}</td><td>${esc(AI.usd(x.usd))}</td><td>${esc(AI.usd(x.usd / x.n))}</td></tr>`).join('');
+  return `<table class="coach-spend"><thead><tr><th>This month on this device</th><th>Questions</th><th>Cost</th><th>Each</th></tr></thead><tbody>${rows}<tr><td><b>Total</b></td><td><b>${m.n}</b></td><td><b>${esc(AI.usd(m.usd))}</b></td><td></td></tr></tbody></table>`;
+}
+
 export function setupCard() {
   const p = prefs();
   const prov = AI.PROVIDERS[p.provider];
   const r = route(p.provider);
   const where = ctx.DEMO ? '👀 Preview: example answers, no key needed' : r === 'desktop' ? '🔒 Key saved on this computer (encrypted)' : r === 'server' ? '☁️ Using the key on your server' : '⚠️ No key yet';
   const keyRow = isDesktop()
-    ? `<label class="field"><span>${esc(prov.label)} API key ${C.keys?.[p.provider] ? '(saved: type a new one to replace it)' : ''}</span><input type="password" id="coach-key" autocomplete="off" placeholder="${p.provider === 'claude' ? 'sk-ant-…' : 'AIza…'}" data-testid="coach-key"></label>
+    ? `<label class="field"><span>${esc(prov.label)} (${esc(prov.by)}) API key ${C.keys?.[p.provider] ? '(saved: type a new one to replace it)' : ''}</span><input type="password" id="coach-key" autocomplete="off" placeholder="${p.provider === 'claude' ? 'sk-ant-…' : 'AIza…'}" data-testid="coach-key"></label>
        <div class="btns"><button type="button" class="btn primary sm" data-act="coach-save-key" data-testid="coach-save-key">Save key</button>${C.keys?.[p.provider] ? '<button type="button" class="btn sm" data-act="coach-forget-key">Remove key</button>' : ''}</div>`
     : `<p class="muted small">On the web and phone the coach uses your own server. Add <code>${p.provider === 'claude' ? 'ANTHROPIC_API_KEY' : 'GEMINI_API_KEY'}</code> in Vercel → Settings → Environment Variables, then redeploy. ${cloudEngine?.()?.config?.signedIn ? '' : 'Sign in to your server first (Settings → Data & backups).'}</p>`;
   return `<section class="card" data-testid="coach-setup"><h2>AI coach</h2>
     <p class="muted small" style="margin-top:0">A strict personal-finance tutor that sees your records and pushes you to grow rich. It can <b>look</b> at everything but <b>changes nothing</b> by itself: every change it suggests waits for your Accept. Your questions and the records it needs are sent to ${esc(prov.label)}; the key never is in the page.</p>
     <label class="motion-setting"><span><b>Turn the coach on</b><small>Adds "AI coach" to the sidebar and a weekly round of questions about your records.</small></span><input type="checkbox" data-coach="on" ${p.on ? 'checked' : ''} aria-label="Turn the AI coach on" data-testid="coach-on"></label>
-    <div class="coach-grid">
-      <label class="field"><span>AI</span><select data-coach="provider">${Object.entries(AI.PROVIDERS).map(([id, x]) => `<option value="${id}" ${id === p.provider ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select></label>
-      <label class="field"><span>Model</span>${p.provider === 'gemini'
-        ? `<input type="text" data-coach="model" value="${esc(p.model)}" list="coach-models" spellcheck="false"><datalist id="coach-models">${prov.models.map((m) => `<option value="${m.id}">${esc(m.label)}</option>`).join('')}</datalist>`
-        : `<select data-coach="model">${prov.models.map((m) => `<option value="${m.id}" ${m.id === p.model ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}</select>`}</label>
-    </div>
+    <div class="coach-now"><span>AI: <b>${esc(prov.label)} · ${esc(AI.modelName(p.model).replace(/^Claude /, ''))}</b></span><button type="button" class="btn sm" data-act="coach-models" data-testid="coach-models">Choose model…</button></div>
     <p class="small" data-testid="coach-where">${where}</p>
     ${keyRow}
-    <p class="muted small">Get a key: ${esc(prov.keyHint)}. A question usually costs well under one cent.</p>
+    <p class="muted small">Get a key: ${esc(prov.keyHint)}.</p>
+    ${spendTable()}
     ${C.messages.length ? '<div class="btns"><button type="button" class="btn sm" data-act="coach-clear">Clear the chat on this device</button></div>' : ''}
   </section>`;
 }
@@ -205,9 +284,10 @@ function view() {
   const qs = questionsNow();
   const chips = AI.STARTERS.map((s) => `<button type="button" class="chip" data-act="coach-starter" data-text="${esc(s)}">${esc(s)}</button>`).join('');
   const log = C.messages.length
-    ? C.messages.map((m) => `<div class="coach-msg ${m.who}">${m.who === 'coach' ? mdLite(m.text) : `<p>${esc(m.text)}</p>`}</div>`).join('')
+    ? C.messages.map((m) => `<div class="coach-msg ${m.who}">${m.who === 'coach' ? mdLite(m.text) : `<p>${esc(m.text)}</p>`}</div>${m.used ? usedLine(m.used) : ''}`).join('')
     : `<div class="coach-empty"><p><b>Your strict money coach.</b> Ask anything about your money. It answers from your real records, teaches one thing at a time and proposes fixes you accept or reject.</p></div>`;
-  return `<header class="top"><div><h1>AI coach</h1><div class="sub">${esc(AI.PROVIDERS[p.provider].label)} · it suggests, you decide</div></div></header>
+  return `<header class="top"><div><h1>AI coach</h1><div class="sub">It suggests, you decide · ${spendLine()}</div></div>
+    <button type="button" class="btn coach-model-btn" data-act="coach-models" data-testid="coach-model-btn">🧠 ${esc(AI.PROVIDERS[p.provider].label)} · ${esc(AI.modelName(p.model).replace(/^Claude /, ''))} ▾</button></header>
   <div class="coach-layout">
     <section class="card coach-chat" data-testid="coach-chat">
       <div class="coach-log" id="coach-log" aria-live="polite">${log}${C.busy ? '<div class="coach-msg coach thinking"><p>Thinking…</p></div>' : ''}</div>
@@ -278,6 +358,20 @@ export function onClick(act, el) {
   if (!act.startsWith('coach-')) return false;
   if (act === 'coach-open') { location.hash = '#coach'; return true; }
   if (act === 'coach-starter') { ask(el.dataset.text); return true; }
+  if (act === 'coach-models') { openModels(); return true; }
+  if (act === 'coach-prov') { openModels(el.dataset.prov); return true; }
+  if (act === 'coach-pick' || act === 'coach-pick-custom') {
+    const model = act === 'coach-pick' ? el.dataset.model : (document.getElementById('coach-gemini-model')?.value || '').trim().toLowerCase();
+    if (act === 'coach-pick-custom' && !/^gemini[a-z0-9.\-]{1,60}$/.test(model)) { ctx.toast('A Gemini model name looks like gemini-2.5-pro'); return true; }
+    const provider = sheetTab || prefs().provider;
+    const changed = provider !== prefs().provider;
+    setPrefs({ provider, model });
+    if (changed) refreshKeys();
+    ctx.closeSheet();
+    ctx.render();
+    ctx.toast(`Now using ${AI.PROVIDERS[provider].label} · ${AI.modelName(model)}`);
+    return true;
+  }
   if (act === 'coach-accept') {
     const p = C.proposals.find((x) => x.id === el.dataset.id);
     if (!p) return true;
@@ -328,8 +422,6 @@ export function onChange(el) {
   const k = el?.dataset?.coach;
   if (!k) return false;
   if (k === 'on') { setPrefs({ on: el.checked }); paintNav(); ctx.toast(el.checked ? 'AI coach is on: find it in the sidebar' : 'AI coach is off'); }
-  else if (k === 'provider') { setPrefs({ provider: el.value, model: '' }); }
-  else if (k === 'model') { const v = el.value.trim().toLowerCase(); if (/^[a-z0-9][a-z0-9.\-]{1,60}$/.test(v)) setPrefs({ model: v }); else ctx.toast('A model name looks like gemini-2.5-pro'); }
   ctx.render();
   return true;
 }
