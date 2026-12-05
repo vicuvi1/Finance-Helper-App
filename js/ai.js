@@ -774,6 +774,20 @@ export function dropImages(history) {
   });
 }
 
+/**
+ * The newest part of a conversation, at most `max` messages, for keeping on the device. It
+ * starts at one of your questions: cut anywhere else it could begin with a tool's answer whose
+ * call is gone, and the AI service would refuse every next question in that chat.
+ */
+export function trimHistory(history, max = 60) {
+  const h = Array.isArray(history) ? history : [];
+  const isQuestion = (m) => m?.role === 'user' && (typeof m.content === 'string'
+    || (Array.isArray(m.content) && !m.content.some((b) => b.type === 'tool_result'))
+    || (Array.isArray(m.parts) && !m.parts.some((p) => p.functionResponse)));
+  for (let i = Math.max(0, h.length - max); i < h.length; i++) if (isQuestion(h[i])) return i ? h.slice(i) : h;
+  return [];
+}
+
 const parseArgs = (s) => {
   if (s && typeof s === 'object') return s;
   try { const v = JSON.parse(s || '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; }

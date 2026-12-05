@@ -84,6 +84,8 @@ function load() {
     C.asked = raw.asked || [];
     if (Array.isArray(raw.chats)) C.chats = raw.chats;
     else if (raw.messages?.length) C.chats = [{ id: 'c0', title: raw.messages.find((m) => m.who === 'you')?.text.slice(0, 60) || 'Chat', at: today(), cost: 0, history: raw.history || [], messages: raw.messages, proposals: raw.proposals || [], provider: raw.provider || '' }];
+    // Chats kept by an older version could start in the middle of a tool round: mended here.
+    for (const c of C.chats) if (c && Array.isArray(c.history)) c.history = AI.trimHistory(c.history, 60);
     // A new day opens on a fresh chat; yesterday's stays in the list.
     const last = C.chats.find((x) => x.id === raw.active);
     if (last && last.at === today()) { Object.assign(C, Object.fromEntries(FIELDS.map((f) => [f, last[f] ?? blank()[f]])), { active: last.id }); }
@@ -93,7 +95,13 @@ function load() {
 function keep() {
   if (ctx.DEMO || isEncrypted()) return;
   saveActive();
-  const slim = C.chats.slice(0, 40).map((c) => ({ ...c, history: (c.history || []).slice(-60), messages: (c.messages || []).slice(-80) }));
+  // The kept conversation starts at one of your questions (never inside a tool round), and each
+  // message's place in it (h0, for "edit and ask again") moves with what was cut.
+  const slim = C.chats.slice(0, 40).map((c) => {
+    const history = AI.trimHistory(c.history || [], 60);
+    const cut = (c.history || []).length - history.length;
+    return { ...c, history, messages: (c.messages || []).slice(-80).map((m) => (cut && m.h0 != null ? { ...m, h0: Math.max(0, m.h0 - cut) } : m)) };
+  });
   try { localStorage.setItem(KEEP, JSON.stringify({ chats: slim, active: C.active, asked: C.asked })); } catch { /* full or private */ }
 }
 function clearChat() {

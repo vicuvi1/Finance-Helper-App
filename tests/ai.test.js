@@ -561,6 +561,36 @@ for (const provider of ['claude', 'gemini', 'openrouter']) {
   });
 }
 
+for (const provider of ['claude', 'gemini', 'openrouter']) {
+  test(`${provider}: a long chat is kept from one of your questions on, never from the middle of a tool round`, async () => {
+    const s = sample();
+    let history = [];
+    for (let q = 0; q < 12; q++) {
+      const replies = [fakeAnswer(provider, { text: 'Looking.', tool: 'wealth_snapshot' }), fakeAnswer(provider, { text: `Answer ${q}.` })];
+      history = (await AI.runTurn({ state: s, today: TODAY, provider, model: 'm', history, text: `question ${q}`, send: async () => replies.shift() })).history;
+    }
+    assert.equal(history.length, 48);
+    assert.equal(AI.trimHistory(history, 60), history, 'short enough: kept whole');
+    for (const max of [5, 6, 7, 8, 30, 31]) {
+      const kept = AI.trimHistory(history, max);
+      assert.ok(kept.length <= max && kept.length >= max - 3, `about ${max} messages kept`);
+      assert.equal(kept[0].role, 'user');
+      assert.match(JSON.stringify(kept[0]), /question \d+/, 'starts at a question');
+      assert.deepEqual(kept, history.slice(-kept.length), 'the newest part, unchanged');
+      // The next question after a reload is one the AI accepts (no tool result without its call).
+      const sent = [];
+      await AI.runTurn({ state: s, today: TODAY, provider, model: 'm', history: kept, text: 'next', send: async (b) => { sent.push(b); return fakeAnswer(provider, { text: 'Fine.' }); } });
+      const msgs = messagesOf(provider, sent[0]);
+      assert.deepEqual(conversationProblems(provider, msgs), []);
+      const orphan = msgs[0].role === 'tool' || msgs[0].content?.some?.((b) => b.type === 'tool_result') || msgs[0].parts?.some((p) => p.functionResponse);
+      assert.equal(!!orphan, false);
+    }
+    assert.deepEqual(AI.trimHistory(history, 1), [], 'no room for a whole question: nothing, not a broken piece');
+    // A chat an older version kept cut in the wrong place is mended when read.
+    assert.deepEqual(AI.trimHistory(history.slice(-7), 60), history.slice(-4));
+  });
+}
+
 test('a declined answer with no words is kept as words, so the chat goes on', async () => {
   const r = await AI.runTurn({ state: sample(), today: TODAY, provider: 'claude', model: 'm', text: 'hi', send: async () => ({ stop_reason: 'refusal', content: [] }) });
   assert.match(r.text, /declined/);
