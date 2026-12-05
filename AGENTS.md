@@ -153,7 +153,11 @@ Rules that keep three agents from tripping over each other:
 - Desktop: `electron/main.cjs` serves the app from `app://finance`.
   `npm run desktop` to run, `npm run dist` to package. CI builds installers
   (`.github/workflows/desktop.yml`).
-- Log screen: List / Table / Calendar (`js/logviews.js`). Table cells save
+- Log screen: Sheet / Table / Calendar / List (`js/sheetview.js`, `js/logviews.js`), newest first:
+  today is the first row of every view (the Sheet keeps an empty row on top of today and folds the
+  days ahead behind one row, `sheetOrder`). One bar on top (`logBar`: month, totals, "To check" from
+  `js/logcheck.js`, Today); rare actions in More. Each device keeps its own view (localStorage
+  `finance-helper.logview`; a phone starts in List). Table cells save
   on `change`; `renderKeepFocus()` keeps the cursor where the user tabbed to.
 - Excel: `js/xlsx.js` writes real .xlsx (stored zip, no deps); sheet contents
   come from `monthSheet` / `overviewSheet` in `js/importer.js`.

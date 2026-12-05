@@ -189,6 +189,7 @@ const SHELL = [
   './js/importer.js',
   './js/charts.js',
   './js/logviews.js',
+  './js/logcheck.js',
   './js/xlsx.js',
   './js/xlsx-read.js',
   './js/fx.js',
