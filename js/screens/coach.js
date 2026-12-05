@@ -178,14 +178,14 @@ function questionsNow() {
   return [...C.asked.filter((q) => !q.txIds.some((id) => ids.has(id))), ...local];
 }
 
-function questionHTML(q) {
+function questionHTML(q, ready = true) {
   const recs = q.txIds.map((id) => ctx.state.tx.find((t) => t.id === id)).filter(Boolean);
   const answers = q.kind === 'ai' ? [{ id: 'ok', label: 'Yes, it\'s right' }, { id: 'edit', label: 'Fix it' }, { id: 'delete', label: 'Not real: delete' }] : AI.answersFor(q);
   return `<li class="coach-q" data-testid="coach-q">
     <p class="coach-q-text">${esc(q.text)}</p>
     ${recs.map((t) => `<p class="muted small coach-q-rec">${txLine(t)}</p>`).join('')}
     <div class="btns">${answers.map((a) => `<button type="button" class="btn sm${a.id === answers[0].id ? ' primary' : ''}" data-act="coach-answer" data-q="${esc(q.id)}" data-a="${a.id}">${esc(a.label)}</button>`).join('')}
-      <button type="button" class="btn sm" data-act="coach-explain" data-q="${esc(q.id)}">Tell the coach…</button></div>
+      ${ready ? `<button type="button" class="linkish coach-explain" data-act="coach-explain" data-q="${esc(q.id)}">Tell the coach…</button>` : ''}</div>
   </li>`;
 }
 
@@ -299,8 +299,9 @@ function spendTable() {
   return `<table class="coach-spend"><thead><tr><th>This month on this device</th><th>Questions</th><th>Cost</th><th>Each</th></tr></thead><tbody>${rows}<tr><td><b>Total</b></td><td><b>${m.n}</b></td><td><b>${esc(AI.usd(m.usd))}</b></td><td></td></tr></tbody></table>`;
 }
 
-export function setupCard() {
+export function setupCard(opt = {}) {
   const p = prefs();
+  if (opt.first) return connectCard(p);
   const prov = AI.PROVIDERS[p.provider];
   const r = route(p.provider);
   const where = ctx.DEMO ? '👀 Preview: example answers, no key needed' : r === 'desktop' ? '🔒 Key saved on this computer (encrypted)' : r === 'server' ? '☁️ Using the key on your server' : '⚠️ No key yet';
@@ -322,7 +323,62 @@ export function setupCard() {
   </section>`;
 }
 
+// The coach page before a key exists: one clear card with numbered steps.
+function connectCard(p) {
+  const prov = AI.PROVIDERS[p.provider];
+  const signedIn = !!cloudEngine?.()?.config?.signedIn;
+  const env = p.provider === 'other' ? 'OTHER_AI_URL</code> and <code>OTHER_AI_KEY' : AI.KEY_ENV[p.provider];
+  const steps = isDesktop()
+    ? (p.provider === 'other'
+      ? ['Tap <b>Choose AI</b> → <b>Other</b>.', 'Type the address, the key (if it needs one) and the model name.', 'Save. The chat opens here.']
+      : [`Get a ${esc(prov.label)} API key: ${esc(prov.keyHint)}.`, 'Paste it below and tap <b>Save key</b>. It is encrypted on this computer and never sent anywhere else.', 'Ask your first question.'])
+    : [
+      ...(signedIn ? [] : ['Sign in to your server: Settings → Data & backups.']),
+      p.provider === 'other' ? 'Have the address and key of an OpenAI-style service ready.' : `Get a ${esc(prov.label)} API key: ${esc(prov.keyHint)}.`,
+      `Open <b>Vercel → finance → Settings → Environment Variables</b>, add <code>${env}</code>, save, then <b>Redeploy</b>.`,
+      'Come back and reload this page. The key stays on your server, never in the page.',
+    ];
+  const keyField = isDesktop() && p.provider !== 'other'
+    ? `<div class="coach-keyrow"><input type="password" id="coach-key" autocomplete="off" placeholder="${{ claude: 'sk-ant-…', gemini: 'AIza…', openrouter: 'sk-or-…' }[p.provider]}" aria-label="${esc(prov.label)} API key" data-testid="coach-key"><button type="button" class="btn primary" data-act="coach-save-key" data-testid="coach-save-key">Save key</button></div>`
+    : '';
+  return `<section class="card coach-connect" data-testid="coach-setup">
+    <p class="coach-eyebrow">One-time setup</p>
+    <h2>Connect your AI coach</h2>
+    <p class="muted">A strict money tutor that reads your records and tells you the truth about your money. It can look at everything but changes nothing by itself: every fix waits for your Accept.</p>
+    <div class="coach-now"><span>AI: <b>${esc(prov.label)}</b> <span class="muted">(${esc(prov.by)})</span></span><button type="button" class="btn sm" data-act="coach-models" data-testid="coach-models">Choose AI…</button></div>
+    <ol class="coach-steps">${steps.map((x) => `<li>${x}</li>`).join('')}</ol>
+    ${keyField}
+    ${isDesktop() ? '' : '<p class="muted small">Easier: in the desktop app you just paste the key in this card.</p>'}
+    ${p.on ? '' : `<label class="motion-setting"><span><b>Weekly questions about your records</b><small>A badge in the sidebar when the coach has new questions.</small></span><input type="checkbox" data-coach="on" aria-label="Turn the AI coach on" data-testid="coach-on"></label>`}
+  </section>`;
+}
+
 export const settingsCard = () => { init(); return setupCard(); };
+
+// How many questions show before "Show all": a long wall of buttons is hard to face.
+const Q_SHOWN = 3;
+
+function welcomeHTML() {
+  const cards = AI.STARTERS.map((s) => `<button type="button" class="coach-start" data-act="coach-starter" data-text="${esc(s)}">${esc(s)}</button>`).join('');
+  return `<div class="coach-welcome">
+    <h2>What do you want to know?</h2>
+    <p class="muted">It answers from your real records, teaches one thing at a time and proposes fixes you accept or reject.</p>
+    <div class="coach-starts">${cards}</div>
+  </div>`;
+}
+
+function questionsHTML(qs, ready) {
+  if (!qs.length) return `<section class="card coach-qcard" data-testid="coach-questions"><h2>Questions about your records</h2><p class="muted small" style="margin:0">Nothing to ask right now. Your records look clean ✓</p></section>`;
+  const shown = C.allQs ? qs : qs.slice(0, Q_SHOWN);
+  const more = qs.length - shown.length;
+  return `<section class="card coach-qcard" data-testid="coach-questions">
+    <div class="coach-qhead"><h2>Questions about your records</h2><span class="coach-count">${qs.length}</span></div>
+    <p class="muted small" style="margin-top:0">Accurate records make every number right. Answer what you can.</p>
+    <ul class="coach-list">${shown.map((q) => questionHTML(q, ready)).join('')}</ul>
+    <div class="coach-qfoot">${more > 0 ? `<button type="button" class="btn sm" data-act="coach-all-qs">Show ${more} more</button>` : qs.length > Q_SHOWN ? '<button type="button" class="btn sm" data-act="coach-all-qs">Show fewer</button>' : ''}
+      <button type="button" class="linkish" data-act="coach-round-done">Done for this week</button></div>
+  </section>`;
+}
 
 function view() {
   init();
@@ -331,34 +387,34 @@ function view() {
   const p = prefs();
   const ready = ctx.DEMO || !!route(p.provider);
   const qs = questionsNow();
-  const chips = AI.STARTERS.map((s) => `<button type="button" class="chip" data-act="coach-starter" data-text="${esc(s)}">${esc(s)}</button>`).join('');
+  const modelBtn = `<button type="button" class="btn coach-model-btn" data-act="coach-models" data-testid="coach-model-btn">${esc(AI.PROVIDERS[p.provider].label)} · ${esc(AI.modelName(p.model).replace(/^Claude /, ''))} ▾</button>`;
+  const head = `<header class="top"><div><h1>AI coach</h1><div class="sub">It suggests, you decide · ${spendLine()}</div></div>${modelBtn}</header>`;
+  const proposals = C.proposals.length ? `<section class="card coach-pcard" data-testid="coach-proposals"><div class="coach-qhead"><h2>Waiting for your OK</h2><span class="coach-count">${C.proposals.length}</span></div>
+        <ul class="coach-list">${C.proposals.map(proposalHTML).join('')}</ul>
+        ${C.proposals.length > 1 ? '<div class="btns"><button type="button" class="btn sm" data-act="coach-accept-all">Accept all</button><button type="button" class="btn sm" data-act="coach-reject-all">Reject all</button></div>' : ''}</section>` : '';
+  // No key yet: the setup is the page (an empty chat box says nothing).
+  if (!ready) {
+    return `${head}<div class="coach-layout">
+      <div class="coach-main">${setupCard({ first: true })}</div>
+      <div class="coach-side">${proposals}${questionsHTML(qs, false)}</div>
+    </div>`;
+  }
   const log = C.messages.length
     ? C.messages.map((m) => `<div class="coach-msg ${m.who}">${m.who === 'coach' ? mdLite(m.text) : `<p>${esc(m.text)}</p>`}</div>${m.used ? usedLine(m.used) : ''}`).join('')
-    : `<div class="coach-empty"><p><b>Your strict money coach.</b> Ask anything about your money. It answers from your real records, teaches one thing at a time and proposes fixes you accept or reject.</p></div>`;
-  return `<header class="top"><div><h1>AI coach</h1><div class="sub">It suggests, you decide · ${spendLine()}</div></div>
-    <button type="button" class="btn coach-model-btn" data-act="coach-models" data-testid="coach-model-btn">🧠 ${esc(AI.PROVIDERS[p.provider].label)} · ${esc(AI.modelName(p.model).replace(/^Claude /, ''))} ▾</button></header>
-  <div class="coach-layout">
-    <section class="card coach-chat" data-testid="coach-chat">
+    : welcomeHTML();
+  const chips = C.messages.length ? `<div class="coach-chips">${AI.STARTERS.slice(0, 3).map((s) => `<button type="button" class="chip" data-act="coach-starter" data-text="${esc(s)}">${esc(s)}</button>`).join('')}</div>` : '';
+  return `${head}<div class="coach-layout">
+    <section class="card coach-chat${C.messages.length ? '' : ' empty'}" data-testid="coach-chat">
       <div class="coach-log" id="coach-log" aria-live="polite">${log}${C.busy ? '<div class="coach-msg coach thinking"><p>Thinking…</p></div>' : ''}</div>
       ${C.error ? `<p class="coach-err" role="alert" data-testid="coach-error">${esc(C.error)}</p>` : ''}
-      ${ready ? `<div class="coach-chips">${chips}</div>
+      ${chips}
       <form class="coach-form" data-coach-form>
         <textarea id="coach-input" rows="2" placeholder="Ask your coach… (Enter to send, Shift+Enter for a new line)" data-testid="coach-input" ${C.busy ? 'disabled' : ''}>${esc(C.draft)}</textarea>
         <button type="submit" class="btn primary" ${C.busy ? 'disabled' : ''} data-testid="coach-send">Send</button>
-      </form>` : '<p class="muted">Set up a key below to start.</p>'}
+      </form>
+      <p class="coach-foot muted small">${ctx.DEMO ? 'Preview: the answers are examples. ' : ''}It sees your records but changes nothing until you tap Accept.${C.messages.length ? ' · <button type="button" class="linkish" data-act="coach-clear">Clear the chat</button>' : ''}</p>
     </section>
-    <div class="coach-side">
-      ${C.proposals.length ? `<section class="card" data-testid="coach-proposals"><h2>Waiting for your OK <span class="muted small">${C.proposals.length}</span></h2>
-        <ul class="coach-list">${C.proposals.map(proposalHTML).join('')}</ul>
-        ${C.proposals.length > 1 ? '<div class="btns"><button type="button" class="btn sm" data-act="coach-accept-all">Accept all</button><button type="button" class="btn sm" data-act="coach-reject-all">Reject all</button></div>' : ''}</section>` : ''}
-      <section class="card" data-testid="coach-questions"><h2>Questions about your records ${qs.length ? `<span class="muted small">${qs.length}</span>` : ''}</h2>
-        ${qs.length ? `<p class="muted small" style="margin-top:0">Accurate records make every number right. Answer what you can.</p><ul class="coach-list">${qs.map(questionHTML).join('')}</ul>
-          <div class="btns"><button type="button" class="btn sm" data-act="coach-round-done">Done for this week</button></div>`
-        : '<p class="muted small" style="margin:0">Nothing to ask right now. Your records look clean ✓</p>'}
-      </section>
-      ${ready && !ctx.DEMO ? '' : ctx.DEMO ? '<section class="card"><p class="muted small" style="margin:0">Preview: the answers here are examples. The installed app asks Claude, Gemini or OpenRouter with your own key.</p></section>' : ''}
-      ${setupCard()}
-    </div>
+    <div class="coach-side">${proposals}${questionsHTML(qs, true)}</div>
   </div>`;
 }
 
@@ -463,6 +519,7 @@ export function onClick(act, el) {
     setTimeout(() => { const i = document.getElementById('coach-input'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 0);
     return true;
   }
+  if (act === 'coach-all-qs') { C.allQs = !C.allQs; ctx.render(); return true; }
   if (act === 'coach-round-done') { setPrefs({ lastRoundAt: today() }); ctx.render(); ctx.toast('See you next week'); return true; }
   if (act === 'coach-clear') { clearChat(); ctx.render(); return true; }
   if (act === 'coach-save-key') {

@@ -7028,3 +7028,38 @@ tr.week-row b.bad { color: var(--expense); } tr.week-row b.good { color: var(--i
 }
 .coach-prices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 @media (max-width: 520px) { .coach-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ---------- AI coach v2: setup as the page, welcome, shorter questions ---------- */
+.coach-layout { grid-template-columns: minmax(0, 1.7fr) minmax(320px, 1fr); gap: 20px; }
+.coach-chat { min-height: 0; padding: 20px 22px 14px; }
+.coach-chat.empty .coach-log { max-height: none; }
+.coach-welcome { padding: 18px 4px 6px; text-align: left; }
+.coach-welcome h2 { font-family: var(--display); font-size: 26px; font-weight: 500; margin: 0 0 6px; }
+.coach-welcome > p { margin: 0 0 18px; max-width: 60ch; }
+.coach-starts { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.coach-start { text-align: left; font: inherit; color: var(--text); padding: 14px 16px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface-2); cursor: pointer; line-height: 1.4; transition: border-color .15s, transform .15s; }
+.coach-start:hover { border-color: var(--gold); transform: translateY(-1px); }
+.coach-form { margin-top: 12px; }
+.coach-form textarea { border-radius: 14px; }
+.coach-foot { margin: 8px 2px 0; }
+.coach-qhead { display: flex; align-items: center; gap: 8px; }
+.coach-qhead h2 { margin: 0; }
+.coach-count { font-size: 12px; font-weight: 600; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; background: var(--gold-soft); color: var(--gold); }
+.coach-qcard > p:first-of-type { margin-top: 6px; }
+.coach-q { padding: 12px 14px; }
+.coach-q-text { font-weight: 600; line-height: 1.4; }
+.coach-q .btns { gap: 6px; align-items: center; }
+.coach-q .btns .btn.sm { flex: 0 1 auto; }
+.coach-explain { font-size: 12px; margin-left: 4px; cursor: pointer; }
+.coach-qfoot .linkish { cursor: pointer; }
+.coach-qfoot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; font-size: 13px; }
+.coach-connect { padding: 26px 28px; }
+.coach-connect h2 { font-family: var(--display); font-size: 28px; font-weight: 500; margin: 2px 0 8px; }
+.coach-connect > .muted { max-width: 62ch; margin: 0 0 14px; }
+.coach-eyebrow { margin: 0; font-size: 12px; font-weight: 600; color: var(--gold); }
+.coach-steps { margin: 16px 0; padding: 0; list-style: none; counter-reset: st; display: flex; flex-direction: column; gap: 12px; }
+.coach-steps li { counter-increment: st; position: relative; padding-left: 40px; line-height: 1.5; min-height: 28px; }
+.coach-steps li::before { content: counter(st); position: absolute; left: 0; top: -1px; width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 13px; background: var(--gold-soft); color: var(--gold); }
+.coach-keyrow { display: flex; gap: 8px; margin: 4px 0 10px; }
+.coach-keyrow input { flex: 1; min-width: 0; }
+@media (max-width: 960px) { .coach-layout { grid-template-columns: 1fr; } .coach-connect { padding: 20px; } }
