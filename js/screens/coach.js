@@ -493,8 +493,9 @@ export function onChange(el) {
 export function paintNav() {
   const a = document.querySelector('[data-tab="coach"]');
   if (!a) return;
+  // Always in the sidebar (the owner wants to find it); the page shows how to set a key while it's off.
   const on = prefs().on && !ctx.state._sealed;
-  a.hidden = !on;
+  a.hidden = !!ctx.state._sealed;
   const b = a.querySelector('[data-badge="coach"]');
   const due = on ? AI.roundDue(ctx.state, today()) : 0;
   if (b) { b.textContent = due ? String(due) : ''; b.className = `nb${due ? ' on gold' : ''}`; }

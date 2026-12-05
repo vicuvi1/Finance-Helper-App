@@ -203,7 +203,7 @@ Rules that keep three agents from tripping over each other:
   package.json. CI (`desktop.yml` job `android`) builds it and adds `finance-helper.apk` to each
   release; signed with secrets FH_KEYSTORE_B64 / FH_KEYSTORE_PASSWORD (never commit a keystore).
   Local build: Android SDK in `/opt/android-sdk`, `cd android && gradle assembleRelease`.
-- AI coach (optional, Settings → AI coach, off by default; sidebar link only while on): brain in
+- AI coach (optional, Settings → AI coach, off by default; the sidebar link is always there): brain in
   `js/ai.js` (pure, tested: `tests/ai.test.js`), screen `js/screens/coach.js` (#coach). A strict
   personal-finance tutor (English). The AI NEVER changes data: READ tools answer from model.js
   functions (it never does the math), PROPOSE tools only create proposals the owner Accepts or

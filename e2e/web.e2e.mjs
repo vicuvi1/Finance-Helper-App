@@ -755,7 +755,7 @@ test('AI coach: off until turned on; asks, proposes a change that waits for Acce
   });
   await page.reload();
   await page.waitForSelector('#app header.top');
-  assert.equal(await page.isVisible('[data-testid="nav-coach"]'), false, 'hidden until turned on');
+  assert.equal(await page.isVisible('[data-testid="nav-coach"]'), true, 'always in the sidebar');
   // A fake desktop key store and AI: the first answer looks something up, the second proposes a fix.
   await page.evaluate(() => {
     let n = 0;
