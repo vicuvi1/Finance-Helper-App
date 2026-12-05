@@ -148,26 +148,17 @@ function sse(onText) {
   };
   return {
     feed(chunk) { buf += chunk; const [evs, rest] = P.parseSSE(buf); buf = rest; take(evs); },
-    result() {
+    // The streamed answer, or null when it broke off (or stopped with an error): then it is asked
+    // again the plain way (one answer at the end), so you still get it. An answer Claude finished
+    // with nothing in it (nothing more to say after its reply buttons) is a finished answer.
+    safeResult() {
       take(P.parseSSE(`${buf}\n\n`)[0]);
       const j = P.assembleStream(events);
-      if (j.error) throw new Error(j.error.message || 'The answer stopped halfway. Try again.');
-      if (!j.content?.length) throw new Error('The answer came back empty. Try again.');
-      return j;
-    },
-    // The streamed answer, or null when it broke off or came back empty: then it is asked again
-    // the plain way (one answer at the end), so you still get it.
-    safeResult() {
-      try {
-        const j = this.result();
-        if (j.stop_reason == null && !j.content.some((b) => b.type === 'text' || b.type === 'tool_use')) throw new Error('cut off');
-        return j;
-      } catch (e) {
-        const kinds = {};
-        for (const ev of events) kinds[ev?.type] = (kinds[ev?.type] || 0) + 1;
-        console.warn('Coach: the streamed answer broke off, asking again without streaming', String(e?.message || e), kinds);
-        return null;
-      }
+      if (P.streamUsable(j)) return j;
+      const kinds = {};
+      for (const ev of events) kinds[ev?.type] = (kinds[ev?.type] || 0) + 1;
+      console.warn('Coach: the streamed answer broke off, asking again without streaming', String(j?.error?.message || 'cut off'), kinds);
+      return null;
     },
   };
 }

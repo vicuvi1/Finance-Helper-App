@@ -220,6 +220,18 @@ export function assembleStream(events) {
   msg.content = msg.content.filter(Boolean);
   return msg;
 }
+/**
+ * Can a streamed answer (from assembleStream) be used as it is? Yes when Claude finished it,
+ * even with nothing in it: after its reply buttons it often has nothing more to say, and asking
+ * again would only pay for the same nothing twice. When the stream broke off (no reason it
+ * stopped): yes only if words came and no tool call (a half-written tool call has no input).
+ * No: the screen asks again without streaming.
+ */
+export function streamUsable(msg) {
+  if (!msg || msg.error || !Array.isArray(msg.content)) return false;
+  if (msg.stop_reason != null) return true;
+  return msg.content.some((b) => b.type === 'text' && b.text) && !msg.content.some((b) => b.type === 'tool_use');
+}
 /** The text written so far in a stream (for the live answer). */
 export function streamText(events) {
   let out = '';

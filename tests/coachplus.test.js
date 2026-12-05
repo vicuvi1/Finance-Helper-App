@@ -96,6 +96,24 @@ test('stream: events rebuild the same answer', () => {
   assert.ok(P.assembleStream([{ type: 'error', error: { message: 'x' } }]).error);
 });
 
+test('stream: a finished answer is used as it is, a broken-off one is asked again', () => {
+  const start = { type: 'message_start', message: { id: 'm1', role: 'assistant', model: 'x', content: [], usage: { input_tokens: 10 } } };
+  const end = (why) => [{ type: 'message_delta', delta: { stop_reason: why }, usage: { output_tokens: 3 } }, { type: 'message_stop' }];
+  const text = [{ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }, { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Half an ans' } }];
+  const tool = [{ type: 'content_block_start', index: 1, content_block: { type: 'tool_use', id: 't1', name: 'find_records', input: {} } }, { type: 'content_block_delta', index: 1, delta: { type: 'input_json_delta', partial_json: '{"text":"mar' } }];
+  // Finished with nothing more to say (after its reply buttons): that IS the answer, not paid for twice.
+  assert.equal(P.streamUsable(P.assembleStream([start, ...end('end_turn')])), true);
+  assert.equal(P.streamUsable(P.assembleStream([start, ...text, { type: 'content_block_stop', index: 0 }, ...end('end_turn')])), true);
+  // Broke off before anything came, or in the middle of a tool call (its input is half there): asked again.
+  assert.equal(P.streamUsable(P.assembleStream([start])), false);
+  assert.equal(P.streamUsable(P.assembleStream([start, ...text, ...tool])), false);
+  assert.deepEqual(P.assembleStream([start, ...text, ...tool]).content[1].input, {}, 'the half-written input is not guessed');
+  // Broke off in the middle of the words: what came is shown.
+  assert.equal(P.streamUsable(P.assembleStream([start, ...text])), true);
+  // An error event in the stream: asked again.
+  assert.equal(P.streamUsable(P.assembleStream([start, { type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }])), false);
+});
+
 test('undo one change: added records go, changed ones come back, settings return', () => {
   const s = defaultState();
   s.tx.push(tx('a', 'expense', 1000, '2026-11-01'));
