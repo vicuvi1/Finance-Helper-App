@@ -634,6 +634,8 @@ test('sheet view: type an amount in a day row, edit it, clear it', async () => {
   await page.goto(`${server.url}#log`);
   await page.waitForSelector('#sheet-grid');
   const day = await page.evaluate(() => document.querySelector('#sheet-grid tbody tr[data-date]').dataset.date);
+  // The first row is today.
+  assert.equal(day, await page.evaluate(() => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)));
   const key = (f) => `[data-sh="${day}|out|0|${f}"]`;
   const find = () => page.evaluate(() => JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).tx.find((t) => t.note === 'sheet bread'));
   await page.fill(key('note'), 'sheet bread');
@@ -642,16 +644,48 @@ test('sheet view: type an amount in a day row, edit it, clear it', async () => {
   await page.waitForFunction(() => JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).tx.some((t) => t.note === 'sheet bread'));
   assert.equal((await find()).amount, 1500);
   assert.equal((await find()).date, day);
-  // The sheet redraws right after a save: edit the redrawn cell, not the old one.
-  await page.waitForSelector(`${key('amount')}[value="15"]:not([data-id=""])`);
-  await page.fill(key('amount'), '20');
+  // Today is the first row and keeps an empty row on top for the next record;
+  // the one just saved is right under it. Edit the redrawn cell, not the old one.
+  const saved = (f) => `[data-sh="${day}|out|1|${f}"]`;
+  await page.waitForSelector(`${saved('amount')}[value="15"]:not([data-id=""])`);
+  assert.equal(await page.inputValue(key('amount')), '');
+  await page.fill(saved('amount'), '20');
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).tx.find((t) => t.note === 'sheet bread')?.amount === 2000);
-  await page.waitForSelector(`${key('amount')}[value="20"]`);
-  await page.fill(key('amount'), '');
+  await page.waitForSelector(`${saved('amount')}[value="20"]`);
+  await page.fill(saved('amount'), '');
   await page.keyboard.press('Tab');
   await page.waitForFunction(() => !JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).tx.some((t) => t.note === 'sheet bread'));
   assert.match(await page.textContent('#sheet-grid'), /Spending: note & category/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('Log: one bar on top, "To check" filters to the records that need a look, Today comes back', async () => {
+  const { page, errors, context } = await openPage(browser, server.url);
+  await page.goto(server.url);
+  await page.waitForSelector('#app header.top');
+  await page.evaluate(() => {
+    const st = JSON.parse(globalThis.__fhStore.getItem('finance-helper.state'));
+    const acc = st.settings.accounts.find((a) => !a.archived).id;
+    const d = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    const base = { date: d, type: 'expense', amount: 1000, currency: st.settings.currency || 'MDL', account: acc, createdAt: Date.now(), updatedAt: Date.now() };
+    st.tx.push({ ...base, id: 'chk-1', category: 'food', note: 'Made-up phone payment', review: true });
+    st.tx.push({ ...base, id: 'chk-2', category: 'food', note: 'Made-up lunch' });
+    globalThis.__fhStore.setItem('finance-helper.state', JSON.stringify(st));
+  });
+  await page.reload();
+  await page.waitForSelector('#app header.top');
+  await page.goto(`${server.url}#log`);
+  await page.waitForSelector('[data-testid="log-bar"]');
+  await page.click('[data-testid="log-check"]');
+  await page.waitForSelector('#tx-table tr[data-id="chk-1"], .list [data-id="chk-1"]');
+  assert.equal(await page.$('[data-id="chk-2"]'), null);
+  await page.click('[data-testid="log-check"]');
+  await page.keyboard.press('ArrowLeft');
+  await page.click('[data-testid="log-today"]');
+  await page.waitForFunction(() => /Today is/.test(document.querySelector('header.top .sub')?.textContent || ''));
+  assert.match(await page.textContent('[data-testid="log-bar"]'), new RegExp(new Date().toLocaleString('en', { month: 'long' })));
   assert.deepEqual(errors, []);
   await context.close();
 });

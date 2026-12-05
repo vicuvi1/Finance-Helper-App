@@ -248,6 +248,10 @@ export function tableHTML(state, list, { sort, draft, fmt: fmtExact, selected = 
   const expense = list.filter((t) => countsAsSpending(t)).reduce((a, t) => a + signed(t, B(t)), 0);
   const loanOut = list.filter((t) => t.type === 'expense' && t.loan).reduce((a, t) => a + B(t), 0);
   const loanIn = list.filter((t) => t.type === 'income' && t.loan).reduce((a, t) => a + B(t), 0);
+  const draftHTML = draft ? `<tr class="draft t-${draft.loan ? (draft.type === 'income' ? 'loan-borrowed' : 'loan-lent') : draft.type}" data-draft><td class="selc"></td>${cells(state, { ...draft, amount: 0 }, { who })}${extra.map(() => '<td class="c-extra"></td>').join('')}
+        <td class="c-del"><button type="button" class="row-add" data-act="row-add" aria-label="Add this record" title="Add (Enter)">＋</button></td></tr>` : '';
+  // Newest first: the empty row to add a record sits on top, next to today.
+  const draftFirst = byDate && sort.dir < 0;
   const arrow = (id) => (sort.col === id ? (sort.dir > 0 ? ' ▲' : ' ▼') : '');
   return `<div class="grid-wrap"><table class="grid" id="tx-table">
     <colgroup>
@@ -263,9 +267,8 @@ export function tableHTML(state, list, { sort, draft, fmt: fmtExact, selected = 
       <col style="width:40px">
     </colgroup>
     <thead><tr><th class="selc"><input type="checkbox" class="sel" data-act="sel-all" ${list.length && list.every((t) => selected.has(t.id)) ? 'checked' : ''} aria-label="Select all shown"></th>${cols.map((c) => `<th class="${c.num ? 'num' : ''}"><button type="button" data-act="sort" data-col="${c.id}" aria-label="Sort by ${c.label}">${c.label}${arrow(c.id)}</button></th>`).join('')}${extra.map((c) => `<th class="c-extra">${esc(c.label)}</th>`).join('')}<th></th></tr></thead>
-    <tbody>${body}
-      ${draft ? `<tr class="draft t-${draft.loan ? (draft.type === 'income' ? 'loan-borrowed' : 'loan-lent') : draft.type}" data-draft><td class="selc"></td>${cells(state, { ...draft, amount: 0 }, { who })}${extra.map(() => '<td class="c-extra"></td>').join('')}
-        <td class="c-del"><button type="button" class="row-add" data-act="row-add" aria-label="Add this record" title="Add (Enter)">＋</button></td></tr>` : ''}
+    <tbody>${draftFirst ? draftHTML : ''}${body}
+      ${draftFirst ? '' : draftHTML}
     </tbody>
     <tfoot><tr><td colspan="${span}" class="tbl-footer-td">
       <div class="tbl-footer-bar">

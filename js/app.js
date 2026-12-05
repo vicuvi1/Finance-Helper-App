@@ -95,6 +95,7 @@ import { FREQS, markDone, dueItems } from './recurring.js';
 import { invoiceStatus } from './invoices.js';
 import { tableHTML, calendarHTML, dayLabelHTML, accountOptionsHTML, accountDisplayName } from './logviews.js';
 import { sheetHTML, monthTabs } from './sheetview.js';
+import { toCheckIn } from './logcheck.js';
 import { createHistory } from './history.js';
 import { mergeLocal } from './sync.js';
 import { settingsBase, stampSettings } from './settingstamp.js';
@@ -133,7 +134,8 @@ const ui = {
   year: Number(todayISO().slice(0, 4)),
   filter: 'all',
   search: '',
-  sort: { col: 'date', dir: 1 },
+  // Newest first: today on top (the Table's ▲/▼ still flips it).
+  sort: { col: 'date', dir: -1 },
   spendPeriod: 'month',
   incomePeriod: 'month',
   // Table view's empty "new row": keeps date/type/account between adds.
@@ -142,6 +144,9 @@ const ui = {
   selected: new Set(),
   // Sheet view: days with an extra empty row.
   sheetExtra: new Set(),
+  // Sheet view: the days after today unfolded; Log: the month strip open.
+  sheetAhead: false,
+  logMonths: false,
   lastSel: null,
 };
 let installPrompt = null;
@@ -387,7 +392,7 @@ AmbientMusic.subscribe(() => {
 
 // Log: the year and its 12 months, each with a bar for what you spent;
 // one click jumps to any month.
-function monthNav() {
+function monthNav({ picker = false } = {}) {
   const now = monthKey(todayISO());
   const year = Number(ui.month.slice(0, 4));
   const firstYear = Math.min(year, Number((state.tx.reduce((m, t) => (t.date < m ? t.date : m), todayISO())).slice(0, 4)));
@@ -414,11 +419,11 @@ function monthNav() {
       <button class="icon-btn" data-act="year" data-step="1" aria-label="Next year" ${year >= Number(now.slice(0, 4)) ? 'disabled' : ''}>›</button>
     </div>
     <div class="mnav-months">${pills}</div>
-    <div class="mnav-side">
+    ${picker ? '' : `<div class="mnav-side">
       <button class="icon-btn" data-act="month" data-step="-1" aria-label="Previous month" title="Previous month (←)">‹</button>
       <button class="icon-btn" data-act="month" data-step="1" aria-label="Next month" title="Next month (→)" ${ui.month >= now ? 'disabled' : ''}>›</button>
       <button class="btn today-btn" data-act="goto-month" data-month="${now}" ${ui.month === now ? 'disabled' : ''}>Today</button>
-    </div>
+    </div>`}
   </section>`;
 }
 
@@ -616,10 +621,6 @@ function renderSidebar() {
 }
 
 // "Today · Saturday, 10 October" in today's weekday color.
-function todayChip() {
-  const t = todayISO();
-  return `<span class="today-chip dow-${dowIndex(t)}"><i aria-hidden="true"></i>Today · ${DOW_LONG[dowIndex(t)]}, ${Number(t.slice(8, 10))} ${MONTHS[Number(t.slice(5, 7)) - 1]}</span>`;
-}
 
 function goToMonth(k) {
   const now = monthKey(todayISO());
@@ -685,43 +686,7 @@ function tipCard(t) {
     <div><b>${esc(t.title)}</b><p>${esc(t.text)}</p></div></div>`;
 }
 
-function rateBar(summary) {
-  const target = M.savingsJar(state)?.pct ?? 0;
-  if (summary.income <= 0) return '';
-  const r = Math.max(0, Math.min(1, summary.savingsRate));
-  const good = summary.savingsRate * 100 >= target;
-  return `<div class="rate log-rate-bar">
-    <div class="row">${summary.net < 0
-    ? `<span>Deficit: spent <b class="expense">${money(-summary.net)}</b> more than you earned</span>`
-    : `<span>Saved <b class="${good ? 'income' : 'expense'}">${pct(summary.savingsRate)}</b> of income</span>`}<span class="muted">Safe Target: <b>${target}%</b></span></div>
-    <div class="bar ${good ? '' : 'over'}"><i style="width:${(r * 100).toFixed(1)}%"></i><span class="mark" style="left:${target}%"></span></div>
-  </div>`;
-}
 
-function stats(s, key = 'm') {
-  const target = M.savingsJar(state)?.pct ?? 70;
-  const netGood = s.net >= 0;
-  const ratePct = s.income > 0 ? Math.round(s.savingsRate * 100) : 0;
-  const isTargetMet = ratePct >= target;
-  const w = s.expense ? workText(state, s.expense, todayISO()) : '';
-  return `<div class="stats log-kpi-grid">
-    <div class="stat log-kpi-card in">
-      <div class="log-kpi-top"><span class="k">Earned</span><span class="log-kpi-badge in">↗ Inflow</span></div>
-      <b class="income log-kpi-val">${countUp(s.income, `${key}-in`)}</b>
-      <span class="log-kpi-sub muted">${monthLabel(ui.month)} earnings</span>
-    </div>
-    <div class="stat log-kpi-card out">
-      <div class="log-kpi-top"><span class="k">Spent</span><span class="log-kpi-badge out">↘ Outflow</span></div>
-      <b class="expense log-kpi-val">${countUp(s.expense, `${key}-out`)}</b>
-      <span class="log-kpi-sub muted">${w ? `<span title="What it cost in your work time (Settings → Your hour)">≈ ${esc(w)} of work</span>` : 'Monthly outflow'}</span>
-    </div>
-    <div class="stat log-kpi-card net ${netGood ? 'good' : 'bad'}">
-      <div class="log-kpi-top"><span class="k">Net Cash Flow</span><span class="log-kpi-badge ${netGood ? (isTargetMet ? 'gold' : 'in') : 'bad'}">${netGood ? `${ratePct}% kept` : 'Deficit'}</span></div>
-      <b class="log-kpi-val ${netGood ? 'income' : 'expense'}">${countUp(s.net, `${key}-net`, { sign: true })}</b>
-      <span class="log-kpi-sub muted">${s.net < 0 ? `Spent <b class="expense">${money(-s.net)}</b> over income` : `Target: ${target}% safe savings`}</span>
-    </div>
-  </div>`;
-}
 
 function jarsCard(key) {
   const rows = M.jarStatus(state, key, todayISO());
@@ -1220,6 +1185,8 @@ function viewHome() {
 /** The emergency fund as your main goal: Home's emergency card already shows it (once is enough). */
 const isEmergencyGoal = (g) => !!g && (g.emergency || g.id === 'g-ef' || /emergency/i.test(g.name || ''));
 
+const LOG_VIEW_KEY = 'finance-helper.logview';
+const LOG_VIEWS = ['sheet', 'table', 'calendar', 'list'];
 function logView() {
   // Once: wide screens switch to the new Sheet view (like the Google Sheet).
   if (!state._sealed && !state.meta.sheetIntro) {
@@ -1227,7 +1194,12 @@ function logView() {
     if (window.innerWidth >= 720) state.settings.logView = 'sheet';
     persist({ quiet: true });
   }
-  return state.settings.logView || (window.innerWidth >= 720 ? 'sheet' : 'list');
+  // Each device keeps its own pick; a phone starts in List, a big screen in Sheet.
+  let mine = null;
+  try { mine = localStorage.getItem(LOG_VIEW_KEY); } catch { /* private mode */ }
+  if (LOG_VIEWS.includes(mine)) return mine;
+  if (window.innerWidth < 720) return 'list';
+  return state.settings.logView || 'sheet';
 }
 
 function logRecords() {
@@ -1235,6 +1207,7 @@ function logRecords() {
   // "Include archived years" (js/archive.js) lets the search read them too.
   let list = q ? searchTx(ui.archived ? withArchive(state) : state, q, todayISO()) : M.txInMonth(state, ui.month);
   if (ui.filter === 'loan') list = list.filter((t) => t.loan);
+  else if (ui.filter === 'check') list = toCheckIn(state, list);
   else if (ui.filter !== 'all') list = list.filter((t) => t.type === ui.filter);
   return list;
 }
@@ -1259,13 +1232,13 @@ function searchCard(list) {
   </div></section>`;
 }
 
-function undoButtons() {
+function undoButtons({ history: withHistory = true } = {}) {
   const u = history.nextUndo() || Recent.nextLabel(-1);
   const r = history.nextRedo() || Recent.nextLabel(1);
   return `<span class="undo-pair" role="group" aria-label="Undo and redo">
     <button type="button" class="icon-btn" data-act="undo" ${u ? '' : 'disabled'} title="${u ? `Undo: ${esc(u)} (Ctrl+Z)` : 'Nothing to undo'}" aria-label="Undo">↶</button>
     <button type="button" class="icon-btn" data-act="redo" ${r ? '' : 'disabled'} title="${r ? `Redo: ${esc(r)} (Ctrl+Y)` : 'Nothing to redo'}" aria-label="Redo">↷</button>
-    <button type="button" class="icon-btn" data-act="recent-actions" title="Recent actions (U)" aria-label="Recent actions" data-testid="recent-open-log">🕘</button></span>`;
+    ${withHistory ? '<button type="button" class="icon-btn" data-act="recent-actions" title="Recent actions (U)" aria-label="Recent actions" data-testid="recent-open-log">🕘</button>' : ''}</span>`;
 }
 
 // ---------- Bulk changes (Table) ----------
@@ -1513,12 +1486,13 @@ function draftRow() {
 }
 
 // Filters without typing: category, account, tag and dates become a search.
-function filterPanel() {
+function filterPanel(quick = '') {
   const opts = (list, label) => `<option value="">${label}</option>` + list.map(([v, n]) => `<option value="${esc(v)}">${esc(n)}</option>`).join('');
   const cats = state.settings.categories.map((c) => [c.id, c.name]);
   const accs = M.activeAccounts(state).map((a) => [a.id, a.name]);
   const tags = M.allTags(state).map((g) => [g.tag, `#${g.tag}`]);
   return `<details class="filter-panel"${ui.filterOpen ? ' open' : ''}><summary data-act="filter-toggle">Filters</summary>
+    ${quick}
     <div class="fp-row">
       <select id="fp-cat" aria-label="Category">${opts(cats, 'Any category')}</select>
       <select id="fp-acc" aria-label="Account">${opts(accs, 'Any account')}</select>
@@ -1555,6 +1529,30 @@ function freeDayStrip() {
   </section>`;
 }
 
+// Log's one bar on top of every view: the month, its totals, To check and Today.
+function logBar(s) {
+  const nowKey = monthKey(todayISO());
+  const target = M.savingsJar(state)?.pct ?? 0;
+  const kept = s.income > 0 ? Math.round(s.savingsRate * 100) : null;
+  const nCheck = toCheckIn(state, M.txInMonth(state, ui.month)).length;
+  return `<section class="log-bar" data-testid="log-bar">
+    <div class="lb-month">
+      <button class="icon-btn" data-act="month" data-step="-1" aria-label="Previous month" title="Previous month (←)">‹</button>
+      <button type="button" class="lb-label" data-act="log-months" aria-expanded="${!!ui.logMonths}" title="Pick a month">${monthLabel(ui.month)} <span class="lb-caret" aria-hidden="true">▾</span></button>
+      <button class="icon-btn" data-act="month" data-step="1" aria-label="Next month" title="Next month (→)" ${ui.month >= nowKey ? 'disabled' : ''}>›</button>
+    </div>
+    <div class="lb-totals">
+      <span>Earned <b class="income">${money(s.income)}</b></span>
+      <span>Spent <b class="expense">${money(s.expense)}</b></span>
+      ${kept == null ? '' : `<span>Kept <b class="${s.net < 0 ? 'expense' : kept >= target ? 'income' : ''}">${s.net < 0 ? 'nothing' : `${kept}%`}</b></span>`}
+    </div>
+    <div class="lb-side">
+      ${nCheck || ui.filter === 'check' ? `<button type="button" class="chip lb-check" data-act="filter" data-filter="${ui.filter === 'check' ? 'all' : 'check'}" aria-pressed="${ui.filter === 'check'}" data-testid="log-check" title="Recorded by themselves and not checked, a category that's gone, or Other with no note">${nCheck} to check</button>` : ''}
+      <button type="button" class="btn lb-today" data-act="log-today" data-testid="log-today" title="Today is the first row">Today</button>
+    </div>
+  </section>`;
+}
+
 function viewLog() {
   const s = M.monthSummary(state, ui.month);
   const q = ui.search.trim().toLowerCase();
@@ -1562,8 +1560,9 @@ function viewLog() {
   const list = logRecords();
 
   let content;
-  if (view === 'sheet' && !q) {
-    content = sheetHTML(state, ui.month, { today: todayISO(), extra: ui.sheetExtra, fmt: (c) => formatMoney(c, ''), tabs: monthTabs(state, ui.month, todayISO(), state.meta.sheetMonths || []) });
+  const sheetOn = view === 'sheet' && !q && ui.filter === 'all';
+  if (sheetOn) {
+    content = sheetHTML(state, ui.month, { today: todayISO(), extra: ui.sheetExtra, ahead: ui.sheetAhead, fmt: (c) => formatMoney(c, ''), tabs: monthTabs(state, ui.month, todayISO(), state.meta.sheetMonths || []) });
   } else if (view === 'calendar') {
     content = `<section class="card">${calendarHTML(state, ui.month)}</section>`;
   } else if (view === 'table' || view === 'sheet') {
@@ -1592,48 +1591,59 @@ function viewLog() {
   const viewBtn = (id, label) => `<button type="button" data-act="log-view" data-view="${id}" aria-pressed="${view === id}">${label}</button>`;
   const dir = ui.monthDir;
   ui.monthDir = 0;
-  return `<header class="top"><div><h1>Log</h1><div class="sub">${q ? 'Searching all months' : monthLabel(ui.month)}</div></div>${todayChip()}</header>
-  ${q || view === 'sheet' ? '' : monthNav()}
-  ${q ? '' : freeDayStrip()}
-  <div class="log-body${dir ? ` slide-${dir > 0 ? 'l' : 'r'}` : ''}">
-  ${q || view === 'sheet' ? '' : `<section class="card">${stats(s)}${rateBar(s)}</section>`}
-  <div class="log-tools">
-    <div class="seg seg-views" role="group" aria-label="View">${viewBtn('sheet', 'Sheet')}${viewBtn('table', 'Table')}${viewBtn('calendar', 'Calendar')}${viewBtn('list', 'List')}</div>
-    ${view === 'calendar' ? '' : `<input type="search" id="search" placeholder="Search: coffee, >100, #trip, cat:food, from:2026-01-01…" value="${esc(ui.search)}" aria-label="Search all records">`}
-    <div class="log-actions">
-      ${undoButtons()}
-      ${Tidy.logButtons()}
-      <button type="button" class="btn" data-act="copy-table" title="Copy this month as a table to paste into Excel or Google Sheets">Copy table</button>
-      ${ui.month < monthKey(todayISO()) ? `<button type="button" class="btn" data-act="cm-open" data-key="${ui.month}" data-testid="log-close-month">${monthClosed(state, ui.month) ? '✓ Checked' : 'Close the month'}</button>` : ''}
-      <button type="button" class="btn" data-act="export-month" title="Download this month as a file Excel opens">Export month</button>
-    </div>
-  </div>
-  ${view === 'calendar' || (view === 'sheet' && !q) ? '' : `
-    <div class="log-filter-row">
-      <div class="chips" style="margin:0;">
-        ${chip('all', 'All')}
-        ${chip('expense', '🔴 Spent')}
-        ${chip('income', '🟢 Earned')}
-        ${chip('transfer', '🔄 Moves')}
+  const nowKey = monthKey(todayISO());
+  const t0 = todayISO();
+  const past = ui.month < nowKey;
+  const closed = past && monthClosed(state, ui.month);
+  const closeBtn = past ? `<button type="button" class="btn" data-act="cm-open" data-key="${ui.month}" data-testid="log-close-month">${closed ? '✓ Checked' : 'Close the month'}</button>` : '';
+  const quick = `<div class="log-quick-chips">
         ${chip('loan', '⚡ Loans')}
-      </div>
-      ${SavedBar.barHTML(state, ui)}
-      <div class="log-quick-chips">
-        <span class="muted small" style="font-size:11px;">Quick:</span>
         <button type="button" class="lq-chip" data-act="log-quick-search" data-q="today">📅 Today</button>
         <button type="button" class="lq-chip" data-act="log-quick-search" data-q=">1000">&gt; 1 000</button>
         <button type="button" class="lq-chip" data-act="log-quick-search" data-q="50-200">50–200</button>
         ${M.allTags(state).slice(0, 4).map((g) => `<button type="button" class="lq-chip" data-act="log-quick-search" data-q="#${esc(g.tag)}">#${esc(g.tag)}</button>`).join('')}
         ${IS.activeSources(state).slice(0, 6).map((x) => `<button type="button" class="lq-chip src-lq" data-act="log-quick-search" data-testid="src-filter" data-q="${esc(`source:"${x.name}"`)}" style="--c:${IS.colorVar(x)}"><i aria-hidden="true"></i>${esc(x.name)}</button>`).join('')}
         ${isArchived(state) ? `<button type="button" class="lq-chip" data-act="log-archived" aria-pressed="${!!ui.archived}" data-testid="include-archived">${ui.archived ? '✓ ' : ''}Include archived years</button>` : ''}
-        ${q ? `<button type="button" class="lq-chip lq-clear" data-act="log-clear-search">✕ Clear search</button>` : ''}
-      </div>
+      </div>`;
+  return `<header class="top"><div><h1>Log</h1><div class="sub">${q ? 'Searching all months' : `Today is ${DOW_LONG[dowIndex(t0)]}, ${Number(t0.slice(8, 10))} ${MONTHS[Number(t0.slice(5, 7)) - 1]}`}</div></div></header>
+  ${q ? '' : logBar(s)}
+  ${q || !ui.logMonths ? '' : monthNav({ picker: true })}
+  ${q ? '' : freeDayStrip()}
+  <div class="log-body${dir ? ` slide-${dir > 0 ? 'l' : 'r'}` : ''}">
+  <div class="log-tools">
+    <div class="seg seg-views" role="group" aria-label="View">${viewBtn('sheet', 'Sheet')}${viewBtn('table', 'Table')}${viewBtn('calendar', 'Calendar')}${viewBtn('list', 'List')}</div>
+    ${view === 'calendar' ? '' : `<input type="search" id="search" placeholder="Search: coffee, >100, #trip, cat:food, from:2026-01-01…" value="${esc(ui.search)}" aria-label="Search all records">`}
+    <div class="log-actions">
+      ${undoButtons({ history: false })}
+      ${past && !closed ? closeBtn : ''}
+      <details class="log-more" data-testid="log-more"><summary class="btn" aria-label="More actions">More</summary>
+        <div class="log-more-menu">
+          <button type="button" class="btn" data-act="recent-actions" data-testid="recent-open-log" title="Recent actions (U)">🕘 Recent actions</button>
+          ${Tidy.logButtons()}
+          <button type="button" class="btn" data-act="copy-table" title="Copy this month as a table to paste into Excel or Google Sheets">Copy table</button>
+          <button type="button" class="btn" data-act="export-month" title="Download this month as a file Excel opens">Export month</button>
+          ${closed ? closeBtn : ''}
+        </div>
+      </details>
     </div>
-    ${filterPanel()}
+  </div>
+  ${view === 'calendar' || sheetOn ? '' : `
+    <div class="log-filter-row">
+      <div class="chips" style="margin:0;">
+        ${chip('all', 'All')}
+        ${chip('expense', '🔴 Spent')}
+        ${chip('income', '🟢 Earned')}
+        ${chip('transfer', '🔄 Moves')}
+      </div>
+      ${SavedBar.barHTML(state, ui)}
+      ${q ? '<button type="button" class="lq-chip lq-clear" data-act="log-clear-search">✕ Clear search</button>' : ''}
+      ${ui.filter !== 'all' ? '<button type="button" class="lq-chip lq-clear" data-act="filter" data-filter="all">✕ Show all</button>' : ''}
+    </div>
+    ${filterPanel(quick)}
   `}
   ${q && view !== 'calendar' ? chipsHTML(ui.search, esc, state) + searchCard(list) : ''}
   ${content}
-  ${view === 'sheet' && !q ? '<p class="muted small">Type an amount and it saves. Clear it to delete. <b>+</b> at the bottom adds the next month.</p>' : ''}
+  ${sheetOn ? '<p class="muted small">Today is the first row: type an amount and it saves. Clear it to delete. <b>+</b> next to a date adds a row for that day; <b>+</b> at the bottom adds the next month.</p>' : ''}
   ${view === 'table' ? '<p class="muted small">Edit any cell; it saves by itself. <b>Enter</b> moves down a row. <b>←</b> / <b>→</b> switch months. Tick rows (Shift+click for a range) to change many at once. <b>Ctrl+Z</b> undoes anything. Paste rows copied from Excel or Google Sheets anywhere on this page to import them.</p>' : ''}
   </div>`;
 }
@@ -3730,7 +3740,25 @@ document.addEventListener('click', (e) => {
     ui.filterOpen = false;
     render();
   }
-  else if (act === 'log-view') { state.settings.logView = el.dataset.view; commit(); }
+  else if (act === 'log-view') {
+    try { localStorage.setItem(LOG_VIEW_KEY, el.dataset.view); } catch { /* private mode */ }
+    state.settings.logView = el.dataset.view;
+    commit();
+  } else if (act === 'sh-ahead') { ui.sheetAhead = !ui.sheetAhead; render(); }
+  else if (act === 'log-months') { ui.logMonths = !ui.logMonths; render(); }
+  else if (act === 'log-today') {
+    // Today is the first row of every view: go to this month and to the top.
+    ui.search = '';
+    if (ui.month !== monthKey(todayISO())) goToMonth(monthKey(todayISO()));
+    else render();
+    setTimeout(() => {
+      document.querySelector('.log-bar')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const row = document.getElementById('gs-today-row') || document.querySelector('.day.is-today, #tx-table tr.is-today');
+      row?.classList.add('flash-row');
+      setTimeout(() => row?.classList.remove('flash-row'), 1500);
+      if (logView() === 'sheet') document.querySelector('#gs-today-row input[data-sh$="|out|0|amount"]')?.focus({ preventScroll: true });
+    }, 60);
+  }
   else if (act === 'sort') {
     const col = el.dataset.col;
     ui.sort = { col, dir: ui.sort.col === col ? -ui.sort.dir : 1 };
@@ -3753,8 +3781,9 @@ document.addEventListener('click', (e) => {
   } else if (act === 'sh-add') {
     ui.sheetExtra.add(el.dataset.date);
     render();
+    // The new empty row is the day's first (newest first).
     const rows = [...document.querySelectorAll(`#sheet-grid tr[data-date="${el.dataset.date}"]`)];
-    rows.at(-1)?.querySelectorAll('input')[2]?.focus();
+    rows[0]?.querySelectorAll('input')[2]?.focus();
   } else if (act === 'sh-jump-today') {
     const todayRow = document.getElementById('gs-today-row');
     if (todayRow) {

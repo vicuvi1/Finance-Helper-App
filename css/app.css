@@ -6943,3 +6943,37 @@ tr.week-row b.bad { color: var(--expense); } tr.week-row b.good { color: var(--i
 .plan-coming-side > .card, .plan-coming-main > .card { margin-bottom: 16px; }
 .plan-intro { margin: 0 0 14px; }
 @media (max-width: 1100px) { .plan-coming { grid-template-columns: minmax(0, 1fr); } }
+
+/* Log (1.147): one bar on top of every view, today first, More menu, one filter row. */
+.log-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px 18px; flex-wrap: wrap; background: var(--surface); border-radius: 16px; padding: 10px 14px; margin: 0 0 12px; box-shadow: var(--shadow-sm, 0 1px 2px rgba(0,0,0,.2)); }
+.lb-month { display: flex; align-items: center; gap: 4px; }
+.lb-label { border: 0; background: none; color: var(--text); font-family: var(--display); font-size: 20px; padding: 4px 8px; border-radius: 10px; cursor: pointer; white-space: nowrap; }
+.lb-label:hover, .lb-label[aria-expanded="true"] { background: var(--surface-2); }
+.lb-caret { font-family: var(--sans, inherit); font-size: 12px; color: var(--muted); }
+.lb-totals { display: flex; gap: 6px 18px; flex-wrap: wrap; color: var(--muted); font-size: 14px; }
+.lb-totals b { font-weight: 650; margin-left: 4px; }
+.lb-side { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.lb-check { border-color: color-mix(in srgb, var(--gold) 45%, transparent); color: var(--gold); }
+.lb-today { min-height: 36px; padding: 6px 14px; }
+.view-log .mnav { margin-top: -4px; }
+.log-tools #search { flex: 1 1 260px; min-width: 0; }
+.log-more { position: relative; }
+.log-more > summary { list-style: none; cursor: pointer; min-height: 42px; display: inline-flex; align-items: center; }
+.log-more > summary::-webkit-details-marker { display: none; }
+.log-more[open] > summary { background: var(--surface-3); }
+.log-more-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; display: flex; flex-direction: column; gap: 4px; min-width: 220px; padding: 6px; border-radius: 14px; background: var(--surface); box-shadow: 0 12px 32px rgba(0,0,0,.35); border: 1px solid var(--line); }
+.log-more-menu .btn { justify-content: flex-start; text-align: left; width: 100%; min-height: 38px; border: 0; background: none; }
+.log-more-menu .btn:hover { background: var(--surface-2); }
+.filter-panel .log-quick-chips { margin: 10px 0 4px; }
+.gs-ahead td { padding: 0 !important; }
+.gs-ahead-btn { width: 100%; border: 0; background: none; color: var(--muted); padding: 10px; font-size: 13px; cursor: pointer; }
+.gs-ahead-btn:hover { color: var(--text); background: var(--surface-2); }
+/* List: the day stays on top while you scroll through it. */
+.view-log .day-head { position: sticky; top: 0; z-index: 2; background: var(--bg); padding-top: 8px; }
+@media (max-width: 720px) {
+  .log-bar { padding: 8px 10px; gap: 6px 10px; }
+  .lb-label { font-size: 18px; }
+  .lb-totals { order: 3; width: 100%; font-size: 13px; gap: 4px 12px; }
+  .log-tools .seg-views { width: 100%; }
+  .log-tools #search { flex-basis: 100%; }
+}
