@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('desktop', {
   ai: {
     status: () => ipcRenderer.invoke('ai-status'),
     setKey: (provider, key) => ipcRenderer.invoke('ai-set-key', provider, key),
+    setOther: (url, key) => ipcRenderer.invoke('ai-set-other', url, key),
     forget: (provider) => ipcRenderer.invoke('ai-forget', provider),
     call: (provider, model, body) => ipcRenderer.invoke('ai-call', provider, model, body),
   },

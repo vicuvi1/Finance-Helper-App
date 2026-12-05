@@ -151,6 +151,7 @@ ipcMain.handle('notify', (_e, title, body) => {
 const aiCoach = createAI({ app, net, safeStorage });
 ipcMain.handle('ai-status', () => aiCoach.status());
 ipcMain.handle('ai-set-key', (_e, provider, key) => aiCoach.setKey(String(provider), String(key || '')));
+ipcMain.handle('ai-set-other', (_e, url, key) => aiCoach.setOther(String(url || ''), String(key || '')));
 ipcMain.handle('ai-forget', (_e, provider) => aiCoach.forget(String(provider)));
 ipcMain.handle('ai-call', (_e, provider, model, body) => aiCoach.call(String(provider), String(model), body));
 

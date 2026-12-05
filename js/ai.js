@@ -52,27 +52,40 @@ export const MODELS = [
 /** An OpenRouter model id: company/model, e.g. openai/gpt-5 or anthropic/claude-sonnet-4.5. */
 export const OR_MODEL_RE = /^[a-z0-9][a-z0-9._-]{0,40}\/[a-z0-9][a-z0-9._:-]{0,80}$/;
 export const GEMINI_MODEL_RE = /^gemini[a-z0-9.-]{1,60}$/;
+/** A model name on another service: gpt-5, llama3.1:8b, Qwen/Qwen2.5-72B-Instruct… */
+export const OTHER_MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,120}$/;
+/** Services that speak OpenAI's chat format (OpenRouter and Other). */
+export const openaiLike = (provider) => provider === 'openrouter' || provider === 'other';
 export const AUTO = 'auto';
 export const modelInfo = (id) => MODELS.find((m) => m.id === id) || null;
 export const modelsOf = (provider) => MODELS.filter((m) => m.provider === provider);
-export const modelName = (id) => (id === AUTO ? 'Auto' : modelInfo(id)?.name || String(id || ''));
+export const modelName = (id) => (id === AUTO ? 'Auto' : modelInfo(id)?.name || String(id || '') || 'no model yet');
 
 export const PROVIDERS = {
   claude: { label: 'Claude', by: 'Anthropic', default: 'claude-opus-5-5', keyHint: 'console.anthropic.com → API keys (the Max plan does not include API use: the API has its own credits)' },
   gemini: { label: 'Gemini', by: 'Google', default: 'gemini-2.5-pro', keyHint: 'aistudio.google.com → Get API key' },
   openrouter: { label: 'OpenRouter', by: 'Many companies', default: 'openai/gpt-5', keyHint: 'openrouter.ai → Keys (you pay OpenRouter; it shows the exact cost of each answer)' },
+  other: { label: 'Other', by: 'Any OpenAI-style', default: '', keyHint: 'the service\'s own site (OpenAI, Groq, Mistral…); a model on your own PC (Ollama, LM Studio) needs no key' },
 };
 /** The server's setting (Vercel environment variable) that holds each provider's key. */
-export const KEY_ENV = { claude: 'ANTHROPIC_API_KEY', gemini: 'GEMINI_API_KEY', openrouter: 'OPENROUTER_API_KEY' };
+export const KEY_ENV = { claude: 'ANTHROPIC_API_KEY', gemini: 'GEMINI_API_KEY', openrouter: 'OPENROUTER_API_KEY', other: 'OTHER_AI_KEY' };
 /** Whether this provider takes a model typed by name (not only the listed ones). */
-export const customOk = (provider, model) => (provider === 'gemini' ? GEMINI_MODEL_RE.test(model || '') : provider === 'openrouter' ? OR_MODEL_RE.test(model || '') : false);
+export const customOk = (provider, model) => (provider === 'gemini' ? GEMINI_MODEL_RE.test(model || '') : provider === 'openrouter' ? OR_MODEL_RE.test(model || '') : provider === 'other' ? model !== AUTO && OTHER_MODEL_RE.test(model || '') : false);
+
+/** Your prices for the Other service, US dollars per million tokens ({in, out}), or null. */
+export function otherPrice(state) {
+  const p = state?.meta?.ai?.otherPrice;
+  const n = (x) => (x === '' || x == null ? NaN : Number(x));
+  if (!p || !Number.isFinite(n(p.in)) || !Number.isFinite(n(p.out)) || n(p.in) < 0 || n(p.out) < 0) return null;
+  return { in: n(p.in), out: n(p.out), cacheRead: n(p.in), cacheWrite: n(p.in) };
+}
 export const MAX_STEPS = 8; // model calls per question (each tool round is one)
 
 /** The coach's settings (device only: state.meta.ai). The API key is never here. */
 export function aiPrefs(state) {
   const p = { on: false, provider: 'claude', model: '', lastRoundAt: '', ...(state?.meta?.ai || {}) };
   if (!PROVIDERS[p.provider]) p.provider = 'claude';
-  const known = p.model === AUTO || modelsOf(p.provider).some((m) => m.id === p.model) || customOk(p.provider, p.model);
+  const known = (p.model === AUTO && modelsOf(p.provider).length > 0) || modelsOf(p.provider).some((m) => m.id === p.model) || customOk(p.provider, p.model);
   if (!known) p.model = PROVIDERS[p.provider].default;
   return p;
 }
@@ -91,6 +104,7 @@ const SMALL = /^(add|log|fix|change|rename|delete|remove|mark|set|move|put|make)
 export function pickAuto(provider, text) {
   const t = String(text || '').trim();
   const list = modelsOf(provider).sort((a, b) => b.tier - a.tier);
+  if (!list.length) return { model: '', effort: 'high', why: '' };
   const at = (tier) => list.find((m) => m.tier <= tier) || list[list.length - 1];
   let tier;
   let why;
@@ -105,7 +119,7 @@ export function pickAuto(provider, text) {
 // ---------- What it cost ----------
 /** Tokens from one answer, the same shape for both providers. */
 export function usageOf(provider, json) {
-  if (provider === 'openrouter') {
+  if (openaiLike(provider)) {
     const u = json?.usage || {};
     const cached = u.prompt_tokens_details?.cached_tokens || 0;
     return { input: Math.max(0, (u.prompt_tokens || 0) - cached), cacheRead: cached, cacheWrite: 0, output: u.completion_tokens || 0 };
@@ -122,8 +136,8 @@ export const addUsage = (a, b) => ({ input: a.input + b.input, cacheRead: a.cach
 export const ZERO_USAGE = Object.freeze({ input: 0, cacheRead: 0, cacheWrite: 0, output: 0 });
 
 /** US dollars for these tokens on this model (0 when the price is unknown). */
-export function costOf(modelId, u) {
-  const p = modelInfo(modelId)?.price;
+export function costOf(modelId, u, price = null) {
+  const p = modelInfo(modelId)?.price || price;
   if (!p || !u) return 0;
   return (u.input * p.in + u.cacheRead * p.cacheRead + u.cacheWrite * p.cacheWrite + u.output * p.out) / 1e6;
 }
@@ -247,7 +261,7 @@ const TOOL = Object.fromEntries(TOOLS.map((t) => [t.name, t]));
 /** Tool definitions in each provider's shape. */
 export function toolDefs(provider) {
   // Gemini refuses an object with no properties: those tools simply take no parameters.
-  if (provider === 'openrouter') return TOOLS.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.schema } }));
+  if (openaiLike(provider)) return TOOLS.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.schema } }));
   if (provider === 'gemini') return [{ functionDeclarations: TOOLS.map((t) => ({ name: t.name, description: t.description, ...(Object.keys(t.schema.properties).length ? { parameters: t.schema } : {}) })) }];
   return TOOLS.map((t) => ({ name: t.name, description: t.description, input_schema: t.schema }));
 }
@@ -480,6 +494,10 @@ export function requestBody(provider, { model, system, context, history, effort 
       usage: { include: true }, // OpenRouter adds the exact cost of the answer
     };
   }
+  if (provider === 'other') {
+    // Only the standard fields, so any OpenAI-style service (or a model on your PC) takes it.
+    return { model, messages: [{ role: 'system', content: context ? `${system}\n\n${context}` : system }, ...history], tools: toolDefs('other') };
+  }
   if (provider === 'gemini') {
     return { systemInstruction: { parts: [{ text: system }, ...(context ? [{ text: context }] : [])] }, contents: [...history], tools: toolDefs('gemini') };
   }
@@ -497,7 +515,7 @@ export function requestBody(provider, { model, system, context, history, effort 
   };
 }
 
-export const userMessage = (provider, text) => (provider === 'gemini' ? { role: 'user', parts: [{ text }] } : provider === 'openrouter' ? { role: 'user', content: text } : { role: 'user', content: [{ type: 'text', text }] });
+export const userMessage = (provider, text) => (provider === 'gemini' ? { role: 'user', parts: [{ text }] } : openaiLike(provider) ? { role: 'user', content: text } : { role: 'user', content: [{ type: 'text', text }] });
 
 const parseArgs = (s) => {
   if (s && typeof s === 'object') return s;
@@ -506,7 +524,7 @@ const parseArgs = (s) => {
 
 /** A provider's answer, in one shape: { text, calls: [{id, name, input}], message (append as is), stop }. */
 export function readResponse(provider, json) {
-  if (provider === 'openrouter') {
+  if (openaiLike(provider)) {
     const ch = json?.choices?.[0];
     const msg = ch?.message || { role: 'assistant', content: '' };
     const calls = (msg.tool_calls || []).map((c) => ({ id: c.id, name: c.function?.name, input: parseArgs(c.function?.arguments) }));
@@ -514,7 +532,7 @@ export function readResponse(provider, json) {
     const fin = ch?.finish_reason;
     const stop = fin === 'content_filter' ? 'refusal' : calls.length ? 'tool' : fin === 'length' ? 'max' : 'end';
     const cost = Number(json?.usage?.cost);
-    return { text, calls, message: { ...msg, role: 'assistant', content: msg.content ?? '' }, stop, usage: usageOf('openrouter', json), served: json?.model || '', ...(Number.isFinite(cost) ? { cost } : {}) };
+    return { text, calls, message: { ...msg, role: 'assistant', content: msg.content ?? '' }, stop, usage: usageOf(provider, json), served: json?.model || '', ...(Number.isFinite(cost) ? { cost } : {}) };
   }
   if (provider === 'gemini') {
     const cand = json?.candidates?.[0];
@@ -533,7 +551,7 @@ export function readResponse(provider, json) {
 
 /** The tool answers to send back: one message (Claude, Gemini) or a list of them (OpenRouter). */
 export function toolResults(provider, results) {
-  if (provider === 'openrouter') return results.map((r) => ({ role: 'tool', tool_call_id: r.id, content: JSON.stringify(r.output) }));
+  if (openaiLike(provider)) return results.map((r) => ({ role: 'tool', tool_call_id: r.id, content: JSON.stringify(r.output) }));
   if (provider === 'gemini') return { role: 'user', parts: results.map((r) => ({ functionResponse: { name: r.name, response: { result: r.output } } })) };
   return { role: 'user', content: results.map((r) => ({ type: 'tool_result', tool_use_id: r.id, content: JSON.stringify(r.output), ...(r.error ? { is_error: true } : {}) })) };
 }
@@ -543,7 +561,7 @@ export function toolResults(provider, results) {
  * (or throws). Nothing in `state` changes here: proposals and questions come back for the
  * screen to show. Returns { history, text, proposals, questions, stop }.
  */
-export async function runTurn({ state, today, provider, model, effort, history = [], text, send, rateOf, maxSteps = MAX_STEPS, now = () => Date.now() }) {
+export async function runTurn({ state, today, provider, model, effort, history = [], text, send, rateOf, maxSteps = MAX_STEPS, now = () => Date.now(), price = null }) {
   const t0 = now();
   let usage = { ...ZERO_USAGE };
   let cost = 0;
@@ -564,7 +582,7 @@ export async function runTurn({ state, today, provider, model, effort, history =
     usage = addUsage(usage, r.usage || ZERO_USAGE);
     // OpenRouter says what the answer cost; otherwise it is worked out from the price list.
     if (r.cost == null) exact = false;
-    cost += r.cost ?? costOf(by, r.usage);
+    cost += r.cost ?? costOf(by, r.usage, price);
     h.push(r.message);
     if (r.text) said.push(r.text);
     stop = r.stop;

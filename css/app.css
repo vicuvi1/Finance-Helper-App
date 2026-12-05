@@ -7007,7 +7007,7 @@ tr.week-row b.bad { color: var(--expense); } tr.week-row b.good { color: var(--i
 .coach-used b { color: var(--text); font-weight: 600; }
 .coach-model-btn { white-space: nowrap; }
 .coach-now { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 12px 0 4px; flex-wrap: wrap; }
-.coach-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
+.coach-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
 .coach-tab { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; min-width: 0; border-radius: 12px; border: 1px solid var(--line-strong); background: var(--surface-2); color: var(--text); cursor: pointer; text-align: left; font: inherit; }
 .coach-tab span { font-size: 12px; color: var(--muted); }
 .coach-tab.on { border-color: var(--gold); background: var(--gold-soft); }
@@ -7031,3 +7031,5 @@ tr.week-row b.bad { color: var(--expense); } tr.week-row b.good { color: var(--i
   .coach-log { max-height: 55vh; }
   .coach-grid { grid-template-columns: 1fr; }
 }
+.coach-prices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+@media (max-width: 520px) { .coach-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

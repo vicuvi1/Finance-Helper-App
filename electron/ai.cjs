@@ -2,7 +2,8 @@
 // the operating system's key store (Electron safeStorage) in this device's app data
 // folder: never sent to the page, never synced, never written in plain text. The page
 // builds the request body (js/ai.js); this file adds the key and calls only
-// api.anthropic.com, generativelanguage.googleapis.com or openrouter.ai. Same rules as api/_ai.mjs.
+// api.anthropic.com, generativelanguage.googleapis.com, openrouter.ai or the one Other address
+// you saved here (https, or http on this computer). Same rules as api/_ai.mjs.
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -11,8 +12,30 @@ const MODEL_RE = /^[a-z0-9][a-z0-9.\-]{1,60}$/;
 const OR_MODEL_RE = /^[a-z0-9][a-z0-9._-]{0,40}\/[a-z0-9][a-z0-9._:-]{0,80}$/; // company/model
 const MAX_BODY = 1_500_000;
 const PROVIDERS = ['claude', 'gemini', 'openrouter'];
+const OTHER_MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,120}$/;
 
-function target(provider, model, key) {
+/**
+ * The address of an "Other" (OpenAI-style) service: https anywhere, or http only on this
+ * computer (Ollama, LM Studio). A base like https://api.openai.com/v1 gets /chat/completions.
+ * Returns the full URL, or '' when it is not allowed.
+ */
+function otherUrl(raw) {
+  let u;
+  try { u = new URL(String(raw || '').trim()) } catch { return '' }
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname)
+  if (u.username || u.password || !(u.protocol === 'https:' || (u.protocol === 'http:' && local))) return ''
+  u.hash = ''
+  if (!/\/chat\/completions$/.test(u.pathname)) u.pathname = u.pathname.replace(/\/+$/, '') + '/chat/completions'
+  return u.toString()
+}
+
+
+function target(provider, model, key, url = '') {
+  if (provider === 'other') {
+    const full = otherUrl(url);
+    if (!full || !OTHER_MODEL_RE.test(String(model || ''))) return null;
+    return { url: full, headers: { 'content-type': 'application/json', ...(key ? { authorization: `Bearer ${key}` } : {}) } };
+  }
   if (!key) return null;
   if (provider === 'openrouter') {
     if (!OR_MODEL_RE.test(String(model || ''))) return null;
@@ -41,13 +64,23 @@ function createAI({ app, net, safeStorage }) {
   return {
     status() {
       const k = read();
-      return { claude: !!k.claude, gemini: !!k.gemini, openrouter: !!k.openrouter };
+      let otherHost = '';
+      try { otherHost = k.other?.url ? new URL(k.other.url).host : ''; } catch { /* bad */ }
+      return { claude: !!k.claude, gemini: !!k.gemini, openrouter: !!k.openrouter, other: !!k.other?.url, otherHost };
     },
     setKey(provider, key) {
       if (!PROVIDERS.includes(provider)) throw new Error('Unknown AI provider');
       const v = String(key || '').trim();
       if (v.length < 20 || /\s/.test(v)) throw new Error('That does not look like an API key.');
       write({ ...read(), [provider]: v });
+      return this.status();
+    },
+    /** The Other service: its address (checked) and an optional key, kept together. */
+    setOther(url, key) {
+      if (!otherUrl(url)) throw new Error('Use an https:// address (or http://localhost for a model on this computer).');
+      const v = String(key || '').trim();
+      if (v && (v.length < 8 || /\s/.test(v))) throw new Error('That does not look like an API key.');
+      write({ ...read(), other: { url: String(url).trim(), key: v } });
       return this.status();
     },
     forget(provider) {
@@ -57,8 +90,9 @@ function createAI({ app, net, safeStorage }) {
       return this.status();
     },
     async call(provider, model, body) {
-      const t = target(provider, model, read()[provider]);
-      if (!t) return { status: 0, json: { error: { message: read()[provider] ? 'Unknown AI model' : 'No API key on this computer yet: add it in Settings → AI coach.' } } };
+      const k = read();
+      const t = provider === 'other' ? target('other', model, k.other?.key, k.other?.url) : target(provider, model, k[provider]);
+      if (!t) return { status: 0, json: { error: { message: (provider === 'other' ? k.other?.url : k[provider]) ? 'Unknown AI model' : provider === 'other' ? 'No address for the Other service yet: add it in Choose model… → Other.' : 'No API key on this computer yet: add it in Settings → AI coach.' } } };
       const text = JSON.stringify(provider === 'gemini' ? (body || {}) : { ...(body || {}), model });
       if (text.length > MAX_BODY) return { status: 413, json: { error: { message: 'This conversation is too long: start a new one.' } } };
       try {
@@ -74,4 +108,4 @@ function createAI({ app, net, safeStorage }) {
   };
 }
 
-module.exports = { createAI, target };
+module.exports = { createAI, target, otherUrl };

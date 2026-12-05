@@ -761,9 +761,11 @@ test('AI coach: off until turned on; asks, proposes a change that waits for Acce
     let n = 0;
     globalThis.__aiCalls = [];
     window.desktop = { ai: {
-      status: async () => ({ claude: true, gemini: false, openrouter: true }),
+      status: async () => ({ claude: true, gemini: false, openrouter: true, other: !!globalThis.__other, otherHost: globalThis.__other ? new URL(globalThis.__other).host : '' }),
+      setOther: async (url, key) => { globalThis.__other = url; globalThis.__otherKey = key; return { claude: true, openrouter: true, other: true, otherHost: new URL(url).host }; },
       call: async (provider, model, body) => {
         globalThis.__aiCalls.push({ provider, model, body });
+        if (provider === 'other') return { status: 200, json: { usage: { prompt_tokens: 500000, completion_tokens: 0 }, choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: 'Other service here.' } }] } };
         if (provider === 'openrouter') return { status: 200, json: { model, usage: { prompt_tokens: 9000, completion_tokens: 120, cost: 0.0042 }, choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: 'OpenRouter here: keep going.' } }] } };
         const id = JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).tx.find((t) => t.note === 'e2e made-up shop').id;
         n++;
@@ -820,6 +822,26 @@ test('AI coach: off until turned on; asks, proposes a change that waits for Acce
   const orCall = (await page.evaluate(() => globalThis.__aiCalls)).at(-1);
   assert.equal(orCall.provider, 'openrouter');
   assert.equal(orCall.body.messages[0].role, 'system');
+  // Other: save the address (and key) on this computer, type the model and your prices.
+  await page.click('[data-testid="coach-model-btn"]');
+  await page.click('.sheet [data-testid="coach-tab-other"]');
+  await page.fill('[data-testid="coach-other-url"]', 'https://api.example-ai.test/v1');
+  await page.fill('[data-testid="coach-other-key"]', 'sk-made-up-key-123');
+  await page.click('[data-testid="coach-save-other"]');
+  await page.waitForFunction(() => /api\.example-ai\.test/.test(document.querySelector('.sheet')?.textContent || ''));
+  await page.fill('[data-testid="coach-custom-model"]', 'Made-Up/Model-7B');
+  await page.fill('[data-testid="coach-price-in"]', '2');
+  await page.fill('[data-testid="coach-price-out"]', '8');
+  await page.click('[data-testid="coach-pick-custom"]');
+  await page.waitForFunction(() => /Other · Made-Up\/Model-7B/.test(document.querySelector('[data-testid="coach-model-btn"]').textContent));
+  await page.fill('[data-testid="coach-input"]', 'Hello');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => /Other service here/.test(document.querySelector('[data-testid="coach-chat"]').textContent));
+  assert.match(await page.$$eval('[data-testid="coach-used"]', (els) => els.at(-1).textContent), /≈\$1\.00[\s\S]*Made-Up\/Model-7B/);
+  const otherCall = (await page.evaluate(() => globalThis.__aiCalls)).at(-1);
+  assert.equal(otherCall.provider, 'other');
+  assert.equal(otherCall.model, 'Made-Up/Model-7B');
+  assert.deepEqual(Object.keys(otherCall.body).sort(), ['messages', 'model', 'tools']);
   assert.deepEqual(errors, []);
   await context.close();
 });

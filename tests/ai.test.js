@@ -330,3 +330,31 @@ test('OpenRouter: one key for many companies, OpenAI-style messages, exact cost 
   assert.deepEqual(AI.readResponse('openrouter', { choices: [{ message: { tool_calls: [{ id: 'x', function: { name: 'month_summary', arguments: '{bad' } }] } }] }).calls[0].input, {});
   assert.equal(AI.readResponse('openrouter', { choices: [{ finish_reason: 'content_filter', message: { content: '' } }] }).stop, 'refusal');
 });
+
+test('Other: any OpenAI-style service, only standard fields, priced with your own prices', async () => {
+  // No Auto and no default model: you type it, capitals allowed.
+  assert.equal(AI.aiPrefs({ meta: { ai: { provider: 'other', model: 'auto' } } }).model, '');
+  assert.equal(AI.aiPrefs({ meta: { ai: { provider: 'other', model: 'Qwen/Qwen2.5-72B-Instruct' } } }).model, 'Qwen/Qwen2.5-72B-Instruct');
+  assert.equal(AI.aiPrefs({ meta: { ai: { provider: 'other', model: 'qwen3:14b' } } }).model, 'qwen3:14b');
+  assert.equal(AI.customOk('other', 'bad name'), false);
+  assert.equal(AI.pickAuto('other', 'hi').model, '');
+  assert.equal(AI.modelName(''), 'no model yet');
+
+  const body = AI.requestBody('other', { model: 'gpt-5', system: 'S', context: 'C', history: [AI.userMessage('other', 'hi')] });
+  assert.deepEqual(Object.keys(body).sort(), ['messages', 'model', 'tools']);
+  assert.equal(body.messages[0].role, 'system');
+
+  // Prices: none → unknown (0), yours → used; 0 is fine for a model on your PC.
+  assert.equal(AI.otherPrice({ meta: { ai: {} } }), null);
+  assert.equal(AI.otherPrice({ meta: { ai: { otherPrice: { in: '', out: 2 } } } }), null);
+  assert.deepEqual(AI.otherPrice({ meta: { ai: { otherPrice: { in: 0, out: 0 } } } }), { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 });
+  const price = AI.otherPrice({ meta: { ai: { otherPrice: { in: 2, out: 8 } } } });
+  const r = await AI.runTurn({ state: sample(), today: TODAY, provider: 'other', model: 'gpt-5', text: 'hi', price,
+    send: async () => ({ usage: { prompt_tokens: 1000000, completion_tokens: 500000 }, choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: 'ok' } }] }) });
+  assert.equal(r.text, 'ok');
+  assert.equal(r.cost, 6);
+  assert.equal(r.exact, false);
+  const r0 = await AI.runTurn({ state: sample(), today: TODAY, provider: 'other', model: 'gpt-5', text: 'hi',
+    send: async () => ({ usage: { prompt_tokens: 1000 }, choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: 'ok' } }] }) });
+  assert.equal(r0.cost, 0);
+});

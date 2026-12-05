@@ -52,3 +52,31 @@ test('OpenRouter: its one host, company/model names, the key as a Bearer token',
   await callProvider('openrouter', 'openai/gpt-5-mini', { model: 'x-ai/grok-4', messages: [] }, 'k', fake);
   assert.equal(JSON.parse(seen.init.body).model, 'openai/gpt-5-mini');
 });
+
+test('Other: the address comes from the settings (https, or http on this computer), the key is optional', async () => {
+  const { otherUrl } = await import('../api/_ai.mjs');
+  const { otherUrl: desktopUrl } = createRequire(import.meta.url)('../electron/ai.cjs');
+  for (const f of [otherUrl, desktopUrl]) {
+    assert.equal(f('https://api.openai.com/v1'), 'https://api.openai.com/v1/chat/completions');
+    assert.equal(f('https://api.groq.com/openai/v1/'), 'https://api.groq.com/openai/v1/chat/completions');
+    assert.equal(f('https://x.io/v1/chat/completions'), 'https://x.io/v1/chat/completions');
+    assert.equal(f('http://localhost:11434/v1'), 'http://localhost:11434/v1/chat/completions');
+    assert.equal(f('http://127.0.0.1:1234/v1'), 'http://127.0.0.1:1234/v1/chat/completions');
+    assert.equal(f('http://evil.example/v1'), '', 'plain http only on this computer');
+    assert.equal(f('https://user:pw@x.io/v1'), '');
+    assert.equal(f('file:///etc/passwd'), '');
+    assert.equal(f('not a url'), '');
+  }
+  const t = target('other', 'gpt-5', 'sk-x', 'https://api.openai.com/v1');
+  assert.equal(t.headers.authorization, 'Bearer sk-x');
+  assert.equal(target('other', 'llama3.1:8b', '', 'http://localhost:11434/v1').headers.authorization, undefined);
+  assert.equal(target('other', 'gpt-5', 'k', ''), null);
+  assert.equal(target('other', 'bad name', 'k', 'https://x.io/v1'), null);
+  assert.deepEqual(desktopTarget('other', 'gpt-5', 'k', 'https://x.io/v1'), target('other', 'gpt-5', 'k', 'https://x.io/v1'));
+  assert.equal(keyFor('other', { OTHER_AI_KEY: 'o' }), 'o');
+  let seen;
+  const fake = async (url, init) => { seen = { url, init }; return { status: 200, text: async () => '{"choices":[]}' }; };
+  await callProvider('other', 'gpt-5-mini', { model: 'x', messages: [] }, 'k', fake, 'https://api.openai.com/v1');
+  assert.equal(seen.url, 'https://api.openai.com/v1/chat/completions');
+  assert.equal(JSON.parse(seen.init.body).model, 'gpt-5-mini');
+});
