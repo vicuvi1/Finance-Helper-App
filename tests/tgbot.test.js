@@ -250,6 +250,43 @@ test('"used gym" counts a use; "used books 200" with no such subscription is sav
   assert.equal(desk.state.recurring.find((r) => r.id === 'r-gym').uses[today.slice(0, 7)], 1);
 });
 
+test('/ask: the coach answers in Telegram; its changes wait for ✓', async () => {
+  sent.length = 0;
+  await post('/api/telegram', message('/ask'), hookHeaders());
+  assert.match(sent.find((x) => x.method === 'sendMessage').p.text, /Ask your coach/);
+  sent.length = 0;
+  await post('/api/telegram', message('/ask how was my week?'), hookHeaders());
+  assert.match(sent.find((x) => x.method === 'sendMessage').p.text, /No AI key yet/, 'no key on this server');
+
+  // With a key (a made-up one) and a fake Claude that proposes one record.
+  const { askCoach, decideProposal } = await import('../api/_tgcoach.mjs');
+  const cfg = config({ TURSO_URL: turso.url, TURSO_TOKEN: turso.token, SESSION_SECRET: SECRET });
+  let calls = 0;
+  const fakeClaude = async (url, init) => {
+    assert.match(String(url), /api\.anthropic\.com/);
+    const body = JSON.parse(init.body);
+    calls++;
+    const reply = calls === 1
+      ? { content: [{ type: 'text', text: '**A calm week.**' }, { type: 'tool_use', id: 't1', name: 'propose_add_record', input: { type: 'expense', date: '2026-11-20', amount: 55, category: 'Food', note: 'made-up bakery', reason: 'you mentioned it' } }], stop_reason: 'tool_use', usage: { input_tokens: 10, output_tokens: 5 }, model: body.model }
+      : { content: [{ type: 'text', text: 'Tap ✓ to add it.' }], stop_reason: 'end_turn', usage: { input_tokens: 10, output_tokens: 5 }, model: body.model };
+    return new Response(JSON.stringify(reply), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  const st = normalizeState({ version: SCHEMA_VERSION, tx: [] });
+  const a = await askCoach(cfg, st, 'add my bakery 55', '2026-11-20', { env: { ANTHROPIC_API_KEY: 'sk-ant-made-up-key-0000000000' }, aiFetch: fakeClaude });
+  assert.match(a.text, /<b>A calm week\.<\/b>/);
+  const btn = a.markup.inline_keyboard[0][0];
+  assert.match(btn.callback_data, /^aiy:/);
+  const pid = btn.callback_data.slice(4);
+  const state = (value) => normalizeState({ ...(value?.data || {}), version: SCHEMA_VERSION });
+  const r = await decideProposal(cfg, pid, true, { state });
+  assert.equal(r.done, true);
+  assert.equal((await decideProposal(cfg, pid, true, { state })).text, 'Already decided', 'one tap only');
+  const desk = app({});
+  await desk.cloud.signIn(PIN);
+  await desk.cloud.sync();
+  assert.ok(desk.state.tx.some((t) => t.note === 'made-up bakery' && t.amount === 5500 && t.by === 'ai'));
+});
+
 test('the app turns it off', async () => {
   const off = await transport('/api/telegram', { op: 'off' }, session);
   assert.equal(off.status, 200);

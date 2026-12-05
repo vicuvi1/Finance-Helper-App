@@ -300,3 +300,29 @@ export const paydayAccounts = (state) => {
   const savings = state.settings.accounts.filter((a) => !a.archived && /sav|economi|депоз|deposit|rezerv|reserve/i.test(a.name || ''));
   return { savings: savings[0]?.id || null, savingsName: savings[0] ? accName(state, savings[0].id) : '' };
 };
+
+// ---------- The coach in Telegram ----------
+/** The coach's markdown as Telegram HTML: **bold**, *italic*, `code`, headings, bullets. */
+export function tgHTML(md, max = 3500) {
+  const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  let src = String(md || '');
+  if (src.length > max) src = `${src.slice(0, max).replace(/\s+\S*$/, '')}…`;
+  return src.split('\n').map((line) => esc(line)
+    .replace(/^#{1,6}\s+(.*)$/, '<b>$1</b>')
+    .replace(/^(\s*)[-*]\s+/, (m, sp) => `${sp}• `)
+    .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>')
+    .replace(/(^|[^*\w])\*([^*\s][^*\n]*?)\*(?!\w)/g, '$1<i>$2</i>')
+    .replace(/`([^`\n]+)`/g, '<code>$1</code>')).join('\n');
+}
+/** Accept / Reject buttons under a Telegram answer, one row per proposal (callback aiy:<id> / ain:<id>). */
+export function proposalButtons(proposals) {
+  return proposals.slice(0, 6).map((p) => [{ text: `✓ ${String(p.title || 'Accept').slice(0, 40)}`, callback_data: `aiy:${p.id}` }, { text: '✕', callback_data: `ain:${p.id}` }]);
+}
+/** The AI the bot uses: the first with a key (Claude, OpenRouter, Gemini) and an everyday model. */
+export function botModel(keys) {
+  const provider = ['claude', 'openrouter', 'gemini'].find((p) => keys[p]);
+  if (!provider) return null;
+  const list = modelsOf(provider).slice().sort((a, b) => b.tier - a.tier);
+  const m = list.find((x) => x.tier <= 2) || list.at(-1);
+  return m ? { provider, model: m.id, effort: m.effort } : null;
+}

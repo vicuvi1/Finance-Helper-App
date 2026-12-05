@@ -145,3 +145,13 @@ test('ai: a streaming send reports the words as they come', async () => {
   assert.equal(r.text, 'Hello');
   assert.deepEqual(seen.slice(0, 2), ['Hel', 'Hello']);
 });
+
+test('telegram: markdown to Telegram HTML, buttons, the bot\'s model', () => {
+  assert.equal(P.tgHTML('### Title\n- **Food** is <high> & *rising*\n`x`'), '<b>Title</b>\n• <b>Food</b> is &lt;high&gt; &amp; <i>rising</i>\n<code>x</code>');
+  assert.ok(P.tgHTML('a '.repeat(3000)).length < 3600);
+  assert.deepEqual(P.proposalButtons([{ id: 'p1', title: 'Add lunch' }])[0][0], { text: '✓ Add lunch', callback_data: 'aiy:p1' });
+  assert.equal(P.botModel({}), null);
+  const m = P.botModel({ gemini: 'k', claude: 'k' });
+  assert.equal(m.provider, 'claude');
+  assert.ok(m.model);
+});

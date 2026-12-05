@@ -515,6 +515,44 @@ function askHere(prompt, label) {
   ask(prompt, label);
 }
 
+// ---------- The coach in Telegram (the desktop's own bot reader: /ask …) ----------
+/** Answers a question from Telegram in a chat of its own; returns {text, proposals}. */
+export async function askForTelegram(q) {
+  const p = prefs();
+  if (!route(p.provider)) throw new Error('No AI key on this computer yet: AI coach → ⚙ Settings.');
+  if (P.budgetState(AI.spendIn(ctx.state, today().slice(0, 7)).usd, p.budget).over) throw new Error('Your monthly AI budget is used up. Raise it in the app, or ask there.');
+  const pick = p.model === AI.AUTO ? AI.pickAuto(p.provider, q) : { model: p.model, effort: AI.modelInfo(p.model)?.effort };
+  const price = p.provider === 'other' ? AI.otherPrice(ctx.state) : null;
+  const sent = `(Asked from Telegram: answer in under 120 words, no cards; changes become buttons under your answer.)\n\n${q}`;
+  const r = await AI.runTurn({ state: ctx.state, today: today(), provider: p.provider, model: pick.model, effort: pick.effort, history: [], text: sent, send: (body) => send(p.provider, pick.model, body), rateOf: (cur) => ctx.suggestedRate?.(cur) || null, price, maxSteps: 5 });
+  AI.recordSpend(ctx.state.meta, today().slice(0, 7), r.model, r.cost);
+  ctx.persist({ quiet: true });
+  saveActive();
+  C.chats.unshift({ id: `t${Date.now().toString(36)}`, title: `Telegram · ${q.slice(0, 50)}`, at: today(), cost: r.cost || 0, unread: true, provider: p.provider, history: r.history,
+    messages: [{ who: 'you', text: q, sent, h0: 0, at: Date.now() }, { who: 'coach', text: r.text, used: { ms: r.ms, usage: r.usage, cost: r.cost, exact: !!r.exact, priced: !!price, model: r.model }, cards: r.cards, replies: [], unchecked: r.unchecked, at: Date.now() }],
+    proposals: r.proposals.map((x) => ({ ...x, turn: 1 })), touched: 2 });
+  keep();
+  paintNav();
+  if (ctx.ui.tab === 'coach') ctx.render();
+  return { text: r.text, proposals: r.proposals, model: r.model, cost: r.cost };
+}
+/** ✓ / ✕ tapped in Telegram: the proposal is applied (or dropped) like a tap here. */
+export function decideFromTelegram(pid, accept) {
+  load();
+  const lists = [C.proposals, ...C.chats.filter((c) => c.id !== C.active).map((c) => c.proposals || [])];
+  for (const list of lists) {
+    const i = list.findIndex((x) => x.id === pid);
+    if (i < 0) continue;
+    const [p] = list.splice(i, 1);
+    if (!accept) { keep(); return { text: 'Rejected', done: true }; }
+    const text = acceptTracked([p])[0] || ''; // a failure shows its own message
+    keep();
+    ctx.commit();
+    return { text: text || 'Done', done: true };
+  }
+  return { text: 'Already decided' };
+}
+
 // The ✦ next to an answer: green for good news, amber for a warning, red when over the limit.
 function moodNow(r) {
   let tone = '';
@@ -1431,7 +1469,7 @@ export function onClick(act, el) {
     if (ctx.DEMO) { ctx.toast('Preview: nothing is sent'); return true; }
     import('./telegram.js').then((tg) => {
       if (!tg.isLinked?.()) { ctx.toast('Link your Telegram bot first (Telegram bot page)'); return; }
-      tg.sendDirect(`✦ ${m.text.replace(/\*\*/g, '')}`.slice(0, 3900));
+      tg.sendDirect(`✦ ${P.tgHTML(m.text)}`);
       ctx.toast('Sent to Telegram');
     }).catch(() => ctx.toast('Could not send'));
     return true;

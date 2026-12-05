@@ -20,7 +20,7 @@
       "includeFiles": "js/**"
     },
     "api/telegram.mjs": {
-      "maxDuration": 30,
+      "maxDuration": 60,
       "includeFiles": "js/**"
     },
     "api/cron.mjs": {

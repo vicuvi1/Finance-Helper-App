@@ -147,6 +147,21 @@ function undo(id) {
 }
 
 // Handles messages in order; confirms only what was handled.
+// /ask how was my week? → the AI coach answers here; its changes come as ✓ / ✕ buttons.
+async function askCoach(q) {
+  if (!q.trim()) { send('🧠 Ask your coach anything about your money: <code>/ask how was my week?</code>'); return; }
+  try {
+    const Coach = await import('./coach.js');
+    const P = await import('../coachplus.js');
+    const AI = await import('../ai.js');
+    const r = await Coach.askForTelegram(q.trim());
+    const foot = `\n\n<i>${esc(AI.modelName(r.model))} · ${esc(AI.usd(r.cost))}${r.proposals.length ? ' · nothing changes until you tap ✓' : ''}</i>`;
+    send(`✦ ${P.tgHTML(r.text || '(no answer)')}${foot}`, r.proposals.length ? { reply_markup: { inline_keyboard: P.proposalButtons(r.proposals) } } : keyboard());
+  } catch (e) {
+    send(`🧠 The coach could not answer: ${esc(String(e?.message || e).slice(0, 200))}`);
+  }
+}
+
 async function handle(updates) {
   const { state } = ctx;
   if (ctx.DEMO || state._sealed) return; // locked: they wait (Telegram keeps them)
@@ -188,7 +203,14 @@ async function handle(updates) {
             bot().edit(cq.message.message_id, `✅ <b>${t.type === 'income' ? '+' : '−'}${esc((t.amount / 100).toString().replace('.', ','))} ${esc(t.currency)}</b>${t.note ? ` · ${esc(t.note)}` : ''} → ${esc(c.name)}`).catch(() => {});
           } else bot().answer(cq.id, 'Not found');
         }
-                if (what === 'undo') {
+        if (what === 'aiy' || what === 'ain') {
+          // ✓ / ✕ under a coach answer.
+          const Coach = await import('./coach.js');
+          const r = Coach.decideFromTelegram(id, what === 'aiy');
+          bot().answer(cq.id, String(r.text).slice(0, 190));
+          if (r.done && what === 'aiy') send(`✅ ${esc(r.text)}`); // a second tap answers "Already decided"
+        }
+        if (what === 'undo') {
           const t = undo(id);
           changed ||= !!t;
           bot().answer(cq.id, t ? 'Removed' : 'Already removed');
@@ -204,6 +226,7 @@ async function handle(updates) {
       if (amountReply(text, u, (f) => logFields(f))) { done.push(u.update_id); continue; }
       const late = isLate(u);
       if (cmd.startsWith('/start') || cmd === '/help' || text === '❓ Help') { if (!late) send(`👋 Ready.\n\n${T.HELP}\n/review: your week · /cash: count your wallet`, keyboard()); }
+      else if (/^\/(ask|coach)\b/.test(cmd)) { if (!late) askCoach(text.replace(/^\/(ask|coach)(@\w+)?\s*/i, '')); }
       else if (cmd === '/review') { if (!late) sendWeekly(); }
       else if (cmd === '/cash') { if (!late) askCash(); }
       else if (cmd === '/safe' || text === '🟢 Safe') { if (!late) send(T.safeDetailsText(state, todayISO()), keyboard()); }

@@ -32,6 +32,7 @@ import { pushCopy, readValue } from './_money.mjs'
 import { run } from './_lib.mjs'
 import { answer, isQuestion, splitRecords, readReminder } from '../js/botask.js'
 import { addUse, findSub, costPerUse } from '../js/subuse.js'
+import { askCoach, decideProposal } from './_tgcoach.mjs'
 
 export const MONEY_TZ = 'Europe/Chisinau'
 
@@ -74,6 +75,8 @@ export const HELP = [
   '<b>Ask in plain words</b>: <code>food this month</code>, <code>taxi in October</code>, <code>and last month?</code>, <code>can I afford 3000</code>, <code>what\'s left today</code>, <code>when is rent</code>, <code>where did my money go</code>',
   'Reminders: <code>remind me to pay internet on the 27th</code> · /reminders',
   'Subscriptions: <code>used gym</code> counts a use (cost per use in Plan)',
+  '',
+  '<b>Your AI coach</b>: <code>/ask how was my week?</code> (changes come as ✓ buttons; nothing changes until you tap)',
   '',
   '/today · /month · /balance · /last · /undo',
 ].join('\n')
@@ -175,6 +178,18 @@ export async function handleUpdate(cfg, bot, update, { now = Date.now(), fetchIm
       if (ids.length && cq.message) await call('editMessageText', { chat_id: cq.message.chat.id, message_id: cq.message.message_id, text: `↩️ Removed ${ids.length} record${ids.length === 1 ? '' : 's'}` })
       return calls
     }
+    // ✓ / ✕ under a coach answer: the change goes in only on ✓.
+    const ai = /^ai([yn]):([a-z0-9_-]+)$/i.exec(cq.data || '')
+    if (ai) {
+      const r = await decideProposal(cfg, ai[2], ai[1] === 'y', { fetchImpl, now, state })
+      await call('answerCallbackQuery', { callback_query_id: cq.id, text: String(r.text).slice(0, 190) })
+      if (r.done && cq.message) {
+        const left = (cq.message.reply_markup?.inline_keyboard || []).filter((row) => !row.some((b) => String(b.callback_data || '').endsWith(`:${ai[2]}`)))
+        await call('editMessageReplyMarkup', { chat_id: cq.message.chat.id, message_id: cq.message.message_id, reply_markup: { inline_keyboard: left } })
+        if (ai[1] === 'y') await call('sendMessage', { chat_id: cq.message.chat.id, text: `✅ ${esc(r.text)}`, parse_mode: 'HTML' })
+      }
+      return calls
+    }
     const rmx = /^rmx:([a-z0-9-]+)$/.exec(cq.data || '')
     if (rmx) {
       await run(cfg, [[T_REM], ['UPDATE sys_bot_reminders SET done = 1 WHERE id = ?', [rmx[1]]]], fetchImpl)
@@ -223,6 +238,17 @@ export async function handleUpdate(cfg, bot, update, { now = Date.now(), fetchIm
     if (cmd === 'start' || cmd === 'help') { await reply(HELP); return calls }
     const cur = await readValue(cfg, fetchImpl)
     const s = state(cur.value)
+    if (cmd === 'ask' || cmd === 'coach') {
+      const q = text.replace(/^\/\w+(@\w+)?\s*/, '').trim()
+      if (!q) await reply('🧠 Ask your coach anything about your money: <code>/ask how was my week?</code>')
+      else if (cur.sealed) await reply('🔒 Your data is locked with a password: the coach can\'t read it here. Ask in the app.')
+      else {
+        await call('sendChatAction', { chat_id: msg.chat.id, action: 'typing' })
+        const a = await askCoach(cfg, s, q, today, { fetchImpl, now })
+        await reply(a.text, a.markup ? { reply_markup: a.markup } : {})
+      }
+      return calls
+    }
     if (cmd === 'today') await reply(todayText(s, today))
     else if (cmd === 'month') await reply(monthText(s, today))
     else if (cmd === 'balance') await reply(balanceText(s))
