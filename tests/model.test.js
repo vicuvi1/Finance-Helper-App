@@ -195,6 +195,24 @@ test('suggestCategory prefers your own history over keywords', () => {
   assert.equal(suggestCategory(state, 'zzz', 'expense'), null);
 });
 
+test('short keywords match whole words only: salad is not sport, headphones are not a bill', () => {
+  const state = defaultState();
+  const guess = (note) => suggestCategory(state, note, 'expense');
+  for (const note of ['salad', 'salata', 'salam']) assert.notEqual(guess(note), 'sport', note);
+  for (const note of ['headphones', 'papa johns', 'japan trip', 'magazin']) assert.notEqual(guess(note), 'home', note);
+  assert.notEqual(guess('barbecue'), 'fun');
+  assert.notEqual(guess('facebook ads'), 'learning');
+  // The words themselves still work.
+  assert.equal(guess('sala de sport'), 'sport');
+  assert.equal(guess('apa calda'), 'home');
+  assert.equal(guess('gaz'), 'home');
+  assert.equal(guess('phone bill'), 'home');
+  assert.equal(guess('bus ticket'), 'transport');
+  assert.equal(guess('autobus'), 'transport');
+  assert.equal(guess('bar'), 'fun');
+  assert.equal(guess('books'), 'learning');
+});
+
 test('storage survives bad data and backups restore', () => {
   const mem = new Map();
   const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };

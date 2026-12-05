@@ -1140,19 +1140,21 @@ export function insights(state, key, today) {
 
 // Suggest a category for a note: first from your own history (the last time
 // you wrote the same note), then from keywords in English, Romanian and Russian.
+// Short words match as whole words only: "sala" is not in "salad", "apa" not in "Papa John's",
+// "phone" not in "headphones" (that one made a purchase a bill, outside Safe to spend).
 const KEYWORDS = {
   expense: [
     ['food', /food|mancare|mâncare|еда|продукт|magazin|market|lidl|kaufland|linella|pizza|burger|cafe|cafea|coffee|lunch|dinner|breakfast/i],
-    ['transport', /transport|taxi|yandex|bolt|uber|bus|autobuz|troleibuz|metro|benzin|fuel|petrol|бензин|такси/i],
+    ['transport', /transport|taxi|yandex|bolt|uber|\bbus\b|autobu[sz]|troleibuz|metro|benzin|fuel|petrol|бензин|такси/i],
     ['gifts', /gift|cadou|подар|birthday|zi de nastere/i],
     ['subscriptions', /subscri|abonament|подписк|google|netflix|spotify|youtube|icloud|chatgpt|claude/i],
     ['hygiene', /hair|igien|cosmet|shampoo|sampon|soap|sapun|barber|frizer|uhod|косметик/i],
     ['health', /medic|pharm|farmac|doctor|dentist|аптек|лекар|vitamin/i],
-    ['sport', /sport|gym|sala|black belt|centura|karate|judo|competi|turneu|dame|шашк|спорт/i],
-    ['learning', /book|carte|course|curs|printer|culori|material|school|scoala|universit|math|matem|teach/i],
+    ['sport', /sport|gym|\bsala\b|black belt|centura|karate|judo|competi|turneu|dame|шашк|спорт/i],
+    ['learning', /\bbooks?\b|carte|course|curs|printer|culori|material|school|scoala|universit|math|matem|teach/i],
     ['clothes', /cloth|haine|shoe|pantofi|adidas|nike|одежд|обув/i],
-    ['home', /rent|chirie|electric|gaz|apa|water|internet|telefon|phone|bill|factur|комм/i],
-    ['fun', /cinema|film|movie|party|club|bar|game|joc|concert/i],
+    ['home', /rent|chirie|electric|\bgaz\b|\bapa\b|water|internet|telefon|\bphone\b|bill|factur|комм/i],
+    ['fun', /cinema|film|movie|party|club|\bbar\b|game|joc|concert/i],
     ['family', /mother|mama|mom|brother|frate|sister|sora|family|familie|мама|брат/i],
   ],
   income: [
