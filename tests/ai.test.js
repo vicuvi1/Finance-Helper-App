@@ -385,6 +385,8 @@ test('a turn streams its steps, draws cards, offers reply buttons and checks its
 test('the number check: real, rounded and bani amounts pass; years and small numbers are ignored', () => {
   const src = [JSON.stringify({ spent: '19974', total: 24198200, kept: '1250.5' })];
   assert.deepEqual(AI.uncheckedNumbers('You spent 19 974 MDL, about 242 000 in all, kept 1 250.50 in 2026, on 3 days. Also 77 777.', src), ['77 777']);
+  // A round "about" figure within 3% of a real one passes; one far from everything does not.
+  assert.deepEqual(AI.uncheckedNumbers('About 19 500 a month, maybe 30 000 later.', src), ['30 000']);
 });
 
 test('cards are cleaned and drawn from the records', () => {

@@ -1345,13 +1345,14 @@ function view() {
   const log = inChat
     ? `${C.showQs && qs.length ? `<div class="coach-sec">${questionsHTML(qs, ready)}</div>` : ''}${C.messages.map((m, i) => messageHTML(m, i, i === C.messages.length - 1)).join('')}${C.busy ? `<div id="coach-live">${liveHTML()}</div>` : ''}${proposals}`
     : welcomeHTML(ready, qs) + proposals;
-  return `<div class="coach-app${foldedList() ? ' folded' : ''}${C.focus ? ' focus' : ''}">
+  const side = inChat && !ctxHidden() ? ctxHTML(qs) : '';
+  return `<div class="coach-app${foldedList() ? ' folded' : ''}${C.focus ? ' focus' : ''}${side ? ' has-ctx' : ''}">
     ${chatListHTML()}
     <section class="coach-main" data-testid="coach-chat">
       <header class="coach-bar">
         <button type="button" class="icon-btn coach-list-btn" data-act="coach-list" aria-label="Your chats">☰</button>
         <h1 class="coach-title">${esc(C.title || 'New chat')}</h1>
-        <div class="coach-bar-r"><button type="button" class="icon-btn coach-focus-btn${C.focus ? ' on' : ''}" data-act="coach-focus" aria-label="${C.focus ? 'Leave focus mode' : 'Focus mode'}" title="${C.focus ? 'Leave focus mode (F or Esc)' : 'Focus mode (F)'}" data-testid="coach-focus">${C.focus ? '⤡' : '⤢'}</button>${C.messages.length ? '<button type="button" class="icon-btn" data-act="coach-export" aria-label="Copy or save this chat" title="Copy or save this chat" data-testid="coach-export">⤓</button>' : ''}<button type="button" class="icon-btn" data-act="coach-new" aria-label="New chat" title="New chat">＋</button></div>
+        <div class="coach-bar-r"><button type="button" class="icon-btn coach-focus-btn${C.focus ? ' on' : ''}" data-act="coach-focus" aria-label="${C.focus ? 'Leave focus mode' : 'Focus mode'}" title="${C.focus ? 'Leave focus mode (F or Esc)' : 'Focus mode (F)'}" data-testid="coach-focus">${C.focus ? '⤡' : '⤢'}</button>${C.messages.length ? '<button type="button" class="icon-btn" data-act="coach-export" aria-label="Copy or save this chat" title="Copy or save this chat" data-testid="coach-export">⤓</button>' : ''}${inChat && ctxHidden() ? '<button type="button" class="icon-btn coach-ctx-btn" data-act="coach-ctx" aria-label="Show the side panel" title="Show the side panel">⇤</button>' : ''}<button type="button" class="icon-btn" data-act="coach-new" aria-label="New chat" title="New chat">＋</button></div>
       </header>
       ${changesHTML()}
       ${pinBarHTML()}
@@ -1369,7 +1370,27 @@ function view() {
         <p class="coach-foot">${ctx.DEMO ? 'Preview: example answers · ' : ''}${budgetFoot()}Nothing changes until you tap Accept · Enter sends · Shift+Enter new line · / for commands</p>
       </div>
     </section>
+    ${side}
   </div>`;
+}
+
+// The right side on wide screens, next to a chat: where the money stands, what needs you,
+// this chat's outline and what to ask next. Shown or hidden per device (localStorage).
+const CTX_KEY = 'fh-ai-ctx';
+function ctxHidden() { try { return localStorage.getItem(CTX_KEY) === 'off'; } catch { return false; } }
+function ctxHTML(qs) {
+  const outline = C.messages.map((m, i) => (m.who === 'you' ? { i, t: plain(m.text) } : null)).filter((x) => x && x.t).slice(-8);
+  const asked = new Set(C.messages.filter((m) => m.who === 'you').map((m) => plain(m.text)));
+  const next = STARTS.filter((x) => !asked.has(plain(x.prompt)) && !asked.has(plain(x.title))).slice(0, 4);
+  return `<aside class="coach-ctx" data-testid="coach-ctx" aria-label="Your money and this chat">
+    <div class="coach-ctx-h"><b>Right now</b><button type="button" class="icon-btn" data-act="coach-ctx" aria-label="Hide this panel" title="Hide this panel">⇥</button></div>
+    ${pulseHTML().replace('<span>· ', '<span>')}
+    ${attentionHTML()}
+    ${plansHTML() ? `<div class="coach-sec">${plansHTML()}</div>` : ''}
+    ${qs.length ? `<button type="button" class="coach-ctx-row" data-act="coach-qs"><span aria-hidden="true">🔍</span><span><b>${qs.length} record${qs.length === 1 ? '' : 's'} to check</b><small>Duplicates, big amounts, missing notes</small></span><i aria-hidden="true">›</i></button>` : ''}
+    ${outline.length > 1 ? `<div class="coach-sec"><h3 class="coach-sec-h">In this chat</h3><ol class="coach-outline">${outline.map((o) => `<li><button type="button" data-act="coach-goto" data-i="${o.i}">${esc(o.t.slice(0, 70))}</button></li>`).join('')}</ol></div>` : ''}
+    ${next.length ? `<div class="coach-sec"><h3 class="coach-sec-h">Ask next</h3><div class="coach-next">${next.map((x) => `<button type="button" class="coach-next-b" data-act="coach-starter" data-text="${esc(x.prompt)}" data-label="${esc(x.title)}"><span aria-hidden="true">${x.icon}</span>${esc(x.title)}</button>`).join('')}</div></div>` : ''}
+  </aside>`;
 }
 
 // The row under the box: photo, model, questions to check, this month's cost, send.
@@ -1577,6 +1598,8 @@ export function onClick(act, el) {
     ask(you.sent || you.text, you.sent && you.sent !== you.text ? you.text : '');
     return true;
   }
+  if (act === 'coach-ctx') { try { localStorage.setItem(CTX_KEY, ctxHidden() ? 'on' : 'off'); } catch { /* private window */ } ctx.render(); return true; }
+  if (act === 'coach-goto') { document.getElementById(`coach-m-${el.dataset.i}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return true; }
   if (act === 'coach-qs') { C.showQs = !C.showQs; ctx.render(); if (C.showQs) setTimeout(() => { const l = document.getElementById('coach-log'); if (l) l.scrollTop = 0; }, 0); return true; }
   if (act === 'coach-list') { C.showList = !C.showList; ctx.render(); return true; }
   if (act === 'coach-models') { openModels(); return true; }

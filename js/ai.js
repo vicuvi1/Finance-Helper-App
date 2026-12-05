@@ -1042,6 +1042,8 @@ export function uncheckedNumbers(text, sources = []) {
     // "about 242 000": a rounded figure is fine when a known number rounds to it.
     const step = v >= 100000 ? 1000 : v >= 10000 ? 100 : 10;
     if (v % step === 0 && [...known].some((k) => Math.abs(k - v) < step / 2 + 1)) continue;
+    // "about 43 000" for 43 096 and 43 400: a round figure (two zeros or more) within 3% of a known one.
+    if (v % 100 === 0 && [...known].some((k) => k > 0 && Math.abs(k - v) <= k * 0.03)) continue;
     if (!out.includes(raw.trim())) out.push(raw.trim());
   }
   return out.slice(0, 5);

@@ -6,6 +6,10 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.164.0', items: [
+    'On a wide screen the AI coach uses the empty space on the right: where your money stands right now, what needs attention, records to check, the questions in this chat (tap one to jump to it) and what to ask next. Hide it with ⇥.',
+    '"Read all" says "Show less" once open, and rounded figures like "about 43 000" no longer get the "not found in your records" warning.',
+  ] },
   { v: '1.163.1', items: [
     'The AI coach always answers in words now. It could stop after drawing a card or reply buttons and show "(no answer)"; now the app asks it again for the actual answer and its opinion.',
   ] },
