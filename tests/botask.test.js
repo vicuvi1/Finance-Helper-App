@@ -80,6 +80,12 @@ test('several records in one message; reminders', () => {
   assert.equal(readReminder('remind me pay rent on the 3rd', TODAY).date, '2026-12-03');
   assert.equal(readReminder('напомни заплатить интернет завтра', TODAY).date, '2026-11-23');
   assert.equal(readReminder('lunch 120', TODAY), null);
+  // A number that is not a day stays in the reminder's text.
+  assert.deepEqual(readReminder('remind me to buy 2 tickets on the 27th', TODAY), { text: 'buy 2 tickets', date: '2026-11-27' });
+  assert.deepEqual(readReminder('remind me to call 3 clients', TODAY), { text: 'call 3 clients', date: '2026-11-23' });
+  assert.deepEqual(readReminder('remind me to pay 2 bills on 5 december', TODAY), { text: 'pay 2 bills', date: '2026-12-05' });
+  assert.deepEqual(readReminder('напомни оплатить 2 счета 27-го', TODAY), { text: 'оплатить 2 счета', date: '2026-11-27' });
+  assert.match(readReminder('remind me to pay rent on the 0', TODAY).date, /^\d{4}-\d{2}-(0[1-9]|[12]\d|3[01])$/);
   // A day the month doesn't have becomes its last day.
   assert.equal(readReminder('remind me to pay tax on 30 feb', TODAY).date, '2027-02-28');
   assert.equal(readReminder('remind me to pay tax on 31 november', TODAY).date, '2026-11-30');

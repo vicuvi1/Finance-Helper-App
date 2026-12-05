@@ -92,8 +92,10 @@ export function readPayment(input = {}) {
   if (text) {
     const f = findAmount(text);
     if (!out.amount && f) { out.amount = f.amount; out.currency = f.currency; }
-    if (!out.merchant) out.merchant = tidy(findMerchant(text));
-    if (INCOME.test(text)) out.kind = 'income';
+    const shop = findMerchant(text);
+    if (!out.merchant) out.merchant = tidy(shop);
+    // Money-in words count in the bank's own words, not inside the shop's name ("la ALIMENTARA" is a grocery).
+    if (INCOME.test(shop ? text.replace(shop, ' ') : text)) out.kind = 'income';
   }
   const digits = `${text} ${out.card}`.match(/(?:\*+|x{2,}|•+|card\s*(?:nr\.?|no\.?)?\s*|карт\S*\s*)(\d{4})\b/i) || out.card.match(/(\d{4})\s*$/);
   if (digits) out.last4 = digits[1];
@@ -145,10 +147,12 @@ export function paymentRecord(state, input, { now = Date.now(), today, dayOf }) 
     && !(shop && t.source === 'phone' && t.shop && t.shop !== shop));
   if (recent) return { ok: false, skip: true, why: 'Already recorded a moment ago.', p, existing: recent.id };
   const what = confirmed && String(input.note || '').trim() ? String(input.note).trim().slice(0, 80) : p.merchant ? canonicalFor(state, p.merchant) : p.kind === 'income' ? 'Money in' : 'Card payment';
-  const text = `${p.kind === 'income' ? '+' : ''}${(p.amount / 100).toFixed(2)} ${p.currency || ''} ${what}`.replace(/\s+/g, ' ');
+  // Only the amount and currency are read as typed text; the shop's name goes in as the note, as it is
+  // ("Linella 23" is not a second amount, "Mon Cafe" is not last Monday, "Card payment" is not the account "Card").
+  const text = `${p.kind === 'income' ? '+' : ''}${(p.amount / 100).toFixed(2)} ${p.currency || ''}`.trim();
   const accountId = confirmed && activeAccounts(state).some((a) => a.id === input.account) ? input.account : accountFor(state, p);
   const catOk = confirmed && (state.settings.categories || []).some((c) => c.id === input.category);
-  const r = parseQuick(state, text, { today: day, accountId, ...(catOk ? { catOverride: input.category } : {}) });
+  const r = parseQuick(state, text, { today: day, accountId, note: what, ...(catOk ? { catOverride: input.category } : {}) });
   if (!r.ok) return { ok: false, why: r.missing || 'Could not read it.', p };
   // Confirmed on the phone: no "to check" needed.
   return { ok: true, p, tx: { id, createdAt: now, updatedAt: now, ...r.tx, note: what, source: 'phone', ...(shop ? { shop } : {}), ...(confirmed ? { confirmedAt: now } : { review: true }) } };

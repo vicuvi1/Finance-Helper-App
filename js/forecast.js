@@ -2,7 +2,7 @@
 // crypto) day by day for the next weeks, from recurring bills and income,
 // unpaid invoices and your usual day-to-day spending. Pure and tested.
 
-import { accountBalances, isBillCategory, isWorkCost, payOn, B } from './model.js';
+import { accountBalances, isBillCategory, isWorkCost, payOn, knownRates, B } from './model.js';
 import { dueItems, upcomingItems } from './recurring.js';
 import { invoiceStatus, invoiceTotal } from './invoices.js';
 import { addDays, daysBetween } from './dates.js';
@@ -61,7 +61,10 @@ export function dailySpend(state, today, window = 90) {
 
 export function forecast(state, today, { days = 60 } = {}) {
   const base = state.settings.currency;
-  const toBase = (c, cur) => (cur === base ? c : convert(c, cur, base, state.rates));
+  // The same rates as Safe to spend and the account totals (live, else the newest known ones),
+  // so a dollar card doesn't count as 0 here on a device whose rate download failed.
+  const rates = knownRates(state);
+  const toBase = (c, cur) => (cur === base ? c : convert(c, cur, base, rates));
   const bal = accountBalances(state);
   const spend = spendingIds(state, today);
   const start = state.settings.accounts.filter((a) => spend.has(a.id)).reduce((a, acc) => a + (toBase(bal[acc.id] || 0, acc.currency) || 0), 0);

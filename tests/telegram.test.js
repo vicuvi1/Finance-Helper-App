@@ -30,6 +30,12 @@ test('reads the usual ways of writing a record', () => {
   assert.equal(inc.amount, 50000);
   assert.equal(parseQuick('salary 15000', s).type, 'income');
   assert.equal(parseQuick('☕ coffee 35', s).amount, 3500); // a quick button
+  // A space inside a number is only a thousands mark: two numbers are never glued into one amount.
+  assert.equal(parseQuick('rent 1 200', s).amount, 120000);
+  assert.equal(parseQuick('rent 12 500,50', s).amount, 1250050);
+  assert.deepEqual([parseQuick('iphone 15 1200', s).amount, parseQuick('iphone 15 1200', s).note], [1500, 'iphone 1200']);
+  assert.deepEqual([parseQuick('pizza 100 5 pers', s).amount, parseQuick('pizza 100 5 pers', s).note], [10000, 'pizza 5 pers']);
+  assert.equal(parseQuick('groceries 120 + 45', s).amount, 16500);
   assert.equal(parseQuick('hello there', s), null);
   assert.equal(parseQuick('/today', s), null);
 });

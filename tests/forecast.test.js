@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { forecast, dailySpend } from '../js/forecast.js';
 import { defaultState } from '../js/model.js';
+import { safeToSpend } from '../js/safespend.js';
 
 const ex = (date, amount, extra = {}) => ({ id: `${date}-${amount}-${Math.random()}`, type: 'expense', amount, currency: 'MDL', rate: 1, base: amount, date, category: 'food', account: 'card', note: '', ...extra });
 
@@ -46,4 +47,15 @@ test('unpaid invoices count on their due date, overdue ones a week out', () => {
   ];
   const f = forecast(s, '2026-09-30', { days: 30 });
   assert.deepEqual(f.events.map((e) => [e.date, e.amount, e.late]), [['2026-10-07', 50000, true], ['2026-10-10', 100000, false]]);
+});
+
+test('a dollar card counts with the newest known rate when this device has no live rates', () => {
+  const s = defaultState();
+  s.settings.accounts.push({ id: 'usd', name: 'USD card', kind: 'card', currency: 'USD', start: 10000, color: 3 }); // 100 USD
+  // No live rates here; the last dollar record was logged at 17.5 lei.
+  s.rates = null;
+  s.tx.push(ex('2026-09-20', 1000, { currency: 'USD', rate: 17.5, base: 17500, account: 'usd' }));
+  const f = forecast(s, '2026-10-01', { days: 10 });
+  assert.equal(f.start, Math.round(9000 * 17.5)); // 90 USD left, not 0
+  assert.equal(f.start, safeToSpend(s, '2026-10-01').liquid);
 });

@@ -3060,6 +3060,8 @@ function onCellChange(el) {
   if (col === 'amount') {
     const c = evalAmount(v);
     if (!c || c <= 0) { toast('Amount must be a number bigger than 0'); el.value = formatMoney(t.amount, '', { reveal: true }); return; }
+    // A move into another currency: what arrives changes with it (same rate), or the other account keeps the old sum.
+    if (t.type === 'transfer' && Number.isInteger(t.toAmount) && t.amount > 0) t.toAmount = Math.max(1, Math.round((t.toAmount * c) / t.amount));
     t.amount = c;
     t.base = Math.round(c * (t.rate || 1));
     if (t.debt && t.currency === t.debt.currency) {
@@ -3084,13 +3086,26 @@ function onCellChange(el) {
       delete t.from;
       delete t.to;
     } else if (v === 'transfer') {
+      const from = t.account || state.settings.accounts[0].id;
+      const to = state.settings.accounts.find((a) => a.id !== from && a.id === state.settings.savingsAccount)?.id
+        || state.settings.accounts.find((a) => a.id !== from)?.id;
+      // A move needs somewhere to go: with one account the record stays what it was.
+      if (!to) { toast('Add a second account first: a move goes from one account to another'); el.value = t.loan ? (t.type === 'income' ? 'loan-borrowed' : 'loan-lent') : t.type; return; }
+      // Into another currency: what arrives, at today's rate (as a new Move row does).
+      const fromCur = M.account(state, from)?.currency || state.settings.currency;
+      const toCur = M.account(state, to)?.currency || state.settings.currency;
+      const arrives = fromCur === toCur ? null : convert(t.amount, fromCur, toCur, M.knownRates(state));
+      if (fromCur !== toCur && arrives == null) { toast('Different currencies: open the record to enter what arrives'); el.value = t.loan ? (t.type === 'income' ? 'loan-borrowed' : 'loan-lent') : t.type; return; }
+      if (arrives != null) t.toAmount = arrives; else delete t.toAmount;
       delete t.loan;
       delete t.debt;
-      t.from = t.account || state.settings.accounts[0].id;
-      t.to = state.settings.accounts.find((a) => a.id !== t.from && a.id === state.settings.savingsAccount)?.id
-        || state.settings.accounts.find((a) => a.id !== t.from)?.id;
+      t.from = from;
+      t.to = to;
       delete t.account;
       delete t.category;
+      // What only a Spent / Earned record carries (lines, subcategory, refund and "doesn't count" marks).
+      for (const k of ['splits', 'sub', 'refund', 'notIncome', 'notSpending', 'incomeSource']) delete t[k];
+      t.type = 'transfer'; // it was left as Spent / Earned: a record with no account that no balance counted
     } else {
       delete t.loan;
       delete t.debt;
@@ -3142,6 +3157,8 @@ function addDraftRow() {
     return;
   }
   if (d.type === 'transfer' && d.from === d.to) { toast('Pick two different accounts'); return; }
+  // A cleared date: a record without a day is dropped the next time the app opens.
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date || '')) d.date = todayISO();
   const now = Date.now();
   const cur = M.account(state, d.type === 'transfer' ? d.from : d.account)?.currency || state.settings.currency;
   const rate = suggestedRate(cur);

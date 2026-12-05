@@ -26,6 +26,11 @@ test('codes and declined payments are skipped; money in is income', () => {
   assert.equal(readPayment({ text: 'Tranzactie refuzata: fonduri insuficiente 300 MDL' }).kind, 'skip');
   assert.equal(readPayment({ text: 'Alimentare cont +2 000,00 MDL' }).kind, 'income');
   assert.equal(readPayment({ text: 'Hello' }).kind, 'skip');
+  // A money-in word inside the shop's name is not money in ("Alimentara" is a grocery).
+  const shop = readPayment({ text: 'Plata 85,00 MDL la ALIMENTARA SRL, card *4821' });
+  assert.deepEqual([shop.kind, shop.amount, shop.merchant], ['expense', 8500, 'Alimentara']);
+  assert.equal(readPayment({ text: 'Plata 40 MDL la REFUND CAFE, card *4821' }).kind, 'expense');
+  assert.equal(readPayment({ text: 'Alimentare card *4821 cu 500 MDL de la Ion Popa' }).kind, 'income');
 });
 
 test('iPhone Shortcuts fields', () => {
@@ -121,4 +126,26 @@ test('the same amount at another shop a few minutes later is a second payment', 
   // The same shop again, or a message with no shop in it, is still one payment.
   assert.equal(paymentRecord(s, { text: 'Achitare 50 MDL la MADE-UP CAFE' }, { now: now + 200000, today: '2026-11-22' }).ok, false);
   assert.equal(paymentRecord(s, { text: 'Achitare 50.00 MDL *4821' }, { now: now + 200000, today: '2026-11-22' }).ok, false);
+});
+
+test("a shop's name is only a name: never a second amount, a day, a currency, income or another card", () => {
+  const s = defaultState(); // has an account called "Card"
+  s.settings.accounts.push({ id: 'visa', name: 'maib Visa', kind: 'card', currency: 'MDL', last4: '4821', start: 0 });
+  const now = Date.UTC(2026, 10, 18, 10); // a Wednesday
+  const rec = (text, i) => paymentRecord(s, { text }, { now: now + i * 3600000, today: '2026-11-18' });
+  const cases = [
+    ['Plata 120,50 MDL la LINELLA 23, card *4821. Sold: 3 400 MDL', 12050, 'Linella 23'],
+    ['Plata 45 MDL la 5 TO GO, card *4821', 4500, '5 To Go'],
+    ['Plata 80 MDL la MON CAFE, card *4821', 8000, 'Mon Cafe'],
+    ['Plata 81 MDL la YESTERDAY BAR, card *4821', 8100, 'Yesterday Bar'],
+    ['Plata 82 MDL la CAFE + BAR, card *4821', 8200, 'Cafe + Bar'],
+    ['Plata 83 MDL la EURO MARKET, card *4821', 8300, 'Euro Market'],
+    ['Plata 84 MDL, card *4821', 8400, 'Card payment'],
+  ];
+  cases.forEach(([text, amount, note], i) => {
+    const r = rec(text, i);
+    assert.equal(r.ok, true, `${text}: ${r.why}`);
+    assert.deepEqual([r.tx.type, r.tx.amount, r.tx.currency, r.tx.date, r.tx.account, r.tx.note], ['expense', amount, 'MDL', '2026-11-18', 'visa', note], text);
+    assert.equal(r.tx.orig, undefined);
+  });
 });

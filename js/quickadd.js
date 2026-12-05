@@ -92,8 +92,9 @@ export function takeDate(text, today) {
  *   amount?: number, currency?: string, category?: string, level?: string, account?: string,
  *   note?: string, tx?: object }}
  * `tx` is the record to save (without id and times) when ok.
+ * `note`: the note to use as it is; `text` then holds only the amount and currency.
  */
-export function parseQuick(state, text, { catOverride = null, today, accountId = null } = {}) {
+export function parseQuick(state, text, { catOverride = null, today, accountId = null, note: fixedNote = null } = {}) {
   const typed = String(text ?? '').trim();
   if (!typed) return { ok: false, missing: null, kind: null };
   // "yesterday", "12 nov", "2 days ago", "mon": the record goes on that day.
@@ -161,7 +162,9 @@ export function parseQuick(state, text, { catOverride = null, today, accountId =
     const a = !named && f.length >= 3 ? accounts.find((x) => fold(x.name).split(/\s+/).includes(f) || fold(x.id) === f) : null;
     if (a) named = a; else rest.push(w);
   }
-  const note = rest.join(' ').trim();
+  // `note` given (a shop name read from a bank message, js/phonepay.js): it is the note as it is,
+  // never read for a day, an amount, a currency or an account ("Linella 23", "Mon Cafe", "Euro Market").
+  const note = fixedNote != null ? String(fixedNote).trim() : rest.join(' ').trim();
 
   // Category: what you chose before for a note like this, else a category named in the text, else the app's keyword guess.
   const guessKw = note ? M.suggestCategory(state, note, catType) : null;
@@ -171,7 +174,7 @@ export function parseQuick(state, text, { catOverride = null, today, accountId =
   if (catOverride && catsOf(state, catType).some((c) => c.id === catOverride)) { category = catOverride; level = 'chosen'; }
   else if (s?.category && s.why !== 'keyword') { category = s.category; level = s.level; }
   else {
-    const byName = nameMatch(state, rest.map((w) => fold(w).replace(/[^\p{L}\p{N}]/gu, '')), catType);
+    const byName = nameMatch(state, (fixedNote != null ? note.split(/\s+/) : rest).map((w) => fold(w).replace(/[^\p{L}\p{N}]/gu, '')), catType);
     if (byName) { category = byName; level = 'name'; }
     else if (s?.category) { category = s.category; level = 'guess'; }
   }
