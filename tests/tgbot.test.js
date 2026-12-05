@@ -287,6 +287,29 @@ test('/ask: the coach answers in Telegram; its changes wait for ✓', async () =
   assert.ok(desk.state.tx.some((t) => t.note === 'made-up bakery' && t.amount === 5500 && t.by === 'ai'));
 });
 
+test('/ask: Telegram sending the same message again never pays for the AI twice', async () => {
+  const { askCoach } = await import('../api/_tgcoach.mjs');
+  const cfg = config({ TURSO_URL: turso.url, TURSO_TOKEN: turso.token, SESSION_SECRET: SECRET });
+  const env = { ANTHROPIC_API_KEY: 'sk-ant-made-up-key-0000000000' };
+  let calls = 0;
+  const fakeClaude = async (url, init) => { calls++; return new Response(JSON.stringify({ content: [{ type: 'text', text: 'On track.' }], stop_reason: 'end_turn', usage: { input_tokens: 10, output_tokens: 5 }, model: JSON.parse(init.body).model }), { status: 200, headers: { 'content-type': 'application/json' } }); };
+  const st = normalizeState({ version: SCHEMA_VERSION, tx: [] });
+  const first = await askCoach(cfg, st, 'how was my week?', '2026-11-20', { env, aiFetch: fakeClaude, askId: 424242 });
+  assert.match(first.text, /On track/);
+  assert.equal(calls, 1);
+  // The server was too slow to confirm, so Telegram delivers update 424242 again (and again).
+  const again = await askCoach(cfg, st, 'how was my week?', '2026-11-20', { env, aiFetch: fakeClaude, askId: 424242 });
+  assert.equal(calls, 1, 'the AI is not asked again');
+  assert.match(again.text, /took too long/);
+  await askCoach(cfg, st, 'how was my week?', '2026-11-20', { env, aiFetch: fakeClaude, askId: 424243 });
+  assert.equal(calls, 2, 'a new message is a new question');
+  // An error from the AI service with < or & in it still arrives (the bot sends HTML).
+  const broken = async () => new Response('<html><body>502 Bad Gateway & more</body></html>', { status: 502 });
+  const bad = await askCoach(cfg, st, 'hi', '2026-11-20', { env, aiFetch: broken, askId: 424244 });
+  assert.match(bad.text, /could not answer/);
+  assert.equal(/<(?!\/?(b|i|code)>)/.test(bad.text), false, 'no stray < for Telegram to refuse');
+});
+
 test('the app turns it off', async () => {
   const off = await transport('/api/telegram', { op: 'off' }, session);
   assert.equal(off.status, 200);

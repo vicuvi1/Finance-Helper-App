@@ -24,9 +24,17 @@ export async function botAI(cfg, fetchImpl = fetch, env = process.env) {
  * Answers one question. `state` is the synced copy (normalized). Returns {text, markup}.
  * Proposals are kept in sys_bot_ai (for their buttons) for 7 days.
  */
-export async function askCoach(cfg, state, question, today, { fetchImpl = fetch, now = Date.now(), env = process.env, aiFetch = fetchImpl } = {}) {
+export async function askCoach(cfg, state, question, today, { fetchImpl = fetch, now = Date.now(), env = process.env, aiFetch = fetchImpl, askId = null } = {}) {
   const ai = await botAI(cfg, fetchImpl, env)
   if (!ai) return { text: '🧠 No AI key yet. Add one in the app: AI coach → ⚙ Settings (or ANTHROPIC_API_KEY in Vercel).' }
+  // Telegram sends a message again (and again) when the server didn't confirm it in time: a slow
+  // AI, a busy database. Each question (its update id) is noted before the AI is asked, so a
+  // repeat never pays for the AI twice.
+  if (askId != null) {
+    const id = `ask-${askId}`
+    const [, , seen] = await run(cfg, [[T_AI], ['DELETE FROM sys_bot_ai WHERE created < ?', [now - 7 * 864e5]], ['SELECT id FROM sys_bot_ai WHERE id = ?', [id]], ['INSERT OR IGNORE INTO sys_bot_ai (id, json, created) VALUES (?, ?, ?)', [id, '{}', now]]], fetchImpl)
+    if (seen.length) return { text: '🧠 The coach took too long on that one. Ask again, or ask something narrower.' }
+  }
   const send = async (body) => {
     const r = await callProvider(ai.provider, ai.model, body, ai.key, aiFetch)
     if (r.status !== 200) throw new Error(r.json?.error?.message || `the AI answered ${r.status}`)
@@ -36,11 +44,18 @@ export async function askCoach(cfg, state, question, today, { fetchImpl = fetch,
   try {
     r = await AI.runTurn({ state, today, provider: ai.provider, model: ai.model, effort: ai.effort, text: `(Asked from Telegram: answer in under 120 words, no cards; changes become buttons under your answer.)\n\n${question}`, send, rateOf: () => null, maxSteps: 5, now: () => Date.now() })
   } catch (e) {
-    return { text: `🧠 The coach could not answer: ${String(e?.message || e).split('\n')[0].slice(0, 200)}` }
+    // The bot sends HTML: an error with a bare < or & in it (a gateway's error page) would be refused.
+    const why = String(e?.message || e).split('\n')[0].slice(0, 200).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    return { text: `🧠 The coach could not answer: ${why}` }
   }
-  const props = r.proposals.slice(0, 6)
+  let props = r.proposals.slice(0, 6)
   if (props.length) {
-    await run(cfg, [[T_AI], ['DELETE FROM sys_bot_ai WHERE created < ?', [now - 7 * 864e5]], ...props.map((p) => ['INSERT OR REPLACE INTO sys_bot_ai (id, json, created) VALUES (?, ?, ?)', [p.id, JSON.stringify({ title: p.title, proposal: p.proposal }), now]])], fetchImpl)
+    // The answer is paid for: if its buttons can't be kept (the database hiccuped), it still arrives, without them.
+    try {
+      await run(cfg, [[T_AI], ['DELETE FROM sys_bot_ai WHERE created < ?', [now - 7 * 864e5]], ...props.map((p) => ['INSERT OR REPLACE INTO sys_bot_ai (id, json, created) VALUES (?, ?, ?)', [p.id, JSON.stringify({ title: p.title, proposal: p.proposal }), now]])], fetchImpl)
+    } catch {
+      props = []
+    }
   }
   const foot = `\n\n<i>${AI.modelName(r.model)} · ${AI.usd(r.cost)}${props.length ? ' · nothing changes until you tap ✓' : ''}</i>`
   return { text: `✦ ${tgHTML(r.text || '(no answer)')}${foot}`, ...(props.length ? { markup: { inline_keyboard: proposalButtons(props) } } : {}) }

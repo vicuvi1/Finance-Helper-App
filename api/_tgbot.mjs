@@ -244,7 +244,7 @@ export async function handleUpdate(cfg, bot, update, { now = Date.now(), fetchIm
       else if (cur.sealed) await reply('🔒 Your data is locked with a password: the coach can\'t read it here. Ask in the app.')
       else {
         await call('sendChatAction', { chat_id: msg.chat.id, action: 'typing' })
-        const a = await askCoach(cfg, s, q, today, { fetchImpl, now })
+        const a = await askCoach(cfg, s, q, today, { fetchImpl, now, askId: update.update_id ?? null })
         await reply(a.text, a.markup ? { reply_markup: a.markup } : {})
       }
       return calls
