@@ -213,8 +213,11 @@ Rules that keep three agents from tripping over each other:
   "Other", unchecked phone records, unbilled monthly payments; ≥2 days old, last 90 days);
   "It's right" stamps `tx.aiOk`. Home step via `roundDue` in nextsteps.js. Keys: desktop
   `electron/ai.cjs` (safeStorage, `window.desktop.ai`), web/phone `api/ai.mjs` + `api/_ai.mjs`
-  (Vercel env ANTHROPIC_API_KEY / GEMINI_API_KEY). Prefs in `meta.ai` (device-only); the chat
+  (Vercel env ANTHROPIC_API_KEY / GEMINI_API_KEY / OPENROUTER_API_KEY). Prefs in `meta.ai` (device-only); the chat
   stays in localStorage (not kept with encryption on). Default model claude-opus-5-5.
+  OpenRouter (provider `openrouter`): OpenAI-style chat/completions at openrouter.ai, model ids
+  `company/model` (`OR_MODEL_RE`, any typed one allowed), cost taken from the answer's `usage.cost`
+  (`exact`), tool answers are one `role:'tool'` message each.
   Models and prices: `MODELS` in js/ai.js (update prices there); "Auto" = `pickAuto` (Fable for big
   plans, Opus for reviews, Sonnet for questions, Haiku for small edits). Each answer shows time,
   tokens, cost and model (`usedLine`); spending per month/model in `meta.ai.spend` (device-only).
