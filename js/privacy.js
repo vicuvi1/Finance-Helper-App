@@ -14,7 +14,12 @@ const CHANNEL = 'life-money-privacy';
 const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const write = (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } };
 
-export const hideOnOpen = () => read(KEY_ON) !== '0';
+// A phone or tablet (touch, no mouse): there is no Space key to show the amounts, so
+// they show from the start unless you turned "Hide amounts when the app opens" on.
+export const isTouch = () => { try { return !!globalThis.matchMedia?.('(pointer: coarse) and (hover: none)').matches; } catch { return false; } };
+export const hideOnOpen = () => { const v = read(KEY_ON); return v == null ? !isTouch() : v !== '0'; };
+// On a touch screen the amounts only hide again by themselves when you asked to hide on open.
+const autoHide = () => !isTouch() || hideOnOpen();
 export const hideAfter = () => {
   const raw = read(KEY_AFTER);
   const n = Number(raw);
@@ -57,7 +62,7 @@ export function armTimer() {
   clearTimeout(timer);
   timer = 0;
   const min = hideAfter();
-  if (hidden || !min) return;
+  if (hidden || !min || !autoHide()) return;
   timer = setTimeout(() => apply(true), min * 60000);
 }
 
@@ -70,7 +75,7 @@ export function noteActivity({ now = Date.now() } = {}) {
 
 // Window hidden or minimised: hide again (unless "only when I close the window").
 export function onVisibility(isHiddenNow) {
-  if (isHiddenNow && hideAfter()) apply(true);
+  if (isHiddenNow && hideAfter() && autoHide()) apply(true);
 }
 
 export const isTyping = (el) => !!el?.closest?.('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
@@ -112,6 +117,13 @@ export function start({ keys = false } = {}) {
     // a fresh window always starts hidden).
     if (window.parent !== window) post({ t: 'hello' });
   } catch { channel = null; }
+  // Touch screens: tap any hidden amount (••••) to show them all.
+  document.addEventListener('click', (e) => {
+    if (!hidden || !isTouch()) return;
+    const el = e.target;
+    if (el?.closest?.('button, a, input, select, textarea, [data-act], [data-go]')) return;
+    if ((el?.textContent || '').includes('••••')) apply(false);
+  });
   const act = () => noteActivity();
   for (const ev of ['keydown', 'pointerdown', 'pointermove', 'wheel', 'touchstart']) window.addEventListener(ev, act, { passive: true, capture: true });
   document.addEventListener('visibilitychange', () => onVisibility(document.hidden));
