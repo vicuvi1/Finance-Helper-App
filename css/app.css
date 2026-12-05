@@ -6866,3 +6866,35 @@ tr.week-row b.bad { color: var(--expense); } tr.week-row b.good { color: var(--i
 .sbp-brand.on { background: color-mix(in srgb, var(--gold) 18%, var(--surface)); color: var(--text); }
 .sb-btns { flex-wrap: wrap; }
 .sb-btns .sb-sp { flex: 1; }
+
+/* ---------- AI coach (#coach, js/screens/coach.js) ---------- */
+.coach-layout { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr); gap: 16px; align-items: start; }
+.coach-chat { display: flex; flex-direction: column; min-height: 520px; }
+.coach-log { flex: 1; overflow-y: auto; max-height: 62vh; display: flex; flex-direction: column; gap: 10px; padding: 2px 2px 8px; }
+.coach-msg { max-width: 88%; padding: 10px 14px; border-radius: 14px; background: var(--surface-2); line-height: 1.5; }
+.coach-msg p { margin: 0 0 6px; } .coach-msg p:last-child { margin-bottom: 0; }
+.coach-msg ul { margin: 4px 0 6px; padding-left: 20px; }
+.coach-msg.you { align-self: flex-end; background: var(--gold-soft); }
+.coach-msg.coach { align-self: flex-start; }
+.coach-msg.thinking { color: var(--muted); }
+.coach-empty { color: var(--muted); padding: 8px 2px; }
+.coach-err { color: var(--expense); background: var(--expense-soft); padding: 8px 12px; border-radius: 10px; margin: 8px 0 0; }
+.coach-layout > * { min-width: 0; }
+.coach-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.coach-chips .chip { white-space: normal; text-align: left; max-width: 100%; }
+.coach-form { display: flex; gap: 8px; align-items: flex-end; }
+.coach-form textarea { flex: 1; resize: vertical; min-height: 44px; }
+.coach-side { display: flex; flex-direction: column; gap: 16px; }
+.coach-side .card { margin: 0; }
+.coach-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.coach-q, .coach-p { padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
+.coach-q-text { margin: 0 0 4px; font-weight: 600; }
+.coach-q-rec, .coach-p-line { margin: 2px 0; }
+.coach-q .btns, .coach-p .btns { margin-top: 8px; flex-wrap: wrap; }
+.coach-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+@media (max-width: 900px) {
+  .coach-layout { grid-template-columns: 1fr; }
+  .coach-chat { min-height: 0; }
+  .coach-log { max-height: 55vh; }
+  .coach-grid { grid-template-columns: 1fr; }
+}

@@ -692,3 +692,73 @@ test('theme gallery persists choices and respects motion preferences', async () 
     await context.close();
   }
 });
+
+test('AI coach: off until turned on; asks, proposes a change that waits for Accept; questions about records', async () => {
+  const { page, errors, context } = await openPage(browser, server.url);
+  await page.goto(`${server.url}#log`);
+  await page.waitForSelector('#app header.top');
+  // Two made-up records the same day, same amount: the coach asks if both are real.
+  for (const _ of [1, 2]) {
+    await page.keyboard.press('n');
+    await page.waitForSelector('#tx-amount');
+    await page.fill('#tx-amount', '777');
+    await page.fill('#tx-note', 'e2e made-up shop');
+    await page.click('.sheet button[type=submit]');
+    await page.waitForFunction(() => !document.querySelector('#tx-amount'));
+  }
+  // Date them 3 days back (the coach waits 2 days before asking).
+  await page.evaluate(() => {
+    const k = 'finance-helper.state';
+    const s = JSON.parse(globalThis.__fhStore.getItem(k));
+    const d = new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10);
+    for (const t of s.tx) if (t.note === 'e2e made-up shop') t.date = d;
+    globalThis.__fhStore.setItem(k, JSON.stringify(s));
+  });
+  await page.reload();
+  await page.waitForSelector('#app header.top');
+  assert.equal(await page.isVisible('[data-testid="nav-coach"]'), false, 'hidden until turned on');
+  // A fake desktop key store and AI: the first answer looks something up, the second proposes a fix.
+  await page.evaluate(() => {
+    let n = 0;
+    globalThis.__aiCalls = [];
+    window.desktop = { ai: {
+      status: async () => ({ claude: true, gemini: false }),
+      call: async (provider, model, body) => {
+        globalThis.__aiCalls.push({ provider, model, body });
+        const id = JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).tx.find((t) => t.note === 'e2e made-up shop').id;
+        n++;
+        if (n === 1) return { status: 200, json: { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'u1', name: 'find_records', input: { text: 'shop' } }] } };
+        if (n === 2) return { status: 200, json: { stop_reason: 'tool_use', content: [{ type: 'text', text: 'Your shop note is vague.' }, { type: 'tool_use', id: 'u2', name: 'propose_edit_record', input: { id, note: 'e2e groceries', reason: 'clearer' } }] } };
+        return { status: 200, json: { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Tap **Accept** to fix it.' }] } };
+      },
+    } };
+  });
+  await page.evaluate(() => { location.hash = '#settings'; });
+  await page.click('[data-sec="coach"]');
+  await page.waitForSelector('[data-testid="coach-setup"]');
+  await page.check('[data-testid="coach-on"]');
+  await page.waitForSelector('[data-testid="nav-coach"]:not([hidden])');
+  await page.click('[data-testid="nav-coach"]');
+  await page.waitForSelector('[data-testid="coach-chat"]');
+  assert.match(await page.textContent('[data-testid="coach-questions"]'), /logged twice/);
+  await page.fill('[data-testid="coach-input"]', 'Check my records');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('[data-testid="coach-proposal"]');
+  assert.match(await page.textContent('[data-testid="coach-chat"]'), /Tap Accept to fix it/);
+  const calls = await page.evaluate(() => globalThis.__aiCalls);
+  assert.equal(calls.length, 3);
+  assert.equal(calls[0].model, 'claude-opus-5-5');
+  assert.ok(calls[0].body.tools.some((t) => t.name === 'propose_edit_record'));
+  const notes = () => page.evaluate(() => JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).tx.map((t) => t.note));
+  assert.ok(!(await notes()).includes('e2e groceries'), 'nothing changes before Accept');
+  await page.click('[data-testid="coach-accept"]');
+  await page.waitForFunction(() => JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).tx.some((t) => t.note === 'e2e groceries'));
+  // Undo puts it back.
+  await page.click('#toast button');
+  await page.waitForFunction(() => !JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).tx.some((t) => t.note === 'e2e groceries'));
+  // The duplicate question: "both real" stops it being asked.
+  await page.click('[data-act="coach-answer"][data-a="notdupe"]');
+  await page.waitForFunction(() => !/logged twice/.test(document.querySelector('[data-testid="coach-questions"]').textContent));
+  assert.deepEqual(errors, []);
+  await context.close();
+});
