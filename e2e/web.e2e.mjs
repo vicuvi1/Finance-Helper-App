@@ -865,18 +865,20 @@ test('AI coach: off until turned on; asks, proposes a change that waits for Acce
   assert.ok(calls[0].body.tools.some((t) => t.name === 'propose_edit_record'));
   const notes = () => page.evaluate(() => JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).tx.map((t) => t.note));
   assert.ok(!(await notes()).includes('e2e groceries'), 'nothing changes before Accept');
-  await page.click('[data-testid="coach-accept"]');
+  // Two fixes come as one bundle: untick "Remember this", then one Accept does the rest.
+  await page.click('.coach-p:has-text("Remember this") .coach-tick');
+  assert.match(await page.textContent('[data-testid="coach-accept-all"]'), /Accept 1/);
+  await page.click('[data-testid="coach-accept-all"]');
   await page.waitForFunction(() => JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).tx.some((t) => t.note === 'e2e groceries'));
+  assert.equal(await page.locator('[data-testid="coach-proposal"]').count(), 0, 'the unticked one is turned down');
   // Undo puts it back.
   await page.click('#toast button');
   await page.waitForFunction(() => !JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).tx.some((t) => t.note === 'e2e groceries'));
-  // Memory: accepted, it is kept (synced settings) and goes with the next questions.
-  await page.click('.coach-p:has-text("Remember this") [data-testid="coach-accept"]');
-  await page.waitForFunction(() => (JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).settings.coachNotes || []).length === 1);
-  // The duplicate question: "both real" stops it being asked.
+  // The duplicate question: "both real" stops it being asked, and is remembered (synced settings) for the next questions.
   if (!(await page.isVisible('[data-act="coach-answer"][data-a="notdupe"]'))) await page.click('[data-testid="coach-qs-btn"]');
   await page.click('[data-act="coach-answer"][data-a="notdupe"]');
   await page.waitForFunction(() => !/logged twice/.test(document.querySelector('[data-testid="coach-questions"]')?.textContent || ''));
+  await page.waitForFunction(() => (JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).settings.coachNotes || []).some((x) => /usually both real/.test(x.text)));
   // OpenRouter tab: type any company/model; the cost under the answer is OpenRouter's own.
   await page.click('[data-testid="coach-model-btn"]');
   await page.click('.sheet [data-act="coach-prov"][data-prov="openrouter"]');
@@ -887,7 +889,7 @@ test('AI coach: off until turned on; asks, proposes a change that waits for Acce
   await page.fill('[data-testid="coach-input"]', 'How am I doing?');
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => /OpenRouter here/.test(document.querySelector('[data-testid="coach-chat"]').textContent));
-  assert.match((await page.evaluate(() => globalThis.__aiCalls.at(-1).body.messages[0].content)), /e2e: the shop is groceries/, 'memory goes with every question');
+  assert.match((await page.evaluate(() => globalThis.__aiCalls.at(-1).body.messages[0].content)), /usually both real/, 'memory goes with every question');
   const used = await page.$$eval('[data-testid="coach-used"]', (els) => els.at(-1).textContent);
   assert.match(used, /\$0\.004[\s\S]*mistralai\/mistral-large/);
   const orCall = (await page.evaluate(() => globalThis.__aiCalls)).at(-1);
@@ -913,7 +915,7 @@ test('AI coach: off until turned on; asks, proposes a change that waits for Acce
   await page.click('[data-testid="coach-new"]');
   await page.waitForSelector('.coach-welcome');
   assert.ok(await page.$$eval('.coach-item-b[data-act="coach-open-chat"]', (els) => els.length) >= 1);
-  await page.click('.coach-item-b[data-act="coach-open-chat"]');
+  await page.click('.coach-item-b[data-act="coach-open-chat"]:has-text("Other service")');
   await page.waitForFunction(() => /Other service here/.test(document.querySelector('[data-testid="coach-chat"]').textContent));
   const otherCall = (await page.evaluate(() => globalThis.__aiCalls)).at(-1);
   assert.equal(otherCall.provider, 'other');

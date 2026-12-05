@@ -373,3 +373,103 @@ export function botModel(keys) {
   const m = list.find((x) => x.tier <= 2) || list.at(-1);
   return m ? { provider, model: m.id, effort: m.effort } : null;
 }
+
+// ---------- Trusted fixes: kinds of change the owner lets through without a tap ----------
+
+/** The kinds the owner can trust, in the order the settings show them. Deleting, adding and moving money never are. */
+export const TRUST_KINDS = [
+  { id: 'category', label: 'Change a record\'s category', sub: 'e.g. "Linella" from Other to Food' },
+  { id: 'note', label: 'Fix a note\'s spelling', sub: 'one record\'s note, or one shop written the same way everywhere' },
+  { id: 'remember', label: 'Remember a fact about you', sub: 'what the coach keeps in its memory' },
+];
+/** Which trusted kind a proposal is, or '' when it always needs your tap. */
+export function trustKind(p) {
+  const x = p?.proposal || p || {};
+  if (x.name === 'propose_recategorize') return 'category';
+  if (x.name === 'propose_merge_names') return 'note';
+  if (x.name === 'propose_remember') return 'remember';
+  if (x.name === 'propose_edit_record') {
+    const keys = Object.keys(x.patch || {});
+    if (keys.length === 1 && keys[0] === 'category') return 'category';
+    if (keys.length === 1 && keys[0] === 'note') return 'note';
+  }
+  return '';
+}
+/** The proposals to apply by themselves now (`trust` = { category: true, … }) and the rest. */
+export function splitTrusted(proposals, trust = {}) {
+  const auto = [];
+  const ask = [];
+  for (const p of proposals || []) (trust[trustKind(p)] ? auto : ask).push(p);
+  return { auto, ask };
+}
+
+// ---------- It learns from your answers: a record answer that is a pattern becomes a memory ----------
+
+/** The fact to remember after you answer a question about a record, or '' when it's a one-off. */
+export function learnNote(state, q, answer) {
+  const recs = (q?.txIds || []).map((id) => state.tx.find((t) => t.id === id)).filter(Boolean);
+  const t = recs[0];
+  if (!t) return '';
+  const cat = M.category(state, t.category)?.name || '';
+  const shop = String(t.note || '').trim();
+  if (q.kind === 'dupe' && answer === 'notdupe') return `Two records with the same amount${shop ? ` at "${shop}"` : ''} are usually both real: don't ask about them as duplicates.`;
+  if (q.kind === 'big' && answer === 'ok') return `Big amounts in ${cat || 'this category'}${shop ? ` (like "${shop}")` : ''} are normal for me: don't ask about them.`;
+  if (q.kind === 'bill' && answer === 'ok' && shop) return `"${shop}" is not a monthly bill, even when it repeats.`;
+  if (q.kind === 'bill' && answer === 'bill' && shop) return `"${shop}" is a monthly bill.`;
+  if (q.kind === 'nonote' && answer === 'ok') return `Records in ${cat || 'this category'} without a note are fine: don't ask me for notes there.`;
+  return '';
+}
+
+// ---------- The records behind a number in an answer ----------
+
+/**
+ * What adds up to `value` (whole units of the main currency) in the last 13 months: one record,
+ * a month's income or spending, or one category in one month. null when the number isn't one of these
+ * (an average, an estimate). Returns { label, txIds, total }.
+ */
+export function recordsBehind(state, value, today) {
+  const v = Math.round(Number(value));
+  if (!(v >= 10)) return null;
+  const since = `${addMonths(monthKey(today), -12)}-01`;
+  const tx = (state.tx || []).filter((t) => t.date >= since && t.date <= today && t.type !== 'transfer');
+  const whole = (b) => Math.round((b ?? 0) / 100);
+  const baseOf = (t) => (t.base ?? t.amount ?? 0);
+  // 1. One record (in its own currency or the main one).
+  const one = tx.filter((t) => whole(baseOf(t)) === v || whole(t.amount) === v);
+  if (one.length && one.length <= 12) return { label: one.length === 1 ? 'This record' : `${one.length} records of this amount`, txIds: one.map((t) => t.id), total: v * 100 };
+  // 2. A month's income or spending, then 3. one category in one month.
+  const months = new Map();
+  for (const t of tx) { const k = t.date.slice(0, 7); (months.get(k) || months.set(k, []).get(k)).push(t); }
+  for (const [k, list] of [...months].sort((a, b) => (a[0] < b[0] ? 1 : -1))) {
+    let s = null;
+    try { s = M.monthSummary(state, k); } catch { s = null; }
+    for (const type of ['expense', 'income']) {
+      const total = type === 'expense' ? s?.expense : s?.income;
+      if (total != null && whole(total) === v) {
+        const ids = list.filter((t) => t.type === type).map((t) => t.id);
+        if (ids.length) return { label: `${type === 'expense' ? 'Spending' : 'Income'} in ${k}`, txIds: ids, total };
+      }
+    }
+    const byCat = new Map();
+    for (const t of list) { const key = `${t.type}|${t.category}`; byCat.set(key, (byCat.get(key) || 0) + baseOf(t)); }
+    for (const [key, sum] of byCat) {
+      if (whole(sum) !== v) continue;
+      const [type, cat] = key.split('|');
+      return { label: `${M.category(state, cat)?.name || 'A category'} in ${k}`, txIds: list.filter((t) => t.type === type && t.category === cat).map((t) => t.id), total: sum };
+    }
+  }
+  return null;
+}
+
+// ---------- Confidence: the last line of an answer says how sure it is ----------
+
+const CONF = { sure: 'sure', 'fairly sure': 'fairly', guessing: 'guess' };
+/** Splits "…\n\nConfidence: fairly sure · from 3 months only" off an answer: { text, confidence: { level, why } | null }. */
+export function splitConfidence(text) {
+  const s = String(text || '');
+  const re = /^[ \t>*_-]*Confidence:?\**[ \t]*(sure|fairly sure|guessing)\b\**[ \t.:·—–-]*([^\n]*)$/gim;
+  const all = [...s.matchAll(re)];
+  if (!all.length) return { text: s, confidence: null };
+  const m = all.at(-1);
+  return { text: s.replace(re, '').replace(/\n{3,}/g, '\n\n').trim(), confidence: { level: CONF[m[1].toLowerCase()], why: m[2].replace(/^[\s(]+|[\s).*_]+$/g, '').slice(0, 120) } };
+}

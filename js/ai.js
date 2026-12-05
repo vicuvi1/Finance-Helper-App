@@ -17,7 +17,7 @@ import { safeToSpend, limitStatus } from './safespend.js';
 import { addDays, addMonths, monthKey } from './dates.js';
 import { buildPrompt } from './aiprompt.js';
 import { evalAmount } from './money.js';
-import { affordCard, whatIfMonth, paydayPlan } from './coachplus.js';
+import { affordCard, whatIfMonth, paydayPlan, splitConfidence } from './coachplus.js';
 
 // The models you can pick, with what each is good at for money work and its price per
 // million tokens in US dollars (input / output / cache read / cache write). Claude prices
@@ -231,6 +231,7 @@ How you answer (the app shows your words in a chat):
 - "Can I afford X?": show_card kind "afford" with the price. "What if I spent less on…": show_card kind "whatif". Money just came in (a salary): show_card kind "payday", then propose_move_money for the savings part.
 - Don't write tables of numbers in text: call show_card and the app draws them from the records (tiles, bars, a trend line, a list of records). Mention only the 1-3 numbers that matter in your words.
 - ALWAYS answer in words. Cards, buttons and proposals go WITH your words, never instead of them: the owner asked a question and wants your answer and your opinion, not just a chart. Write the words first, in the same turn as the tools.
+- When your answer states numbers, facts or advice, its LAST line is how sure you are: "Confidence: sure" (straight from the records), "Confidence: fairly sure" (worked out, a few months only, or an estimate) or "Confidence: guessing" (little data, or about the future), then a few words why. The app shows it as a small mark. Skip it for small talk.
 - End every reply with suggest_replies: 2-4 short things they may tap next ("Tell me more", "Make it a plan", "Show the records"). When you ask them a question, the replies ARE the likely answers ("Yes, real income", "No, a transfer").
 - Markdown is fine: **bold**, short lists, nested lists with two spaces, ### small headings.
 - When they tell you a lasting fact or preference (what a category means, a goal, "keep the AI subscriptions"), call propose_remember so you don't ask again. Don't ask what the memory below already answers.
@@ -950,8 +951,12 @@ export async function runTurn({ state, today, provider, model, effort, history =
   while (h.length && (h.at(-1).role === 'user' || h.at(-1).role === 'tool')) h.pop();
   // Nothing more to say after the reply buttons, or declined without a word: kept as words.
   if (h.length > history.length && emptyAnswer(provider, h.at(-1))) h[h.length - 1] = wordsMessage(provider, said.length ? '[the app showed your cards and reply buttons]' : out || '[no answer]');
+  const conf = splitConfidence(out);
+  out = conf.text;
   const unchecked = uncheckedNumbers(out, sources);
-  return { history: image ? dropImages(h) : h, text: out, proposals, questions, cards, replies, unchecked, stop, usage, cost, exact, ms: now() - t0, model: served };
+  // "Sure" with numbers the records don't have is at most "fairly sure".
+  const confidence = conf.confidence && unchecked.length && conf.confidence.level === 'sure' ? { ...conf.confidence, level: 'fairly' } : conf.confidence;
+  return { history: image ? dropImages(h) : h, text: out, confidence, proposals, questions, cards, replies, unchecked, stop, usage, cost, exact, ms: now() - t0, model: served };
 }
 
 // ---------- What the screen shows while it works, cards, and the number check ----------

@@ -7608,3 +7608,51 @@ body:has(.coach-app) .buddy { display: none; }
 .sc-total-wrap { flex-wrap: wrap; row-gap: 4px; align-items: center; }
 .sc-total-wrap .sc-total { flex: 0 1 auto; min-width: 0; }
 .sc-total-wrap .sc-badge { flex: none; }
+
+/* ===== Coach 1.165.0: fix bundles, trusted fixes, confidence, numbers you can open, one question at a time ===== */
+.coach-bundle .coach-bundle-h { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.coach-bundle .coach-bundle-h b { font-family: var(--display); font-size: 18px; font-weight: 500; }
+.coach-p-tick { display: flex; gap: 12px; align-items: flex-start; transition: opacity .15s; }
+.coach-p-tick.off { opacity: .45; }
+.coach-p-tick.off .coach-p-b > b { text-decoration: line-through; }
+.coach-p-b { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.coach-tick { flex: none; width: 22px; height: 22px; margin-top: 1px; border-radius: 7px; border: 2px solid var(--line-strong, var(--line)); background: none; color: var(--on-gold, #17130a); font-size: 13px; font-weight: 700; display: grid; place-items: center; cursor: pointer; padding: 0; }
+.coach-tick[aria-checked="true"] { background: var(--gold); border-color: var(--gold); }
+.coach-bundle .btns { margin-top: 10px; }
+.coach-trust { font-size: 12px; color: var(--muted); margin-top: 2px; text-align: left; }
+.coach-trust:hover { color: var(--gold); }
+.coach-p-rec { margin: 2px 0; font-size: 12.5px; color: var(--muted); padding: 4px 8px; border-radius: 8px; background: var(--surface-2); width: fit-content; max-width: 100%; }
+.coach-p-rec.gone { text-decoration: line-through; color: var(--expense); }
+.coach-conf { display: inline-flex; align-items: center; gap: 6px; margin: 4px 0 0; font-size: 12px; font-weight: 600; color: var(--muted); }
+.coach-conf i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.coach-conf span { font-weight: 400; }
+.coach-conf.lvl-sure i { background: var(--income); }
+.coach-conf.lvl-fairly i { background: var(--gold); }
+.coach-conf.lvl-guess i { background: var(--expense); }
+.coach-auto { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 6px; padding: 8px 12px; border-radius: 12px; background: color-mix(in srgb, var(--income) 10%, transparent); color: var(--text); font-size: 13px; }
+.coach-auto button { border: 0; background: none; color: var(--gold); font: inherit; font-size: 12px; cursor: pointer; padding: 0; }
+.coach-numlink { all: unset; cursor: pointer; border-bottom: 1px dashed color-mix(in srgb, var(--gold) 70%, transparent); font-variant-numeric: tabular-nums; }
+.coach-numlink:hover, .coach-numlink:focus-visible { color: var(--gold); border-bottom-style: solid; }
+.coach-behind { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 60vh; overflow: auto; }
+.coach-behind-r { width: 100%; text-align: left; padding: 9px 12px; border: 0; border-radius: 10px; background: var(--surface-2); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.coach-behind-r:hover { background: var(--gold-soft); }
+.coach-quiz .coach-quiz-h { display: flex; justify-content: space-between; align-items: baseline; }
+.coach-quiz-n { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.coach-quiz-bar { height: 4px; border-radius: 4px; background: var(--line); overflow: hidden; margin: 6px 0 12px; }
+.coach-quiz-bar i { display: block; height: 100%; background: var(--gold); border-radius: inherit; transition: width .3s; }
+.coach-quiz-q { margin: 0 0 6px; font-size: 16px; font-weight: 600; line-height: 1.4; }
+.coach-quiz .coach-q-rec { margin: 0 0 4px; font-size: 13px; color: var(--muted); }
+.coach-quiz-a { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 10px; }
+.coach-quiz-a kbd { font: 600 10px var(--mono, monospace); padding: 1px 5px; margin-right: 7px; border-radius: 5px; background: color-mix(in srgb, currentColor 14%, transparent); }
+.coach-quiz-a .btn.ghost { background: none; box-shadow: none; color: var(--muted); }
+.coach-trustset { margin-top: 14px; display: flex; flex-direction: column; gap: 6px; }
+.coach-trustset > p { margin: 0 0 4px; }
+.coach-trust-row { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); cursor: pointer; }
+.coach-trust-row input { margin-top: 3px; accent-color: var(--gold); }
+.coach-trust-row span { display: flex; flex-direction: column; }
+.coach-trust-row small { color: var(--muted); font-size: 12px; }
+.coach-p-b > p, .coach-p-b > .coach-p-line { margin: 0; }
+.coach-p-b .coach-trust { text-decoration: none; }
+.coach-bundle .coach-list { gap: 4px; }
+.coach-bundle .coach-p-tick { padding: 10px 12px; border-radius: 12px; }
+.coach-bundle .coach-p-tick:hover { background: var(--surface-2); }

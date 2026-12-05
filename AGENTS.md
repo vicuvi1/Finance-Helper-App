@@ -236,6 +236,12 @@ Rules that keep three agents from tripping over each other:
   server `/api/ai` op `stream`, web `cloud.apiStream`; others plain), `snapshotOf`/`changeOf`/`revertChange`
   (today's changes bar, localStorage `fh-ai-changes`), `tgHTML`/`proposalButtons`/`botModel` (Telegram /ask:
   server `api/_tgcoach.mjs`, proposals in `sys_bot_ai`, callbacks `aiy:`/`ain:`; desktop `Coach.askForTelegram`).
+  Since 1.165.0 (coachplus.js): several proposals in one answer are one bundle with ticks (`proposalsBlock`, `C.off`);
+  trusted fixes (`TRUST_KINDS`/`trustKind`/`splitTrusted`, `meta.ai.trust`): kinds the OWNER ticked (category, note,
+  remember; never delete/add/money) are applied after the answer through `acceptTracked` with Undo; this is the
+  owner's standing Accept, not the AI writing. `learnNote` turns pattern answers into memory notes; record questions
+  are a quiz (`quizHTML`, keys 1-4/S); answers end with "Confidence: …" (`splitConfidence`, `r.confidence`);
+  numbers that are a record / month total / category total are links (`recordsBehind`, `linkNumbers`).
   Receipt photos: `runTurn({image})`, `dropImages` keeps the chat small. The ✦ panel: `Coach.dockHTML(tab)` after
   every page in app.js render; "Why?" buttons `coach-why` (`whyBtn` in app.js). Default model is Auto. Prefs in `meta.ai` (device-only); the chat
   stays in localStorage (not kept with encryption on). Default model Auto (pickAuto).

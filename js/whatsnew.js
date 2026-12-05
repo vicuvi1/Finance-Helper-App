@@ -6,6 +6,15 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.165.0', items: [
+    'Fix it all in one tap: when the coach finds several fixes, they come as one card ("3 fixes") with a tick on each. Untick what you don\'t want and tap Accept once.',
+    'Trusted fixes: tap "Always do this kind" on a fix (or tick them in the coach\'s Settings) and that kind (categories, note spelling, memory) is done without asking, with Undo. Deleting, adding and moving money always ask.',
+    'It learns from your answers: answering "both real" or "not a monthly bill" is remembered, so the same question doesn\'t come back.',
+    'Questions about your records come one at a time, with a progress bar: answer with 1, 2, 3 or skip with S. "See them all" shows the list.',
+    'Every answer with numbers says how sure the coach is: Sure, Fairly sure or Guessing, with a few words why.',
+    'Numbers in an answer that are a record, a month\'s total or a category\'s total are underlined: tap one to see the records behind it.',
+    'Fixes show the record they change, and deleted records are struck through.',
+  ] },
   { v: '1.164.2', items: [
     'Fixed: in the sidebar, the "+19,5k" badge no longer covers your total and the dollars/euros line; it moves under the total when there is no room.',
   ] },

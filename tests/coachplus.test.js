@@ -202,3 +202,41 @@ test('telegram: markdown to Telegram HTML, buttons, the bot\'s model', () => {
   assert.equal(m.provider, 'claude');
   assert.ok(m.model);
 });
+
+test('batch A: trusted kinds, learning notes, records behind a number, confidence', () => {
+  // Trusted fixes: only safe kinds, and only those the owner ticked.
+  assert.equal(P.trustKind({ proposal: { name: 'propose_edit_record', patch: { category: 'food' } } }), 'category');
+  assert.equal(P.trustKind({ proposal: { name: 'propose_edit_record', patch: { category: 'food', amount: 5 } } }), '');
+  assert.equal(P.trustKind({ proposal: { name: 'propose_delete_record', id: 'x' } }), '');
+  assert.equal(P.trustKind({ proposal: { name: 'propose_merge_names' } }), 'note');
+  const ps = [{ proposal: { name: 'propose_recategorize' } }, { proposal: { name: 'propose_delete_record' } }, { proposal: { name: 'propose_remember' } }];
+  const sp = P.splitTrusted(ps, { category: true });
+  assert.equal(sp.auto.length, 1);
+  assert.equal(sp.ask.length, 2);
+  // Confidence: the last line is taken off and read; earlier ones go too.
+  const c = P.splitConfidence('**Yes.**\n\nDetails.\n\nConfidence: fairly sure · only 3 months');
+  assert.equal(c.text, '**Yes.**\n\nDetails.');
+  assert.deepEqual(c.confidence, { level: 'fairly', why: 'only 3 months' });
+  const c2 = P.splitConfidence('A\nConfidence: sure\n\nB\n\n**Confidence: guessing** (little data)');
+  assert.equal(c2.text, 'A\n\nB');
+  assert.equal(c2.confidence.level, 'guess');
+  assert.equal(P.splitConfidence('No mark here').confidence, null);
+  // Records behind a number: one record, a category in a month; an average is not.
+  const st = {
+    settings: { currency: 'MDL', categories: [{ id: 'food', name: 'Food', type: 'expense' }, { id: 'pay', name: 'Salary', type: 'income' }], accounts: [{ id: 'c', name: 'Card', currency: 'MDL' }] },
+    accounts: [{ id: 'c', name: 'Card', currency: 'MDL' }],
+    tx: [
+      { id: 'a', type: 'expense', date: '2026-11-03', amount: 17200, base: 17200, currency: 'MDL', category: 'food', account: 'c' },
+      { id: 'b', type: 'expense', date: '2026-11-09', amount: 33300, base: 33300, currency: 'MDL', category: 'food', account: 'c' },
+      { id: 'i', type: 'income', date: '2026-11-01', amount: 4000000, base: 4000000, currency: 'MDL', category: 'pay', account: 'c' },
+    ],
+    goals: [], deleted: [], meta: {},
+  };
+  assert.deepEqual(P.recordsBehind(st, 172, '2026-12-05').txIds, ['a']);
+  const cat = P.recordsBehind(st, 505, '2026-12-05');
+  assert.ok(cat && cat.txIds.length === 2, 'food in November = 505');
+  assert.equal(P.recordsBehind(st, 12345, '2026-12-05'), null);
+  // Learning: a pattern answer becomes a note; a one-off doesn't.
+  assert.match(P.learnNote(st, { kind: 'dupe', txIds: ['a', 'b'] }, 'notdupe'), /usually both real/);
+  assert.equal(P.learnNote(st, { kind: 'dupe', txIds: ['a', 'b'] }, 'dupe-keep'), '');
+});

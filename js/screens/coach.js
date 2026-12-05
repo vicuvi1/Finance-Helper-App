@@ -24,7 +24,7 @@ import * as P from '../coachplus.js';
 
 const KEEP = 'fh-ai-chat';
 const C = { history: [], messages: [], proposals: [], asked: [], busy: false, error: '', draft: '', keys: null, server: null, loaded: false, provider: '',
-  chats: [], active: '', title: '', cost: 0, showQs: false, showList: false, allQs: false, cardOpt: {}, focus: false };
+  chats: [], active: '', title: '', cost: 0, showQs: false, showList: false, allQs: false, cardOpt: {}, focus: false, off: new Set(), qSkip: new Set(), qList: false };
 const FIELDS = ['history', 'messages', 'proposals', 'provider', 'title', 'cost'];
 const blank = () => ({ history: [], messages: [], proposals: [], provider: '', title: '', cost: 0 });
 
@@ -230,13 +230,22 @@ function demoReply(body) {
   if (afterTool && rounds === 1) {
     const prev = today().slice(0, 7);
     return { model: body.model, usage, stop_reason: 'tool_use', content: [
-      { type: 'text', text: '### The short version\nYour spending is **above** what your income leaves room for.\n- Biggest leak: **food and eating out**\n  - most of it on weekends\n- Good news: your income is steady\n\n**This week:** cook at home 4 days and move money to savings on payday, *before* you spend anything.' },
+      { type: 'text', text: '### The short version\nYour spending is **above** what your income leaves room for.\n- Biggest leak: **food and eating out**\n  - most of it on weekends\n- Good news: your income is steady\n\n**This week:** cook at home 4 days and move money to savings on payday, *before* you spend anything.\n\nConfidence: fairly sure · from this month\'s records and the last 6 months' },
       ...demoCards(msgs, prev),
       { type: 'tool_use', id: `demo-r${demoStep}`, name: 'suggest_replies', input: { replies: ['Make it a plan', 'Show the food records', 'Tell me more'] } },
     ] };
   }
   if (afterTool) return { model: body.model, usage, stop_reason: 'end_turn', content: [{ type: 'text', text: 'I also found a record that looks like a typo: tap **Accept** if the fix is right.' }] };
-  const t = [...ctx.state.tx].filter((x) => x.type === 'expense').sort((a, b) => b.amount - a.amount)[demoStep++ % 3];
+  const big = [...ctx.state.tx].filter((x) => x.type === 'expense').sort((a, b) => b.amount - a.amount);
+  const t = big[demoStep++ % 3];
+  // "Check my records for mistakes": three clear fixes at once (one bundle, one Accept).
+  if (/mistake/i.test(demoQuestion(msgs))) {
+    const food = ctx.state.settings.categories.find((c) => c.type === 'expense' && /food|groc/i.test(c.name));
+    return { model: body.model, usage, stop_reason: 'tool_use', content: [
+      { type: 'text', text: 'I checked the last 90 days. Three things are clearly off, so I\'ve put them together below: untick any you don\'t want, then Accept.\n\nConfidence: sure · each one is visible in the records' },
+      ...big.slice(0, 3).map((x, k) => ({ type: 'tool_use', id: `demo-f${demoStep}-${k}`, name: 'propose_edit_record', input: k === 0 && food && x.category !== food.id ? { id: x.id, category: food.name, reason: 'Example: a shop that sells food' } : { id: x.id, note: `${x.note || 'Payment'} (checked)`, reason: 'Example: a clearer note' } })),
+    ] };
+  }
   return { model: body.model, usage, stop_reason: 'tool_use', content: [
     { type: 'text', text: 'Let me look at your month first.' },
     { type: 'tool_use', id: `demo-${demoStep}`, name: 'month_summary', input: { month: today().slice(0, 7) } },
@@ -246,13 +255,17 @@ function demoReply(body) {
 
 // The scripted answer in the shape the picked provider sends.
 // The preview's cards follow the question: afford, what if, payday, else the month's picture.
-function demoCards(msgs, prev) {
-  let q = '';
-  for (let i = msgs.length - 1; i >= 0 && !q; i--) {
+function demoQuestion(msgs) {
+  for (let i = msgs.length - 1; i >= 0; i--) {
     const m = msgs[i];
     if (m.role !== 'user') continue;
-    q = typeof m.content === 'string' ? m.content : m.content?.find?.((b) => b.type === 'text')?.text || m.parts?.find?.((x) => x.text)?.text || '';
+    const q = typeof m.content === 'string' ? m.content : m.content?.find?.((b) => b.type === 'text')?.text || m.parts?.find?.((x) => x.text)?.text || '';
+    if (q) return q;
   }
+  return '';
+}
+function demoCards(msgs, prev) {
+  const q = demoQuestion(msgs);
   const card = (input) => ({ type: 'tool_use', id: `demo-k${demoStep}-${input.kind}`, name: 'show_card', input });
   if (/afford/i.test(q)) return [card({ kind: 'afford', price: 3000 })];
   if (/what if/i.test(q)) return [card({ kind: 'whatif' })];
@@ -373,12 +386,16 @@ async function ask(text, label = '', opt = {}) {
     const turn = C.messages.length;
     const at = Date.now();
     if (C.live.text) typed.add(String(at)); // already written out live: no second typing
-    C.messages.push({ who: 'coach', text: r.text || (r.cards?.length ? 'Here it is in a card.' : 'The coach didn\'t write an answer this time. Ask again, or try a bigger model.'), used, cards: r.cards, replies: r.replies, unchecked: r.unchecked, steps: C.live.steps, fresh: true, at, mood: moodNow(r) });
-    for (const x of r.proposals) x.turn = turn;
+    // Kinds of fix you trust go through by themselves (with Undo); the rest wait for your tap.
+    const { auto, ask: waiting } = P.splitTrusted(r.proposals, prefs().trust || {});
+    let autoId = '';
+    if (auto.length && acceptTracked(auto).length) { autoId = changes().at(-1)?.id || ''; ctx.commit(); tellModel(`(Done by itself, the owner trusts these kinds of fix: ${auto.map((x) => x.title).join('; ')}.)`); }
+    C.messages.push({ who: 'coach', text: r.text || (r.cards?.length ? 'Here it is in a card.' : 'The coach didn\'t write an answer this time. Ask again, or try a bigger model.'), used, cards: r.cards, replies: r.replies, unchecked: r.unchecked, confidence: r.confidence || null, auto: auto.length ? { titles: auto.map((x) => x.title), id: autoId } : null, steps: C.live.steps, fresh: true, at, mood: moodNow(r) });
+    for (const x of waiting) x.turn = turn;
     AI.recordSpend(ctx.state.meta, today().slice(0, 7), r.model, r.cost);
     C.cost = (C.cost || 0) + (r.cost || 0);
     ctx.persist({ quiet: true });
-    C.proposals.push(...r.proposals);
+    C.proposals.push(...waiting);
     for (const x of r.questions) if (!C.asked.some((a) => a.id === x.id)) C.asked.push(x);
   } catch (e) {
     C.error = String(e?.message || e);
@@ -899,9 +916,9 @@ function messageHTML(m, i, last) {
   const did = (m.steps || []).filter((x) => x !== 'Writing reply buttons' && x !== 'Drawing a card');
   const steps = did.length ? `<details class="coach-did"><summary>${did.length} step${did.length === 1 ? '' : 's'}: ${esc(did.slice(0, 3).join(' · '))}${did.length > 3 ? '…' : ''}</summary><ul>${did.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>` : '';
   return `<div class="coach-row" id="coach-m-${i}"><span class="coach-ava${m.mood ? ` mood-${m.mood}` : ''}" aria-hidden="true" title="${{ good: 'Good news', warn: 'Worth a look', bad: 'Over your limit' }[m.mood] || ''}">✦</span><div class="coach-turn${m.fresh ? ' fresh' : ''}"${m.at ? ` data-at="${m.at}"` : ''}>${steps}
-    <div class="coach-msg coach${long ? ' long' : ''}">${fold || mdLite(m.text)}${long ? `<button type="button" class="coach-more" data-act="coach-open-msg" data-i="${i}">Show all</button>` : ''}</div>
-    ${warn}${cards ? `<div class="coach-cards">${cards}</div>` : ''}
-    ${props.length ? `<div class="coach-pblock" data-testid="coach-proposals"><h3 class="coach-sec-h">Waiting for your OK <span class="coach-count">${props.length}</span></h3><ul class="coach-list">${props.map(proposalHTML).join('')}</ul>${props.length > 1 ? `<div class="btns"><button type="button" class="btn sm" data-act="coach-accept-all" data-turn="${i}">Accept all</button><button type="button" class="btn sm" data-act="coach-reject-all" data-turn="${i}">Reject all</button></div>` : ''}</div>` : ''}
+    <div class="coach-msg coach${long ? ' long' : ''}">${linkNumbers(fold || mdLite(m.text))}${long ? `<button type="button" class="coach-more" data-act="coach-open-msg" data-i="${i}">Show all</button>` : ''}</div>
+    ${confHTML(m.confidence)}${warn}${autoHTML(m.auto)}${cards ? `<div class="coach-cards">${cards}</div>` : ''}
+    ${props.length ? proposalsBlock(props, i) : ''}
     ${acts}${replies}</div></div>`;
 }
 
@@ -938,12 +955,85 @@ function diffLine(l) {
   if (!m) return `<p class="small coach-p-line">${esc(l)}</p>`;
   return `<p class="small coach-p-line coach-diff"><span class="coach-diff-l">${esc(m[1])}</span><del>${esc(m[2])}</del><span aria-hidden="true">→</span><ins>${esc(m[3])}</ins></p>`;
 }
-function proposalHTML(p) {
+// ---------- Proposals: one card, or one bundle with ticks ("7 fixes", one Accept) ----------
+function proposalsBlock(props, turn) {
+  if (props.length === 1) return `<div class="coach-pblock" data-testid="coach-proposals"><h3 class="coach-sec-h">Waiting for your OK</h3><ul class="coach-list">${proposalHTML(props[0])}</ul></div>`;
+  const on = props.filter((x) => !C.off.has(x.id));
+  const t = turn == null ? '' : ` data-turn="${turn}"`;
+  return `<div class="coach-pblock coach-bundle" data-testid="coach-proposals">
+    <div class="coach-bundle-h"><b>${props.length} fixes</b><span class="muted small">Untick any you don't want</span></div>
+    <ul class="coach-list">${props.map((p) => proposalHTML(p, true)).join('')}</ul>
+    <div class="btns"><button type="button" class="btn primary" data-act="coach-accept-all"${t} data-testid="coach-accept-all" ${on.length ? '' : 'disabled'}>Accept ${on.length === props.length ? `all ${on.length}` : on.length}</button><button type="button" class="btn" data-act="coach-reject-all"${t}>Reject all</button></div>
+  </div>`;
+}
+function trustLink(p) {
+  const k = P.trustKind(p);
+  if (!k) return '';
+  const kind = P.TRUST_KINDS.find((x) => x.id === k);
+  return `<button type="button" class="linkish coach-trust" data-act="coach-trust" data-kind="${k}" data-id="${esc(p.id)}" title="From now on, this kind of fix is done without asking (you can always Undo)">Always do this kind: ${esc(kind.label.toLowerCase())}</button>`;
+}
+function recordOf(p) {
+  const id = p.proposal?.id;
+  if (!id || !['propose_edit_record', 'propose_delete_record'].includes(p.proposal.name)) return '';
+  const t = ctx.state.tx.find((x) => x.id === id);
+  return t ? `<p class="coach-p-rec${p.proposal.name === 'propose_delete_record' ? ' gone' : ''}">${txLine(t)}</p>` : '';
+}
+function confHTML(c) {
+  if (!c?.level) return '';
+  const word = { sure: 'Sure', fairly: 'Fairly sure', guess: 'Guessing' }[c.level] || '';
+  return `<p class="coach-conf lvl-${c.level}" data-testid="coach-conf" title="How sure the coach is about this answer"><i aria-hidden="true"></i>${word}${c.why ? ` <span>· ${esc(c.why)}</span>` : ''}</p>`;
+}
+function autoHTML(a) {
+  if (!a?.titles?.length) return '';
+  const undo = a.id && changes().some((x) => x.id === a.id) ? `<button type="button" data-act="coach-undo-change" data-id="${esc(a.id)}">↶ Undo</button>` : '';
+  return `<div class="coach-auto" data-testid="coach-auto"><span>✓ Done by itself (you trust these): ${a.titles.map(esc).join(' · ')}</span>${undo}</div>`;
+}
+// Numbers in an answer that are a record, a month total or a category total become links to those records.
+const behindCache = new Map();
+function behind(v) {
+  const key = `${ctx.state.tx.length}:${v}`;
+  if (!behindCache.has(key)) { if (behindCache.size > 400) behindCache.clear(); let r = null; try { r = P.recordsBehind(ctx.state, v, today()); } catch { r = null; } behindCache.set(key, r); }
+  return behindCache.get(key);
+}
+function linkNumbers(html) {
+  return String(html).split(/(<[^>]+>)/).map((part, i, all) => {
+    if (part.startsWith('<')) return part;
+    // not inside a link or a button already
+    const before = all.slice(0, i).join('');
+    if ((before.match(/<(a|button)\b/g) || []).length > (before.match(/<\/(a|button)>/g) || []).length) return part;
+    return part.replace(/(?<![\d.,])\d{1,3}(?:[   ]\d{3})+(?![\d])|(?<![\d.,])\d{3,7}(?![\d.,]?\d)/g, (raw) => {
+      const v = Number(raw.replace(/[   ]/g, ''));
+      if (v >= 1900 && v <= 2100 && !/\s/.test(raw)) return raw;
+      return behind(v) ? `<button type="button" class="coach-numlink" data-act="coach-behind" data-v="${v}" title="See the records behind this number">${raw}</button>` : raw;
+    });
+  }).join('');
+}
+function openBehind(v) {
+  const r = behind(v);
+  if (!r) return;
+  const recs = r.txIds.map((id) => ctx.state.tx.find((t) => t.id === id)).filter(Boolean).sort((a, b) => (a.date < b.date ? 1 : -1));
+  ctx.openSheet(`<h3>${esc(r.label)} <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></h3>
+    <p class="muted small">${recs.length} record${recs.length === 1 ? '' : 's'} · ${esc(fm(r.total))} in all</p>
+    <ul class="coach-behind">${recs.slice(0, 80).map((t) => `<li><button type="button" class="coach-behind-r" data-act="coach-behind-open" data-id="${esc(t.id)}">${txLine(t)}</button></li>`).join('')}</ul>
+    ${recs.length > 80 ? `<p class="muted small">…and ${recs.length - 80} more</p>` : ''}`, (sheet) => {
+    sheet.addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (el && el.dataset.act.startsWith('coach-')) { e.stopPropagation(); onClick(el.dataset.act, el); } });
+  });
+}
+
+function proposalHTML(p, tick = false) {
+  if (tick) {
+    const on = !C.off.has(p.id);
+    return `<li class="coach-p coach-p-tick${on ? '' : ' off'}" data-testid="coach-proposal">
+      <button type="button" class="coach-tick" role="checkbox" aria-checked="${on}" data-act="coach-tick" data-id="${esc(p.id)}" aria-label="${on ? 'Untick' : 'Tick'}: ${esc(p.title)}">${on ? '✓' : ''}</button>
+      <div class="coach-p-b"><b>${esc(p.title)}</b>${recordOf(p)}${p.lines.map(diffLine).join('')}${p.reason ? `<p class="muted small">Why: ${esc(p.reason)}</p>` : ''}${trustLink(p)}</div>
+    </li>`;
+  }
   return `<li class="coach-p" data-testid="coach-proposal">
     <b>${esc(p.title)}</b>
+    ${recordOf(p)}
     ${p.lines.map(diffLine).join('')}
     ${p.reason ? `<p class="muted small">Why: ${esc(p.reason)}</p>` : ''}
-    <div class="btns"><button type="button" class="btn sm primary" data-act="coach-accept" data-id="${esc(p.id)}" data-testid="coach-accept">Accept</button><button type="button" class="btn sm" data-act="coach-reject" data-id="${esc(p.id)}">Reject</button></div>
+    <div class="btns"><button type="button" class="btn sm primary" data-act="coach-accept" data-id="${esc(p.id)}" data-testid="coach-accept">Accept</button><button type="button" class="btn sm" data-act="coach-reject" data-id="${esc(p.id)}">Reject</button>${trustLink(p)}</div>
   </li>`;
 }
 
@@ -1074,6 +1164,8 @@ export function setupCard(opt = {}) {
     <label class="field coach-budget"><span>Monthly AI budget in US$ (empty = no budget)</span><input type="number" min="0" step="0.5" inputmode="decimal" data-coach="budget" value="${p.budget || ''}" placeholder="e.g. 3" aria-label="Monthly AI budget in US dollars" data-testid="coach-budget"></label>
     <p class="muted small">At 80% Auto switches to the cheapest model; past it, the coach asks before each question and stops reviewing by itself.${p.budget ? ` This month: <b>${esc(AI.usd(AI.spendIn(ctx.state, today().slice(0, 7)).usd))}</b> of ${esc(AI.usd(p.budget))}.` : ''}</p>
     <div class="coach-now"><span>Memory: <b>${AI.coachNotes(ctx.state).length} fact${AI.coachNotes(ctx.state).length === 1 ? '' : 's'}</b></span><button type="button" class="btn sm" data-act="coach-memory" data-testid="coach-memory-btn">See and edit…</button></div>
+    <div class="coach-trustset" data-testid="coach-trust"><b>Trusted fixes</b><p class="muted small">These kinds of fix are done without asking (you can always Undo). Deleting, adding and moving money always ask.</p>
+      ${P.TRUST_KINDS.map((k) => `<label class="coach-trust-row"><input type="checkbox" data-act="coach-untrust" data-kind="${k.id}" ${(prefs().trust || {})[k.id] ? 'checked' : ''}><span><b>${esc(k.label)}</b><small>${esc(k.sub)}</small></span></label>`).join('')}</div>
     ${spendTable()}
     ${C.messages.length || C.chats.length ? '<div class="btns"><button type="button" class="btn sm" data-act="coach-clear">Delete all chats on this device</button></div>' : ''}
   </section>`;
@@ -1199,6 +1291,7 @@ function welcomeHTML(ready, qs) {
 }
 
 function questionsHTML(qs, ready) {
+  if (qs.length > 1 && !C.qList) return quizHTML(qs, ready);
   if (!qs.length) return `<div class="coach-qcard" data-testid="coach-questions"><h3 class="coach-sec-h">Questions about your records</h3><p class="muted small" style="margin:0">Nothing to ask right now. Your records look clean ✓</p></div>`;
   const shown = C.allQs ? qs : qs.slice(0, Q_SHOWN);
   const more = qs.length - shown.length;
@@ -1206,6 +1299,25 @@ function questionsHTML(qs, ready) {
     <h3 class="coach-sec-h">Questions about your records <span class="coach-count">${qs.length}</span></h3>
     <ul class="coach-list">${shown.map((q) => questionHTML(q, ready)).join('')}</ul>
     <div class="coach-qfoot">${more > 0 ? `<button type="button" class="btn sm" data-act="coach-all-qs">Show ${more} more</button>` : qs.length > Q_SHOWN ? '<button type="button" class="btn sm" data-act="coach-all-qs">Show fewer</button>' : '<span></span>'}
+      <span>${qs.length > 1 ? '<button type="button" class="linkish" data-act="coach-qmode">One at a time</button> · ' : ''}<button type="button" class="linkish" data-act="coach-round-done">Done for this week</button></span></div>
+  </div>`;
+}
+// One question at a time: answer, or Skip (it goes to the back). Keys 1-3 answer, S skips.
+function quizHTML(qs, ready) {
+  const order = [...qs.filter((q) => !C.qSkip.has(q.id)), ...qs.filter((q) => C.qSkip.has(q.id))];
+  const q = order[0];
+  const recs = q.txIds.map((id) => ctx.state.tx.find((t) => t.id === id)).filter(Boolean);
+  const answers = q.kind === 'ai' ? [{ id: 'ok', label: 'Yes, it\'s right' }, { id: 'edit', label: 'Fix it' }, { id: 'delete', label: 'Not real: delete' }] : AI.answersFor(q);
+  const total = qs.length + (C.qDone || 0);
+  const at = (C.qDone || 0) + 1;
+  return `<div class="coach-qcard coach-quiz" data-testid="coach-questions" data-quiz="${esc(q.id)}">
+    <div class="coach-quiz-h"><h3 class="coach-sec-h">Questions about your records</h3><span class="coach-quiz-n">${at} of ${total}</span></div>
+    <div class="meter coach-quiz-bar" aria-hidden="true"><i style="width:${Math.round(((at - 1) / total) * 100)}%"></i></div>
+    <p class="coach-quiz-q" data-testid="coach-q">${esc(q.text)}</p>
+    ${recs.map((t) => `<p class="coach-q-rec">${txLine(t)}</p>`).join('')}
+    <div class="coach-quiz-a">${answers.map((a, k) => `<button type="button" class="btn${k === 0 ? ' primary' : ''}" data-act="coach-answer" data-q="${esc(q.id)}" data-a="${a.id}"><kbd>${k + 1}</kbd>${esc(a.label)}</button>`).join('')}
+      <button type="button" class="btn ghost" data-act="coach-qskip" data-q="${esc(q.id)}"><kbd>S</kbd>Skip</button></div>
+    <div class="coach-qfoot"><span>${ready ? `<button type="button" class="linkish" data-act="coach-explain" data-q="${esc(q.id)}">Tell the coach…</button> · ` : ''}<button type="button" class="linkish" data-act="coach-qmode">See them all</button></span>
       <button type="button" class="linkish" data-act="coach-round-done">Done for this week</button></div>
   </div>`;
 }
@@ -1344,9 +1456,7 @@ function view() {
   const inChat = C.messages.length > 0 || C.busy;
   const qsBtn = inChat && qs.length ? `<button type="button" class="coach-tool${C.showQs ? ' on' : ''}" data-act="coach-qs" data-testid="coach-qs-btn" title="Questions about your records">🔍 ${qs.length}<span class="coach-qs-txt"> to check</span></button>` : '';
   const loose = C.proposals.filter((x) => x.turn == null || x.turn >= C.messages.length);
-  const proposals = loose.length ? `<div class="coach-pblock" data-testid="coach-proposals"><h3 class="coach-sec-h">Waiting for your OK <span class="coach-count">${loose.length}</span></h3>
-      <ul class="coach-list">${loose.map(proposalHTML).join('')}</ul>
-      ${loose.length > 1 ? '<div class="btns"><button type="button" class="btn sm" data-act="coach-accept-all">Accept all</button><button type="button" class="btn sm" data-act="coach-reject-all">Reject all</button></div>' : ''}</div>` : '';
+  const proposals = loose.length ? proposalsBlock(loose, null) : '';
   const log = inChat
     ? `${C.showQs && qs.length ? `<div class="coach-sec">${questionsHTML(qs, ready)}</div>` : ''}${C.messages.map((m, i) => messageHTML(m, i, i === C.messages.length - 1)).join('')}${C.busy ? `<div id="coach-live">${liveHTML()}</div>` : ''}${proposals}`
     : welcomeHTML(ready, qs) + proposals;
@@ -1465,13 +1575,21 @@ function answer(qid, a) {
   const [id, id2] = q.txIds;
   const t = ctx.state.tx.find((x) => x.id === id);
   if (!t) return;
-  const drop = () => { C.asked = C.asked.filter((x) => x.id !== qid); keep(); };
+  const drop = () => { C.asked = C.asked.filter((x) => x.id !== qid); C.qSkip.delete(qid); keep(); };
+  // A pattern ("same amount on different days is real") is remembered, so it isn't asked again.
+  const lesson = ['ok', 'notdupe', 'bill'].includes(a) ? P.learnNote(ctx.state, q, a) : '';
+  const fold = (x) => String(x).toLowerCase().replace(/\s+/g, ' ').trim();
+  const learn = () => {
+    if (!lesson || AI.coachNotes(ctx.state).some((x) => fold(x.text) === fold(lesson))) return;
+    if (AI.addNote(ctx.state, lesson)) { ctx.commit(); ctx.toast(`Remembered: ${lesson.length > 70 ? `${lesson.slice(0, 68)}…` : lesson}`, 'Undo', ctx.undo); }
+  };
   if (a === 'ok') { AI.markAnswered(ctx.state, q.txIds); drop(); ctx.commit(); ctx.toast('Got it: marked as right', 'Undo', ctx.undo); tellModel(`(Owner confirmed record ${id} is right.)`); }
   else if (a === 'edit') { drop(); ctx.openTxSheet(t); }
   else if (a === 'delete') confirmDelete(t, () => { M.removeTx(ctx.state, t.id); drop(); ctx.commit(); ctx.toast('Record deleted', 'Undo', ctx.undo); tellModel(`(Owner deleted record ${id}: it was not real.)`); });
   else if (a === 'dupe-keep') { const b = ctx.state.tx.find((x) => x.id === id2); if (b) confirmDelete(b, () => { M.removeTx(ctx.state, b.id); AI.markAnswered(ctx.state, [id]); drop(); ctx.commit(); ctx.toast('Copy deleted', 'Undo', ctx.undo); }); }
   else if (a === 'notdupe') { markNotDuplicate(ctx.state, q.txIds); AI.markAnswered(ctx.state, q.txIds); drop(); ctx.commit(); ctx.toast('Both kept', 'Undo', ctx.undo); }
   else if (a === 'bill') { AI.applyProposal(ctx.state, { name: 'propose_monthly_bill', id }); drop(); ctx.commit(); ctx.toast('Monthly bill added (see Plan)', 'Undo', ctx.undo); }
+  if (lesson) setTimeout(learn, 1600);
 }
 
 export function onClick(act, el) {
@@ -1639,9 +1757,13 @@ export function onClick(act, el) {
   }
   if (act === 'coach-accept-all') {
     const turn = el.dataset.turn != null ? Number(el.dataset.turn) : null;
-    const all = C.proposals.filter((x) => turn == null || x.turn === turn);
+    const mine = C.proposals.filter((x) => (turn == null ? x.turn == null || x.turn >= C.messages.length : x.turn === turn));
+    const all = mine.filter((x) => !C.off.has(x.id));
+    const skipped = mine.filter((x) => C.off.has(x.id));
     if (all.length > 3) ctx.backupNow?.();
     const done = acceptTracked(all).length;
+    if (skipped.length) { C.proposals = C.proposals.filter((x) => !skipped.includes(x)); tellModel(`(Owner rejected: ${skipped.map((x) => x.title).join('; ')}.)`); }
+    for (const x of mine) C.off.delete(x.id);
     keep();
     ctx.commit();
     if (done) { ctx.toast(`${done} change${done === 1 ? '' : 's'} applied`, 'Undo', ctx.undo); tellModel(`(Owner accepted all ${done} proposals.)`); }
@@ -1657,7 +1779,25 @@ export function onClick(act, el) {
     ctx.render();
     return true;
   }
-  if (act === 'coach-answer') { answer(el.dataset.q, el.dataset.a); return true; }
+  if (act === 'coach-answer') { if (!C.qList && el.closest('.coach-quiz')) C.qDone = (C.qDone || 0) + 1; answer(el.dataset.q, el.dataset.a); return true; }
+  if (act === 'coach-qskip') { C.qSkip.add(el.dataset.q); ctx.render(); return true; }
+  if (act === 'coach-qmode') { C.qList = !C.qList; ctx.render(); return true; }
+  if (act === 'coach-tick') { const id = el.dataset.id; if (C.off.has(id)) C.off.delete(id); else C.off.add(id); ctx.render(); return true; }
+  if (act === 'coach-trust') {
+    const k = el.dataset.kind;
+    setPrefs({ trust: { ...(prefs().trust || {}), [k]: true } });
+    const p = C.proposals.find((x) => x.id === el.dataset.id);
+    const same = C.proposals.filter((x) => P.trustKind(x) === k && (!p || x.turn === p.turn));
+    const done = acceptTracked(same).length;
+    keep();
+    ctx.commit();
+    ctx.toast(`Trusted: ${P.TRUST_KINDS.find((x) => x.id === k)?.label.toLowerCase()}${done ? ` · ${done} done` : ''}`, 'Undo', ctx.undo);
+    if (done) tellModel(`(Owner trusts this kind of fix from now on and accepted: ${same.map((x) => x.title).join('; ')}.)`);
+    return true;
+  }
+  if (act === 'coach-untrust') { const t = { ...(prefs().trust || {}) }; t[el.dataset.kind] = !t[el.dataset.kind]; setPrefs({ trust: t }); ctx.render(); return true; }
+  if (act === 'coach-behind') { openBehind(Number(el.dataset.v)); return true; }
+  if (act === 'coach-behind-open') { const t = ctx.state.tx.find((x) => x.id === el.dataset.id); if (t) { ctx.closeSheet?.(); ctx.openTxSheet(t); } return true; }
   if (act === 'coach-explain') {
     const q = questionsNow().find((x) => x.id === el.dataset.q);
     if (!q) return true;
@@ -1824,6 +1964,11 @@ export function init() {
     if (!typing && !e.metaKey && !e.ctrlKey && !e.altKey && document.querySelector('.coach-app') && !document.querySelector('.sheet')) {
       if (e.key === 'f' || e.key === 'F') { e.preventDefault(); C.focus = !C.focus; ctx.render(); return; }
       if (e.key === 'Escape' && C.focus) { C.focus = false; ctx.render(); return; }
+      const quiz = document.querySelector('.coach-quiz');
+      if (quiz && /^[1-4sS]$/.test(e.key)) {
+        const b = /^[sS]$/.test(e.key) ? quiz.querySelector('[data-act="coach-qskip"]') : quiz.querySelectorAll('[data-act="coach-answer"]')[Number(e.key) - 1];
+        if (b) { e.preventDefault(); b.click(); return; }
+      }
     }
     const rs = [...document.querySelectorAll('.coach-reply')];
     if (e.target?.id === 'coach-input' && e.key === 'ArrowUp' && !e.target.value && rs.length) { e.preventDefault(); rs[0].focus(); return; }
