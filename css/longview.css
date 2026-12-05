@@ -62,3 +62,16 @@
 @media (max-width: 420px) {
   .lv-metrics, .lv-movers { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Future you: what you put away (soft) and what it earns on top (gold). */
+.lv-fy { display: grid; gap: 10px; margin: 12px 0 6px; }
+.lv-fy-row { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; grid-template-areas: "k bar v" ". note note"; align-items: center; gap: 2px 14px; }
+.lv-fy-k { grid-area: k; color: var(--muted); font-size: 13px; }
+.lv-fy-bar { grid-area: bar; position: relative; height: 12px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
+.lv-fy-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 99px; }
+.lv-fy-bar i.grown { background: color-mix(in srgb, var(--gold) 75%, transparent); }
+.lv-fy-bar i.saved { background: color-mix(in srgb, var(--text) 30%, transparent); z-index: 1; }
+.lv-fy-v { grid-area: v; font-family: var(--display); font-size: 18px; font-variant-numeric: tabular-nums; }
+.lv-fy-row > .small { grid-area: note; }
+@media (max-width: 520px) { .lv-fy-row { grid-template-columns: 70px minmax(0, 1fr) auto; } }
+.lv-grow { font-size: 11.5px; margin-left: 4px; }

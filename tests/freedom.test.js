@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { monthsTo, freedom } from '../js/freedom.js';
+import { monthsTo, freedom, grownTo, futureYou } from '../js/freedom.js';
 import { defaultState } from '../js/model.js';
 
 test('growth math', () => {
@@ -28,4 +28,16 @@ test('freedom: months on your money, when 6 and 12 months come, years to free', 
   assert.ok(f.twelve.months >= 5 && f.twelve.months <= 7, JSON.stringify(f.twelve));
   assert.equal(f.fi.goal, 1000000 * 12 * 25);
   assert.ok(f.fi.years > 10 && f.fi.years < 40, String(f.fi.years));
+});
+
+test('future you: money put away, and what it grows to with the return', () => {
+  assert.equal(grownTo(0, 100, 0, 12), 1200);
+  assert.equal(grownTo(1000, 0, 12, 12), Math.round(1000 * 1.01 ** 12));
+  const rows = futureYou({ liquid: 100000, kept: 50000, fi: { yearly: 5 } }, [5, 10]);
+  assert.deepEqual(rows.map((r) => r.years), [5, 10]);
+  assert.equal(rows[0].saved, 100000 + 50000 * 60);
+  assert.ok(rows[0].grown > rows[0].saved && rows[1].grown > rows[0].grown);
+  assert.equal(futureYou({ liquid: 1, kept: null }), null);
+  // Spending more than you earn: nothing added, the money only grows.
+  assert.equal(futureYou({ liquid: 1000, kept: -50, fi: { yearly: 0 } }, [1])[0].grown, 1000);
 });

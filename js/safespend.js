@@ -121,16 +121,21 @@ export function safeToSpend(state, today) {
     tomorrow = Math.min(tomorrow, lt);
   }
   const leftToday = perDay - spentToday;
+  // When the pool is empty only because this month's savings are not moved yet:
+  // the bills are covered, and this is what a day would get by saving less.
+  const ifSaveLess = pool <= 0 && savingsLeft > 0 && pool + savingsLeft > 0 ? lei((pool + savingsLeft) / days) : 0;
   return {
     liquid, bills, billsTotal, plan, moved, savingsLeft, planned, spentToday, pool, perDay, leftToday, tomorrow,
     payday, days, paydayFrom: pay ? 'salary' : inc ? inc.rule.note || 'Income' : null,
     short: pool <= 0 ? -pool : 0, moneyPerDay, limit, byLimit,
+    billsCovered: pool + savingsLeft > 0, ifSaveLess,
   };
 }
 
 // One line for the bot: "🟢 Safe to spend today: 295 MDL left (of 340)".
 export function safeLine(state, today, fmt) {
   const s = safeToSpend(state, today);
+  if (s.pool <= 0 && s.billsCovered) return `🟡 Bills are covered. Savings come first until ${shortDay(s.payday)}: ${fmt(s.savingsLeft)} of this month's plan is not moved yet.`;
   if (s.pool <= 0) return `🔴 Nothing safe to spend until ${shortDay(s.payday)}: bills and savings need ${fmt(s.short)} more.`;
   if (s.limit && s.limit.left <= 0 && s.leftToday <= 0) return `🔴 Your ${fmt(s.limit.amount)} limit for the month is used up${s.limit.left < 0 ? ` (${fmt(-s.limit.left)} over)` : ''}.`;
   if (s.leftToday >= 0) return `${s.leftToday >= s.perDay / 4 ? '🟢' : '🟡'} Safe to spend today: <b>${fmt(s.leftToday)}</b> left (of ${fmt(s.perDay)})`;

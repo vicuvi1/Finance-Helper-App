@@ -61,6 +61,15 @@ test('no recurring income: until the end of the month; nothing safe when bills a
   r = safeToSpend(s, '2026-10-12');
   assert.equal(r.perDay, 0);
   assert.ok(r.short > 0);
+  // Only the savings plan is short: the bills are covered, and saving less would free a daily amount.
+  assert.equal(r.billsCovered, true);
+  assert.ok(r.ifSaveLess > 0);
+  assert.ok(r.ifSaveLess <= Math.floor((r.pool + r.savingsLeft) / r.days));
+  assert.match(safeLine(s, '2026-10-12', (c) => formatMoney(c, 'MDL')), /Bills are covered\. Savings come first/);
+  s.tx.push(tx('2026-10-06', 'expense', 9000000)); // even the bills aren't covered now
+  r = safeToSpend(s, '2026-10-12');
+  assert.equal(r.billsCovered, false);
+  assert.equal(r.ifSaveLess, 0);
   assert.match(safeLine(s, '2026-10-12', (c) => formatMoney(c, 'MDL')), /Nothing safe to spend/);
 });
 

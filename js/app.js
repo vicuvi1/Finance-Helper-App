@@ -527,7 +527,9 @@ function renderSidebar() {
   const netAbs = Math.abs(s.net);
   const trendDisplay = isMasked ? '••••' : `${netSign}${money(Math.round(netAbs / 100) * 100, { compact: true })}`;
   const trendCls = s.net >= 0 ? 'pos' : 'neg';
-  const savingsRate = s.income > 0 ? (s.net > 0 ? Math.round((s.net / s.income) * 100) : 0) : null;
+  // The same savings rate as Home's headline and strip: YOUR money (work income and costs apart).
+  const pm = M.personalMonth(state, monthKey(today));
+  const savingsRate = pm.personalIncome > 0 ? (pm.kept > 0 ? Math.round((pm.kept / pm.personalIncome) * 100) : 0) : null;
   // About the same in dollars and euros (today's rates), in small print under the total.
   const fxLine = ['USD', 'EUR'].filter((c) => c !== state.settings.currency).map((c) => {
     const v = convert(shown, state.settings.currency, c, M.knownRates(state));
@@ -551,8 +553,8 @@ function renderSidebar() {
     ${sparkline(series)}
     <div class="sc-row">
       <div class="sc-stat">
-        <span class="sc-stat-label">This month</span>
-        <b class="sc-stat-val ${s.net >= 0 ? 'income' : 'expense'}">${money(Math.round(s.net / 100) * 100, { sign: true })}</b>
+        <span class="sc-stat-label">Kept this month</span>
+        <b class="sc-stat-val ${pm.kept >= 0 ? 'income' : 'expense'}">${money(Math.round(pm.kept / 100) * 100, { sign: true })}</b>
       </div>
       <div class="sc-stat sc-stat-right">
         <span class="sc-stat-label">Savings rate</span>
@@ -1059,7 +1061,10 @@ function safeCard(today) {
   const onTrack = left >= sf.perDay / 4;
   // Nothing spare is a calm "wait" (amber), not an alarm: the bills and savings simply come first.
   const tone = isOver && !empty ? 'over' : empty || !onTrack ? 'watch' : 'ok';
-  const statusLabel = empty ? `Until ${shortDay(sf.payday)}` : isOver ? 'Over today' : onTrack ? 'On track' : 'Go easy';
+  // Empty only because this month's savings aren't moved yet: the bills are
+  // covered, so say that (and how to fix it) instead of a bare 0.
+  const savingFirst = empty && sf.billsCovered && sf.savingsLeft > 0;
+  const statusLabel = savingFirst ? 'Saving first' : empty ? `Until ${shortDay(sf.payday)}` : isOver ? 'Over today' : onTrack ? 'On track' : 'Go easy';
 
   // The last 7 days against the daily share (bills and recurring don't count).
   const week = [];
@@ -1077,7 +1082,9 @@ function safeCard(today) {
   const avg = Math.round(week.reduce((a, x) => a + x.spent, 0) / 7);
   const bars = week.map((x) => {
     const pct = x.spent ? Math.max(6, (x.spent / top) * 100) : 2;
-    const cls = [x.spent > sf.perDay && sf.perDay > 0 ? 'over' : '', x.d === today ? 'today' : ''].join(' ').trim();
+    const over = x.spent > sf.perDay && sf.perDay > 0;
+    const high = !over && avg > 0 && x.spent > avg * 1.5;
+    const cls = [over ? 'over' : '', high ? 'high' : '', x.d === today ? 'today' : ''].join(' ').trim();
     const label = x.d === today ? 'Today' : DOW_SHORT[dowIndex(x.d)];
     const val = x.spent ? `<b class="sh-val">${esc(formatMoney(whole(x.spent), '', { compact: true }))}</b>` : '';
     return `<div class="sh-bar ${cls}" title="${esc(label)} ${Number(x.d.slice(8))}: ${esc(money(x.spent))}"><i style="height:${pct.toFixed(1)}%">${val}</i><span>${label === 'Today' ? 'Today' : label.slice(0, 2)}</span></div>`;
@@ -1088,7 +1095,9 @@ function safeCard(today) {
   const used = sf.perDay > 0 ? Math.min(100, (sf.spentToday / sf.perDay) * 100) : 100;
   const fig = empty ? 0 : Math.max(0, left);
 
-  let sub = empty
+  let sub = savingFirst
+    ? `Bills are covered. <b>${money(sf.savingsLeft)}</b> of this month's savings plan is still in your spending money: move it and the rest is yours.${sf.ifSaveLess > 0 ? ` Saving less this month would free up <b>${money(sf.ifSaveLess)}</b> a day.` : ''}`
+    : empty
     ? `Bills and savings need <b>${money(sf.short)}</b> more before ${esc(shortDay(sf.payday))}.`
     : isOver
       ? `Over by <b>${money(-left)}</b>. From tomorrow: <b>${money(sf.tomorrow)}</b> a day until ${esc(shortDay(sf.payday))}.`
@@ -1111,6 +1120,7 @@ function safeCard(today) {
       <b class="sh-fig">${formatMoney(fig, '')}<small>${esc(cur)}</small></b>
       <div class="sh-meter" role="img" aria-label="${Math.round(used)}% of today's share spent"><i style="width:${used.toFixed(1)}%"></i></div>
       <p class="sh-sub">${sub}</p>
+      ${savingFirst ? `<div class="sh-acts"><button type="button" class="btn sm primary" data-act="step-save" data-amount="${sf.savingsLeft}" data-testid="sh-move-save">Move ${esc(money(sf.savingsLeft))} to savings</button><button type="button" class="btn sm" data-act="jars-pct" data-testid="sh-change-plan">Change the plan</button></div>` : ''}
       ${spendFromLine()}
       ${limitRow}
     </div>
@@ -1174,17 +1184,16 @@ function viewHome() {
 
   const on = (id) => HomeCards.showOnHome(state, id);
   return `<header class="top home-top v-${v.tone}"><div><div class="eyebrow">${esc(monthLabel(key))} · ${hello}</div><h1>${esc(v.title)}</h1><div class="sub home-verdict">${esc(v.sub)}</div></div><div class="sub">${dayLabel(today)}</div></header>
-  ${MoneyB.topHTML()}
   ${Updates.updateBanner()}
   ${DEMO ? '<div class="banner"><p>Live preview with <b>example data</b> (a made-up month). What you add here stays in this browser only.</p></div>' : ''}
   ${Telegram.alertBanner()}
   ${Reprice.banner()}
-  ${MoneyB2.reviewCard(today)}
   ${welcome}
   ${safeCard(today)}
-  ${on('afford') ? Afford.homeRow() : ''}
-  ${on('ask') ? MoneyB.askBox() : ''}
+  ${MoneyB.topHTML()}
+  ${MoneyB2.reviewCard(today)}
   ${stepsCard(today)}
+  ${on('afford') ? Afford.homeRow() : ''}
   ${on('pay') ? payCard(today) : ''}
   ${on('cash') ? CashCount.card(today) : ''}
   ${on('strip') ? homeStrip(s, key) : ''}
@@ -1942,8 +1951,10 @@ function render({ enter = false } = {}) {
     app.querySelector(`[data-id="${CSS.escape(ui.flashId)}"]`)?.classList.add('flash');
     ui.flashId = null;
   }
+  // A screen with its own sidebar link (You over time) lights that link, not its parent.
+  const ownLink = !!document.querySelector(`.tabbar a[data-tab="${ui.tab}"]`);
   for (const a of document.querySelectorAll('.tabbar a, .more-list a, .life-tabs a')) {
-    if (a.dataset.tab === (NAV_PARENT[ui.tab] || ui.tab)) a.setAttribute('aria-current', 'page');
+    if (a.dataset.tab === (ownLink && a.closest('.tabbar') ? ui.tab : NAV_PARENT[ui.tab] || ui.tab)) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   }
   if (ui.tab === 'settings') updateJarSum();
@@ -3780,6 +3791,7 @@ document.addEventListener('click', (e) => {
   else if (act === 'import-check') ImportCheck.open();
   else if (act === 'import-bank') document.getElementById('file-bank').click();
   else if (act === 'import-json') document.getElementById('file-json').click();
+  else if (act === 'jars-pct') { ui.settingsTab = 'saving'; location.hash = '#settings'; }
   else if (act === 'home-pick') { ui.settingsTab = 'general'; location.hash = '#settings'; setTimeout(() => document.getElementById('home-pick')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 120); }
   else if (act === 'home-preset') { HomeCards.applyPreset(state, el.dataset.preset); commit(); toast(el.dataset.preset === 'calm' ? 'Calm Home: only the essentials' : 'Home shows everything', 'Undo', () => undoRedo(-1)); }
   else if (act === 'install') installPrompt?.prompt().finally(() => { installPrompt = null; render(); });
@@ -3976,7 +3988,7 @@ document.addEventListener('keydown', (e) => {
 const SUB_TABS = [
   [{ tab: 'accounts', label: 'Cards & accounts' }, { tab: 'rates', label: 'Rates & converter' }],
   [{ tab: 'people', label: 'People & loans' }, { tab: 'clients', label: 'Clients & invoices' }],
-  [{ tab: 'reports', label: 'Reports' }, { tab: 'review', label: 'Year in review' }, { tab: 'longview', label: 'Long view' }, { tab: 'taxes', label: 'Taxes' }, { tab: 'tags', label: 'Tags' }],
+  [{ tab: 'reports', label: 'Reports' }, { tab: 'review', label: 'Year in review' }, { tab: 'longview', label: 'You over time' }, { tab: 'taxes', label: 'Taxes' }, { tab: 'tags', label: 'Tags' }],
   [{ tab: 'plan', label: 'Plan' }, { tab: 'calendar', label: 'Calendar' }, { tab: 'wishlist', label: 'Wishlist' }],
 ];
 const NAV_PARENT = { rates: 'accounts', clients: 'people', review: 'reports', longview: 'reports', taxes: 'reports', tags: 'reports', calendar: 'plan', wishlist: 'plan' };

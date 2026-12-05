@@ -5,7 +5,6 @@
 
 export const HOME_CARDS = [
   { id: 'afford', label: 'Can I afford it? · Money calendar · Wishlist (the row under Safe to spend)' },
-  { id: 'ask', label: 'Ask about your money' },
   { id: 'pay', label: 'Pay yourself (when it\'s on)' },
   { id: 'cash', label: 'Count your cash' },
   { id: 'strip', label: 'This month: in, out, kept' },

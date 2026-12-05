@@ -68,20 +68,13 @@ export function reviewCard(today = todayISO()) {
   if (!r || dismissedReviews().includes(r.key)) return '';
   const f = (c) => formatMoney(c, cur());
   const vs = r.change == null ? 'no month before to compare' : `${r.change > 0 ? '↑' : r.change < 0 ? '↓' : '='} ${pct(r.change)} vs the month before`;
-  const top = r.top ? `${esc(r.top.name)} ${r.top.diff > 0 ? 'up' : 'down'} ${esc(f(Math.abs(r.top.diff)))}` : 'No category changed';
   const rate = r.rate == null ? 'No income logged' : `${Math.round(r.rate * 100)}%`;
-  const over = r.over.length ? r.over.map((o) => `${esc(o.name)} (${o.pct}% over)`).join(', ') : 'None';
-  return `<section class="card b2-review" data-testid="b2-review">
-    <h2>${esc(r.name)} review <button class="card-link right" data-act="b2-review-dismiss" data-key="${esc(r.key)}" data-testid="b2-review-dismiss">Dismiss</button></h2>
-    <dl class="b2-facts">
-      <div><dt>Spent</dt><dd data-testid="b2-spent"><b>${esc(f(r.spent))}</b> <small>${esc(vs)}</small></dd></div>
-      <div><dt>Biggest change</dt><dd>${top}</dd></div>
-      <div><dt>Savings rate</dt><dd data-testid="b2-rate">${rate}</dd></div>
-      <div><dt>Budgets over</dt><dd>${over}</dd></div>
-      ${r.sources?.length ? `<div><dt>Income by source</dt><dd data-testid="b2-sources">${r.sources.map((x) => `${esc(x.name)} ${esc(f(x.amount))}`).join(' · ')}</dd></div>` : ''}
-    </dl>
-    <p class="b2-tip">${esc(r.tip.text)}</p>
-    <div class="btns"><button type="button" class="btn small" data-act="recap-open" data-key="${esc(r.key)}">Open full recap</button></div>
+  // One line on Home: the month in two facts, the recap one tap away. The
+  // biggest change, budgets and the tip are in the full recap.
+  return `<section class="card b2-review b2-review-line" data-testid="b2-review">
+    <span class="b2r-k">${esc(r.name)} review</span>
+    <span class="b2r-facts">Spent <b data-testid="b2-spent">${esc(f(r.spent))}</b> <small>${esc(vs)}</small> · Savings rate <b data-testid="b2-rate">${rate}</b></span>
+    <span class="b2r-btns"><button type="button" class="btn sm primary" data-act="recap-open" data-key="${esc(r.key)}">Open recap</button><button type="button" class="card-link" data-act="b2-review-dismiss" data-key="${esc(r.key)}" data-testid="b2-review-dismiss">Dismiss</button></span>
   </section>`;
 }
 

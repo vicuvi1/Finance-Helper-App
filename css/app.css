@@ -6762,3 +6762,20 @@ tr.week-row b.bad { color: var(--expense); } tr.week-row b.good { color: var(--i
 .ai-card .ai-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .ai-card .ai-text { width: 100%; box-sizing: border-box; margin-top: 12px; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; resize: vertical; }
 @media (max-width: 520px) { .ai-card .ai-kinds { grid-template-columns: 1fr; } }
+
+/* Home, calmer on big screens (1.141): the page keeps a readable width and sits
+   in the middle of the space next to the sidebar instead of stretching edge to edge. */
+@media (min-width: 900px) {
+  .app.view-home { padding-inline: max(28px, calc((100vw - var(--side) - 1280px) / 2)); }
+}
+/* Safe to spend: what to do when saving comes first. */
+.sh-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 10px; }
+/* Last 7 days: a day well above your average stands out (gold), not the faintest bar. */
+.sh-bar.high i { background: color-mix(in srgb, var(--gold) 70%, transparent); }
+.sh-bar.high .sh-val { color: var(--text); }
+/* Last month's review on Home: one line, the recap one tap away. */
+.b2-review-line { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding-block: 12px; }
+.b2-review-line .b2r-k { font-weight: 600; }
+.b2-review-line .b2r-facts { flex: 1 1 280px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.b2-review-line .b2r-facts b { color: var(--text); }
+.b2-review-line .b2r-btns { display: flex; align-items: center; gap: 12px; }

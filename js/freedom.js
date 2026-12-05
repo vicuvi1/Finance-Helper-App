@@ -20,6 +20,22 @@ export function monthsTo(have, goal, perMonth, yearly = 0) {
   return null;
 }
 
+/** What `have` grows to in `months`, adding `perMonth` each month at `yearly` % a year (above inflation, so today's money). */
+export function grownTo(have, perMonth, yearly, months) {
+  const r = Math.max(0, yearly) / 100 / 12;
+  let v = have;
+  for (let m = 0; m < months; m++) v = v * (1 + r) + perMonth;
+  return Math.round(v);
+}
+
+/** "Future you": your money in 5, 10, 20 and 30 years if you keep what you keep now, with and without the return. */
+export function futureYou(f, spans = [5, 10, 20, 30]) {
+  if (!f || f.kept == null) return null;
+  const per = Math.max(0, f.kept);
+  const yearly = f.fi?.yearly ?? 5;
+  return spans.map((y) => ({ years: y, saved: Math.round(f.liquid + per * 12 * y), grown: grownTo(f.liquid, per, yearly, y * 12) }));
+}
+
 export function freedom(state, today, { book = null, cur = null } = {}) {
   const rw = runway(state, today, { book, cur });
   const monthly = rw.main?.average || 0;

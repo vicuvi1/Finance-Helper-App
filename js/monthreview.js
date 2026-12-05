@@ -5,7 +5,7 @@
 
 import { addMonths, monthKey, monthLabel } from './dates.js';
 import { countsAsSpending, countsAsIncome, signed } from './catshare.js';
-import { txInMonth, category, isWorkCost, budgetStatus } from './model.js';
+import { txInMonth, category, isWorkCost, budgetStatus, personalMonth } from './model.js';
 import { netWorthHistory } from './longview.js';
 import { roundUp50 } from './budgetsuggest.js';
 import { formatMoney } from './money.js';
@@ -52,7 +52,9 @@ export function monthReview(state, today) {
     const diff = now - before;
     if (diff !== 0 && (!top || Math.abs(diff) > Math.abs(top.diff))) top = { id, name: name(id), diff, now, before };
   }
-  const rate = cur.income > 0 ? (cur.income - cur.spent) / cur.income : null;
+  // The savings rate of YOUR money (work apart), the same as Home, the sidebar and the recap.
+  const pm = personalMonth(state, key);
+  const rate = pm.personalIncome > 0 ? pm.kept / pm.personalIncome : null;
   const over = budgetStatus(state, key, `${key}-28`).rows.filter((r) => r.level === 'over')
     .map((r) => ({ id: r.category.id, name: r.category.name, spent: r.spent, budget: r.budget, pct: Math.round((r.spent / r.budget - 1) * 100) }))
     .sort((a, b) => b.pct - a.pct);

@@ -11,7 +11,7 @@ import { todayISO, monthLabel, dayLabel } from '../dates.js';
 import { lineChart } from '../charts.js';
 import { netWorthHistory, contributions, savingsRates, yearOverYear, runway, booksIn, monthsText, viewCurrencies, rateBook } from '../longview.js';
 import { withArchive } from '../archive.js';
-import { freedom } from '../freedom.js';
+import { freedom, futureYou } from '../freedom.js';
 import * as Tips from '../tips.js';
 
 const lv = { book: 'all', cur: null, nw: 'months', pick: null, showAll: false, yoy: 'soFar', year: null };
@@ -50,8 +50,9 @@ export function view() {
   const rw = runway(state, today, { book, cur });
   shownCur = nw.currency;
   const hasData = state.tx.some((t) => t && !t.deleted);
+  const fr = hasData ? freedom(state, today, { book, cur }) : null;
 
-  return `<header class="top"><div><h1>Long view</h1><div class="sub">How your money grows over months and years · read only</div></div>
+  return `<header class="top"><div><h1>You over time</h1><div class="sub">How you and your money grow over months and years · read only</div></div>
     ${curs.length > 1 ? `<div class="seg lv-cur" role="group" aria-label="Currency" data-testid="lv-currency" style="grid-template-columns:repeat(${curs.length},1fr)">${curs.map((c) => `<button type="button" data-act="lv-cur" data-cur="${esc(c)}" aria-pressed="${c === shownCur}">${esc(c)}</button>`).join('')}</div>` : ''}</header>
   ${shownCur !== base ? `<p class="muted small lv-note">In ${esc(shownCur)}: every record and month end at the rate of its day, today at today's rate.</p>` : ''}
   ${books.length > 1 ? `<div class="chips lv-books" role="group" aria-label="Book">${['all', ...books].map((b) => `<button type="button" class="chip" data-act="lv-book" data-book="${esc(b)}" aria-pressed="${lv.book === b}">${esc(bookName(b))}</button>`).join('')}</div>` : ''}
@@ -59,7 +60,8 @@ export function view() {
   ${metrics(nw, sr, yy, rw)}
   ${netWorthCard(nw)}
   <div class="lv-two">${savingsCard(sr)}${runwayCard(rw)}</div>
-  ${freedomCard(freedom(state, today, { book, cur }), today)}
+  ${futureCard(fr)}
+  ${freedomCard(fr, today)}
   ${yoyCard(yy, today)}`}`;
 }
 
@@ -135,9 +137,19 @@ function savingsCard(sr) {
     <p class="muted small">${esc(trend)}</p>
     <div class="lv-sbars" role="img" aria-label="Savings rate per month">${bars}</div>
     <div class="table-wrap"><table class="lv-table"><thead><tr><th>Year</th><th class="num">Earned</th><th class="num">Spent</th><th class="num">Kept</th></tr></thead>
-      <tbody>${[...sr.years].reverse().map((y) => `<tr><td>${y.year}${y.running ? ' <span class="muted small">so far</span>' : ''}</td><td class="num">${tot(y.income)}</td><td class="num">${tot(y.spending)}</td><td class="num">${pct(y.rate)}</td></tr>`).join('')}</tbody></table></div>
+      <tbody>${[...sr.years].reverse().map((y) => `<tr><td>${y.year}${y.running ? ' <span class="muted small">so far</span>' : ''}</td><td class="num">${tot(y.income)}${growth(y, sr)}</td><td class="num">${tot(y.spending)}</td><td class="num">${pct(y.rate)}</td></tr>`).join('')}</tbody></table></div>
     <p class="muted small lv-note">(income − spending) ÷ income, with the same rule as Reports: moves between your accounts, loans, reward buys paid with points and reconciliation adjustments are left out.</p>
   </section>`;
+}
+
+// Income growth: a full year's income against the full year before ("▲ 18%").
+function growth(y, sr) {
+  const prev = sr.years.find((x) => x.year === y.year - 1);
+  // Both years whole: a first year that started in, say, August isn't a fair "before".
+  const startsInJan = sr.months[0] && sr.months[0].key <= `${y.year - 1}-01`;
+  if (y.running || !prev || prev.running || !startsInJan || !(prev.income > 0)) return '';
+  const g = Math.round(((y.income - prev.income) / prev.income) * 100);
+  return ` <span class="lv-grow ${g >= 0 ? 'income' : 'expense'}" title="Earned against ${prev.year}">${g >= 0 ? '▲' : '▼'} ${Math.abs(g)}%</span>`;
 }
 
 // ---------- Runway ----------
@@ -168,6 +180,22 @@ function freedomCard(f, today) {
       <tr><td>Free: your money pays your spending for good <span class="muted small">(25 × a year)</span></td><td class="num">${tot(fi.goal)}</td><td class="num">${f.kept > 0 ? `${years} <span class="muted small">· ${Math.round(fi.share * 100)}% there</span>` : `<span class="muted small">${Math.round(fi.share * 100)}% there</span>`}</td></tr>
     </tbody></table></div>
     <p class="muted small lv-note">${f.kept == null ? 'When you\'ll get there shows after a full month of records.' : `At what you keep a month now (${tot(Math.max(0, f.kept))}, the last 6 months).`} "Free" counts a yearly return of <label class="lv-ret"><input type="number" min="0" max="15" step="0.5" value="${fi.yearly}" data-fi-return aria-label="Yearly return above inflation, %">%</label> above inflation on what you've saved; change it if you invest differently. A guide, not a promise.</p>
+  </section>`;
+}
+
+// ---------- Future you (js/freedom.js futureYou) ----------
+
+function futureCard(f) {
+  const rows = futureYou(f);
+  if (!rows || !(f.kept > 0)) return '';
+  const max = Math.max(...rows.map((r) => r.grown), 1);
+  return `<section class="card lv-future" data-testid="lv-future">
+    <h2>Future you</h2>
+    <p class="lv-lead">Keep <b>${tot(f.kept)}</b> a month, like the last 6 months, and here is your money later, in today's money.</p>
+    <div class="lv-fy">${rows.map((r) => `<div class="lv-fy-row"><span class="lv-fy-k">In ${r.years} years</span>
+      <span class="lv-fy-bar"><i class="saved" style="width:${((r.saved / max) * 100).toFixed(1)}%"></i><i class="grown" style="width:${((r.grown / max) * 100).toFixed(1)}%"></i></span>
+      <b class="lv-fy-v">${tot(r.grown)}</b><span class="muted small">${tot(r.saved)} put away + ${tot(Math.max(0, r.grown - r.saved))} it earns</span></div>`).join('')}</div>
+    <p class="muted small lv-note">With a yearly return of ${String(f.fi?.yearly ?? 5).replace('.', ',')}% above prices rising (change it in the Freedom number below). The earlier you start, the bigger the gold part.</p>
   </section>`;
 }
 

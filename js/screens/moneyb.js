@@ -37,9 +37,19 @@ function subFor(r) {
   return { subs, id: g && subs.some((x) => x.id === g.id) ? g.id : '' };
 }
 
+// One box for both: "120 lunch" adds a record, "how much on food in October?" asks.
+export const isQuestion = (text) => {
+  const t = String(text || '').trim();
+  return /\?$/.test(t) || /^(how|what|when|where|which|who|why|did|do|does|show|list|average|biggest|total)\b/i.test(t);
+};
+
 function previewHTML() {
   const { state } = ctx;
-  if (!qaText.trim()) return '<span class="muted">Type an amount and a note. Add + for income, a minus for a refund, a currency (usd, eur) if it is not lei. Another day: add "yesterday", "12 nov" or "mon".</span>';
+  if (!qaText.trim()) return '<span class="muted">Type an amount and a note (+ for income, a minus for a refund, usd or eur if it is not lei, "yesterday" or "12 nov" for another day). Or ask a question: "how much on food in October?"</span>';
+  if (isQuestion(qaText)) {
+    if (askOut && askText === qaText) return answerHTML();
+    return '<div class="qa-line" data-testid="qa-ask-hint"><b>Question</b><span class="muted">Enter asks · Esc clears</span><button type="button" class="btn sm primary" data-mb="qa-ask" data-testid="qa-ask">Ask</button></div>';
+  }
   const r = parse();
   if (!r.ok) return `<span class="qa-miss" data-testid="qa-missing" role="status">${esc(r.missing || 'Type an amount first.')}</span>`;
   const accName = M.account(state, r.account)?.name || '';
@@ -77,8 +87,15 @@ function clearQuick(focus = true) {
   if (focus) el?.focus();
 }
 
+function askQuick() {
+  askText = qaText;
+  askOut = askText.trim() ? askMoney(ctx.state, askText, todayISO()) : null;
+  paintPreview();
+}
+
 function saveQuick() {
   const { state } = ctx;
+  if (isQuestion(qaText)) { askQuick(); return; }
   if (state._sealed) { ctx.toast('The data is locked. Unlock it first.'); return; }
   const r = parse();
   if (!r.ok) { ctx.toast(r.missing || 'Type an amount first, like "120 lunch".'); return; }
@@ -285,8 +302,8 @@ function askHTML() {
 
 /** The top of Money Home: the quick add, then the salary cards. */
 export function topHTML() {
-  return `<section class="card qa-card" data-testid="quick-add"><label class="qa-label" for="qa-input">Quick add <kbd>Q</kbd></label>
-    <input id="qa-input" type="text" autocomplete="off" value="${esc(qaText)}" placeholder='120 lunch · 3000 salary + · -300 tech refund' aria-label="Quick add a record" data-testid="qa-input">
+  return `<section class="card qa-card" data-testid="quick-add"><label class="qa-label" for="qa-input">Quick add or ask <kbd>Q</kbd></label>
+    <input id="qa-input" type="text" autocomplete="off" value="${esc(qaText)}" placeholder='120 lunch · 3000 salary + · or ask: how much on food in October?' aria-label="Quick add a record or ask about your money" data-testid="qa-input">
     <div id="qa-preview" class="qa-preview" aria-live="polite">${previewHTML()}</div></section>${salaryCards(todayISO())}`;
 }
 
@@ -333,6 +350,7 @@ export function init() {
     if (!el) return;
     const a = el.dataset.mb;
     if (a === 'qa-save') saveQuick();
+    else if (a === 'qa-ask') askQuick();
     else if (a === 'ask') runAsk();
     else if (a === 'ask-log') openLog();
     else if (a === 'sal-log') logSalary();
