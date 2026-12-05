@@ -811,8 +811,9 @@ test('AI coach: off until turned on; asks, proposes a change that waits for Acce
   await page.click('#toast button');
   await page.waitForFunction(() => !JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).tx.some((t) => t.note === 'e2e groceries'));
   // The duplicate question: "both real" stops it being asked.
+  if (!(await page.isVisible('[data-act="coach-answer"][data-a="notdupe"]'))) await page.click('[data-testid="coach-qs-btn"]');
   await page.click('[data-act="coach-answer"][data-a="notdupe"]');
-  await page.waitForFunction(() => !/logged twice/.test(document.querySelector('[data-testid="coach-questions"]').textContent));
+  await page.waitForFunction(() => !/logged twice/.test(document.querySelector('[data-testid="coach-questions"]')?.textContent || ''));
   // OpenRouter tab: type any company/model; the cost under the answer is OpenRouter's own.
   await page.click('[data-testid="coach-model-btn"]');
   await page.click('.sheet [data-act="coach-prov"][data-prov="openrouter"]');
@@ -844,6 +845,12 @@ test('AI coach: off until turned on; asks, proposes a change that waits for Acce
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => /Other service here/.test(document.querySelector('[data-testid="coach-chat"]').textContent));
   assert.match(await page.$$eval('[data-testid="coach-used"]', (els) => els.at(-1).textContent), /≈\$1\.00[\s\S]*Made-Up\/Model-7B/);
+  // Several chats: a new one starts empty, the old one stays in the list and opens again.
+  await page.click('[data-testid="coach-new"]');
+  await page.waitForSelector('.coach-welcome');
+  assert.ok(await page.$$eval('.coach-item-b[data-act="coach-open-chat"]', (els) => els.length) >= 1);
+  await page.click('.coach-item-b[data-act="coach-open-chat"]');
+  await page.waitForFunction(() => /Other service here/.test(document.querySelector('[data-testid="coach-chat"]').textContent));
   const otherCall = (await page.evaluate(() => globalThis.__aiCalls)).at(-1);
   assert.equal(otherCall.provider, 'other');
   assert.equal(otherCall.model, 'Made-Up/Model-7B');

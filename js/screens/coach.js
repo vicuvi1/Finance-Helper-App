@@ -12,32 +12,73 @@ import { ctx, esc } from '../ctx.js';
 import * as AI from '../ai.js';
 import * as M from '../model.js';
 import { markNotDuplicate } from '../dupes.js';
+import { nextSteps } from '../nextsteps.js';
 import { todayISO, dayLabel } from '../dates.js';
 import { formatMoney } from '../money.js';
 import { isEncrypted } from '../store.js';
 import { cloudEngine } from '../standalone.js';
 
 const KEEP = 'fh-ai-chat';
-const C = { history: [], messages: [], proposals: [], asked: [], busy: false, error: '', draft: '', keys: null, server: null, loaded: false, provider: '' };
+const C = { history: [], messages: [], proposals: [], asked: [], busy: false, error: '', draft: '', keys: null, server: null, loaded: false, provider: '',
+  chats: [], active: '', title: '', cost: 0, showQs: false, showList: false, allQs: false };
+const FIELDS = ['history', 'messages', 'proposals', 'provider', 'title', 'cost'];
+const blank = () => ({ history: [], messages: [], proposals: [], provider: '', title: '', cost: 0 });
 
 const isDesktop = () => typeof window !== 'undefined' && !!window.desktop?.ai;
 const prefs = () => AI.aiPrefs(ctx.state);
 const today = () => todayISO();
+
+// Several chats, like a messenger: the open one lives in C's fields, the rest in C.chats.
+function saveActive() {
+  if (!C.messages.length && !C.proposals.length) return;
+  if (!C.active) C.active = `c${Date.now().toString(36)}`;
+  let c = C.chats.find((x) => x.id === C.active);
+  if (!c) { c = { id: C.active }; C.chats.unshift(c); }
+  for (const f of FIELDS) c[f] = C[f];
+  c.at = c.at && c.touched === C.messages.length ? c.at : today();
+  c.touched = C.messages.length;
+}
+function openChat(id) {
+  saveActive();
+  const c = C.chats.find((x) => x.id === id);
+  if (!c) return;
+  Object.assign(C, blank(), Object.fromEntries(FIELDS.map((f) => [f, c[f] ?? blank()[f]])), { active: id, error: '', draft: '', showQs: false, showList: false });
+  keep();
+}
+function newChat() {
+  saveActive();
+  Object.assign(C, blank(), { active: '', error: '', draft: '', showQs: false, showList: false });
+  keep();
+}
+function deleteChat(id) {
+  C.chats = C.chats.filter((x) => x.id !== id);
+  if (C.active === id) Object.assign(C, blank(), { active: '', error: '' });
+  keep();
+}
 
 function load() {
   if (C.loaded) return;
   C.loaded = true;
   try {
     const raw = JSON.parse(localStorage.getItem(KEEP) || 'null');
-    if (raw) Object.assign(C, { history: raw.provider === prefs().provider ? raw.history || [] : [], messages: raw.messages || [], proposals: raw.proposals || [], asked: raw.asked || [], provider: raw.provider === prefs().provider ? raw.provider : '' });
+    if (!raw) return;
+    C.asked = raw.asked || [];
+    if (Array.isArray(raw.chats)) C.chats = raw.chats;
+    else if (raw.messages?.length) C.chats = [{ id: 'c0', title: raw.messages.find((m) => m.who === 'you')?.text.slice(0, 60) || 'Chat', at: today(), cost: 0, history: raw.history || [], messages: raw.messages, proposals: raw.proposals || [], provider: raw.provider || '' }];
+    // A new day opens on a fresh chat; yesterday's stays in the list.
+    const last = C.chats.find((x) => x.id === raw.active);
+    if (last && last.at === today()) { Object.assign(C, Object.fromEntries(FIELDS.map((f) => [f, last[f] ?? blank()[f]])), { active: last.id }); }
+    if (C.provider && C.provider !== prefs().provider) C.history = [];
   } catch { /* nothing kept */ }
 }
 function keep() {
   if (ctx.DEMO || isEncrypted()) return;
-  try { localStorage.setItem(KEEP, JSON.stringify({ provider: prefs().provider, history: C.history.slice(-60), messages: C.messages.slice(-80), proposals: C.proposals, asked: C.asked })); } catch { /* full or private */ }
+  saveActive();
+  const slim = C.chats.slice(0, 40).map((c) => ({ ...c, history: (c.history || []).slice(-60), messages: (c.messages || []).slice(-80) }));
+  try { localStorage.setItem(KEEP, JSON.stringify({ chats: slim, active: C.active, asked: C.asked })); } catch { /* full or private */ }
 }
 function clearChat() {
-  Object.assign(C, { history: [], messages: [], proposals: [], asked: [], error: '' });
+  Object.assign(C, blank(), { chats: [], active: '', asked: [], error: '' });
   try { localStorage.removeItem(KEEP); } catch { /* ignore */ }
 }
 
@@ -105,8 +146,9 @@ function demoAs(provider, j) {
 
 // ---------- Asking ----------
 
-async function ask(text) {
+async function ask(text, label = '') {
   const q = String(text || '').trim();
+  if (q && !ctx.DEMO && !route(prefs().provider) && !C.busy) { C.draft = label ? '' : q; openSetup(); return; }
   // What you decided since the last answer (accepted, rejected, answered) goes along, so the coach knows.
   const note = C.pendingNote ? `${C.pendingNote}\n\n` : '';
   if (!q || C.busy || ctx.state._sealed) return;
@@ -122,7 +164,8 @@ async function ask(text) {
   if (!pick.model) { C.error = 'Choose a model first: tap the 🧠 button at the top, then type the model name.'; ctx.render(); return; }
   C.provider = p.provider;
   const price = p.provider === 'other' ? AI.otherPrice(ctx.state) : null;
-  C.messages.push({ who: 'you', text: q });
+  C.messages.push({ who: 'you', text: label || q });
+  if (!C.title) C.title = (label || q).slice(0, 60);
   C.busy = true;
   C.error = '';
   C.draft = '';
@@ -136,12 +179,14 @@ async function ask(text) {
     const used = { ms: r.ms, usage: r.usage, cost: r.cost, exact: !!r.exact, priced: !!price, model: r.model, auto: p.model === AI.AUTO ? pick.why : '' };
     C.messages.push({ who: 'coach', text: r.text || '(no answer)', used });
     AI.recordSpend(ctx.state.meta, today().slice(0, 7), r.model, r.cost);
+    C.cost = (C.cost || 0) + (r.cost || 0);
     ctx.persist({ quiet: true });
     C.proposals.push(...r.proposals);
     for (const x of r.questions) if (!C.asked.some((a) => a.id === x.id)) C.asked.push(x);
   } catch (e) {
     C.error = String(e?.message || e);
     C.messages.pop();
+    if (!C.messages.length) C.title = '';
     C.draft = q;
   }
   C.busy = false;
@@ -319,7 +364,7 @@ export function setupCard(opt = {}) {
     ${keyRow}
     <p class="muted small">Get a key: ${esc(prov.keyHint)}.</p>
     ${spendTable()}
-    ${C.messages.length ? '<div class="btns"><button type="button" class="btn sm" data-act="coach-clear">Clear the chat on this device</button></div>' : ''}
+    ${C.messages.length || C.chats.length ? '<div class="btns"><button type="button" class="btn sm" data-act="coach-clear">Delete all chats on this device</button></div>' : ''}
   </section>`;
 }
 
@@ -355,29 +400,95 @@ function connectCard(p) {
 
 export const settingsCard = () => { init(); return setupCard(); };
 
-// How many questions show before "Show all": a long wall of buttons is hard to face.
+// How many questions show before "Show more": a long wall of buttons is hard to face.
 const Q_SHOWN = 3;
 
-function welcomeHTML() {
-  const cards = AI.STARTERS.map((s) => `<button type="button" class="coach-start" data-act="coach-starter" data-text="${esc(s)}">${esc(s)}</button>`).join('');
+// Ready-made starts. Guided ones ask you a few questions first, then build the plan with you.
+const STARTS = [
+  { icon: '📈', title: 'How am I doing this month?', sub: 'A quick, honest check', prompt: 'How am I doing this month? Be honest and short: the 3 numbers that matter, one thing going well, one thing to fix this week.' },
+  { icon: '🕳️', title: 'Where is my money leaking?', sub: 'The 3 biggest leaks, in MDL', prompt: 'Where am I wasting money? Look at the last 3 months and name my 3 biggest leaks with amounts, and what each would save me in a year.' },
+  { icon: '🎯', title: 'Help me build a savings plan', sub: 'I ask a few questions, then plan it with you', guided: true, prompt: 'Help me build a savings plan. Before you plan anything, ask me a few short questions, one at a time (what I am saving for, by when, what I can give up). Then make a 12-month plan from my real numbers and propose the changes I should accept.' },
+  { icon: '🗓️', title: 'Plan next month', sub: 'A budget for each category, from your habits', guided: true, prompt: 'Help me plan next month. Ask me first if anything big is coming (trips, gifts, bills), one question at a time. Then propose a budget per category from my last 3 months, with the savings moved first.' },
+  { icon: '🔍', title: 'Check my records for mistakes', sub: 'Duplicates, typos, wrong categories', prompt: 'Check my records for mistakes: duplicates, typos in amounts, wrong categories, missing notes. Propose a fix for each one you are sure about and ask me about the rest.' },
+  { icon: '🎓', title: 'Teach me one thing', sub: 'One lesson from your own numbers', prompt: 'Teach me the one thing that would make me richer, from my own numbers. One lesson, short, with one step I can do today.' },
+];
+
+function greeting() {
+  const h = new Date().getHours();
+  return h < 5 ? 'Up late' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+}
+
+function startCard(x) {
+  return `<button type="button" class="coach-start" data-act="coach-starter" data-text="${esc(x.prompt)}" data-label="${esc(x.title)}">
+    <span class="coach-start-ic" aria-hidden="true">${x.icon}</span>
+    <span class="coach-start-b"><b>${esc(x.title)}${x.guided ? ' <span class="coach-guided">Guided</span>' : ''}</b><span>${esc(x.sub)}</span></span>
+  </button>`;
+}
+
+// "Needs attention": the app's own "Do this next" steps, each one a chat with the coach.
+function attentionHTML() {
+  if (!ctx.state.tx.length) return '';
+  let steps = [];
+  // Duplicates are already asked below (Questions about your records): not twice.
+  try { steps = nextSteps(ctx.state, today(), { hidden: {}, max: 6, demo: !!ctx.DEMO }).filter((x) => !String(x.id).startsWith('dup:')).slice(0, 3); } catch { steps = []; }
+  if (!steps.length) return '';
+  return `<div class="coach-sec"><h3 class="coach-sec-h">Needs attention</h3>
+    <div class="coach-att">${steps.map((x) => `<div class="coach-att-row lvl-${esc(x.level)}"><span class="coach-dot" aria-hidden="true"></span>
+      <div class="coach-att-t"><b>${esc(x.title)}</b><p>${esc(x.text)}</p></div>
+      <button type="button" class="btn sm" data-act="coach-starter" data-label="${esc(x.title)}" data-text="${esc(`Help me with this: ${x.title}. ${x.text} Look at my records, tell me what to do in plain words, and propose the change if one is needed.`)}">✦ Ask the coach</button></div>`).join('')}</div></div>`;
+}
+
+function welcomeHTML(ready, qs) {
+  const p = prefs();
+  const connect = ready ? '' : `<div class="coach-connectbar" data-testid="coach-connectbar"><span class="coach-connect-ic" aria-hidden="true">🔑</span>
+      <div><b>Connect your AI to get answers</b><p>One-time: add a ${esc(AI.PROVIDERS[p.provider].label)} key${isDesktop() ? ' here on this computer' : ' to your server'}. You can type now; it asks when you send.</p></div>
+      <button type="button" class="btn primary sm" data-act="coach-settings" data-testid="coach-connect">Set up ›</button></div>`;
   return `<div class="coach-welcome">
-    <h2>What do you want to know?</h2>
-    <p class="muted">It answers from your real records, teaches one thing at a time and proposes fixes you accept or reject.</p>
-    <div class="coach-starts">${cards}</div>
+    <div class="coach-spark" aria-hidden="true">✦</div>
+    <h2>${greeting()}. What shall we work on?</h2>
+    ${connect}
+    ${attentionHTML()}
+    ${qs.length ? `<div class="coach-sec">${questionsHTML(qs, ready)}</div>` : ''}
+    <div class="coach-sec"><h3 class="coach-sec-h">Start with</h3>
+      <div class="coach-starts">${STARTS.map(startCard).join('')}</div></div>
   </div>`;
 }
 
 function questionsHTML(qs, ready) {
-  if (!qs.length) return `<section class="card coach-qcard" data-testid="coach-questions"><h2>Questions about your records</h2><p class="muted small" style="margin:0">Nothing to ask right now. Your records look clean ✓</p></section>`;
+  if (!qs.length) return `<div class="coach-qcard" data-testid="coach-questions"><h3 class="coach-sec-h">Questions about your records</h3><p class="muted small" style="margin:0">Nothing to ask right now. Your records look clean ✓</p></div>`;
   const shown = C.allQs ? qs : qs.slice(0, Q_SHOWN);
   const more = qs.length - shown.length;
-  return `<section class="card coach-qcard" data-testid="coach-questions">
-    <div class="coach-qhead"><h2>Questions about your records</h2><span class="coach-count">${qs.length}</span></div>
-    <p class="muted small" style="margin-top:0">Accurate records make every number right. Answer what you can.</p>
+  return `<div class="coach-qcard" data-testid="coach-questions">
+    <h3 class="coach-sec-h">Questions about your records <span class="coach-count">${qs.length}</span></h3>
     <ul class="coach-list">${shown.map((q) => questionHTML(q, ready)).join('')}</ul>
-    <div class="coach-qfoot">${more > 0 ? `<button type="button" class="btn sm" data-act="coach-all-qs">Show ${more} more</button>` : qs.length > Q_SHOWN ? '<button type="button" class="btn sm" data-act="coach-all-qs">Show fewer</button>' : ''}
+    <div class="coach-qfoot">${more > 0 ? `<button type="button" class="btn sm" data-act="coach-all-qs">Show ${more} more</button>` : qs.length > Q_SHOWN ? '<button type="button" class="btn sm" data-act="coach-all-qs">Show fewer</button>' : '<span></span>'}
       <button type="button" class="linkish" data-act="coach-round-done">Done for this week</button></div>
-  </section>`;
+  </div>`;
+}
+
+function dayGroup(d) {
+  const t = today();
+  if (d === t) return 'Today';
+  const y = new Date(`${t}T12:00:00Z`); y.setUTCDate(y.getUTCDate() - 1);
+  if (d === y.toISOString().slice(0, 10)) return 'Yesterday';
+  return 'Earlier';
+}
+
+function chatListHTML() {
+  saveActive();
+  const groups = {};
+  for (const c of C.chats) (groups[dayGroup(c.at || today())] ||= []).push(c);
+  const items = ['Today', 'Yesterday', 'Earlier'].filter((g) => groups[g]).map((g) => `<p class="coach-group">${g}</p>${groups[g].map((c) => `<div class="coach-item${c.id === C.active ? ' on' : ''}">
+      <button type="button" class="coach-item-b" data-act="coach-open-chat" data-id="${esc(c.id)}"><b>${esc(c.title || 'Chat')}</b><span>${c.cost ? (c.cost < 0.01 ? '< $0.01' : esc(AI.usd(c.cost))) : `${(c.messages || []).filter((m) => m.who === 'you').length} question${(c.messages || []).filter((m) => m.who === 'you').length === 1 ? '' : 's'}`}</span></button>
+      <button type="button" class="coach-item-x" data-act="coach-del-chat" data-id="${esc(c.id)}" aria-label="Delete this chat" title="Delete">✕</button></div>`).join('')}`).join('');
+  const m = AI.spendIn(ctx.state, today().slice(0, 7));
+  return `<aside class="coach-chats${C.showList ? ' open' : ''}" aria-label="Your chats">
+    <button type="button" class="btn primary coach-new" data-act="coach-new" data-testid="coach-new">＋ New chat</button>
+    <div class="coach-items">${items || (C.active || C.messages.length ? '' : '<p class="coach-group">Today</p><div class="coach-item on"><span class="coach-item-b"><b>New chat</b><span>Ask anything</span></span></div>')}</div>
+    <div class="coach-spendbox"><p class="coach-group" style="margin:0 0 4px">${esc(AI.PROVIDERS[prefs().provider].label)}</p>
+      <p class="small" style="margin:0">This month: <b>${esc(AI.usd(m.usd))}</b> · ${m.n} question${m.n === 1 ? '' : 's'}</p></div>
+    <button type="button" class="btn sm coach-settings-btn" data-act="coach-settings" data-testid="coach-settings">⚙ Settings</button>
+  </aside>`;
 }
 
 function view() {
@@ -387,35 +498,48 @@ function view() {
   const p = prefs();
   const ready = ctx.DEMO || !!route(p.provider);
   const qs = questionsNow();
-  const modelBtn = `<button type="button" class="btn coach-model-btn" data-act="coach-models" data-testid="coach-model-btn">${esc(AI.PROVIDERS[p.provider].label)} · ${esc(AI.modelName(p.model).replace(/^Claude /, ''))} ▾</button>`;
-  const head = `<header class="top"><div><h1>AI coach</h1><div class="sub">It suggests, you decide · ${spendLine()}</div></div>${modelBtn}</header>`;
-  const proposals = C.proposals.length ? `<section class="card coach-pcard" data-testid="coach-proposals"><div class="coach-qhead"><h2>Waiting for your OK</h2><span class="coach-count">${C.proposals.length}</span></div>
-        <ul class="coach-list">${C.proposals.map(proposalHTML).join('')}</ul>
-        ${C.proposals.length > 1 ? '<div class="btns"><button type="button" class="btn sm" data-act="coach-accept-all">Accept all</button><button type="button" class="btn sm" data-act="coach-reject-all">Reject all</button></div>' : ''}</section>` : '';
-  // No key yet: the setup is the page (an empty chat box says nothing).
-  if (!ready) {
-    return `${head}<div class="coach-layout">
-      <div class="coach-main">${setupCard({ first: true })}</div>
-      <div class="coach-side">${proposals}${questionsHTML(qs, false)}</div>
-    </div>`;
-  }
-  const log = C.messages.length
-    ? C.messages.map((m) => `<div class="coach-msg ${m.who}">${m.who === 'coach' ? mdLite(m.text) : `<p>${esc(m.text)}</p>`}</div>${m.used ? usedLine(m.used) : ''}`).join('')
-    : welcomeHTML();
-  const chips = C.messages.length ? `<div class="coach-chips">${AI.STARTERS.slice(0, 3).map((s) => `<button type="button" class="chip" data-act="coach-starter" data-text="${esc(s)}">${esc(s)}</button>`).join('')}</div>` : '';
-  return `${head}<div class="coach-layout">
-    <section class="card coach-chat${C.messages.length ? '' : ' empty'}" data-testid="coach-chat">
-      <div class="coach-log" id="coach-log" aria-live="polite">${log}${C.busy ? '<div class="coach-msg coach thinking"><p>Thinking…</p></div>' : ''}</div>
-      ${C.error ? `<p class="coach-err" role="alert" data-testid="coach-error">${esc(C.error)}</p>` : ''}
-      ${chips}
-      <form class="coach-form" data-coach-form>
-        <textarea id="coach-input" rows="2" placeholder="Ask your coach… (Enter to send, Shift+Enter for a new line)" data-testid="coach-input" ${C.busy ? 'disabled' : ''}>${esc(C.draft)}</textarea>
-        <button type="submit" class="btn primary" ${C.busy ? 'disabled' : ''} data-testid="coach-send">Send</button>
-      </form>
-      <p class="coach-foot muted small">${ctx.DEMO ? 'Preview: the answers are examples. ' : ''}It sees your records but changes nothing until you tap Accept.${C.messages.length ? ' · <button type="button" class="linkish" data-act="coach-clear">Clear the chat</button>' : ''}</p>
+  const inChat = C.messages.length > 0 || C.busy;
+  const modelBtn = `<button type="button" class="btn sm coach-model-btn" data-act="coach-models" data-testid="coach-model-btn">${esc(AI.PROVIDERS[p.provider].label)} · ${esc(AI.modelName(p.model).replace(/^Claude /, ''))} ▾</button>`;
+  const qsBtn = inChat && qs.length ? `<button type="button" class="btn sm${C.showQs ? ' on' : ''}" data-act="coach-qs" data-testid="coach-qs-btn">🔍 ${qs.length} to check</button>` : '';
+  const proposals = C.proposals.length ? `<div class="coach-pblock" data-testid="coach-proposals"><h3 class="coach-sec-h">Waiting for your OK <span class="coach-count">${C.proposals.length}</span></h3>
+      <ul class="coach-list">${C.proposals.map(proposalHTML).join('')}</ul>
+      ${C.proposals.length > 1 ? '<div class="btns"><button type="button" class="btn sm" data-act="coach-accept-all">Accept all</button><button type="button" class="btn sm" data-act="coach-reject-all">Reject all</button></div>' : ''}</div>` : '';
+  const log = inChat
+    ? `${C.showQs && qs.length ? `<div class="coach-sec">${questionsHTML(qs, ready)}</div>` : ''}${C.messages.map((m) => `<div class="coach-msg ${m.who}">${m.who === 'coach' ? mdLite(m.text) : `<p>${esc(m.text)}</p>`}</div>${m.used ? usedLine(m.used) : ''}`).join('')}${C.busy ? '<div class="coach-msg coach thinking"><span class="coach-typing"><i></i><i></i><i></i></span></div>' : ''}${proposals}`
+    : welcomeHTML(ready, qs) + proposals;
+  return `<div class="coach-app">
+    ${chatListHTML()}
+    <section class="coach-main" data-testid="coach-chat">
+      <header class="coach-bar">
+        <button type="button" class="icon-btn coach-list-btn" data-act="coach-list" aria-label="Your chats">☰</button>
+        <h1 class="coach-title">${esc(C.title || 'New chat')}</h1>
+        <div class="coach-bar-r">${qsBtn}${modelBtn}<button type="button" class="icon-btn" data-act="coach-new" aria-label="New chat" title="New chat">＋</button></div>
+      </header>
+      <div class="coach-log" id="coach-log" aria-live="polite"><div class="coach-inner">${log}</div></div>
+      <div class="coach-compose">
+        ${C.error ? `<p class="coach-err" role="alert" data-testid="coach-error">${esc(C.error)}</p>` : ''}
+        <form class="coach-form" data-coach-form>
+          <textarea id="coach-input" rows="1" placeholder="${inChat ? 'Reply to your coach…' : 'Ask about your money, or tell me what to change…'}" data-testid="coach-input" ${C.busy ? 'disabled' : ''}>${esc(C.draft)}</textarea>
+          <button type="submit" class="btn primary coach-send" ${C.busy ? 'disabled' : ''} data-testid="coach-send" aria-label="Send">➤</button>
+        </form>
+        <p class="coach-foot">${ctx.DEMO ? 'Preview: example answers · ' : ''}It changes nothing until you tap Accept · Enter to send, Shift+Enter for a new line</p>
+      </div>
     </section>
-    <div class="coach-side">${proposals}${questionsHTML(qs, true)}</div>
   </div>`;
+}
+
+// The settings (key, model, weekly questions) in a sheet, so the chat stays the page.
+function openSetup() {
+  const ready = ctx.DEMO || !!route(prefs().provider);
+  ctx.openSheet(`<h3>AI coach <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></h3>
+    ${ready ? setupCard() : setupCard({ first: true })}`, (sheet) => {
+    sheet.addEventListener('click', (e) => {
+      const el = e.target.closest('[data-act]');
+      if (el && el.dataset.act.startsWith('coach-')) { e.stopPropagation(); onClick(el.dataset.act, el); }
+    });
+    sheet.addEventListener('change', (e) => { if (e.target?.dataset?.coach) { e.stopPropagation(); onChange(e.target); } });
+    setTimeout(() => sheet.querySelector('#coach-key')?.focus(), 50);
+  });
 }
 
 // ---------- Taps ----------
@@ -462,7 +586,13 @@ function answer(qid, a) {
 export function onClick(act, el) {
   if (!act.startsWith('coach-')) return false;
   if (act === 'coach-open') { location.hash = '#coach'; return true; }
-  if (act === 'coach-starter') { ask(el.dataset.text); return true; }
+  if (act === 'coach-starter') { if (C.messages.length && !el.closest('.coach-msg')) newChat(); ask(el.dataset.text, el.dataset.label || ''); return true; }
+  if (act === 'coach-new') { newChat(); ctx.render(); setTimeout(() => document.getElementById('coach-input')?.focus(), 0); return true; }
+  if (act === 'coach-open-chat') { openChat(el.dataset.id); ctx.render(); scrollChat(); return true; }
+  if (act === 'coach-del-chat') { deleteChat(el.dataset.id); ctx.render(); ctx.toast('Chat deleted'); return true; }
+  if (act === 'coach-settings') { openSetup(); return true; }
+  if (act === 'coach-qs') { C.showQs = !C.showQs; ctx.render(); if (C.showQs) setTimeout(() => { const l = document.getElementById('coach-log'); if (l) l.scrollTop = 0; }, 0); return true; }
+  if (act === 'coach-list') { C.showList = !C.showList; ctx.render(); return true; }
   if (act === 'coach-models') { openModels(); return true; }
   if (act === 'coach-prov') { openModels(el.dataset.prov); return true; }
   if (act === 'coach-pick' || act === 'coach-pick-custom') {
@@ -524,7 +654,7 @@ export function onClick(act, el) {
   if (act === 'coach-clear') { clearChat(); ctx.render(); return true; }
   if (act === 'coach-save-key') {
     const v = document.getElementById('coach-key')?.value || '';
-    window.desktop.ai.setKey(prefs().provider, v).then((k) => { C.keys = k; ctx.toast('Key saved, encrypted on this computer'); ctx.render(); }).catch((e) => ctx.toast(String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')));
+    window.desktop.ai.setKey(prefs().provider, v).then((k) => { C.keys = k; ctx.toast('Key saved, encrypted on this computer'); if (el.closest('.sheet')) ctx.closeSheet(); ctx.render(); }).catch((e) => ctx.toast(String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')));
     return true;
   }
   if (act === 'coach-save-other') {
