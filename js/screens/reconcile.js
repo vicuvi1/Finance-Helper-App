@@ -17,8 +17,8 @@ export function dueLine() {
   if (!st || st._sealed) return '';
   const due = R.reconDue(st, todayISO());
   if (!due.length) return '';
-  const item = (d) => `<button type="button" class="chip" data-act="recon-open" data-id="${esc(d.account.id)}">${esc(d.account.name)} <span class="muted">${d.days == null ? 'never' : `${d.days} days`}</span></button>`;
-  return `<div class="banner recon-due" data-testid="fin-recon-due"><p><b>Reconcile: due</b> · check these against your bank or card.</p><div class="chips">${due.map(item).join('')}</div></div>`;
+  const item = (d) => `<button type="button" class="chip" data-act="recon-open" data-id="${esc(d.account.id)}">Check ${esc(d.account.name)} <span class="muted">${d.days == null ? 'never checked' : `last checked ${d.days} days ago`}</span></button>`;
+  return `<div class="banner recon-due" data-testid="fin-recon-due"><p><b>Do the numbers match?</b> Compare ${due.length === 1 ? 'this balance' : 'these balances'} with your bank app or wallet. It takes a minute and keeps every number in the app true.</p><div class="chips">${due.map(item).join('')}</div></div>`;
 }
 
 const signed = (c, cur) => `${c > 0 ? '+' : c < 0 ? '−' : ''}${formatMoney(Math.abs(c), cur)}`;

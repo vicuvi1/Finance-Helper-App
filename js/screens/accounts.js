@@ -9,6 +9,8 @@ import { monthKey, addMonths, daysInMonth, monthLabel, todayISO } from '../dates
 import { lineChart } from '../charts.js';
 import { cardHTML, CARD_THEMES, themeOf, readLogo, readCardPhoto, BANK_CARDS, designGroups } from '../cards.js';
 import * as Reconcile from './reconcile.js';
+import { moneySplit } from '../accountsplit.js';
+import { spendingIds } from '../forecast.js';
 
 export const BANKS = ['Cash', 'maib', 'Victoriabank', 'Moldindconbank', 'OTP Bank', 'MICB', 'FinComBank', 'Eximbank', 'Energbank', 'ProCredit Bank', 'Paynet', 'Revolut', 'Wise', 'Paysera', 'PayPal', 'Binance'];
 
@@ -70,8 +72,6 @@ export function view() {
   const reorder = !!ctx.ui.accReorder;
   const archived = vals.filter((v) => v.account.archived);
   const { total, missing } = M.totalBalance(state);
-  const saving = active.filter((v) => isSaving(v.account));
-  const savingTotal = saving.reduce((a, v) => a + (v.inBase || 0), 0);
   const byCur = new Map();
   for (const v of active) if (!(v.account.kind === 'crypto' && v.account.holdings?.length)) byCur.set(v.account.currency, (byCur.get(v.account.currency) || 0) + v.own);
   const range = ctx.ui.nwRange || 12;
@@ -108,57 +108,24 @@ export function view() {
     );
     return { html, light: false };
   };
-    const isCashAcc = (a) => a.kind === 'cash' || a.id === 'wallet' || /^(wallet|cash|numerar)$/i.test(a.name || '');
-  const isCardAcc = (a) => (a.kind === 'card' || a.kind === 'virtual') && !isSaving(a);
-  const isBizAcc = (a) => a.kind === 'business';
-  const isCryptoAcc = (a) => a.kind === 'crypto';
+  // Accounts are grouped (spending money, savings, business, crypto) instead of filtered.
+  const filter = 'all';
+  const shown = active;
 
-  const cashCount = active.filter((v) => isCashAcc(v.account)).length;
-  const cardCount = active.filter((v) => isCardAcc(v.account)).length;
-  const bizCount = active.filter((v) => isBizAcc(v.account)).length;
-  const savCount = active.filter((v) => isSaving(v.account)).length;
-  const cryptoCount = active.filter((v) => isCryptoAcc(v.account)).length;
+  const renderCard = (v) => {
+    const c = card(v, { attrs: `draggable="true" data-drag-id="${esc(v.account.id)}"` });
+    const pk = pocketSection(v.account);
+    if (!pk.html) return c;
+    const isLight = c.includes('class="bcard light') || c.includes("class='bcard light");
+    return `<div class="bcard-wrap">${c}<div class="pocket-outer${isLight ? ' light-outer' : ''}" data-acc-id="${esc(v.account.id)}">${pk.html}</div></div>`;
+  };
 
-  const filter = ctx.ui.accFilter || 'all';
-  const shown = filter === 'cash' ? active.filter((v) => isCashAcc(v.account))
-    : filter === 'card' ? active.filter((v) => isCardAcc(v.account))
-    : filter === 'business' ? active.filter((v) => isBizAcc(v.account))
-    : filter === 'savings' ? active.filter((v) => isSaving(v.account))
-    : filter === 'crypto' ? active.filter((v) => isCryptoAcc(v.account))
-    : active;
-
-  const filterChips = reorder ? '' : `
-    <div class="acc-filter-chips" role="tablist" aria-label="Account category filter">
-      <button type="button" class="chip${filter === 'all' ? ' on' : ''}" data-act="acc-filter" data-kind="all" aria-pressed="${filter === 'all'}">All (${active.length})</button>
-      <button type="button" class="chip${filter === 'cash' ? ' on' : ''}" data-act="acc-filter" data-kind="cash" aria-pressed="${filter === 'cash'}">💵 Cash (${cashCount})</button>
-      <button type="button" class="chip${filter === 'card' ? ' on' : ''}" data-act="acc-filter" data-kind="card" aria-pressed="${filter === 'card'}">💳 Cards & Banks (${cardCount})</button>
-      ${bizCount ? `<button type="button" class="chip${filter === 'business' ? ' on' : ''}" data-act="acc-filter" data-kind="business" aria-pressed="${filter === 'business'}">💼 Business (${bizCount})</button>` : ''}
-      <button type="button" class="chip${filter === 'savings' ? ' on' : ''}" data-act="acc-filter" data-kind="savings" aria-pressed="${filter === 'savings'}">🏦 Savings (${savCount})</button>
-      ${cryptoCount ? `<button type="button" class="chip${filter === 'crypto' ? ' on' : ''}" data-act="acc-filter" data-kind="crypto" aria-pressed="${filter === 'crypto'}">🪙 Crypto (${cryptoCount})</button>` : ''}
-    </div>`;
 
   return `<header class="top"><div><h1>Accounts</h1><div class="sub">${active.length} account${active.length === 1 ? '' : 's'} · ${[...byCur.keys()].join(', ')}</div></div>
     <div class="btns top-btns">${active.length > 1 ? `<button class="btn${reorder ? ' primary' : ''}" data-act="acc-reorder" aria-pressed="${reorder}">${reorder ? 'Done' : '⇄ Reorder'}</button>` : ''}<button class="btn primary" data-act="acc-new">+ Add account</button></div></header>
   ${reorder ? '' : Reconcile.dueLine()}
-  <section class="hero">
-    <div class="hero-main">
-      <div class="label">All my money</div>
-      <div class="big">${ctx.bigMoney(total)}</div>
-      <div class="accounts">${[...byCur.entries()].map(([c, v]) => `<span class="acc static"><span class="n">${esc(c)}</span><b class="money">${formatMoney(v, '')}</b></span>`).join('')}</div>
-      ${ctx.ratesLine?.(total) || ''}
-      ${missing.length ? `<p class="muted small" style="margin:10px 0 0">Not counted yet (no rate): ${missing.map((v) => esc(v.account.name)).join(', ')}.</p>` : ''}
-    </div>
-    <div class="hero-month">
-      <div class="label">Savings</div>
-      <div class="stats" style="grid-template-columns:repeat(2,minmax(0,1fr))">
-        <div class="stat"><span class="k">In savings</span><b class="gold">${ctx.countUp(savingTotal, 'sav-total')}</b></div>
-        <div class="stat"><span class="k">Share of all money</span><b>${total > 0 ? Math.round((savingTotal / total) * 100) : 0}%</b></div>
-      </div>
-      <p class="muted small" style="margin:12px 0 0">${saving.length ? `Counted: ${saving.map((v) => esc(v.account.name)).join(', ')}.` : 'Mark an account as savings to track it here.'}</p>
-    </div>
-  </section>
+  ${heroHTML(state, vals, total, missing, byCur)}
   ${reorder ? '<p class="muted small reorder-hint">Drag the cards where you want them, or use the arrows. The order is the same everywhere (lists, record forms, your other devices).</p>' : ''}
-  ${filterChips}
   ${filter === 'cash' && !shown.length ? `
     <div class="card empty-card" style="text-align:center;padding:28px 16px;margin:12px 0 16px;">
       <div style="font-size:32px;margin-bottom:8px">💵</div>
@@ -166,20 +133,14 @@ export function view() {
       <p class="muted small" style="margin:0 0 16px">Add a cash account to easily track your cash spending and physical wallet.</p>
       <button type="button" class="btn primary" data-act="acc-new-cash">+ Add Cash Account</button>
     </div>` : `
-  <div class="bcards${reorder ? ' reordering' : ''}">
+  ${!reorder && filter === 'all' ? groupedCards(state, vals, pos, renderCard) : `<div class="bcards${reorder ? ' reordering' : ''}">
     ${shown.map((v, i) => (reorder
     ? `<div class="bc-slot" draggable="true" data-drag-id="${esc(v.account.id)}">${card(v, { act: null })}<div class="bc-order">
         <button type="button" class="icon-btn" data-act="acc-move" data-id="${esc(v.account.id)}" data-dir="-1" aria-label="Move ${esc(v.account.name)} earlier" ${i ? '' : 'disabled'}>←</button>
         <button type="button" class="icon-btn" data-act="acc-move" data-id="${esc(v.account.id)}" data-dir="1" aria-label="Move ${esc(v.account.name)} later" ${i < shown.length - 1 ? '' : 'disabled'}>→</button></div></div>`
-    : (() => {
-      const c = card(v, { attrs: `draggable="true" data-drag-id="${esc(v.account.id)}"` });
-      const pk = pocketSection(v.account);
-      if (!pk.html) return c;
-      const isLight = c.includes('class="bcard light') || c.includes("class='bcard light");
-      return `<div class="bcard-wrap">${c}<div class="pocket-outer${isLight ? ' light-outer' : ''}" data-acc-id="${esc(v.account.id)}">${pk.html}</div></div>`;
-    })())).join('')}
+    : renderCard(v))).join('')}
     ${reorder ? '' : `<button type="button" class="bcard-add" data-act="${filter === 'cash' ? 'acc-new-cash' : 'acc-new'}"><span>+</span>Add ${filter === 'cash' ? 'cash' : 'a card or account'}</button>`}
-  </div>`}
+  </div>`}`}
   ${archived.length ? `<details class="card"><summary>Archived (${archived.length})</summary><div class="bcards" style="margin:14px 0 0">${archived.map((v) => card(v)).join('')}</div></details>` : ''}
   <div class="acc-charts">
     ${netWorthCard(state) || ''}
@@ -187,6 +148,44 @@ export function view() {
     <div class="kv"><span>Change over selected period</span><b>${ctx.money(Math.round(savingChange / 100) * 100, { sign: true })}</b></div>
     ${lineChart(hist, (c) => ctx.money(c))}<div class="chart-legend"><span class="reconstructed">Estimated from your records</span><span>Today's balance</span></div>
     <p class="muted small">Earlier months are worked out from your records at today's rates. Point at the chart to see a month.</p></section>  </div>`;
+}
+
+// ---------- Top: all my money, and where it is ----------
+
+const GROUP_CLS = { spending: 'g-spend', savings: 'g-save', business: 'g-biz', crypto: 'g-crypto', other: 'g-other' };
+
+function heroHTML(state, vals, total, missing, byCur) {
+  const split = moneySplit(vals, spendingIds(state, todayISO()));
+  const crypto = split.groups.find((g) => g.id === 'crypto');
+  const curLine = [...[...byCur.entries()].map(([c, v]) => `${formatMoney(v, c)}`), crypto ? `crypto ${formatMoney(Math.round(crypto.total / 100) * 100, state.settings.currency)}` : ''].filter(Boolean).join(' · ');
+  const pct = (g) => `${Math.round(g.share * 100)}%`;
+  return `<section class="card acc-hero" data-testid="acc-hero">
+    <div class="ah-main">
+      <div class="label">All my money</div>
+      <div class="big">${ctx.bigMoney(total)}</div>
+      <p class="muted small ah-cur" title="Each currency as it is, crypto at today's prices">${esc(curLine)}</p>
+      ${ctx.ratesLine?.(total) || ''}
+      ${missing.length ? `<p class="muted small" style="margin:10px 0 0">Not counted yet (no rate): ${missing.map((v) => esc(v.account.name)).join(', ')}.</p>` : ''}
+    </div>
+    <div class="ah-split">
+      <div class="label">Where it is</div>
+      <div class="ah-bar" role="img" aria-label="${esc(split.groups.map((g) => `${g.name} ${pct(g)}`).join(', '))}">${split.groups.filter((g) => g.share > 0).map((g) => `<i class="${GROUP_CLS[g.id]}" style="width:${(g.share * 100).toFixed(2)}%" title="${esc(g.name)} ${pct(g)}"></i>`).join('')}</div>
+      <div class="ah-legend">${split.groups.map((g) => `<a class="ah-row" href="#acc-g-${g.id}"><span class="ah-dot ${GROUP_CLS[g.id]}"></span><span class="ah-name">${esc(g.name)}<small>${esc(g.hint)}</small></span><b class="${g.total < 0 ? 'expense' : ''}">${ctx.money(Math.round(g.total / 100) * 100)}</b><span class="ah-pct">${pct(g)}</span></a>`).join('')}</div>
+    </div>
+  </section>`;
+}
+
+// All accounts, under their group's heading with its total (your card order inside each group).
+function groupedCards(state, vals, pos, renderCard) {
+  const split = moneySplit(vals, spendingIds(state, todayISO()));
+  const last = split.groups.at(-1)?.id;
+  return split.groups.map((g) => {
+    const list = [...g.accounts].sort((x, y) => pos.get(x.account.id) - pos.get(y.account.id));
+    return `<section class="acc-group" id="acc-g-${g.id}" data-testid="acc-group">
+      <h2 class="acc-group-h"><span class="ah-dot ${GROUP_CLS[g.id]}"></span>${esc(g.name)} <b>${ctx.money(Math.round(g.total / 100) * 100)}</b><small>${list.length} account${list.length === 1 ? '' : 's'} · ${esc(g.hint)}</small>${g.id === 'spending' ? '<button type="button" class="card-link" data-act="spend-setup">Change</button>' : ''}</h2>
+      <div class="bcards">${list.map(renderCard).join('')}${g.id === last ? '<button type="button" class="bcard-add" data-act="acc-new"><span>+</span>Add a card or account</button>' : ''}</div>
+    </section>`;
+  }).join('') || '<div class="bcards"><button type="button" class="bcard-add" data-act="acc-new"><span>+</span>Add a card or account</button></div>';
 }
 
 // ---------- Account detail and editor ----------
@@ -500,7 +499,7 @@ function editAccount(id, preset = {}) {
 
 export function onClick(act, el) {
   if (act === 'acc-new') {
-    const preset = ctx.ui.accFilter === 'cash' ? { kind: 'cash', name: 'Cash', bank: 'Cash', emoji: '💵' } : {};
+    const preset = {};
     editAccount(null, preset);
     return true;
   }

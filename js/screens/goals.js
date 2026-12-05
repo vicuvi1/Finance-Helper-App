@@ -40,21 +40,35 @@ function ring(st, g, size = 132) {
   </svg><span class="g-center"><b>${p}%</b><span>${esc(g.emoji || '🎯')}</span></span>`;
 }
 
+// One line that says what to do: on track, or what to put away a month to make the date.
+function planLine(g, st, done) {
+  if (done) return { text: 'Reached! Enjoy it, then dream bigger.', tone: 'ok', amount: 0 };
+  const dl = g.deadline ? `${dayLabel(g.deadline)} ${g.deadline.slice(0, 4)}` : null;
+  const at = st.eta ? `${monthLabel(st.eta)} (${st.monthsLeft} month${st.monthsLeft === 1 ? '' : 's'})` : null;
+  if (dl && st.onTrack) return { text: `On track: at your pace you get there by ${at || 'the date'}, before ${dl}.`, tone: 'ok', amount: 0 };
+  if (dl && st.perMonth) {
+    const now = st.pace > 0 ? ` You put away about ${ctx.money(lei(st.pace))} a month now.` : '';
+    return { text: `To make it by ${dl}: put away ${ctx.money(st.perMonth)} a month.${now}`, tone: st.onTrack === false ? 'warn' : '', amount: st.perMonth };
+  }
+  if (at) return { text: `At your pace you get there by ${at}.`, tone: 'ok', amount: 0 };
+  if (st.pace != null && st.pace < 0) return { text: `It went down ${ctx.money(lei(-st.pace))} a month lately.`, tone: 'warn', amount: 0 };
+  return { text: 'Add a date and I\'ll tell you what to put away each month.', tone: '', amount: 0 };
+}
+
 function goalCard(g, today) {
   const st = M.goalStatus(ctx.state, today, g);
   const done = st.ratio >= 1;
-  const when = done ? 'Reached!' : st.eta ? `At your pace: <b>${monthLabel(st.eta)}</b> (${st.monthsLeft} month${st.monthsLeft === 1 ? '' : 's'})` : st.pace != null && st.pace < 0 ? `Went down ${ctx.money(lei(-st.pace))}/month lately` : 'Keep logging and I\'ll predict when you get there';
-  const dl = g.deadline && !done ? `<p class="g-dl ${st.onTrack === false ? 'warn' : st.onTrack ? 'ok' : ''}">By ${esc(dayLabel(g.deadline))} ${g.deadline.slice(0, 4)}: put away <b>${ctx.money(st.perMonth)}</b>/month${st.onTrack ? ' · on track ✓' : st.onTrack === false ? ' · behind pace' : ''}</p>` : '';
+  const plan = planLine(g, st, done);
+  const reserve = plan.amount > 0 ? `Set aside ${ctx.money(plan.amount)}` : 'Set money aside';
   return `<article class="goal-card theme-${esc(g.theme || 'gold')}${done ? ' done' : ''}" data-act="goal-open" data-id="${esc(g.id)}" tabindex="0" role="button" aria-label="${esc(g.name)}: ${Math.round(st.ratio * 100)}%">
     <div class="gc-ring">${ring(st, g)}</div>
     <div class="gc-body">
       <h3>${esc(g.name)}</h3>
       <div class="gc-amt"><b>${ctx.money(g.account === 'allocated' ? st.current : lei(st.current))}</b><span> of ${ctx.money(st.target)}</span></div>
-      <div class="gc-ms">${[25, 50, 75, 100].map((m) => `<span class="${st.milestone >= m ? 'on' : ''}">${m}%</span>`).join('')}</div>
-      <p class="gc-msg">${esc(M.goalMessage(st))}</p>
-      <p class="muted small" style="margin:0">${when} · counts ${esc(sourceLabel(g))}</p>
-      ${dl}
-      ${!g.doneAt ? `<button type="button" class="btn sm gc-add" data-act="goal-allocate" data-id="${esc(g.id)}">Reserve money</button>` : ''}
+      ${done ? '' : `<p class="gc-left">${ctx.money(lei(st.remaining))} to go</p>`}
+      <p class="gc-plan ${plan.tone}" data-testid="goal-plan">${esc(plan.text)}</p>
+      <p class="muted small gc-src">Counts ${esc(sourceLabel(g))}</p>
+      ${!g.doneAt && !done ? `<button type="button" class="btn sm gc-add${plan.amount ? ' primary' : ''}" data-act="goal-allocate" data-id="${esc(g.id)}"${plan.amount ? ` data-amount="${plan.amount}"` : ''}>${reserve}</button>` : ''}
       ${g.account === 'manual' && !done ? `<button type="button" class="btn sm gc-add" data-act="goal-money" data-id="${esc(g.id)}">+ Add money</button>` : ''}
     </div>
   </article>`;
@@ -69,27 +83,11 @@ export function view() {
   const stats = active.map((g) => ({ g, st: M.goalStatus(state, today, g) }));
   const allocation = M.goalAllocationSummary(state);
   const saved = allocation.reserved;
-  const near = stats.filter((x) => x.st.ratio < 1).sort((a, b) => b.st.ratio - a.st.ratio)[0];
+  const reached = finished.length + stats.filter((x) => x.st.ratio >= 1).length;
   return `<header class="top"><div><h1>Goals</h1><div class="sub">What you're saving for, filling up by itself</div></div>
-    <div class="btns top-btns"><button class="btn" data-act="goal-allocate">Allocate money</button><button class="btn primary" data-act="goal-new">+ New goal</button></div></header>
-  <section class="hero">
-    <div class="hero-main">
-      <div class="label">Reserved for goals</div>
-      <div class="big">${ctx.bigMoney(saved)}</div>
-      <p class="muted" style="margin:0">${ctx.money(allocation.unallocated)} unallocated · cash and bank balances</p>
-      <p class="muted small">Balance-tracking and manual goals are shown below; their balances are not added to reserved money.</p>
-    </div>
-    <div class="hero-month">
-      <div class="label">Next up</div>
-      ${near ? `<p class="g-next"><span>${esc(near.g.emoji || '🎯')}</span><b>${esc(near.g.name)}</b> is ${Math.round(near.st.ratio * 100)}% there. ${ctx.money(lei(near.st.remaining))} to go.</p>` : '<p class="muted">No open goals.</p>'}
-      <div class="stats" style="grid-template-columns:repeat(2,minmax(0,1fr))">
-        <div class="stat"><span class="k">Goals</span><b>${active.length}</b></div>
-        <div class="stat"><span class="k">Reached</span><b class="gold">${finished.length + stats.filter((x) => x.st.ratio >= 1).length}</b></div>
-      </div>
-    </div>
-  </section>
-  ${Money3.emergencyCard()}
-  ${allocationCard()}
+    <div class="btns top-btns"><button class="btn" data-act="goal-allocate">Set money aside</button><button class="btn primary" data-act="goal-new">+ New goal</button></div></header>
+  ${summaryCard(saved, allocation, active.length, reached)}
+  ${Money3.emergencyCard({ compact: true })}
   ${active.length ? `<div class="goal-grid">${active.map((g) => goalCard(g, today)).join('')}<button type="button" class="goal-add" data-act="goal-new"><span>+</span>New goal</button></div>`
     : Tips.EMPTY.goals()}
   ${finished.length ? `<h2 class="section-h">Reached 🎉</h2><div class="goal-grid">${finished.map((g) => goalCard(g, today)).join('')}</div>` : ''}`;
@@ -276,18 +274,27 @@ function moneySheet(goal) {
   });
 }
 
-function allocationCard() {
-  const s = M.goalAllocationSummary(ctx.state);
+// The top of Goals in one card: what is set aside, what isn't yet, and the reservations
+// (warnings first; the list and what "reserving" means fold away).
+function summaryCard(saved, s, open, reached) {
   const rows = ctx.state.goalAllocations || [];
-  return `<section class="card goal-reservations"><h2>Your reservations</h2>
+  return `<section class="card g-sum goal-reservations" data-testid="goal-summary">
+    <div class="g-sum-row">
+      <div class="g-sum-cell"><span class="k">Set aside for goals</span><b class="g-sum-big">${ctx.money(saved)}</b></div>
+      <div class="g-sum-cell"><span class="k">Not set aside yet</span><b>${ctx.money(s.unallocated)}</b><small>cash and bank balances</small></div>
+      <div class="g-sum-cell"><span class="k">Goals</span><b>${open} open${reached ? ` · <span class="gold">${reached} reached</span>` : ''}</b></div>
+    </div>
     ${s.unfunded ? shortfallHTML() : ''}
-    ${s.unpriced.length ? '<p class="allocation-warning" role="status">Some reservations need an exchange rate. Update Rates or release those reservations before allocating more.</p>' : ''}
-    <p class="muted small">Reserving money labels part of your cash and bank balances. It does not create an expense or transfer. Crypto and accounts without exchange rates are excluded. Reached goals keep their reservations until you release them.</p>
-    ${rows.length ? `<details><summary>Manage ${rows.length} reservations</summary>${rows.map((a) => {
-      const goal = (ctx.state.goals || []).find((g) => g.id === a.goalId);
-      const income = a.incomeId && ctx.state.tx.find((t) => t.id === a.incomeId);
-      return `<div class="reservation-row"><span><b>${esc(goal?.name || 'Deleted goal')}</b><small>${esc(a.date)} · ${a.incomeId ? esc(income?.note || (income ? 'Income' : 'Deleted income')) : 'Existing funds'}</small><small>Funded: ${ctx.money(s.effectiveById[a.id] || 0)}</small></span><span class="money">${formatAllocation(a)}</span><button class="btn sm" data-act="goal-release" data-id="${esc(a.id)}">Release</button></div>`;
-    }).join('')}</details>` : '<p class="muted small">No money reserved yet. Allocate existing funds or part of an income to your goals.</p>'}</section>`;
+    ${s.unpriced.length ? '<p class="allocation-warning" role="status">Some reservations need an exchange rate. Update Rates or release those reservations before setting more aside.</p>' : ''}
+    <div class="g-sum-more">
+      ${rows.length ? `<details class="g-manage"><summary>Manage ${rows.length} reservation${rows.length === 1 ? '' : 's'}</summary>${rows.map((a) => {
+        const goal = (ctx.state.goals || []).find((g) => g.id === a.goalId);
+        const income = a.incomeId && ctx.state.tx.find((t) => t.id === a.incomeId);
+        return `<div class="reservation-row"><span><b>${esc(goal?.name || 'Deleted goal')}</b><small>${esc(a.date)} · ${a.incomeId ? esc(income?.note || (income ? 'Income' : 'Deleted income')) : 'Existing funds'}</small><small>Funded: ${ctx.money(s.effectiveById[a.id] || 0)}</small></span><span class="money">${formatAllocation(a)}</span><button class="btn sm" data-act="goal-release" data-id="${esc(a.id)}">Release</button></div>`;
+      }).join('')}</details>` : ''}
+      <details><summary>What does "set aside" mean?</summary><p class="muted small">Setting money aside labels part of your cash and bank balances for a goal. It is not an expense or a transfer: the money stays where it is. Crypto and accounts without exchange rates are left out. Reached goals keep their money until you release it. Goals that follow an account or that you fill by hand show their own balance and are not counted here.</p></details>
+    </div>
+  </section>`;
 }
 
 // Which goals are short and by how much, why, and one fix per goal.
@@ -310,17 +317,17 @@ function shortfallHTML() {
 
 function formatAllocation(a) { return formatMoney(a.amount, a.currency || ctx.state.settings.currency); }
 
-export function openAllocationSheet(incomeId = null, goalId = null) {
+export function openAllocationSheet(incomeId = null, goalId = null, amount = 0) {
   const { state } = ctx;
   const goals = (state.goals || []).filter((g) => !g.doneAt && !g.archived);
   if (!goals.length) { ctx.toast('Create a goal first.'); return; }
   const summary = M.goalAllocationSummary(state);
   const incomes = M.sortTx(state.tx.filter((t) => countsAsIncome(t)));
-  ctx.openSheet(`<h3>Allocate money to goals <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></h3>
-    <form id="goal-allocation-form" novalidate><label class="field"><span>Allocate from</span><select id="allocation-source"><option value="">Existing unallocated funds</option>${incomes.map((t) => `<option value="${esc(t.id)}" ${incomeId === t.id ? 'selected' : ''}>${esc(t.date)} · ${esc(t.note || 'Income')} · ${ctx.money(Math.max(0, M.B(t) - (summary.byIncome[t.id] || 0)))} left</option>`).join('')}</select></label>
-    <p class="muted small">All amounts are in ${esc(state.settings.currency)}. Foreign income uses its recorded exchange rate. Allocating to a balance-tracking goal switches its progress to reserved money; existing balances are not automatically reserved.</p>
+  ctx.openSheet(`<h3>Set money aside for goals <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></h3>
+    <form id="goal-allocation-form" novalidate><label class="field"><span>Take it from</span><select id="allocation-source"><option value="">Money not set aside yet</option>${incomes.map((t) => `<option value="${esc(t.id)}" ${incomeId === t.id ? 'selected' : ''}>${esc(t.date)} · ${esc(t.note || 'Income')} · ${ctx.money(Math.max(0, M.B(t) - (summary.byIncome[t.id] || 0)))} left</option>`).join('')}</select></label>
+    <p class="muted small">All amounts are in ${esc(state.settings.currency)}. Foreign income uses its recorded exchange rate. Setting money aside for a goal that follows an account switches it to count only what you set aside.</p>
     ${goals.map((g) => `<label class="allocation-input"><span><b>${esc(g.emoji || '🎯')} ${esc(g.name)}</b><small>${g.account === 'allocated' ? `${ctx.money(summary.byGoal[g.id] || 0)} reserved` : `Currently tracks ${esc(sourceLabel(g))}`}</small></span><input type="text" inputmode="decimal" data-allocation-goal="${esc(g.id)}" placeholder="0" aria-label="Amount for ${esc(g.name)}"></label>`).join('')}
-    <div id="allocation-totals" class="allocation-totals" aria-live="polite"></div><p id="allocation-error" class="lock-msg" role="alert"></p><div class="btns"><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn primary" id="allocation-save">Reserve money</button></div></form>`, (sheet) => {
+    <div id="allocation-totals" class="allocation-totals" aria-live="polite"></div><p id="allocation-error" class="lock-msg" role="alert"></p><div class="btns"><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn primary" id="allocation-save">Set aside</button></div></form>`, (sheet) => {
       const read = () => [...sheet.querySelectorAll('[data-allocation-goal]')].filter((el) => el.value.trim()).map((el) => ({ goalId: el.dataset.allocationGoal, amount: evalAmount(el.value) }));
       const update = () => {
         const s = M.goalAllocationSummary(ctx.state);
@@ -336,11 +343,13 @@ export function openAllocationSheet(incomeId = null, goalId = null) {
       sheet.addEventListener('input', update); sheet.addEventListener('change', update);
       sheet.querySelector('#goal-allocation-form').addEventListener('submit', (e) => {
         e.preventDefault();
-        try { M.allocateToGoals(ctx.state, read(), { incomeId: sheet.querySelector('#allocation-source').value || null, date: todayISO() }); ctx.commit(); ctx.closeSheet(); ctx.toast('Money reserved for your goals'); }
+        try { M.allocateToGoals(ctx.state, read(), { incomeId: sheet.querySelector('#allocation-source').value || null, date: todayISO() }); ctx.commit(); ctx.closeSheet(); ctx.toast('Set aside for your goals'); }
         catch (err) { sheet.querySelector('#allocation-error').textContent = err.message; }
       });
+      const first = goalId ? [...sheet.querySelectorAll('[data-allocation-goal]')].find((el) => el.dataset.allocationGoal === goalId) : sheet.querySelector('[data-allocation-goal]');
+      if (first && goalId && amount > 0) first.value = centsToPlain(amount); // what this month needs for the goal's date
       update();
-      (goalId ? [...sheet.querySelectorAll('[data-allocation-goal]')].find((el) => el.dataset.allocationGoal === goalId) : sheet.querySelector('[data-allocation-goal]'))?.focus();
+      first?.focus();
     });
 }
 
@@ -373,7 +382,7 @@ export function onClick(act, el) {
     if (d) { d.open = true; d.scrollIntoView?.({ block: 'center' }); }
     return true;
   }
-  if (act === 'goal-allocate') { openAllocationSheet(null, el.dataset.id); return true; }
+  if (act === 'goal-allocate') { openAllocationSheet(null, el.dataset.id, Number(el.dataset.amount) || 0); return true; }
   if (act === 'goal-release') { releaseSheet(el.dataset.id); return true; }
   if (act === 'goal-money') { const g = find(); if (g) moneySheet(g); return true; }
   if (act === 'goal-open') { const g = find(); if (g) goalSheet(g); return true; }

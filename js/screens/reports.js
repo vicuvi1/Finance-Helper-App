@@ -97,7 +97,7 @@ function scope() {
 }
 
 function delta(now, before, { goodWhenUp = true } = {}) {
-  if (!before) return '<span class="delta muted">no data before</span>';
+  if (!before) return '';
   const p = Math.round(((now - before) / Math.abs(before)) * 100);
   if (!p) return '<span class="delta muted">same as before</span>';
   const good = goodWhenUp ? p > 0 : p < 0;
@@ -233,17 +233,13 @@ export function view() {
     ? dailyChart(series.rows.map((x, i) => ({ day: i + 1, iso: x.key, amount: x.expense, future: x.key > today })), (c) => money(c))
     : trendChart(series.rows.map((x) => ({ key: x.key, income: x.income, expense: x.expense })), (c) => money(c));
 
-  const kpi = (k, v, d, cls = '', icon = '') => `<div class="rep-kpi-card ${cls}">
-    <div class="rep-kpi-head"><span class="k">${k}</span>${icon ? `<span class="rep-kpi-icon">${icon}</span>` : ''}</div>
+  const kpi = (k, v, d, cls = '') => `<div class="rep-kpi-card ${cls}">
+    <div class="rep-kpi-head"><span class="k">${k}</span></div>
     <b class="rep-kpi-val ${cls}">${v}</b>
     <div class="rep-kpi-sub">${d || ''}</div>
   </div>`;
 
   const savingsPct = r.savingsRate == null ? null : Math.round(r.savingsRate * 100);
-  const savingsVal = savingsPct == null ? '–' : (savingsPct < 0 ? '0%' : `${savingsPct}%`);
-  const savingsSub = savingsPct != null && savingsPct < 0
-    ? `<span class="delta expense">Deficit: ${money(Math.abs(r.net))}</span>`
-    : `<span class="delta muted">target ${M.savingsJar(state)?.pct ?? 0}%</span>`;
   const savingsClass = savingsPct != null && savingsPct < 0 ? 'deficit' : (savingsPct >= (M.savingsJar(state)?.pct ?? 0) ? 'income' : '');
   const netClass = r.net < 0 ? 'deficit' : (r.net > 0 ? 'income' : '');
 
@@ -277,7 +273,7 @@ export function view() {
 
   ReportSheet.init();
   return `<header class="top"><div><h1>Reports</h1><div class="sub">${esc(r0.label)} · ${r.days} day${r.days === 1 ? '' : 's'} · ${r.count} record${r.count === 1 ? '' : 's'}${filtered ? ' · filtered' : ''}</div></div>
-    <div class="btns rep-head-btns"><button class="btn" data-act="recap-open" data-key="${rs.preset === 'month' ? rs.month || monthKey(today) : addMonths(monthKey(today), -1)}">✨ ${rs.preset === 'month' && (rs.month || monthKey(today)) === monthKey(today) ? 'Recap so far' : 'Month recap'}</button><button class="btn" data-go="review" data-testid="year-open">📅 Year</button><button class="btn" data-act="rep-export">Export to Excel</button><button class="btn primary" data-rep-open data-testid="report-open">📄 Report</button></div></header>
+    <div class="btns rep-head-btns"><button class="btn" data-act="recap-open" data-key="${rs.preset === 'month' ? rs.month || monthKey(today) : addMonths(monthKey(today), -1)}">✨ ${rs.preset === 'month' && (rs.month || monthKey(today)) === monthKey(today) ? 'Recap so far' : 'Month recap'}</button><button class="btn" data-act="rep-export">Export to Excel</button><button class="btn primary" data-rep-open data-testid="report-open">📄 Report</button></div></header>
   <div class="rep-bar">
     <div class="chips">${PRESETS.map((x) => `<button class="chip" data-act="rep-preset" data-preset="${x.id}" aria-pressed="${rs.preset === x.id && !r0.searched}">${x.name}</button>`).join('')}</div>
     ${r0.step && !r0.searched ? `<div class="month-switch"><button class="icon-btn" data-act="rep-step" data-step="-1" aria-label="Previous">‹</button><b>${esc(r0.label)}</b><button class="icon-btn" data-act="rep-step" data-step="1" aria-label="Next">›</button></div>` : ''}
@@ -291,22 +287,36 @@ export function view() {
     ${anyFilter ? '<button type="button" class="btn small" data-act="rep-clear">Clear</button>' : ''}
   </div>
 
-  <section class="rep-kpi-grid rep-kpis">
-    ${kpi('Earned', ctx.countUp(r.income, 'r-in'), delta(r.income, p.income), 'income', '💰')}
-    ${kpi('Spent', ctx.countUp(r.expense, 'r-out'), delta(r.expense, p.expense, { goodWhenUp: false }), 'expense', '💸')}
-    ${kpi(r.net < 0 ? 'Net Deficit' : 'Kept (Net)', ctx.countUp(r.net, 'r-net'), delta(r.net, p.net), netClass, r.net < 0 ? '⚠️' : '🏦')}
-    ${kpi('Saved', savingsVal, savingsSub, savingsClass, '🎯')}
-    ${kpi(r.counted < r.days ? 'Spent / day so far' : 'Spent / day', money(Math.round(r.perDay / 100) * 100), delta(r.perDay, p.perDay, { goodWhenUp: false }), '', '📅')}
-    ${kpi('No-spend days', String(r.noSpendDays), `<span class="delta muted">of ${r.counted}${r.counted < r.days ? ' so far' : ''}</span>`, r.noSpendDays > 0 ? 'income' : '', '✨')}
-    ${r.loansOut || r.loansIn ? kpi('Loans', `${money(r.loansOut)} out`, `<span class="delta muted">${money(r.loansIn)} back in</span>`, '', '🤝') : ''}
-  </section>
+  ${summaryCard(r, savingsPct, money, kpi, netClass, savingsClass, state)}
 
-  ${Spending.spendingCard({ key: 'reports', title: 'Where my money goes', range: { from: r0.from, to: r0.to, label: r0.label, prev: { ...M.previousRange(r0.from, r0.to), word: 'the period before' } }, list: fs.tx })}
+  ${tipsCard(tips)}
 
   ${whereItWent(state, fs, r, r0)}
 
   <div class="rep-row-visuals">
-    <section class="card rep-sankey-card">
+      <section class="card rep-big-card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+          <h2 style="margin:0;">Biggest expenses${esc(bigWhere)}</h2>
+          <span class="sub muted">Top 10</span>
+        </div>
+        ${biggest.length ? (() => {
+          const row = (t, idx) => `<div class="rep-top-tx"><span class="rep-tx-rank">#${idx + 1}</span><div class="rep-tx-main">${ctx.txRow(t, { showDate: true })}</div></div>`;
+          const more = biggest.slice(5);
+          return `<div class="rep-top-list">${biggest.slice(0, 5).map(row).join('')}</div>${more.length ? `<details class="rep-tips-more"><summary>${more.length} more</summary><div class="rep-top-list">${more.map((t, i) => row(t, i + 5)).join('')}</div></details>` : ''}`;
+        })() : '<p class="muted" style="margin:0">None in this period.</p>'}
+      </section>
+
+    <section class="card rep-activity-card">
+      <div>
+        <h2 style="margin:0 0 4px 0;">${series.unit === 'day' ? 'Spending per day' : 'Earned and spent per month'}</h2>
+        <span class="sub muted">${series.unit === 'day' ? 'Daily expenses timeline' : 'Monthly trend comparison'}</span>
+      </div>
+      <div style="margin: 14px 0;">${chart}</div>
+      ${series.unit === 'month' ? '<div class="legend"><span><i style="background:var(--income)"></i>Earned</span><span><i style="background:var(--expense)"></i>Spent</span></div>' : ''}
+    </section>
+  </div>
+
+  <section class="card rep-sankey-card">
       <div class="rep-card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
         <div>
           <h2 style="margin:0;">Cash flow flowchart</h2>
@@ -323,15 +333,6 @@ export function view() {
       </div>
     </section>
 
-    <section class="card rep-activity-card">
-      <div>
-        <h2 style="margin:0 0 4px 0;">${series.unit === 'day' ? 'Spending per day' : 'Earned and spent per month'}</h2>
-        <span class="sub muted">${series.unit === 'day' ? 'Daily expenses timeline' : 'Monthly trend comparison'}</span>
-      </div>
-      <div style="margin: 14px 0;">${chart}</div>
-      ${series.unit === 'month' ? '<div class="legend"><span><i style="background:var(--income)"></i>Earned</span><span><i style="background:var(--expense)"></i>Spent</span></div>' : ''}
-    </section>
-  </div>
 
   ${habitsCard(fs, r0)}
 
@@ -366,7 +367,6 @@ export function view() {
             <td class="num font-num muted">${x.count}</td>
           </tr>`))}
         </section>
-      </div>
 
       ${r.byPerson.length ? `<section class="card">
         <h2 style="margin:0 0 12px 0;">With people</h2>
@@ -389,29 +389,10 @@ export function view() {
           <td class="num expense font-num">${formatMoney(x.expense, '')}</td>
         </tr>`))}
       </section>` : ''}
+      </div>
     </div>
 
     <div class="rep-col-right">
-      <section class="card">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-          <h2 style="margin:0;">Biggest expenses${esc(bigWhere)}</h2>
-          <span class="sub muted">Top outflows</span>
-        </div>
-        ${biggest.length ? `<div class="rep-top-list">${biggest.map((t, idx) => `
-          <div class="rep-top-tx">
-            <span class="rep-tx-rank">#${idx + 1}</span>
-            <div class="rep-tx-main">${ctx.txRow(t, { showDate: true })}</div>
-          </div>`).join('')}</div>` : '<p class="muted" style="margin:0">None in this period.</p>'}
-      </section>
-
-      ${tips.length ? `<section class="card">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-          <h2 style="margin:0;">What your money says</h2>
-          <span class="sub muted">Smart insights</span>
-        </div>
-        <div class="rep-tips-list">${tips.map(ctx.tipCard).join('')}</div>
-      </section>` : ''}
-
       ${year ? `<section class="card">
         <h2 style="margin:0 0 12px 0;">Month by month · ${esc(r0.from.slice(0, 4))}</h2>
         ${table(['Month', 'Earned', 'Spent', 'Kept', '%'], year.rows.map((x) => `<tr class="${x.income || x.expense ? '' : 'dim'}">
@@ -555,6 +536,45 @@ export function onKey(e) {
     return true;
   }
   return false;
+}
+
+// The top of the page: one sentence, then Earned / Spent / Kept / a day.
+function summaryCard(r, savingsPct, money, kpi, netClass, savingsClass, state) {
+  const plan = M.savingsJar(state)?.pct ?? 0;
+  const p = r.prev;
+  let line;
+  if (!r.income && !r.expense) line = 'Nothing recorded in this period yet.';
+  else if (r.net < 0) line = `You spent <b class="expense">${money(-r.net)}</b> more than came in.`;
+  else if (!r.income) line = `You spent <b>${money(r.expense)}</b>, with no income recorded yet.`;
+  else line = `You kept <b class="income">${money(r.net)}</b>: ${savingsPct}% of what came in${plan ? ` (your plan is ${plan}%)` : ''}.`;
+  const keptSub = r.net < 0
+    ? `<span class="delta expense">Deficit: ${money(Math.abs(r.net))}</span>`
+    : savingsPct == null ? delta(r.net, p.net) : `<span class="delta ${savingsClass === 'income' ? 'income' : 'muted'}">${savingsPct}% of income${plan ? ` · plan ${plan}%` : ''}</span>`;
+  const extra = [
+    r.counted ? `${r.noSpendDays} no-spend day${r.noSpendDays === 1 ? '' : 's'} of ${r.counted}${r.counted < r.days ? ' so far' : ''}` : '',
+    r.loansOut || r.loansIn ? `Lent ${money(r.loansOut)} · ${money(r.loansIn)} back` : '',
+  ].filter(Boolean);
+  return `<section class="card rep-sum" data-testid="rep-summary">
+    <p class="rep-sum-line">${line}</p>
+    <div class="rep-kpi-grid rep-kpis">
+      ${kpi('Earned', ctx.countUp(r.income, 'r-in'), delta(r.income, p.income), 'income')}
+      ${kpi('Spent', ctx.countUp(r.expense, 'r-out'), delta(r.expense, p.expense, { goodWhenUp: false }), 'expense')}
+      ${kpi(r.net < 0 ? 'Spent more than earned' : 'Kept', ctx.countUp(r.net, 'r-net'), keptSub, netClass)}
+      ${kpi(r.counted < r.days ? 'A day so far' : 'A day', money(Math.round(r.perDay / 100) * 100), delta(r.perDay, p.perDay, { goodWhenUp: false }))}
+    </div>
+    ${extra.length ? `<p class="rep-sum-foot muted small">${extra.join(' · ')}</p>` : ''}
+  </section>`;
+}
+
+// "What your money says" (model.js insights): the 3 most important, the rest folded away.
+function tipsCard(tips) {
+  if (!tips.length) return '';
+  const rest = tips.slice(3);
+  return `<section class="card rep-tips" data-testid="rep-tips">
+    <h2 style="margin:0 0 12px">What your money says</h2>
+    <div class="rep-tips-list">${tips.slice(0, 3).map(ctx.tipCard).join('')}</div>
+    ${rest.length ? `<details class="rep-tips-more"><summary>${rest.length} more</summary><div class="rep-tips-list">${rest.map(ctx.tipCard).join('')}</div></details>` : ''}
+  </section>`;
 }
 
 // Your spending habits: weekdays and time of day (js/habits.js).

@@ -47,7 +47,7 @@ test('allocate income across goals, block excess, release, undo, and persist at 
     await page.waitForTimeout(300);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     await page.screenshot({ path: join(ROOT, `goal-allocation-goals-${width}.png`), fullPage: false });
-    await page.locator('.goal-reservations summary').click();
+    await page.locator('.goal-reservations .g-manage summary').click();
     await page.locator('[data-act="goal-release"]').first().click();
     await page.fill('#release-allocation-amount', '200');
     await page.click('#release-allocation-form button[type="submit"]');
@@ -84,7 +84,7 @@ test('new income and edited income both offer goal allocation; shortages can be 
     globalThis.__fhStore.setItem('finance-helper.state', JSON.stringify(s)); await globalThis.__fhStore.flush?.(); location.hash = 'goals';
   }, id);
   await page.reload(); await page.waitForSelector('.allocation-warning');
-  await page.locator('.goal-reservations summary').click(); await page.locator('[data-act="goal-release"]').click();
+  await page.locator('.goal-reservations .g-manage summary').click(); await page.locator('[data-act="goal-release"]').click();
   await page.click('#release-allocation-form button[type="submit"]');
   await page.waitForFunction(() => JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).goalAllocations.length === 0);
   assert.deepEqual(errors, []); await context.close();
