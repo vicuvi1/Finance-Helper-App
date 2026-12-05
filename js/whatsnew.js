@@ -6,6 +6,9 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.163.1', items: [
+    'The AI coach always answers in words now. It could stop after drawing a card or reply buttons and show "(no answer)"; now the app asks it again for the actual answer and its opinion.',
+  ] },
   { v: '1.163.0', items: [
     'Coach fixes: accepting "Forget this" works, a long chat keeps working after you reopen the app, an empty answer is no longer asked (and paid for) twice, and undoing one of today\'s changes no longer removes later ones.',
     'Coach: while it is answering, the chat stays open so the answer never lands in another chat. With encryption on, chats and undo copies are no longer left on the device in plain text. Telegram /ask never pays for the same message twice.',

@@ -611,3 +611,26 @@ test('a "forget this" proposal can be accepted (its id is a note, not a record)'
   // A record that is gone still stops a record proposal.
   assert.throws(() => AI.applyProposal(s, { name: 'propose_delete_record', id: 'nope' }), /record is gone/);
 });
+
+test('a turn that ends with only a card and buttons is asked once more for the words', async () => {
+  const U = { input_tokens: 10, output_tokens: 5 };
+  const replies = [
+    { stop_reason: 'tool_use', usage: U, content: [{ type: 'tool_use', id: 't1', name: 'show_card', input: { kind: 'trend', months: 12 } }, { type: 'tool_use', id: 't2', name: 'suggest_replies', input: { replies: ['More'] } }] },
+    { stop_reason: 'end_turn', usage: U, content: [] },
+    { stop_reason: 'end_turn', usage: U, content: [{ type: 'text', text: '**Yes, you earn well.**' }] },
+  ];
+  const sent = [];
+  const r = await AI.runTurn({ state: sample(), today: TODAY, provider: 'claude', model: 'claude-opus-5-5', text: 'am I earning well?', send: async (b) => { sent.push(structuredClone(b)); return replies.shift(); } });
+  assert.equal(r.text, '**Yes, you earn well.**');
+  assert.equal(r.cards.length, 1);
+  assert.deepEqual(r.replies, ['More']);
+  const last = sent[2].messages.at(-1);
+  assert.equal(last.role, 'user');
+  assert.ok(last.content.some((b) => b.type === 'tool_result') && last.content.at(-1).text === AI.NUDGE, 'the nudge follows the tool results');
+  assert.ok(!sent[2].messages.some((m) => m.role === 'assistant' && !m.content.length), 'the empty answer is not sent back');
+  // Asked once only: a second silence ends the turn.
+  const quiet = [{ stop_reason: 'end_turn', usage: U, content: [] }, { stop_reason: 'end_turn', usage: U, content: [] }];
+  const r2 = await AI.runTurn({ state: sample(), today: TODAY, provider: 'claude', model: 'm', text: 'hi', send: async () => quiet.shift() });
+  assert.equal(r2.text, '');
+  assert.equal(quiet.length, 0);
+});

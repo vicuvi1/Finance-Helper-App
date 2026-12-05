@@ -224,7 +224,8 @@ How you answer (the app shows your words in a chat):
 - A photo of a receipt or a bill: read the shop, the date and the total (and the lines when they belong to different categories), then call propose_add_record once per category (amounts as printed, the receipt's date, the shop as the note). Say what you could not read.
 - "Can I afford X?": show_card kind "afford" with the price. "What if I spent less on…": show_card kind "whatif". Money just came in (a salary): show_card kind "payday", then propose_move_money for the savings part.
 - Don't write tables of numbers in text: call show_card and the app draws them from the records (tiles, bars, a trend line, a list of records). Mention only the 1-3 numbers that matter in your words.
-- End EVERY reply with suggest_replies: 2-4 short things they may tap next ("Tell me more", "Make it a plan", "Show the records"). When you ask them a question, the replies ARE the likely answers ("Yes, real income", "No, a transfer").
+- ALWAYS answer in words. Cards, buttons and proposals go WITH your words, never instead of them: the owner asked a question and wants your answer and your opinion, not just a chart. Write the words first, in the same turn as the tools.
+- End every reply with suggest_replies: 2-4 short things they may tap next ("Tell me more", "Make it a plan", "Show the records"). When you ask them a question, the replies ARE the likely answers ("Yes, real income", "No, a transfer").
 - Markdown is fine: **bold**, short lists, nested lists with two spaces, ### small headings.
 - When they tell you a lasting fact or preference (what a category means, a goal, "keep the AI subscriptions"), call propose_remember so you don't ask again. Don't ask what the memory below already answers.
 - When they answer a question about a record, propose the fix right away (edit, recategorize, delete).
@@ -829,6 +830,15 @@ export function toolResults(provider, results) {
 
 /** The model's turn as plain words, in each provider's shape. */
 const wordsMessage = (provider, text) => (provider === 'gemini' ? { role: 'model', parts: [{ text }] } : openaiLike(provider) ? { role: 'assistant', content: text } : { role: 'assistant', content: [{ type: 'text', text }] });
+/** Sent when the AI stopped without writing anything: the owner would see only a card. */
+export const NUDGE = '(The app: you have not written an answer yet; I see nothing but cards and buttons. Answer my question now in words, the most important thing first. Call suggest_replies again if you like.)';
+/** Adds the app's words to the owner's side of the conversation (after tool results if they are last). */
+function addWords(provider, h, text) {
+  const last = h.at(-1);
+  if (openaiLike(provider) || !last || last.role !== 'user') { h.push(provider === 'gemini' ? { role: 'user', parts: [{ text }] } : { role: 'user', content: openaiLike(provider) ? text : [{ type: 'text', text }] }); return; }
+  if (provider === 'gemini') h[h.length - 1] = { ...last, parts: [...(last.parts || []), { text }] };
+  else h[h.length - 1] = { ...last, content: [...(typeof last.content === 'string' ? [{ type: 'text', text: last.content }] : last.content || []), { type: 'text', text }] };
+}
 /** An answer with no words and no tool call: every service refuses it inside a conversation. */
 function emptyAnswer(provider, m) {
   if (!m) return false;
@@ -859,6 +869,7 @@ export async function runTurn({ state, today, provider, model, effort, history =
   let replies = [];
   const sources = [context];
   let stop = 'end';
+  let nudged = false;
   for (let step = 0; step < maxSteps; step++) {
     // A streaming `send` reports the words as they come (onText); the full answer comes back as usual.
     const onText = (t) => { if (t) tell({ type: 'text', text: [...said, t].join('\n\n') }); };
@@ -873,6 +884,13 @@ export async function runTurn({ state, today, provider, model, effort, history =
     h.push(r.message);
     if (r.text) { said.push(r.text); tell({ type: 'text', text: said.join('\n\n') }); }
     stop = r.stop;
+    // Finished with cards or buttons but not a word to the owner: ask once more for the answer itself.
+    if (r.stop === 'end' && !said.length && !nudged && step < maxSteps - 1) {
+      nudged = true;
+      if (emptyAnswer(provider, h.at(-1))) h.pop();
+      addWords(provider, h, NUDGE);
+      continue;
+    }
     if (r.stop !== 'tool') break;
     const results = r.calls.map((c) => {
       const def = TOOL[c.name];
@@ -894,7 +912,7 @@ export async function runTurn({ state, today, provider, model, effort, history =
           cards.push(card);
           // The card's numbers count as said by the app, so the check below knows them.
           try { sources.push(JSON.stringify(cardData(state, card, today))); } catch { /* drawn later anyway */ }
-          return { id: c.id, name: c.name, output: { shown: true, note: 'The card is under your message; don\'t repeat its numbers.' } };
+          return { id: c.id, name: c.name, output: { shown: true, note: 'The card is under your message. Don\'t repeat all its numbers, but do say in your words what it means for the owner.' } };
         }
         if (def.kind === 'ask') {
           const t = state.tx.find((x) => x.id === c.input?.id);

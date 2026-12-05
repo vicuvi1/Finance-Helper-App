@@ -370,7 +370,7 @@ async function ask(text, label = '', opt = {}) {
     const turn = C.messages.length;
     const at = Date.now();
     if (C.live.text) typed.add(String(at)); // already written out live: no second typing
-    C.messages.push({ who: 'coach', text: r.text || '(no answer)', used, cards: r.cards, replies: r.replies, unchecked: r.unchecked, steps: C.live.steps, fresh: true, at, mood: moodNow(r) });
+    C.messages.push({ who: 'coach', text: r.text || (r.cards?.length ? 'Here it is in a card.' : 'The coach didn\'t write an answer this time. Ask again, or try a bigger model.'), used, cards: r.cards, replies: r.replies, unchecked: r.unchecked, steps: C.live.steps, fresh: true, at, mood: moodNow(r) });
     for (const x of r.proposals) x.turn = turn;
     AI.recordSpend(ctx.state.meta, today().slice(0, 7), r.model, r.cost);
     C.cost = (C.cost || 0) + (r.cost || 0);
