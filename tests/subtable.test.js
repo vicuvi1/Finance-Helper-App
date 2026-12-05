@@ -101,3 +101,32 @@ test('"Next payment" on a rule set to a day of the month moves to the day you pi
   assert.equal(subscriptionTable(s, TODAY).rows[0].next, '2026-12-20', 'not the 5th of January');
   assert.equal(subscriptionTable(s, '2027-01-25').rows[0].next, '2026-12-20', 'late until it is logged');
 });
+
+test('calendar: each payment on its day, paid ones marked, paused left out, total in MDL', async () => {
+  const { subscriptionCalendar } = await import('../js/subtable.js');
+  const s = base();
+  const acc = s.settings.accounts[0].id;
+  addSubscription(s, { name: 'Made-up AI', amount: 2000, currency: 'USD', next: '2026-11-22', account: acc }, { id: 'r1', today: TODAY });
+  addSubscription(s, { name: 'Made-up Week', amount: 1000, currency: 'MDL', every: 'week', next: '2026-11-02', account: acc }, { id: 'r2', today: TODAY });
+  addSubscription(s, { name: 'Made-up Paused', amount: 999, next: '2026-11-05', account: acc }, { id: 'r3', today: TODAY });
+  editSubscription(s, 'r3', 'paused', true);
+  s.tx.push(makeTx(s.recurring[1], '2026-11-02', { id: 'rec-r2-2026-11-02' }));
+  const c = subscriptionCalendar(s, '2026-11');
+  assert.deepEqual(Object.keys(c.days).sort(), ['2026-11-02', '2026-11-09', '2026-11-16', '2026-11-22', '2026-11-23', '2026-11-30']);
+  assert.equal(c.days['2026-11-22'][0].base, 36000);
+  assert.equal(c.days['2026-11-02'][0].paid, true);
+  assert.equal(c.days['2026-11-09'][0].paid, false);
+  assert.equal(c.count, 6);
+  assert.equal(c.total, 36000 + 5 * 1000);
+});
+
+test('logo: pick one, take it away; a bad value changes nothing', () => {
+  const s = base();
+  addSubscription(s, { name: 'Made-up Video', amount: 15000, next: '2026-12-01', logo: 'si:netflix' }, { id: 'r1', today: TODAY });
+  assert.equal(s.recurring[0].logo, 'si:netflix');
+  assert.equal(editSubscription(s, 'r1', 'logo', 'si:spotify'), true);
+  assert.equal(s.recurring[0].logo, 'si:spotify');
+  assert.equal(editSubscription(s, 'r1', 'logo', 'javascript:x'), false);
+  assert.equal(editSubscription(s, 'r1', 'logo', ''), true);
+  assert.equal('logo' in s.recurring[0], false);
+});

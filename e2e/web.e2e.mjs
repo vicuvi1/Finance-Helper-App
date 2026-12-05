@@ -92,6 +92,8 @@ test('subscriptions table: add one in USD, edit it, pick a type; Quick add keeps
   const { page, errors, context } = await openPage(browser, server.url);
   await page.goto(`${server.url}#plan`);
   await page.waitForSelector('[data-testid="sub-table"]');
+  await page.click('[data-testid="sub-view-table"]');
+  await page.waitForSelector('[data-st-new="name"]');
   await page.fill('[data-st-new="name"]', 'Made-up AI');
   await page.fill('[data-st-new="amount"]', '20');
   await page.selectOption('[data-st-new="currency"]', 'USD');
@@ -406,10 +408,41 @@ test('Offline: a small pill says so, and goes when the internet is back', async 
   await context.close();
 });
 
+test('subscriptions: add one from the sheet, it gets its logo, shows on the calendar, edit it', async () => {
+  const { page, errors, context } = await openPage(browser, server.url);
+  await page.goto(`${server.url}#plan`);
+  await page.waitForSelector('[data-testid="sub-table"]');
+  await page.click('[data-testid="sub-view-cards"]');
+  await page.click('[data-testid="sub-new-btn"]');
+  await page.waitForSelector('[data-testid="sub-sheet"]');
+  await page.fill('[data-testid="sub-sheet-name"]', 'Netflix made-up plan');
+  await page.fill('[data-testid="sub-sheet-amount"]', '199');
+  await page.click('[data-testid="sub-sheet-save"]');
+  await page.waitForSelector('[data-testid="sub-card"]');
+  // The logo was found from the name.
+  assert.equal(await page.getAttribute('[data-testid="sub-card"] .sublogo', 'aria-label'), 'Netflix');
+  // The calendar shows it this month (its first payment is today).
+  await page.click('[data-testid="sub-view-calendar"]');
+  await page.waitForSelector('[data-testid="sub-cal"] .sbc-day.has .sublogo');
+  // Edit: pick another logo and a new price.
+  await page.click('[data-testid="sub-cal"] .sbc-row');
+  await page.waitForSelector('[data-testid="sub-sheet"]');
+  await page.click('#sbp-toggle');
+  await page.fill('#sbp-q', 'spotify');
+  await page.click('.sbp-brand[data-brand="spotify"]');
+  await page.fill('[data-testid="sub-sheet-amount"]', '250');
+  await page.click('[data-testid="sub-sheet-save"]');
+  await page.waitForFunction(() => { const r = JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).recurring.find((x) => x.note === 'Netflix made-up plan'); return r && r.amount === 25000 && r.logo === 'si:spotify'; });
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('Is it worth it?: + counts a use and shows the cost per use', async () => {
   const { page, errors, context } = await openPage(browser, server.url);
   await page.goto(`${server.url}#plan`);
   await page.waitForSelector('[data-testid="sub-table"]');
+  await page.click('[data-testid="sub-view-table"]');
+  await page.waitForSelector('[data-st-new="name"]');
   await page.fill('[data-st-new="name"]', 'Made-up Gym');
   await page.fill('[data-st-new="amount"]', '600');
   await page.click('[data-testid="sub-add"]');

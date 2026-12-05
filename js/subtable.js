@@ -7,8 +7,9 @@
 // The next payment is the rule's next due date. Pure and tested
 // (tests/subtable.test.js); js/screens/subtable.js draws it.
 
-import { addDays, daysBetween } from './dates.js';
-import { dueItems, perMonth, occurrences } from './recurring.js';
+import { addDays, daysBetween, daysInMonth } from './dates.js';
+import { dueItems, perMonth, occurrences, recId } from './recurring.js';
+import { validLogo } from './sublogos.js';
 import { convert } from './fx.js';
 import { parentKeyOf, subsOf } from './cattree.js';
 import { accountBalances } from './model.js';
@@ -78,6 +79,32 @@ export function subscriptionTable(state, today) {
   return { rows, month, year: month * 12, missingRate, count: live.length };
 }
 
+/**
+ * One month of payments for the calendar: { key, days: { 'YYYY-MM-DD': [item] }, total, count }.
+ * item = { id, rule, date, amount, currency, base (main currency, null without a rate), paid }.
+ * paid: logged (its record exists) or marked done. Paused subscriptions are left out.
+ */
+export function subscriptionCalendar(state, key) {
+  const from = `${key}-01`;
+  const to = `${key}-${String(daysInMonth(key)).padStart(2, '0')}`;
+  const have = new Set((state.tx || []).map((t) => t.id));
+  const days = {};
+  let total = 0;
+  let count = 0;
+  for (const r of state.recurring || []) {
+    if (!isSubscription(state, r) || r.paused) continue;
+    for (const date of occurrences(r, from, to)) {
+      const base = inBase(state, r.amount, r.currency);
+      const paid = have.has(recId(r, date)) || (!!r.lastDone && date <= r.lastDone);
+      (days[date] ||= []).push({ id: r.id, rule: r, date, amount: r.amount, currency: r.currency, base, paid });
+      total += base || 0;
+      count++;
+    }
+  }
+  for (const list of Object.values(days)) list.sort((a, b) => (b.base || 0) - (a.base || 0));
+  return { key, days, total, count };
+}
+
 /** Adds a subscription. Returns the new rule. */
 export function addSubscription(state, f, { id, now = Date.now(), today }) {
   const cat = f.category || subsCategory(state)?.id || 'other';
@@ -90,6 +117,7 @@ export function addSubscription(state, f, { id, now = Date.now(), today }) {
     account: f.account || state.settings.accounts.find((a) => !a.archived)?.id || '',
     category: cat,
     ...(f.sub ? { sub: f.sub } : {}),
+    ...(f.logo && validLogo(f.logo) ? { logo: f.logo } : {}),
     every: EVERY.some((e) => e.id === f.every) ? f.every : 'month',
     start: next,
     lastDone: addDays(next, -1),
@@ -114,6 +142,7 @@ export function editSubscription(state, id, field, value, { now = Date.now() } =
   else if (field === 'sub') { if (value) r.sub = value; else delete r.sub; }
   else if (field === 'remind') { const v = Number(value); if (REMIND.includes(v)) r.remind = v; }
   else if (field === 'paused') r.paused = !!value;
+  else if (field === 'logo') { if (!value) delete r.logo; else if (validLogo(value)) r.logo = value; else return false; }
   else return false;
   r.subscription = true;
   if (JSON.stringify(r) === before) return false;

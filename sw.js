@@ -43,6 +43,8 @@ const SHELL = [
   './js/monthreview.js',
   './js/subslist.js',
   './js/subtable.js',
+  './js/sublogos.js',
+  './js/sublogos-data.js',
   './js/datahealth.js',
   './js/smartwarn.js',
   './js/report.js',
