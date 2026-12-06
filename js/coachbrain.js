@@ -462,6 +462,12 @@ export function retryNote(text, tools = []) {
   return `(The app: you said "${clip(claims[0], 140)}". You do have it: the Financial brief in your instructions has Safe to spend, the next income date, bills, the forecast's lowest point, income sources with their usual days, goals and the known gaps${read.length ? `, and you can call these read tools: ${read.join(', ')}` : ''}. Answer my question again using them. If something is truly not recorded in the app, say exactly what is missing and how I can add it, or propose it.)`;
 }
 
+/** Whether an answer recommends something (advice words or a sentence that starts with an action). */
+export function hasAdvice(text) {
+  const low = String(text || '').toLowerCase().replace(/[’`]/g, '\'');
+  return ADVICE.test(low) || ACTION.test(low);
+}
+
 /** Reply buttons with "What should I do now?" added when the answer gave no recommendation. */
 export function withAdviceReply(text, replies = []) {
   const list = Array.isArray(replies) ? replies : [];

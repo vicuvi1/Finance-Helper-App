@@ -26,7 +26,8 @@ import { ROLES, roleOf, ownRole, setRoles } from './layers.js';
 import { spendingIds } from './forecast.js';
 import { newInvoice, invoiceStatus, invoiceTotal } from './invoices.js';
 import { daysInMonth } from './dates.js';
-import { withBrief, withPlaybook, retryNote } from './coachbrain.js';
+import { withBrief, withPlaybook, retryNote, knownGaps, ownWords } from './coachbrain.js';
+import { routeModel, verifyNote, wantsReview, reviewBody, readReview, confidenceCap, capLine, clampConfidence, noteMeta, notesByType, noteType } from './coachrun.js';
 
 // The models you can pick, with what each is good at for money work and its price per
 // million tokens in US dollars (input / output / cache read / cache write). Claude prices
@@ -260,11 +261,14 @@ ${appMapText()}`;
 
 /** What the coach remembers and the plans it follows (both synced, owner-confirmed). */
 export function memoryContext(state, today) {
-  const notes = coachNotes(state);
+  // Grouped by type (js/coachrun.js); a temporary note past its day is left out.
+  const g = notesByType(coachNotes(state), today);
   const plans = coachPlans(state).filter((p) => !p.doneAt);
-  if (!notes.length && !plans.length) return '';
+  const line = (x) => `- [${x.id}] ${x.text}${x.until ? ` (until ${x.until})` : ''}`;
+  const groups = [['Facts', g.fact], ['Preferences (how they like things)', g.preference], ['For now only (temporary, gone after the day shown)', g.temporary]].filter(([, xs]) => xs.length);
+  if (!groups.length && !plans.length) return '';
   let out = '';
-  if (notes.length) out += `What you remember about the owner (they confirmed each one):\n${notes.map((x) => `- [${x.id}] ${x.text}`).join('\n')}\n`;
+  if (groups.length) out += `What you remember about the owner (they confirmed each one):\n${groups.map(([h, xs]) => `${h}:\n${xs.map(line).join('\n')}`).join('\n')}\n`;
   if (plans.length) {
     out += `${out ? '\n' : ''}Their plans (follow up on due steps):\n${plans.map((p) => `- ${p.title}:\n${p.steps.map((st) => `  - [${st.done ? 'x' : st.due && st.due < today ? 'LATE' : ' '}] ${st.text}${st.due ? ` (due ${st.due})` : ''}`).join('\n')}`).join('\n')}\n`;
   }
@@ -396,8 +400,8 @@ export const TOOLS = [
     schema: obj({ names: { type: 'array', items: { type: 'string' }, description: 'The spellings to replace' }, to: str('The one spelling to keep'), reason: REASON }, ['names', 'to', 'reason']) },
   { name: 'propose_move_money', kind: 'propose', description: 'Propose a transfer between two of their accounts in the same currency (e.g. move savings out of the spending card).',
     schema: obj({ from: str('Account name money leaves'), to: str('Account name money goes to'), amount: num('Amount'), date: str('YYYY-MM-DD'), note: str('Short note, optional'), reason: REASON }, ['from', 'to', 'amount', 'date', 'reason']) },
-  { name: 'propose_remember', kind: 'propose', description: 'Propose remembering one lasting fact or preference about the owner, so you never ask again. One short sentence.',
-    schema: obj({ note: str('The fact, e.g. "Work fees are business costs, paid back by clients"'), reason: REASON }, ['note', 'reason']) },
+  { name: 'propose_remember', kind: 'propose', description: 'Propose remembering one fact or preference about the owner, so you never ask again. One short sentence. Something true only for a while ("on holiday until the 20th") is temporary with an until day.',
+    schema: obj({ note: str('The fact, e.g. "Work fees are business costs, paid back by clients"'), type: str('fact (default), preference (how they like things) or temporary', { enum: ['fact', 'preference', 'temporary'] }), until: str('YYYY-MM-DD, the last day a temporary note counts (optional)'), reason: REASON }, ['note', 'reason']) },
   { name: 'propose_forget', kind: 'propose', description: 'Propose forgetting a remembered fact that is wrong or out of date (its [id] from the memory list).',
     schema: obj({ id: str('The note id'), reason: REASON }, ['id', 'reason']) },
   { name: 'propose_plan', kind: 'propose', description: 'Propose a plan with 2-8 concrete steps, each with an optional due day. The app keeps it, shows checkboxes and you follow up on due steps.',
@@ -926,7 +930,10 @@ export function checkProposal(state, name, input = {}, { rateOf = () => 1, today
     const note = clip(input.note, 200);
     if (!note) return fail('note is empty');
     if (coachNotes(state).some((x) => fold(x.text) === fold(note))) return fail('already remembered');
-    return { ok: true, title: 'Remember this', lines: [note], proposal: { name, reason, note } };
+    const meta = noteMeta(input, today || '');
+    if (!meta.ok) return fail(meta.error);
+    const kind = meta.type === 'temporary' ? `For now, until ${meta.until}` : meta.type === 'preference' ? 'A preference' : '';
+    return { ok: true, title: 'Remember this', lines: [note, ...(kind ? [kind] : [])], proposal: { name, reason, note, ...(meta.type !== 'fact' ? { type: meta.type } : {}), ...(meta.until ? { until: meta.until } : {}) } };
   }
   if (name === 'propose_forget') {
     const x = coachNotes(state).find((y) => y.id === input.id);
@@ -1065,7 +1072,7 @@ export function applyProposal(state, p, now = Date.now()) {
     }
     case 'propose_remember': {
       const list = Array.isArray(state.settings.coachNotes) ? state.settings.coachNotes : (state.settings.coachNotes = []);
-      list.push({ id: `n${now.toString(36)}${(seq++).toString(36)}`, text: p.note, at: now, updatedAt: now });
+      list.push({ id: `n${now.toString(36)}${(seq++).toString(36)}`, text: p.note, at: now, updatedAt: now, ...(noteType(p) !== 'fact' ? { type: p.type } : {}), ...(p.until ? { until: p.until } : {}) });
       state.settings.updatedAt = now;
       return { text: 'Remembered' };
     }
@@ -1181,19 +1188,29 @@ export function forgetNote(state, id, now = Date.now()) {
   gone(state, id, now);
   state.settings.updatedAt = now;
 }
-export function editNote(state, id, text, now = Date.now()) {
+/** `opts` may change the type too: { type, until, today } (js/coachrun.js noteMeta). */
+export function editNote(state, id, text, now = Date.now(), opts = null) {
   const x = coachNotes(state).find((y) => y.id === id);
   const t = clip(text, 200);
   if (!x || !t) return false;
+  if (opts) {
+    const meta = noteMeta(opts, opts.today || '');
+    if (!meta.ok) return false;
+    if (meta.type === 'fact') delete x.type; else x.type = meta.type;
+    if (meta.until) x.until = meta.until; else delete x.until;
+  }
   x.text = t;
   x.updatedAt = now;
   state.settings.updatedAt = now;
   return true;
 }
-export function addNote(state, text, now = Date.now()) {
+/** `opts`: { type: 'fact' | 'preference' | 'temporary', until: 'YYYY-MM-DD', today } (js/coachrun.js noteMeta). */
+export function addNote(state, text, now = Date.now(), opts = {}) {
   const t = clip(text, 200);
   if (!t) return false;
-  (Array.isArray(state.settings.coachNotes) ? state.settings.coachNotes : (state.settings.coachNotes = [])).push({ id: `n${now.toString(36)}${(seq++).toString(36)}`, text: t, at: now, updatedAt: now });
+  const meta = noteMeta(opts, opts.today || '');
+  if (!meta.ok) return false;
+  (Array.isArray(state.settings.coachNotes) ? state.settings.coachNotes : (state.settings.coachNotes = [])).push({ id: `n${now.toString(36)}${(seq++).toString(36)}`, text: t, at: now, updatedAt: now, ...(meta.type !== 'fact' ? { type: meta.type } : {}), ...(meta.until ? { until: meta.until } : {}) });
   state.settings.updatedAt = now;
   return true;
 }
@@ -1544,20 +1561,46 @@ function emptyAnswer(provider, m) {
 }
 
 /**
- * One question to the coach, with the tool loop. `send(body)` returns the provider's JSON
- * (or throws). Nothing in `state` changes here: proposals and questions come back for the
- * screen to show. Returns { history, text, proposals, questions, stop }.
+ * One question to the coach, with the tool loop. `send(body, { onText, model })` returns the
+ * provider's JSON (or throws); `model` is the model this request is for (it can change once when
+ * the turn escalates, and the second opinion names its own). Nothing in `state` changes here:
+ * proposals and questions come back for the screen to show.
+ *
+ * Optional hooks (js/coachrun.js):
+ *  - model 'auto': routeModel picks it (no AI); `route` may pass a routeModel result instead.
+ *  - escalate: a bigger model id to switch to once (default: route.up when routed) when the answer
+ *    still says "I can't see" after the retry, or proposals fail the self-check twice.
+ *  - verify(item) → { ok, problem } (sync or async): checks each proposal before the owner sees it
+ *    (the screen wires coachimpact.js impactOf through coachrun.makeVerify). A failing one goes back
+ *    to the model once ("Fix it or explain"); item.check and r.checks record it, r.checked = true.
+ *  - secondOpinion: { model, provider?, send? } (coachrun.reviewPlan): for a big decision with a
+ *    recommendation, another model reviews the answer → r.review { ok, note, model, cost }.
+ *  - confidenceCap: { max, why } (default from coachbrain knownGaps): told to the model, and
+ *    r.confidence is lowered to it (r.confidence.capped / .cap).
+ * Returns { history, text, confidence, proposals, questions, cards, replies, links, unchecked, stop,
+ * usage, cost, exact, ms, model, route, checked, checks, review }.
  */
-export async function runTurn({ state, today, provider, model, effort, history = [], text, image = null, send, rateOf, maxSteps = MAX_STEPS, now = () => Date.now(), price = null, onStep = null }) {
+export async function runTurn({ state, today, provider, model, effort, history = [], text, image = null, send, rateOf, maxSteps = MAX_STEPS, now = () => Date.now(), price = null, onStep = null, verify = null, route = null, escalate = null, secondOpinion = null, confidenceCap: capIn }) {
   const tell = (e) => { try { onStep?.(e); } catch { /* the screen's problem, not the turn's */ } };
   const t0 = now();
+  // Auto: the cheap first step picks the model (js/coachrun.js routeModel, no AI).
+  if (!route && model === AUTO) route = routeModel(provider, text, { state, today, history });
+  const routed = !!route && (!model || model === AUTO || model === route.model);
+  let cur = routed ? route.model : model;
+  let curEffort = routed && !effort ? route.effort : effort;
+  const up = escalate ?? (routed ? route.up : null) ?? null;
+  let escalated = null;
   let usage = { ...ZERO_USAGE };
   let cost = 0;
-  let served = model;
+  let served = cur;
   let exact = provider === 'openrouter'; // every step's cost came from OpenRouter itself
   const h = [...history, userMessage(provider, withPlaybook(text), image)]; // with the checklist for this kind of question
   const system = systemPrompt(state, today);
-  const context = dataContext(state, today);
+  // How sure answers can be with this data (known gaps), told to the model and applied below.
+  const cap = capIn !== undefined ? capIn : (() => { try { return confidenceCap(knownGaps(state, today)); } catch { return null; } })();
+  const base = dataContext(state, today);
+  const capNote = capLine(cap);
+  const context = capNote ? `${base}\n\n${capNote}` : base;
   const proposals = [];
   const questions = [];
   const said = [];
@@ -1565,16 +1608,28 @@ export async function runTurn({ state, today, provider, model, effort, history =
   let replies = [];
   const links = [];
   const sources = [context];
+  const checks = [];
+  let failed = 0; // proposals that failed the self-check
   let stop = 'end';
   let nudged = false;
   let retried = false;
+  // Once per turn: a bigger model takes over from here, at a clean point (after the model's words).
+  const goUp = (why) => {
+    if (!up || escalated || up === cur) return false;
+    escalated = { from: cur, to: up, why };
+    cur = up;
+    served = up;
+    curEffort = modelInfo(up)?.effort || curEffort;
+    tell({ type: 'escalate', from: escalated.from, to: up, why });
+    return true;
+  };
   for (let step = 0; step < maxSteps; step++) {
     // A streaming `send` reports the words as they come (onText); the full answer comes back as usual.
     const onText = (t) => { if (t) tell({ type: 'text', text: [...said, t].join('\n\n') }); };
-    const r = readResponse(provider, await send(requestBody(provider, { model, system, context, history: h, effort: effort || modelInfo(model)?.effort || 'high' }), { onText }));
+    const r = readResponse(provider, await send(requestBody(provider, { model: cur, system, context, history: h, effort: curEffort || modelInfo(cur)?.effort || 'high' }), { onText, model: cur }));
     // A declined answer may be finished by a fallback model: price each step by the model that answered.
-    const by = modelInfo(r.served) ? r.served : model;
-    if (by !== model) served = by;
+    const by = modelInfo(r.served) ? r.served : cur;
+    if (by !== cur) served = by;
     usage = addUsage(usage, r.usage || ZERO_USAGE);
     // OpenRouter says what the answer cost; otherwise it is worked out from the price list.
     if (r.cost == null) exact = false;
@@ -1589,10 +1644,20 @@ export async function runTurn({ state, today, provider, model, effort, history =
       addWords(provider, h, NUDGE);
       continue;
     }
-    // "I can't see…" about something the app gives it: once more, with a reminder of what it has (js/coachbrain.js).
-    if (r.stop === 'end' && !retried && step < maxSteps - 1) { const fix = retryNote(r.text, TOOLS); if (fix) { retried = true; said.pop(); addWords(provider, h, fix); continue; } }
+    if (r.stop === 'end' && step < maxSteps - 1) {
+      // "I can't see…" about something the app gives it: once more, with a reminder of what it has
+      // (js/coachbrain.js). Still "I can't" after that: a bigger model tries once (when there is one).
+      const fix = retryNote(r.text, TOOLS);
+      if (fix && (!retried || goUp('it still said it could not see what the app gives it'))) { retried = true; said.pop(); addWords(provider, h, fix); continue; }
+      // Proposals failed the self-check twice: a bigger model looks again.
+      if (failed >= 2 && goUp('its proposals failed the app\'s check twice')) {
+        said.pop();
+        addWords(provider, h, '(The app: your proposals failed the app\'s check twice. Look again at the owner\'s numbers and either propose a version that passes or explain the risk plainly. Answer the owner in words.)');
+        continue;
+      }
+    }
     if (r.stop !== 'tool') break;
-    const results = r.calls.map((c) => {
+    const one = async (c) => {
       const def = TOOL[c.name];
       if (!def) return { id: c.id, name: c.name, output: { error: 'unknown tool' }, error: true };
       tell({ type: 'tool', name: c.name, label: stepLabel(c.name, c.input) });
@@ -1629,12 +1694,35 @@ export async function runTurn({ state, today, provider, model, effort, history =
         const chk = checkProposal(state, c.name, c.input, { rateOf, today });
         if (!chk.ok) return { id: c.id, name: c.name, output: { error: chk.error }, error: true };
         const id = newId('p');
-        proposals.push({ id, title: chk.title, lines: chk.lines, reason: chk.proposal.reason, proposal: chk.proposal });
-        return { id: c.id, name: c.name, output: { proposed: id, status: 'waiting for the owner to tap Accept; not done yet' } };
+        const item = { id, title: chk.title, lines: chk.lines, reason: chk.proposal.reason, proposal: chk.proposal };
+        const output = { proposed: id, status: 'waiting for the owner to tap Accept; not done yet' };
+        // The self-check: the app's own before→after numbers for this proposal (the screen's verify).
+        if (typeof verify === 'function') {
+          let v = null;
+          try { v = await verify(item); } catch { v = null; }
+          if (v && typeof v.ok === 'boolean') {
+            const problem = v.ok ? '' : clip(v.problem || 'not pass the app\'s check', 200);
+            item.check = v.ok ? { ok: true } : { ok: false, problem };
+            checks.push({ id, title: item.title, ok: v.ok, problem });
+            if (!v.ok) {
+              failed++;
+              output.check = 'failed';
+              output.problem = verifyNote(item.title, problem, failed === 1);
+            } else {
+              // A passing proposal of the same kind replaces the one that failed (the model fixed it).
+              for (let i = proposals.length - 1; i >= 0; i--) if (proposals[i].proposal?.name === item.proposal.name && proposals[i].check?.ok === false) proposals.splice(i, 1);
+              output.check = 'passed';
+            }
+          }
+        }
+        proposals.push(item);
+        return { id: c.id, name: c.name, output };
       } catch (e) {
         return { id: c.id, name: c.name, output: { error: String(e?.message || e) }, error: true };
       }
-    });
+    };
+    const results = [];
+    for (const c of r.calls) results.push(await one(c)); // in order: proposals and checks keep the model's order
     const back = toolResults(provider, results);
     if (Array.isArray(back)) h.push(...back); else h.push(back);
     if (step === maxSteps - 1) stop = 'steps';
@@ -1653,9 +1741,28 @@ export async function runTurn({ state, today, provider, model, effort, history =
   const conf = splitConfidence(out);
   out = conf.text;
   const unchecked = uncheckedNumbers(out, sources);
-  // "Sure" with numbers the records don't have is at most "fairly sure".
-  const confidence = conf.confidence && unchecked.length && conf.confidence.level === 'sure' ? { ...conf.confidence, level: 'fairly' } : conf.confidence;
-  return { history: image ? dropImages(h) : h, text: out, confidence, proposals, questions, cards, replies, links, unchecked, stop, usage, cost, exact, ms: now() - t0, model: served };
+  // "Sure" with numbers the records don't have is at most "fairly sure"; never above what the data allows.
+  const confidence = clampConfidence(conf.confidence && unchecked.length && conf.confidence.level === 'sure' ? { ...conf.confidence, level: 'fairly' } : conf.confidence, cap);
+  // A second opinion on a big decision with a recommendation (js/coachrun.js). A failed review is no review.
+  let review = null;
+  if (secondOpinion?.model && out && stop === 'end') {
+    const big = (() => { try { return wantsReview(state, today, text, out); } catch { return null; } })();
+    if (big) {
+      const rp = secondOpinion.provider || provider;
+      try {
+        tell({ type: 'review', model: secondOpinion.model });
+        const body = reviewBody(rp, secondOpinion.model, { brief: base, question: ownWords(text), answer: out, proposals });
+        const rr = readResponse(rp, await (secondOpinion.send || send)(body, { model: secondOpinion.model, review: true }));
+        const rc = rr.cost ?? costOf(secondOpinion.model, rr.usage, null);
+        const v = readReview(rr.text);
+        cost += rc;
+        if (rr.cost == null) exact = false;
+        if (v) review = { ...v, model: secondOpinion.model, provider: rp, cost: rc, why: big.why };
+      } catch { review = null; }
+    }
+  }
+  const routeOut = routed ? { model: route.model, why: route.why, tier: route.tier, escalated } : escalated ? { model, why: '', escalated } : null;
+  return { history: image ? dropImages(h) : h, text: out, confidence, proposals, questions, cards, replies, links, unchecked, stop, usage, cost, exact, ms: now() - t0, model: served, route: routeOut, checked: checks.length > 0, checks, review };
 }
 
 // ---------- What the screen shows while it works, cards, and the number check ----------
