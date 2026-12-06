@@ -20,6 +20,7 @@ import { evalAmount } from './money.js';
 import { affordCard, whatIfMonth, paydayPlan, splitConfidence } from './coachplus.js';
 import { planText, timelineAt } from './planbrief.js';
 import { addPlan } from './planned.js';
+import { affordCheck as affordAhead, lifeEvents } from './lifeevents.js';
 
 // The models you can pick, with what each is good at for money work and its price per
 // million tokens in US dollars (input / output / cache read / cache write). Claude prices
@@ -230,7 +231,7 @@ How you answer (the app shows your words in a chat):
 - SHORT by default: at most about 120 words, the most important thing first. Long only when they ask for a plan, a report or "more".
 - When an answer must be longer than about 80 words, its FIRST line is the whole answer in one **bold** sentence, then a blank line, then the details (the app folds them under "Read all").
 - A photo of a receipt or a bill: read the shop, the date and the total (and the lines when they belong to different categories), then call propose_add_record once per category (amounts as printed, the receipt's date, the shop as the note). Say what you could not read.
-- "Can I afford X?": show_card kind "afford" with the price. "What if I spent less on…": show_card kind "whatif". Money just came in (a salary): show_card kind "payday", then propose_move_money for the savings part.
+- "Can I afford X?": show_card kind "afford" with the price. In a later month ("in March"): afford_check with the month first, then answer from it. "What if I spent less on…": show_card kind "whatif". Money just came in (a salary): show_card kind "payday", then propose_move_money for the savings part.
 - Answers look like a card: the bold first line is the verdict, then (when numbers matter) show_card kind "numbers" with the 2-3 figures that prove it, then the details. Don't repeat those figures in the text.
 - Don't write tables of numbers in text: call show_card and the app draws them from the records (tiles, bars, a trend line, a list of records). Mention only the 1-3 numbers that matter in your words.
 - ALWAYS answer in words. Cards, buttons and proposals go WITH your words, never instead of them: the owner asked a question and wants your answer and your opinion, not just a chart. Write the words first, in the same turn as the tools.
@@ -282,6 +283,8 @@ export const TOOLS = [
     schema: obj({}) },
   { name: 'categories_and_accounts', kind: 'read', description: 'Every category (with type) and account (with currency and balance). Use the exact names in proposals.',
     schema: obj({}) },
+  { name: 'afford_check', kind: 'read', description: 'Can they afford `price` in `month` (YYYY-MM, this month up to 12 months ahead)? Their money month by month for the next 12 months at their pace, with their life events that are switched on: ok, the lowest point before and after buying, the month the money would go under zero, how many weeks later the main goal is reached, the best month to buy, and one plain sentence. For "can I afford X in <month>?". It changes nothing.',
+    schema: obj({ price: num('The price in the main currency'), month: str('YYYY-MM, when they would buy it (default this month)') }, ['price']) },
   { name: 'propose_add_record', kind: 'propose', description: 'Propose a NEW record. Nothing is saved until the owner taps Accept.',
     schema: obj({ type: str('income or expense', { enum: ['income', 'expense'] }), date: str('YYYY-MM-DD'), amount: num('Amount, in the account currency'), account: str('Account name'), category: str('Category name'), note: str('Short note'), reason: REASON }, ['type', 'date', 'amount', 'category', 'reason']) },
   { name: 'propose_edit_record', kind: 'propose', description: 'Propose changing one record (only the fields you give change). Nothing is saved until the owner taps Accept.',
@@ -725,6 +728,26 @@ function timelineTool(state, today, date) {
     due_that_day: r.events.map((e) => ({ what: e.label, amount: n(e.amount || e.all), kind: e.kind })), lowest_until_then: { date: r.lowest.date, spending_money: n(r.lowest.value) } };
 }
 
+/** afford_check: js/lifeevents.js affordCheck, in whole units. */
+function affordTool(state, input, today) {
+  const price = toBani(input.price);
+  if (!(price > 0)) return { error: 'price must be a positive amount' };
+  if (input.month != null && !isMonth(input.month)) return { error: 'month must be YYYY-MM' };
+  const r = affordAhead(state, today, { amount: price, month: input.month || null });
+  const pt = (p) => (p ? { month: p.key, money: n(p.value) } : null);
+  return {
+    currency: state.settings.currency,
+    price: n(price), month: r.month, ok: r.ok, answer: r.text,
+    too_far: r.far, not_enough_records: r.noPace,
+    lowest_before: pt(r.lowestBefore), lowest_after: pt(r.lowestAfter),
+    goes_under_zero_in: r.belowZero, already_under_zero_in: r.alreadyBelow,
+    main_goal: r.goal?.name || null, main_goal_weeks_later: r.goalDelayWeeks,
+    best_month: r.bestMonth ? { month: r.bestMonth.key, lowest: n(r.bestMonth.lowest) } : null,
+    this_month: r.now ? { verdict: r.now.verdict, safe_today_after: n(r.now.after?.leftToday || 0) } : null,
+    life_events_on: lifeEvents(state).filter((e) => e.on !== false).map((e) => e.name),
+  };
+}
+
 /** Runs a READ tool. */
 export function runReadTool(state, name, input = {}, today) {
   if (name === 'timeline_at') return timelineTool(state, today, input?.date);
@@ -733,6 +756,7 @@ export function runReadTool(state, name, input = {}, today) {
   if (name === 'month_summary') return monthTool(state, input?.month);
   if (name === 'wealth_snapshot') return wealthTool(state, today);
   if (name === 'categories_and_accounts') return catsAndAccounts(state);
+  if (name === 'afford_check') return affordTool(state, input || {}, today);
   return { error: `unknown tool ${name}` };
 }
 
@@ -1005,6 +1029,7 @@ export function stepLabel(name, input = {}) {
     case 'month_summary': return `Looking at ${isMonth(i.month) ? monthWord(i.month) : 'the month'}`;
     case 'wealth_snapshot': return 'Checking your whole picture';
     case 'categories_and_accounts': return 'Reading your categories and accounts';
+    case 'afford_check': return `Checking if you can afford it${isMonth(i.month) ? ` in ${monthWord(i.month)}` : ''}`;
     case 'show_card': return 'Drawing a card';
     case 'suggest_replies': return 'Writing reply buttons';
     case 'ask_about_record': return 'Noting a question about a record';

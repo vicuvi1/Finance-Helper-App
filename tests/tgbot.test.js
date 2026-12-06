@@ -190,6 +190,23 @@ test('commands answer from the synced copy; a message without an amount gets hel
   assert.match(texts[1], /amount/i);
 });
 
+test('"/afford 25000 march" and "can I afford 25000 in march?" answer on the next 12 months; never a record', async () => {
+  const before = await (async () => { const w = app(); await w.cloud.signIn(PIN); await w.cloud.sync(); return w.state.tx.length; })();
+  sent.length = 0;
+  await post('/api/telegram', message('/afford 25000 march'), hookHeaders());
+  await post('/api/telegram', message('can I afford 25000 in march?'), hookHeaders());
+  await post('/api/telegram', message('/afford'), hookHeaders());
+  const texts = sent.filter((x) => x.method === 'sendMessage').map((x) => x.p.text.replace(/\s/g, ' '));
+  assert.equal(texts.length, 3);
+  assert.match(texts[0], /25 000 MDL in March 20\d\d\?/);
+  assert.match(texts[1], /25 000 MDL in March 20\d\d\?/);
+  assert.match(texts[2], /\/afford 25000 march/);
+  const w = app();
+  await w.cloud.signIn(PIN);
+  await w.cloud.sync();
+  assert.equal(w.state.tx.length, before, 'asking saves nothing');
+});
+
 test('scheduled messages: morning with what is due, evening only when nothing was logged, each can be turned off', async () => {
   const cron = (job) => fetch(`${server.url}/api/cron?job=${job}`, { headers: { Authorization: `Bearer ${SETUP}` } }).then((r) => r.json());
   // A subscription due tomorrow, from the made-up desktop's copy.

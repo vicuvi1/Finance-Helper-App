@@ -73,6 +73,17 @@ test('read tools answer from the app\'s own numbers', () => {
   assert.ok(w.last_full_months_average);
   const ca = AI.runReadTool(s, 'categories_and_accounts', {}, TODAY);
   assert.ok(ca.categories.length && ca.accounts.length);
+  // afford_check: js/lifeevents.js on the next 12 months, in whole units; reads only.
+  const before = JSON.stringify(s);
+  const af = AI.runReadTool(s, 'afford_check', { price: 1500, month: '2027-03' }, TODAY);
+  assert.equal(af.price, '1500');
+  assert.equal(af.month, '2027-03');
+  assert.equal(typeof af.ok, 'boolean');
+  assert.ok(af.answer && af.lowest_after && af.best_month);
+  assert.equal(JSON.stringify(s), before, 'a read tool changes nothing');
+  assert.ok(AI.runReadTool(s, 'afford_check', { price: 0 }, TODAY).error);
+  assert.ok(AI.runReadTool(s, 'afford_check', { price: 100, month: 'march' }, TODAY).error);
+  assert.equal(AI.TOOLS.find((t) => t.name === 'afford_check').kind, 'read');
 });
 
 test('a proposal is checked against the data and changes nothing until applied', () => {

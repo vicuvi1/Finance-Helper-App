@@ -25,6 +25,9 @@ function withPurchase(state, price, date) {
 
 export const activeGoals = (state) => (state.goals || []).filter((g) => !g.doneAt && !g.archived);
 
+/** How many weeks later a goal is reached when `price` is spent, at its pace (goalStatus); null with no pace or when reached. */
+export const weeksLater = (price, st) => (st && st.pace > 0 && st.remaining > 0 && price > 0 ? Math.max(1, Math.round((price / st.pace) * (52 / 12))) : null);
+
 export function affordCheck(state, today, { price, date = today }) {
   const day = date < today ? today : date;
   const before = safeToSpend(state, day);
@@ -58,7 +61,7 @@ export function affordCheck(state, today, { price, date = today }) {
   // Goals: weeks later at the pace of the last months.
   const goals = activeGoals(state).map((g) => {
     const st = goalStatus(state, today, g);
-    const weeks = st.pace > 0 && st.remaining > 0 ? Math.max(1, Math.round((price / st.pace) * (52 / 12))) : null;
+    const weeks = weeksLater(price, st);
     return { id: g.id, name: g.name || 'Goal', emoji: g.emoji || '🎯', weeks, pace: st.pace, remaining: st.remaining };
   });
 

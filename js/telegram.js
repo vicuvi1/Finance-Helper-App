@@ -16,6 +16,9 @@ import { workText } from './workhours.js';
 import { safeLine, safeToSpend, shortDay, limitStatus } from './safespend.js';
 import { countsAsSpending, countsAsIncome, signed } from './catshare.js';
 import { linesOf } from './splits.js';
+import { affordCheck, affordText } from './lifeevents.js';
+
+export { parseAfford } from './lifeevents.js';
 
 const fold = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 const INCOME_WORDS = /^(\+|got|earned|income|salary|salariu|venit|primit|зарплата|получил|доход)$/;
@@ -228,6 +231,23 @@ export function limitText(state, today) {
   ].filter((x, i, a) => x || a[i - 1]).join('\n');
 }
 
+// /afford 25000 march, "can I afford 25000 in march": the purchase on the next 12 months
+// (js/lifeevents.js, with your life events that are on). `ask` is parseAfford's result.
+export function affordReply(state, today, ask) {
+  if (!ask?.amount) return 'Write it like <code>/afford 25000 march</code> or ask "can I afford 25000 in march?".';
+  const r = affordCheck(state, today, { amount: ask.amount, month: ask.month });
+  if (!r) return 'Write it like <code>/afford 25000 march</code>.';
+  const cur = state.settings.currency;
+  const f = (c) => esc(formatMoney(Math.round(c / 100) * 100, cur));
+  const icon = r.ok ? '✅' : r.belowZero || r.alreadyBelow || r.far || r.noPace ? '🔴' : '🟡';
+  const lines = [`🛍️ <b>${f(r.amount)} in ${esc(monthLabel(r.month))}?</b>`, `${icon} ${esc(affordText(r, cur, { reveal: true }))}`];
+  if (!r.far && !r.noPace) {
+    lines.push(`📉 Lowest point: ${f(r.lowestBefore.value)} → <b>${f(r.lowestAfter.value)}</b> (${esc(monthLabel(r.lowestAfter.key, true))})`);
+    if (r.bestMonth && r.bestMonth.key !== r.month && !r.alreadyBelow) lines.push(`🗓 Best month to buy: <b>${esc(monthLabel(r.bestMonth.key))}</b>`);
+  }
+  return lines.join('\n');
+}
+
 // Visual status of all active goals.
 export function goalsText(state, today = new Date().toISOString().slice(0, 10)) {
   const goals = state.goals || [];
@@ -274,6 +294,7 @@ export function ratesText(state) {
 export const HELP = `Tap a block below to log it for today, or type: <code>coffee 35</code>, <code>taxi 45 maib</code>, <code>120+45 groceries</code>. Income starts with +: <code>+500 salary</code>. Another day: <code>coffee 35 yesterday</code>.
 
 🟢 /safe · 🚦 /limit · ✨ /recap · 🎯 /goals · 📊 /today · 📅 /month · 💰 /balance · 💵 /rates · 🧾 /last · ↩️ /undo
+🛍️ <code>/afford 25000 march</code>: can you buy it then?
 🧱 /blocks: your buttons · <code>/addblock 🍕 Pizza 120</code> · <code>/delblock pizza</code>
 🧠 <code>/ask how was my week?</code>: your AI coach answers (its changes come as ✓ buttons)
 

@@ -16,7 +16,7 @@
 import { createHash } from 'node:crypto'
 import { normalizeState, SCHEMA_VERSION } from '../js/model.js'
 import { parseQuick } from '../js/quickadd.js'
-import { loggedText, todayText, balanceText, monthText, lastText, weeklyText } from '../js/telegram.js'
+import { loggedText, todayText, balanceText, monthText, lastText, weeklyText, affordReply, parseAfford } from '../js/telegram.js'
 import { formatMoney } from '../js/money.js'
 import { safeLine, shortDay } from '../js/safespend.js'
 import { subscriptionTable } from '../js/subtable.js'
@@ -73,7 +73,7 @@ export const HELP = [
   'Another day: <code>yesterday 120 lunch</code>, <code>300 taxi 12 nov</code>, <code>mon 80 gym</code>',
   'Several at once: <code>lunch 120, taxi 45, coffee 30</code>',
   '',
-  '<b>Ask in plain words</b>: <code>food this month</code>, <code>taxi in October</code>, <code>and last month?</code>, <code>can I afford 3000</code>, <code>what\'s left today</code>, <code>when is rent</code>, <code>where did my money go</code>',
+  '<b>Ask in plain words</b>: <code>food this month</code>, <code>taxi in October</code>, <code>and last month?</code>, <code>can I afford 25000 in march</code> (or <code>/afford 25000 march</code>), <code>what\'s left today</code>, <code>when is rent</code>, <code>where did my money go</code>',
   'Reminders: <code>remind me to pay internet on the 27th</code> · /reminders',
   'Subscriptions: <code>used gym</code> counts a use (cost per use in Plan)',
   '',
@@ -81,6 +81,8 @@ export const HELP = [
   '',
   '/today · /month · /balance · /last · /undo',
 ].join('\n')
+
+const LOCKED = '🔒 Your data is locked with a password: ask in the app.'
 
 // The last question per chat (30 minutes), so "and last month?" knows what you asked; reminders.
 const T_CTX = 'CREATE TABLE IF NOT EXISTS sys_bot_ctx (chat TEXT PRIMARY KEY, json TEXT NOT NULL, at INTEGER NOT NULL)'
@@ -263,6 +265,7 @@ export async function handleUpdate(cfg, bot, update, { now = Date.now(), fetchIm
     else if (cmd === 'week') await reply(weekText(s, today, { html: true }))
     else if (cmd === 'balance') await reply(balanceText(s))
     else if (cmd === 'last') await reply(lastText(s, 10))
+    else if (cmd === 'afford') await reply(cur.sealed ? LOCKED : affordReply(s, today, parseAfford(text, today)))
     else if (cmd === 'reminders') {
       const list = await listReminders(cfg, fetchImpl)
       await reply(list.length ? `⏰ <b>Your reminders</b> (they come in the morning message):\n${list.map((r) => `• ${esc(shortDay(r.due))}: ${esc(r.text)}`).join('\n')}` : 'No reminders. Add one: <code>remind me to pay internet on the 27th</code>', list.length ? { reply_markup: { inline_keyboard: list.slice(0, 10).map((r) => [{ text: `✕ ${r.text.slice(0, 30)}`, callback_data: `rmx:${r.id}` }]) } } : {})
@@ -313,6 +316,10 @@ export async function handleUpdate(cfg, bot, update, { now = Date.now(), fetchIm
     await reply(`✅ ${esc(r.note || 'It')}: used ${n} time${n === 1 ? '' : 's'} this month${c?.perUse ? ` · <b>${money(s, c.perUse)}</b> a use` : ''}.`)
     return calls
   }
+
+  // "can I afford 25000 in march": the purchase on the next 12 months, with your life events (js/lifeevents.js).
+  const ask = parseAfford(text, today)
+  if (ask?.amount) { await reply(cur.sealed ? LOCKED : affordReply(s, today, ask)); return calls }
 
   // A question in plain words: "food this month", "and last month?", "can I afford 3000".
   if (isQuestion(text) || (/^(when|next|cand)\b/i.test(text) && !/\d/.test(text))) {
