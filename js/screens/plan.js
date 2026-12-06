@@ -20,6 +20,9 @@ import * as MoneyB2 from './moneyb2.js';
 import * as Repeating from './repeating.js';
 import * as Budgets from './budgetkinds.js';
 import * as Tips from '../tips.js';
+import { calendarCard } from './calendar.js';
+import { floorOf } from '../moneycal.js';
+import { planVerdict } from '../planverdict.js';
 
 const initial = (name) => esc((String(name).match(/\p{L}|\p{N}/u) || ['•'])[0].toUpperCase());
 const catOf = (id) => M.category(ctx.state, id) || { name: 'Other', emoji: '•' };
@@ -723,18 +726,27 @@ function subsFinderCard(state, today) {
 
 // ---------- Main View ----------
 
-// Four tabs, each with its own small tabs. ctx.ui.planTab is still the small tab's id
-// (other screens open 'repeating', 'budgets', 'subtable'…), so old links keep working.
+// Three tabs on Plan → Next 90 days, some with their own small tabs. ctx.ui.planTab is still
+// the small tab's id (other screens open 'repeating', 'budgets', 'subtable'…), so old links
+// keep working. "Big plans" moved to Plan → This year (js/screens/thisyear.js).
 export const PLAN_GROUPS = [
   { id: 'coming', name: 'Coming up', tabs: [] },
   { id: 'bills', name: 'Bills & subscriptions', tabs: [['subtable', 'Subscriptions'], ['repeating', 'All repeating'], ['yearly', 'Keep or cancel'], ['subs', 'What if']] },
   { id: 'budgets', name: 'Budgets', tabs: [] },
-  { id: 'future', name: 'Big plans', tabs: [['planned', 'Planned expenses'], ['life', 'Future planner'], ['debts', 'Debts']] },
 ];
 const OLD = { calendar: 'coming', forecast: 'coming' };
 export function planGroup(tab) {
   const t = OLD[tab] || tab;
   return PLAN_GROUPS.find((g) => g.id === t || g.tabs.some(([id]) => id === t)) || PLAN_GROUPS[0];
+}
+
+// One plain line on top: fine until when, or when money gets tight and what to do (js/planverdict.js).
+function verdictLine(state, today) {
+  const savings = M.accountValues(state)
+    .filter((x) => !x.account.archived && (x.account.savings || x.account.kind === 'savings') && x.inBase > 0)
+    .reduce((a, x) => a + x.inBase, 0);
+  const v = planVerdict(forecast(state, today, { days: 90 }), { floor: floorOf(state), savings, currency: base() });
+  return v ? `<p class="plan-verdict tone-${v.tone}" data-testid="plan-verdict">${esc(v.text)}</p>` : '';
 }
 
 // Coming up: what is due, the next 30 days, and where your money goes from here.
@@ -745,10 +757,11 @@ function comingTab(state, today, due, up, sugg) {
   const sumLine = up.length
     ? `<p class="plan-next" data-testid="plan-next">Next 30 days: <b class="expense">${ctx.money(bills)}</b> in ${nBills} bill${nBills === 1 ? '' : 's'}${income ? ` · <b class="income">${ctx.money(income)}</b> coming in` : ''}${due.length ? ` · <b class="expense">${due.length} due now</b>` : ''}</p>`
     : '';
-  return `${sumLine}<div class="plan-coming">
+  if (!ctx.ui.fcDays) ctx.ui.fcDays = 90;
+  return `${verdictLine(state, today)}${sumLine}<div class="plan-coming">
     <div class="plan-coming-main">${forecastCard({ events: false })}</div>
     <div class="plan-coming-side">${calendarTab(state, today, due, up, sugg)}</div>
-  </div>`;
+  </div>${calendarCard({ small: true })}`;
 }
 
 export function view() {
@@ -804,7 +817,7 @@ export function view() {
     <header class="top">
       <div>
         <h1>Plan</h1>
-        <div class="sub">What's coming, your bills and budgets, and the big things ahead</div>
+        <div class="sub">The next 90 days: what comes in, what goes out, and your bills and budgets</div>
       </div>
       <div class="top-actions">
         <button class="btn" data-act="rec-once">+ Schedule a payment</button>

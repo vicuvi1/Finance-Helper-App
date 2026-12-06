@@ -75,7 +75,6 @@ import * as LongView from './screens/longview.js';
 import * as MoneyB2 from './screens/moneyb2.js';
 import * as Taxes from './screens/taxes.js';
 import * as MoneyCalendar from './screens/calendar.js';
-import * as Wishlist from './screens/wishlist.js';
 import * as Afford from './screens/afford.js';
 import * as MoneyB from './screens/moneyb.js';
 import * as Changes from './changestore.js';
@@ -86,7 +85,7 @@ import * as ChangesScreen from './screens/changes.js';
 import * as RecordX from './screens/recordx.js'; // your own fields, split records, colour tags
 import * as TagsReport from './screens/tagsreport.js';
 import * as ReceiptsScreen from './screens/receipts.js';
-import * as FutureScreen from './screens/future.js';
+import * as ThisYear from './screens/thisyear.js'; // Plan → This year (#future)
 import { ACCENTS, accentVars, isHex } from './accent.js';
 import * as BudgetWarn from './screens/budgetwarn.js';
 import * as IncomeSources from './screens/incomesources.js';
@@ -4129,16 +4128,19 @@ const SUB_TABS = [
   [{ tab: 'accounts', label: 'Cards & accounts' }, { tab: 'rates', label: 'Rates & converter' }],
   [{ tab: 'people', label: 'People & loans' }, { tab: 'clients', label: 'Clients & invoices' }],
   [{ tab: 'reports', label: 'Reports' }, { tab: 'review', label: 'Year in review' }, { tab: 'longview', label: 'You over time' }, { tab: 'taxes', label: 'Taxes' }, { tab: 'tags', label: 'Tags' }, { tab: 'receipts', label: 'Receipts' }],
-  [{ tab: 'plan', label: 'Plan' }, { tab: 'calendar', label: 'Calendar' }, { tab: 'future', label: 'Future' }, { tab: 'wishlist', label: 'Wishlist' }],
+  [{ tab: 'plan', label: 'Next 90 days' }, { tab: 'future', label: 'This year' }],
 ];
-const NAV_PARENT = { rates: 'accounts', clients: 'people', review: 'reports', longview: 'reports', taxes: 'reports', tags: 'reports', receipts: 'reports', calendar: 'plan', future: 'plan', wishlist: 'plan' };
+const NAV_PARENT = { rates: 'accounts', clients: 'people', review: 'reports', longview: 'reports', taxes: 'reports', tags: 'reports', receipts: 'reports', future: 'plan' };
+// Pages that became a part of Plan's two tabs: old links land on that part.
+const MOVED = { calendar: { to: 'plan', id: 'money-calendar' }, wishlist: { to: 'future', id: 'planned-buys' } };
 
 const SCREENS = {
   home: { view: viewHome, onClick: (a, el) => Plan.onClick(a, el) || Afford.onClick(a) },
   log: { view: viewLog },
   accounts: AccountsScreen,
   goals: Goals,
-  plan: Plan,
+  // Next 90 days: Plan plus the money calendar's taps (days, months, safety floor).
+  plan: { view: Plan.view, onClick: (a, el) => Plan.onClick(a, el) || MoneyCalendar.onClick(a, el), onChange: (el) => Plan.onChange(el) || MoneyCalendar.onChange(el), onInput: (el) => Plan.onInput(el) },
   clients: Clients,
   people: PeopleScreen,
   reports: ReportsScreen,
@@ -4147,9 +4149,7 @@ const SCREENS = {
   taxes: Taxes,
   tags: TagsReport,
   receipts: ReceiptsScreen,
-  calendar: MoneyCalendar,
-  future: FutureScreen,
-  wishlist: Wishlist,
+  future: ThisYear,
   changes: ChangesScreen,
   reality: RealityScreen,
   rates: RatesScreen,
@@ -4294,10 +4294,21 @@ Object.assign(ctx, {
 function route() {
   let tab = location.hash.slice(1) || 'home';
   if (tab === 'insights') tab = 'reports'; // old links
+  let scrollTo = null;
+  if (MOVED[tab]) {
+    ({ id: scrollTo } = MOVED[tab]);
+    tab = MOVED[tab].to;
+    if (tab === 'plan') ui.planTab = 'coming';
+    window.history.replaceState(null, '', `#${tab}`);
+  }
   const from = ui.tab;
   ui.tab = tab in SCREENS ? tab : 'home';
   closeSheet();
-  const show = () => { render({ enter: true }); window.scrollTo(0, 0); };
+  const show = () => {
+    render({ enter: true });
+    const el = scrollTo && document.getElementById(scrollTo);
+    if (el) el.scrollIntoView({ block: 'start' }); else window.scrollTo(0, 0);
+  };
   // Another screen: only the page moves (the sidebar stays). Tabs of one screen slide
   // left or right in their order; any other screen rises in.
   if (from && from !== ui.tab && app.firstChild) {
@@ -4307,7 +4318,7 @@ function route() {
   } else show();
   // "Add a record" shortcut from the home-screen icon.
   if (tab === 'add' || tab === 'add-income' || tab === 'add-expense') {
-    history.replaceState(null, '', '#home');
+    window.history.replaceState(null, '', '#home');
     openTxSheet(null, tab === 'add-income' ? { type: 'income' } : {});
   }
 }

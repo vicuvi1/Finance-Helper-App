@@ -11,7 +11,7 @@ let browser;
 before(async () => { server = await serve(); browser = await launch(); });
 after(async () => { await browser?.close(); server?.close(); });
 
-const SCREENS = ['home', 'log', 'accounts', 'rates', 'goals', 'plan', 'clients', 'people', 'reports', 'review', 'settings'];
+const SCREENS = ['home', 'log', 'accounts', 'rates', 'goals', 'plan', 'future', 'clients', 'people', 'reports', 'review', 'settings'];
 
 test('every screen opens without errors, at desktop and phone width', async () => {
   for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
@@ -339,8 +339,7 @@ test('Bank statement: phone payments matched and checked, what the bank lacks is
 
 test('Future planner: add a goal, see if it fits, a slider changes the answer', async () => {
   const { page, errors, context } = await openPage(browser, server.url);
-  await page.goto(`${server.url}#plan`);
-  await page.click('[data-testid="plan-group-future"]');
+  await page.goto(`${server.url}#future`);
   await page.waitForSelector('[data-testid="plan-tab-life"]');
   await page.click('[data-testid="plan-tab-life"]');
   await page.waitForSelector('[data-testid="life-planner"]');
@@ -493,10 +492,35 @@ test('Reports → Ask an AI: copies a fresh text with the records, and shows it'
   await context.close();
 });
 
-test('Plan → Planned: add a big expense, it is spread over the months', async () => {
+test('Plan has two tabs; old #calendar and #wishlist links land on their part', async () => {
   const { page, errors, context } = await openPage(browser, server.url);
   await page.goto(`${server.url}#plan`);
-  await page.click('[data-testid="plan-group-future"]');
+  await page.waitForSelector('.subtabs');
+  assert.deepEqual(await page.$$eval('.subtabs a', (as) => as.map((a) => a.textContent)), ['Next 90 days', 'This year']);
+  await page.waitForSelector('[data-testid="money-calendar"]');
+  // The money calendar's taps work here: a day opens its sheet.
+  await page.click('[data-testid="mc-day"]');
+  await page.waitForSelector('.sheet h3');
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => { location.hash = '#calendar'; });
+  await page.waitForFunction(() => location.hash === '#plan');
+  await page.waitForSelector('[data-testid="money-calendar"]');
+  await page.evaluate(() => { location.hash = '#wishlist'; });
+  await page.waitForFunction(() => location.hash === '#future' && document.getElementById('app').className.includes('view-future'));
+  await page.waitForSelector('[data-testid="future"]');
+  await page.waitForSelector('[data-testid="big-plans"]');
+  await page.fill('#wl-name', 'Made-up headphones');
+  await page.fill('#wl-price', '1500');
+  await page.click('[data-act="wl-add"]');
+  await page.waitForSelector('[data-testid="wl-item"]');
+  assert.match(await page.textContent('[data-testid="wl-total"]'), /1 item/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('Plan → This year → Planned: add a big expense, it is spread over the months', async () => {
+  const { page, errors, context } = await openPage(browser, server.url);
+  await page.goto(`${server.url}#future`);
   await page.waitForSelector('[data-testid="plan-tab-planned"]');
   await page.click('[data-testid="plan-tab-planned"]');
   await page.waitForSelector('[data-testid="planned-card"]');
