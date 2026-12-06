@@ -10,6 +10,7 @@ export const FREQS = [
   { id: 'once', label: 'Just once (scheduled)', short: 'once' },
   { id: 'week', label: 'Every week', short: 'weekly' },
   { id: '2weeks', label: 'Every 2 weeks', short: 'every 2 weeks' },
+  { id: 'twice', label: 'Twice a month (e.g. 1st and 15th)', short: 'twice a month' },
   { id: 'month', label: 'Every month', short: 'monthly' },
   { id: '3months', label: 'Every 3 months', short: 'quarterly' },
   { id: 'year', label: 'Every year', short: 'yearly' },
@@ -25,11 +26,22 @@ const LEGACY = { week: ['week', 1], '2weeks': ['week', 2], month: ['month', 1], 
 const pad = (n) => String(n).padStart(2, '0');
 const clampN = (n) => Math.max(1, Math.min(999, Math.round(Number(n)) || 1));
 
-// How a rule repeats: { unit: day|week|month|year, n, dom } (null for "once").
+const ordinal = (d) => `${d}${d % 100 >= 11 && d % 100 <= 13 ? 'th' : { 1: 'st', 2: 'nd', 3: 'rd' }[d % 10] || 'th'}`;
+
+/** The two days of a twice-a-month rule: 1–31, sorted, two different days (default [1, 15]). */
+export function twiceDays(days) {
+  const ok = Array.isArray(days) ? days.map(Number).filter((d) => Number.isInteger(d) && d >= 1 && d <= 31) : [];
+  const uniq = [...new Set(ok)].sort((a, b) => a - b).slice(0, 2);
+  return uniq.length === 2 ? uniq : [1, 15];
+}
+
+// How a rule repeats: { unit: day|week|month|year|twice, n, dom, days? } (null for "once").
 // The old ids (week, 2weeks, month, 3months, year) still work; "custom" reads
 // rule.n and rule.unit, and rule.dom (a day of the month, 1-31) for months and years.
+// "twice" (twice a month) reads rule.days = [d1, d2] (twiceDays).
 export function spec(rule) {
   if (rule.every === 'once') return null;
+  if (rule.every === 'twice') return { unit: 'twice', n: 1, dom: null, days: twiceDays(rule.days) };
   if (rule.every === 'custom') {
     const unit = UNITS.some((u) => u.id === rule.unit) ? rule.unit : 'month';
     const dom = (unit === 'month' || unit === 'year') && Number.isInteger(rule.dom) && rule.dom >= 1 && rule.dom <= 31 ? rule.dom : null;
@@ -43,8 +55,9 @@ export function spec(rule) {
 export function describe(rule) {
   if (rule.every === 'once') return 'Just once';
   const s = spec(rule);
+  if (s.unit === 'twice') return `Twice a month on the ${ordinal(s.days[0])} and ${ordinal(s.days[1])}`;
   const u = UNITS.find((x) => x.id === s.unit);
-  const nth = (d) => `${d}${d % 100 >= 11 && d % 100 <= 13 ? 'th' : { 1: 'st', 2: 'nd', 3: 'rd' }[d % 10] || 'th'}`;
+  const nth = ordinal;
   const base = s.n === 1 ? `Every ${u.one}` : `Every ${s.n} ${u.many}`;
   return s.dom ? `${base} on the ${nth(s.dom)}` : base;
 }
@@ -62,9 +75,19 @@ function anchor(rule, s) {
 // start's day (or the chosen day of the month), moved to the month's last day
 // when it is shorter (31st -> 30 Apr, 28 Feb; 29 Feb -> 28 Feb, and back to 29
 // Feb in the next leap year, because every date is worked out from the start).
+// Twice a month: the dates on/after the start, alternating between the two days (each
+// clamped to a short month's last day; two days that clamp to the same date are both kept).
 export function nth(rule, n) {
   const s = spec(rule);
   if (!s) return rule.start;
+  if (s.unit === 'twice') {
+    const k0 = monthKey(rule.start);
+    const on = (k, d) => `${k}-${pad(Math.min(d, daysInMonth(k)))}`;
+    const skip = s.days.filter((d) => on(k0, d) < rule.start).length; // the days of the first month before the start
+    const m = skip + n;
+    const key = addMonths(k0, Math.floor(m / 2));
+    return on(key, s.days[m % 2]);
+  }
   const first = anchor(rule, s);
   if (s.unit === 'day') return addDays(first, s.n * n);
   if (s.unit === 'week') return addDays(first, 7 * s.n * n);
@@ -172,7 +195,7 @@ export function markDone(rule, date, now = Date.now()) {
 export function perMonth(rule) {
   if (rule.every === 'once') return 0; // a one-off isn't a regular cost
   const sp = spec(rule);
-  const f = { day: 365 / 12, week: 52 / 12, month: 1, year: 1 / 12 }[sp.unit] / sp.n;
+  const f = { day: 365 / 12, week: 52 / 12, month: 1, year: 1 / 12, twice: 2 }[sp.unit] / sp.n;
   return Math.round(rule.amount * f);
 }
 
@@ -218,6 +241,42 @@ const onDayOf = (key, day) => `${key}-${pad(Math.min(day, daysInMonth(key)))}`;
 const nextOnDay = (today, day) => { const d = onDayOf(monthKey(today), day); return d > today ? d : onDayOf(addMonths(monthKey(today), 1), day); };
 const mostCommon = (xs) => { const c = new Map(); for (const x of xs) c.set(x, (c.get(x) || 0) + 1); return [...c].sort((a, b) => b[1] - a[1])[0]?.[0]; };
 
+/**
+ * Does income usually come in two parts a month (a salary on the 1st and the 15th, say)?
+ * `months` = one list per month of { day, amount }. A month is "in two parts" when its days
+ * split, at their biggest gap, into two groups at least 10 days apart, each with at least a
+ * quarter of the month's total. Two parts in most months (more than half, and at least 2)
+ * → [a, b]: each part's usual day (the median day of each group's biggest record); else null.
+ */
+export function twoPartDays(months) {
+  const firsts = [];
+  const seconds = [];
+  let n = 0;
+  const biggest = (xs) => xs.reduce((m, x) => (x.amount > m.amount ? x : m), xs[0]);
+  const sum = (xs) => xs.reduce((a, x) => a + x.amount, 0);
+  for (const list of months || []) {
+    if (!list?.length) continue;
+    n++;
+    const xs = [...list].sort((a, b) => a.day - b.day);
+    let gap = 0;
+    let at = -1;
+    for (let i = 1; i < xs.length; i++) if (xs[i].day - xs[i - 1].day > gap) { gap = xs[i].day - xs[i - 1].day; at = i; }
+    if (gap < 10) continue;
+    const a = xs.slice(0, at);
+    const b = xs.slice(at);
+    const total = sum(xs);
+    if (sum(a) < total * 0.25 || sum(b) < total * 0.25) continue;
+    firsts.push(biggest(a).day);
+    seconds.push(biggest(b).day);
+  }
+  if (firsts.length < 2 || firsts.length * 2 <= n) return null;
+  const a = median(firsts);
+  const b = median(seconds);
+  return a < b ? [a, b] : null;
+}
+/** The next date (after today) of a twice-a-month pair of days. */
+const nextOfDays = (today, days) => days.map((d) => nextOnDay(today, d)).sort()[0];
+
 export function regularCandidates(state, today, { months = 4, min = 3 } = {}) {
   const hidden = state.settings?.regularHidden || {};
   const out = suggestions(state, today, { months, min }).map(({ tx, months: m }) => {
@@ -247,13 +306,18 @@ export function regularCandidates(state, today, { months = 4, min = 3 } = {}) {
     const totals = (full.length ? full : [...perMonth]).map(([, xs]) => xs.reduce((a, t) => a + t.amount, 0));
     const day = median([...perMonth.values()].map((xs) => Number(xs.reduce((b, t) => (t.amount > b.amount ? t : b)).date.slice(8, 10))));
     const notes = list.map((t) => String(t.note || '').trim()).filter(Boolean);
-    out.push({ key: `c|income|${cat}`, type: 'income', note: mostCommon(notes) || '', category: cat, account: mostCommon(list.map((t) => t.account)), currency: cur, amount: median(totals), day, start: nextOnDay(today, day), months: perMonth.size });
+    const c = { key: `c|income|${cat}`, type: 'income', note: mostCommon(notes) || '', category: cat, account: mostCommon(list.map((t) => t.account)), currency: cur, amount: median(totals), day, start: nextOnDay(today, day), months: perMonth.size };
+    // Paid in two parts a month: a twice-a-month rule for the typical part (half the month).
+    const two = twoPartDays((full.length >= 2 ? full : [...perMonth]).map(([, xs]) => xs.map((t) => ({ day: Number(t.date.slice(8, 10)), amount: t.amount }))));
+    if (two) Object.assign(c, { every: 'twice', days: two, day: two[0], amount: Math.round(c.amount / 2), start: nextOfDays(today, two) });
+    out.push(c);
   }
   return out.filter((c) => !hidden[c.key] && c.amount > 0)
     .sort((a, b) => (a.type === b.type ? b.amount - a.amount : a.type === 'income' ? -1 : 1));
 }
 
-/** A monthly rule from a candidate (the owner ticked it). */
+/** A rule from a candidate (the owner ticked it): monthly, or twice a month when the candidate says so. */
 export function ruleFrom(c, { id, now = Date.now(), amount = c.amount } = {}) {
-  return { id, createdAt: now, updatedAt: now, type: c.type, amount, currency: c.currency, account: c.account, category: c.category, note: c.note, every: 'month', start: c.start, lastDone: null, auto: false, paused: false };
+  const every = c.every === 'twice' ? 'twice' : 'month';
+  return { id, createdAt: now, updatedAt: now, type: c.type, amount, currency: c.currency, account: c.account, category: c.category, note: c.note, every, ...(every === 'twice' ? { days: twiceDays(c.days) } : {}), start: c.start, lastDone: null, auto: false, paused: false };
 }

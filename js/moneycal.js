@@ -11,7 +11,9 @@ import { B, knownRates } from './model.js';
 import { spendingIds } from './forecast.js';
 import { safeToSpend, isEveryday } from './safespend.js';
 import { dueItems, upcomingItems, occurrences, paidIds, recId } from './recurring.js';
-import { countsAsSpending } from './catshare.js';
+import { countsAsSpending, signed } from './catshare.js';
+import { linesOf } from './splits.js';
+import { invoiceStatus } from './invoices.js';
 import { convert } from './fx.js';
 import { addDays, addMonths, daysBetween, daysInMonth, monthKey } from './dates.js';
 
@@ -147,4 +149,57 @@ export function monthCalendar(state, today, key) {
     tightDays: days.filter((d) => d.tight).length,
     endLeft: line.get(last)?.left ?? null,
   };
+}
+
+/**
+ * A colour for each day of a month, for the small calendar on Plan:
+ * { 'YYYY-MM-DD': 'under' | 'near' | 'over' | 'none' | 'event' | '' }.
+ * Past days (and today once something is spent) by everyday spending (safespend.js isEveryday)
+ * against the daily share `daily` (bani): 'under' up to 90% of it, 'near' up to 110%, 'over'
+ * above; 'none' = nothing spent (today with nothing spent yet: '', the day isn't over).
+ * Days to come: 'event' when a bill or income is expected (a rule, a record logged ahead, an
+ * invoice due), else ''.
+ */
+export function dayColors(state, key, today, daily) {
+  const n = daysInMonth(key);
+  const spent = new Map();
+  for (const t of linesOf(state)) {
+    if (!t.date?.startsWith(key) || t.date > today || !isEveryday(state, t)) continue;
+    spent.set(t.date, (spent.get(t.date) || 0) + signed(t, B(t)));
+  }
+  const events = new Set();
+  const first = `${key}-01`;
+  const last = `${key}-${pad(n)}`;
+  const paid = paidIds(state);
+  for (const rule of (state.recurring || []).filter((r) => !r.paused && (r.type === 'income' || r.type === 'expense'))) {
+    for (const date of occurrences(rule, first, last, 100)) if (!paid.has(recId(rule, date))) events.add(date);
+  }
+  for (const t of state.tx) if (t.date > today && t.date <= last && (t.type === 'income' || t.type === 'expense')) events.add(t.date);
+  for (const inv of state.invoices || []) {
+    const st = invoiceStatus(inv, today);
+    if ((st === 'sent' || st === 'overdue') && inv.due) events.add(inv.due);
+  }
+  const out = {};
+  for (let i = 1; i <= n; i++) {
+    const date = `${key}-${pad(i)}`;
+    if (date > today) { out[date] = events.has(date) ? 'event' : ''; continue; }
+    const s = spent.get(date) || 0;
+    if (s <= 0) { out[date] = date === today ? '' : 'none'; continue; }
+    const share = Math.max(0, Number(daily) || 0);
+    out[date] = !share || s > share * 1.1 ? 'over' : s > share * 0.9 ? 'near' : 'under';
+  }
+  return out;
+}
+
+const nthWord = (d) => `${d}${[11, 12, 13].includes(d % 100) ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[d % 10] || 'th')}`;
+
+/**
+ * The calendar's no-spend line, from monthCalendar(): "3 no-spend days · last month: 2 by the 6th".
+ * None yet reads "Something spent every day so far" (not "0 no-spend days").
+ */
+export function noSpendWords(m, today) {
+  if (!m.counted) return m.key > monthKey(today) ? 'No-spend days show once the month starts' : 'No-spend days show once you log spending';
+  const cmp = m.prev.counted ? ` · last month: ${m.prev.count}${m.prev.upTo ? ` by the ${nthWord(m.prev.upTo)}` : ''}` : '';
+  const head = m.noSpend ? `${m.noSpend} no-spend day${m.noSpend === 1 ? '' : 's'}` : `Something spent every day${m.key === monthKey(today) ? ' so far' : ''}`;
+  return `${head}${cmp}`;
 }

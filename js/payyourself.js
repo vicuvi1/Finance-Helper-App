@@ -3,7 +3,9 @@
 // your spending account. Every month then looks the same, and the buffer
 // tells you how many months you'd be fine if clients stopped paying.
 // Pure and tested (tests/payyourself.test.js). Settings: state.settings.pay =
-// { on, buffer, to, amount (bani, main currency), day (1–28), auto }.
+// { on, buffer, to, amount (bani, main currency, a month), day (1–28), auto, days? }.
+// days = [d1, d2]: the salary is paid twice a month, half of `amount` each time
+// (the old single `day` keeps working when there is no `days`).
 
 import { accountBalances, personalMonth, payOn, knownRates } from './model.js';
 import { addMonths, monthKey, daysInMonth, monthLabel } from './dates.js';
@@ -29,21 +31,50 @@ export function suggestSalary(state, today) {
 export const salaryDate = (key, day = 1) => `${key}-${pad(Math.min(Math.max(1, day), daysInMonth(key)))}`;
 
 export const salaryOf = (state, key) => state.tx.find((t) => t.type === 'transfer' && t.salary === key) || null;
+const salariesOf = (state, key) => state.tx.filter((t) => t.type === 'transfer' && t.salary === key);
+
+/** The pay days of a month: [day] or, paid twice a month, [d1, d2] (sorted, 1–31). */
+export function payDays(p = {}) {
+  const ds = Array.isArray(p.days) ? [...new Set(p.days.map(Number).filter((d) => Number.isInteger(d) && d >= 1 && d <= 31))].sort((a, b) => a - b) : [];
+  return ds.length === 2 ? ds : [Math.max(1, Number(p.day) || 1)];
+}
+/** One salary payment: the month's amount, or half of it when paid twice a month (the 2nd half takes the odd bani). */
+export const partAmount = (p = {}, part = 0) => {
+  const n = payDays(p).length;
+  if (n === 1) return p.amount || 0;
+  const half = Math.round((p.amount || 0) / 2);
+  return part === 0 ? half : (p.amount || 0) - half;
+};
+/** Every salary date from `from` to `to` (inclusive): [{ date, key, part, amount }]. */
+export function salaryDates(p, from, to) {
+  const out = [];
+  const days = payDays(p);
+  for (let key = monthKey(from); `${key}-01` <= to; key = addMonths(key, 1)) {
+    days.forEach((d, part) => { const date = salaryDate(key, d); if (date >= from && date <= to) out.push({ date, key, part, amount: partAmount(p, part) }); });
+  }
+  return out;
+}
 
 export function payStatus(state, today) {
   if (!payOn(state)) return { on: false, suggest: suggestSalary(state, today) };
   const p = state.settings.pay;
   const key = monthKey(today);
-  const date = salaryDate(key, p.day);
-  const paid = salaryOf(state, key);
+  const days = payDays(p);
+  // Paid twice a month: the parts already paid this month are counted (each is a salary transfer).
+  const paidN = salariesOf(state, key).length;
+  const part = Math.min(paidN, days.length - 1);
+  const date = salaryDate(key, days[part]); // this month's (next unpaid) salary date
+  const paid = paidN >= days.length ? salaryOf(state, key) : null; // the whole month is paid
   const due = !paid && today >= date;
-  // The next payday Safe to spend counts down to.
-  const next = !paid && today < date ? date : salaryDate(addMonths(key, 1), p.day);
+  // The next payday Safe to spend counts down to: the nearest salary date after today not paid yet.
+  const ahead = days.map((d, i) => ({ date: salaryDate(key, d), i })).filter((x) => x.i >= paidN && x.date > today);
+  const next = ahead.length ? ahead[0].date : salaryDate(addMonths(key, 1), days[0]);
   const acc = state.settings.accounts.find((a) => a.id === p.buffer);
   const bal = accountBalances(state);
   const bufferBalance = toBase(state, bal[p.buffer] || 0, acc?.currency) ?? 0;
   const runway = p.amount > 0 ? Math.max(0, bufferBalance) / p.amount : 0;
-  return { on: true, key, label: monthLabel(key), amount: p.amount, date, paid, due, next, bufferBalance, runway, short: due && bufferBalance < p.amount };
+  const partAmt = partAmount(p, paid ? 0 : part);
+  return { on: true, key, label: monthLabel(key), amount: p.amount, date, paid, due, next, bufferBalance, runway, short: due && bufferBalance < partAmt, days, part, partAmount: partAmt };
 }
 
 // This month's salary: a transfer from the buffer to your spending account
@@ -55,14 +86,17 @@ export function salaryTx(state, today, { id, now = Date.now() } = {}) {
   const from = accs.find((a) => a.id === p.buffer);
   const to = accs.find((a) => a.id === p.to);
   if (!from || !to || !(p.amount > 0)) return null;
+  // Paid twice a month: this payment is one half (the first, or the second once one is paid).
+  const part = Math.min(salariesOf(state, key).length, payDays(p).length - 1);
+  const pay = partAmount(p, part);
   const fromCur = from.currency || state.settings.currency;
   const toCur = to.currency || state.settings.currency;
-  const out = fromBase(state, p.amount, fromCur);
-  const inn = fromBase(state, p.amount, toCur);
+  const out = fromBase(state, pay, fromCur);
+  const inn = fromBase(state, pay, toCur);
   if (out == null || inn == null) return null;
   const amount = Math.round(out);
   return {
-    id, createdAt: now, updatedAt: now, type: 'transfer', amount, currency: fromCur, rate: amount ? p.amount / amount : 1, base: p.amount,
+    id, createdAt: now, updatedAt: now, type: 'transfer', amount, currency: fromCur, rate: amount ? pay / amount : 1, base: pay,
     ...(toCur !== fromCur ? { toAmount: Math.round(inn) } : {}),
     date: today, from: p.buffer, to: p.to, note: `Salary · ${monthLabel(key)}`, salary: key,
   };

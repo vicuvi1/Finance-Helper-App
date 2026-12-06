@@ -48,7 +48,7 @@ test('simulate: one change gives exactly what the forecast gives with that scena
   const fb = futureLine(s, TODAY, { spend: 700000, from: 3 });
   assert.deepEqual(b.months.map((p) => p.value), fb.points.map((p) => p.value));
   // Day by day too: spending money's lowest point matches timeline's.
-  const tb = timeline(s, TODAY, { months: 12, scenario: { spend: 700000, from: 3 } });
+  const tb = timeline(s, TODAY, { months: 12, scenario: { spend: 700000, from: 3 }, save: false }); // the coach's what-ifs keep the savings moves out
   assert.deepEqual(b.lowestSpending, { date: tb.low.date, value: tb.low.value });
   // A one-off in month 2 on the 1st.
   const c = T.simulate(s, TODAY, [{ kind: 'oneoff', amount: 6000000, from: addMonths(key, 2), label: 'Made-up car' }]);

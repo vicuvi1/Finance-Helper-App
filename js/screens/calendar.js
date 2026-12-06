@@ -7,7 +7,7 @@
 import { ctx, esc } from '../ctx.js';
 import { formatMoney, evalAmount, centsToPlain } from '../money.js';
 import { todayISO, monthLabel, addMonths, dayLabel, DOW_SHORT, dowIndex, monthKey } from '../dates.js';
-import { monthCalendar, floorOf } from '../moneycal.js';
+import { monthCalendar, floorOf, noSpendWords } from '../moneycal.js';
 import { findSubscriptions } from '../subs.js';
 
 const cal = { key: null };
@@ -15,14 +15,7 @@ const cal = { key: null };
 const compact = (c) => formatMoney(Math.round(c / 100) * 100, '', { compact: true });
 const sign = (c) => (c < 0 ? '−' : '');
 
-function noSpendLine(m, today) {
-  const word = (n) => `${n} no-spend day${n === 1 ? '' : 's'}`;
-  if (!m.counted) return m.key > monthKey(today) ? 'No-spend days show once the month starts' : 'No-spend days show once you log spending';
-  const cmp = m.prev.counted
-    ? ` · last month: ${m.prev.count}${m.prev.upTo ? ` by the ${m.prev.upTo}${[11, 12, 13].includes(m.prev.upTo) ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[m.prev.upTo % 10] || 'th')}` : ''}`
-    : '';
-  return `${word(m.noSpend)}${cmp}`;
-}
+const noSpendLine = noSpendWords; // the words live in moneycal.js (tested)
 
 export function view() {
   return `<header class="top"><div><h1>Money calendar</h1><div class="sub">Spending, bills and income by day · read only</div></div></header>
