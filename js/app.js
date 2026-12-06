@@ -36,6 +36,7 @@ import * as Binance from './screens/binance.js';
 import * as Sync from './screens/sync.js';
 import * as HomeCards from './homecards.js';
 import * as BudgetAuto from './budgetauto.js';
+import { recordForecast, checkMonth } from './monthcheck.js';
 import * as PhoneHome from './screens/phonehome.js';
 import * as ToCheck from './screens/tocheck.js';
 import * as CheckIn from './screens/checkin.js';
@@ -78,6 +79,7 @@ import * as Taxes from './screens/taxes.js';
 import * as MoneyCalendar from './screens/calendar.js';
 import * as Afford from './screens/afford.js';
 import * as LifeEvents from './screens/lifeevents.js';
+import * as YearLife from './screens/yearlife.js';
 import * as MoneyB from './screens/moneyb.js';
 import * as Changes from './changestore.js';
 import * as Recent from './screens/recent.js';
@@ -2040,6 +2042,8 @@ function render({ enter = false } = {}) {
   autoPay();
   // Budgets that set themselves (js/budgetauto.js): once on the 1st open of a month.
   if (!DEMO && !state._sealed && BudgetAuto.runBudgetAuto(state, todayISO())) { persist({ quiet: true }); Sync.changed(); }
+  // This month's forecast, remembered once (js/monthcheck.js) for next month's "plan vs what happened".
+  if (!DEMO && !state._sealed && recordForecast(state, todayISO())) { persist({ quiet: true }); Sync.changed(); }
   // Once: work costs ("Work fees", "Taxes") leave the personal jars.
   if (!state._sealed && !state.meta.workJarsMoved) {
     state.meta.workJarsMoved = 1;
@@ -3882,6 +3886,7 @@ document.addEventListener('click', (e) => {
   if (RecordX.onClick(act, el)) return; // fields, tags, bulk "Set field" / "Add tag"
   if (Standalone.onClick(act, el)) return;
   if (Coach.onClick(act, el)) return;
+  if (YearLife.onClick(act, el)) return; // Year so far: the bars toggle, the yearly target, last month vs plan (yl-*, plancheck-open)
   if (LifeEvents.onClick(act, el)) return; // life events and "Can I afford it?" (lev-*), wherever they are shown
   if (SCREENS[ui.tab]?.onClick?.(act, el)) return;
   if (act === 'acc-open') AccountsScreen.openAccount(el.dataset.id);
@@ -4619,6 +4624,11 @@ async function seedDemo() {
     { id: 'g-trip', name: 'Trip to Italy', emoji: '✈️', target: 2500000, account: 'manual', saved: 1650000, history: [{ date: day(2), amount: 400000 }], deadline: `${Number(today.slice(0, 4)) + 1}-05-15`, doneAt: null, theme: 'sunset', updatedAt: now },
   ];
   state.settings.savingsAccount = 'safe';
+  // A made-up forecast "kept" on the 1st of last month (js/monthcheck.js), a little more
+  // careful than what happened, so "Last month vs plan" has something to say.
+  state.settings.forecastLog = [{ month: prev, from: `${prev}-01`, end: 0, income: 0, spent: 0, at: now }];
+  const was = checkMonth(state, prev)?.actual;
+  if (was) state.settings.forecastLog = [{ month: prev, from: `${prev}-01`, end: was.end - 240000, income: was.income, spent: was.spent + 240000, at: now }];
   state.meta.demoSeeded = DEMO_VERSION;
   history.clear();
   commit({ quiet: true });
