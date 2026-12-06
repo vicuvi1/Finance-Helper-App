@@ -83,9 +83,9 @@ function affordResult(today) {
   if (!r) return '';
   const tone = r.ok ? 'ok' : r.belowZero || r.alreadyBelow || r.far || r.noPace ? 'bad' : 'warn';
   const rows = r.noPace || r.far ? '' : `<div class="lev-aff-rows">
-      <span><small>Lowest point now</small><b>${esc(fm(r.lowestBefore.value))}</b><small>${esc(mon(r.lowestBefore.key))}</small></span>
-      <span><small>After buying</small><b class="${r.lowestAfter.value < 0 ? 'expense' : ''}">${esc(fm(r.lowestAfter.value))}</b><small>${esc(mon(r.lowestAfter.key))}</small></span>
-      <span><small>Best month</small><b>${esc(mon(r.bestMonth.key))}</b><small>lowest ${esc(fm(r.bestMonth.lowest))}</small></span>
+      <span><small>Lowest without it</small><b>${esc(fm(r.lowestBefore.value))}</b><small>${esc(mon(r.lowestBefore.key))}</small></span>
+      <span><small>With it</small><b class="${r.lowestAfter.value < 0 ? 'expense' : ''}">${esc(fm(r.lowestAfter.value))}</b><small>${esc(mon(r.lowestAfter.key))}</small></span>
+      ${r.alreadyBelow ? '' : `<span><small>Best month</small><b>${esc(mon(r.bestMonth.key))}</b><small>lowest ${esc(fm(r.bestMonth.lowest))}</small></span>`}
     </div>`;
   return `<p class="lev-aff-verdict tone-${tone}" role="status" data-testid="lev-aff-text">${esc(r.text)}</p>${rows}
     <div class="lev-aff-btns"><button type="button" class="btn sm" data-act="lev-aff-plan" data-testid="lev-aff-plan">Add to plan</button>${r.bestMonth && r.bestMonth.key !== r.month && !r.far && !r.noPace && !r.alreadyBelow ? `<button type="button" class="btn sm" data-act="lev-aff-best" data-month="${esc(r.bestMonth.key)}">Try ${esc(mon(r.bestMonth.key))}</button>` : ''}</div>`;
