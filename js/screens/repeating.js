@@ -67,6 +67,11 @@ export function tab() {
 
 /** "Every [N] [days|weeks|months|years]" and, for months and years, a day of the month. */
 export function customFields(r) {
+  if (r.every === 'twice') {
+    const [a, b] = Array.isArray(r.days) && r.days.length === 2 ? r.days : [1, 15];
+    return `<div class="row2" data-testid="rec-twice"><label class="field"><span>First pay day</span><input id="rec-d1" type="number" min="1" max="31" inputmode="numeric" value="${a}" aria-label="First day of the month"></label>
+      <label class="field"><span>Second pay day</span><input id="rec-d2" type="number" min="1" max="31" inputmode="numeric" value="${b}" aria-label="Second day of the month"></label></div>`;
+  }
   if (r.every !== 'custom') return '';
   const s = R.spec(r);
   return `<div class="row2" data-testid="rec-custom"><label class="field"><span>Every</span><input id="rec-n" type="number" min="1" max="999" inputmode="numeric" value="${s.n}" aria-label="Repeat every"></label>
@@ -76,6 +81,16 @@ export function customFields(r) {
 
 /** Copies the custom fields into the draft rule (call when the form is read). */
 export function readCustom(sheet, r) {
+  if (r.every === 'twice') {
+    delete r.n; delete r.unit; delete r.dom;
+    const day = (id, d) => { const n = Number(sheet.querySelector(id)?.value); return Number.isInteger(n) && n >= 1 && n <= 31 ? n : d; };
+    const [a, b] = Array.isArray(r.days) && r.days.length === 2 ? r.days : [1, 15];
+    const d1 = day('#rec-d1', a);
+    const d2 = day('#rec-d2', b);
+    r.days = d1 === d2 ? [d1, d1 >= 16 ? d1 - 15 : d1 + 15].sort((x, y) => x - y) : [d1, d2].sort((x, y) => x - y);
+    return;
+  }
+  delete r.days;
   if (r.every !== 'custom') { delete r.n; delete r.unit; delete r.dom; return; }
   const n = Number(sheet.querySelector('#rec-n')?.value);
   r.n = Number.isFinite(n) && n >= 1 ? Math.min(999, Math.round(n)) : r.n || 1;

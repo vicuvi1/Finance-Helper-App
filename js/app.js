@@ -872,7 +872,7 @@ function payCard(today) {
 function paySettingsCard() {
   const st = Pay.payStatus(state, todayISO());
   return `<section class="card"><h2>Pay yourself</h2>
-    <p class="muted small" style="margin-top:0">${st.on ? `Salary <b>${money(st.amount)}</b> a month on day ${state.settings.pay.day}, from <b>${esc(M.account(state, state.settings.pay.buffer)?.name || '')}</b>. Buffer covers ${esc(Pay.runwayText(st.runway))}.`
+    <p class="muted small" style="margin-top:0">${st.on ? `Salary <b>${money(st.amount)}</b> a month on ${Array.isArray(state.settings.pay.days) && state.settings.pay.days.length === 2 ? `days ${state.settings.pay.days[0]} and ${state.settings.pay.days[1]} (half each)` : `day ${state.settings.pay.day}`}, from <b>${esc(M.account(state, state.settings.pay.buffer)?.name || '')}</b>. Buffer covers ${esc(Pay.runwayText(st.runway))}.`
     : 'Keep client money in a buffer account and pay yourself a fixed monthly salary from it, so slow months don\'t hurt.'}</p>
     <button class="btn block" data-act="pay-setup">${st.on ? 'Change' : 'Set it up'}</button></section>`;
 }
@@ -901,6 +901,7 @@ function openPaySheet() {
       <label class="field"><span>Salary per month (${esc(state.settings.currency)})</span><input id="pay-amount" type="text" inputmode="decimal" value="${p.amount ? centsToPlain(p.amount) : sug.amount ? centsToPlain(sug.amount) : ''}" placeholder="e.g. 15000"></label>
       <p class="muted small" style="margin:-4px 0 10px">${sug.amount ? `Suggested ${money(sug.amount)}: 80% of your average work profit (${money(sug.average)}) over the last ${sug.months} month${sug.months === 1 ? '' : 's'}. The other 20% grows the buffer.` : 'Tip: pick about 80% of what your work usually brings in a month.'} Saving happens in the buffer, so Safe to spend treats the salary as money to live on.</p>
       <label class="field"><span>Pay day</span><select id="pay-day">${Array.from({ length: 28 }, (_, i) => `<option value="${i + 1}" ${(p.day || 1) === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label>
+      <label class="field"><span>Second pay day (twice a month, optional)</span><select id="pay-day2"><option value="">None: once a month</option>${Array.from({ length: 28 }, (_, i) => `<option value="${i + 1}" ${Array.isArray(p.days) && p.days[1] === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label>
       <label class="field check"><input type="checkbox" id="pay-auto" ${p.auto ? 'checked' : ''}><span>Pay it automatically on pay day (when the app is open)</span></label>
       <p class="lock-msg" id="pay-err" hidden></p>
       <div class="btns">${p.on ? '<button type="button" class="btn danger" id="pay-off">Turn off</button>' : '<button type="button" class="btn" data-close>Not now</button>'}<button class="btn primary" type="submit">${p.on ? 'Save' : 'Start paying myself'}</button></div>
@@ -921,6 +922,9 @@ function openPaySheet() {
       if (buffer === to) return fail('The buffer and the salary account must be different.');
       if (!(amount > 0)) return fail('Type the salary, e.g. 15000.');
       state.settings.pay = { on: true, buffer, to, amount, day: Number(sheet.querySelector('#pay-day').value) || 1, auto: sheet.querySelector('#pay-auto').checked };
+      const d2 = Number(sheet.querySelector('#pay-day2')?.value) || 0;
+      const d1 = state.settings.pay.day;
+      if (d2 && d2 !== d1) state.settings.pay.days = [Math.min(d1, d2), Math.max(d1, d2)];
       state.settings.updatedAt = Date.now();
       commit();
       closeSheet();
