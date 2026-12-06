@@ -24,6 +24,7 @@ import { suggestBudgets } from './budgetsuggest.js';
 import { roundDue, dueSteps } from './ai.js';
 import { paydayPlan, spikes, billChecks } from './coachplus.js';
 import { taxPlan } from './future.js';
+import { checkinDue as planCheckDue } from './monthcheck.js';
 
 const pctOf = (a, b) => (b > 0 ? Math.round((a / b) * 100) : 0);
 
@@ -191,6 +192,12 @@ export function nextSteps(state, today, { hidden = {}, max = 3, demo = false, co
   const prev = addMonths(key, -1);
   if (Number(today.slice(8)) <= 7 && !(state.meta?.recapSeen || {})[prev] && state.tx.some((t) => monthKey(t.date) === prev)) {
     add({ id: `recap:${prev}`, level: 'nice', icon: '✨', title: `Your ${monthLabel(prev).split(' ')[0]} recap is ready`, text: 'Where the money went, what went well, and one thing to try this month.', btn: 'Watch', act: 'recap-open', data: { key: prev } });
+  }
+
+  // 6b. Last month against its forecast (js/monthcheck.js): the 1st to the 7th, until seen.
+  const pc = planCheckDue(state, today);
+  if (pc) {
+    add({ id: `plancheck:${pc.month}`, level: 'nice', icon: '📐', title: `${monthLabel(pc.month).split(' ')[0]}: plan vs what happened`, text: pc.words, btn: 'See it', act: 'plancheck-open', data: { key: pc.month } });
   }
 
   // 7. Nothing logged for a while.

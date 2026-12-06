@@ -7,6 +7,7 @@
 import { normalizeState, SCHEMA_VERSION } from './model.js';
 import { mergeRules } from './learn.js';
 import { settleArchive, buried } from './archive.js';
+import { mergeForecastLog } from './monthcheck.js';
 import { LOCAL_SETTINGS, BY_ID, BY_KEY_TIME, LATER_DAY, plainKeys, mergePlain, mergeKeyTimes } from './settingstamp.js';
 
 export { LOCAL_SETTINGS };
@@ -143,6 +144,8 @@ export function mergeStates(local, remote) {
     for (const [id, d] of Object.entries(local.settings.checkupLast || {})) if (!last[id] || d > last[id]) last[id] = d;
     settings.checkupLast = last;
   }
+  // Remembered forecasts (js/monthcheck.js): month by month, the earlier forecast wins.
+  if (Array.isArray(local.settings.forecastLog) || Array.isArray(r.settings.forecastLog)) settings.forecastLog = mergeForecastLog(local.settings.forecastLog, r.settings.forecastLog);
   // Category rules (phase 5): a list by id, the newer rule wins, deleted ones stay deleted (js/learn.js).
   if (Array.isArray(local.settings.rules) || Array.isArray(r.settings.rules)) settings.rules = mergeRules(local.settings.rules, r.settings.rules, deleted, local.settings.updatedAt || 0, r.settings.updatedAt || 0);
   // Learned merchants: both sides, the newer settings winning on the same merchant.

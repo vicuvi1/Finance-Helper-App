@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { defaultState } from '../js/model.js';
 import { futureLine, pace } from '../js/future.js';
-import { yearSoFar, yearWords, longView, planVsActual, taxRow, spendByCategory } from '../js/yearplan.js';
+import { yearSoFar, yearWords, longView, planVsActual, taxRow, spendByCategory, targetVerdict, cleanTarget, barScale } from '../js/yearplan.js';
 
 const TODAY = '2026-11-15';
 let n = 0;
@@ -50,7 +50,9 @@ test('year so far: months, totals and where it ends at your pace', () => {
   assert.equal(y.tax, null);
   const words = yearWords(y, f);
   assert.match(words, /^At this pace 2026 ends with .* kept, .* more than 2025\./);
-  assert.match(words, /over last year's spending/);
+  // Without a target, last year is only a comparison: never an "over".
+  assert.match(words, /Spending is 10500 MDL more than last year\./);
+  assert.doesNotMatch(words, /over/);
 });
 
 test('year so far: category budgets × 12 are the plan, only those categories compared', () => {
@@ -149,4 +151,62 @@ test('plan vs what happened: plans tried on Future use the pace at the start of 
   assert.equal(p.months, 12);
   assert.equal(p.plannedKept, 400000 * 12); // 2025's pace: 18 000 in, 14 000 out
   assert.ok(p.surprise);
+});
+
+test('yearly target: none = a neutral comparison with last year', () => {
+  const y = yearSoFar(state(), TODAY);
+  assert.equal(y.target, null);
+  const v = targetVerdict(y, f);
+  assert.equal(v.kind, 'none');
+  assert.equal(v.status, null);
+  assert.equal(v.text, '10500 MDL more spending than last year · you still keep 26%');
+});
+
+test('yearly target: keep a share of what comes in', () => {
+  const s = state();
+  // At your pace: 240 000 in, 178 500 out → keeping 25.6%.
+  s.settings.yearTarget = { kind: 'rate', value: 20 };
+  let y = yearSoFar(s, TODAY);
+  assert.deepEqual(y.target, { kind: 'rate', value: 20 });
+  let v = targetVerdict(y, f);
+  assert.equal(v.status, 'on');
+  assert.equal(v.room, 24000000 * 0.8 - 17850000);
+  assert.equal(v.text, 'On track. At your pace you keep 26% of what comes in this year; your aim is 20%. That leaves about 13500 MDL of room.');
+  assert.match(yearWords(y, f), /On track for your aim \(keep 20%\)\.$/);
+  s.settings.yearTarget = { kind: 'rate', value: 28 };
+  y = yearSoFar(s, TODAY);
+  v = targetVerdict(y, f);
+  assert.equal(v.status, 'close');
+  assert.equal(v.gap, 17850000 - 24000000 * 0.72);
+  assert.match(v.text, /^A bit behind\. .* About 2850 MDL less spending a month until December gets you there\.$/);
+  s.settings.yearTarget = { kind: 'rate', value: 40 };
+  assert.equal(targetVerdict(yearSoFar(s, TODAY), f).status, 'behind');
+  assert.equal(targetVerdict(yearSoFar(s, TODAY), f).label, 'Behind for now');
+});
+
+test('yearly target: a spending cap for the year', () => {
+  const s = state();
+  s.settings.yearTarget = { kind: 'spend', value: 18000000 };
+  let v = targetVerdict(yearSoFar(s, TODAY), f);
+  assert.equal(v.status, 'on');
+  assert.equal(v.text, 'On track. At your pace you spend 178500 MDL this year, against your cap of 180000 MDL (1500 MDL to spare).');
+  assert.ok(v.meter.pace > 0.99 && v.meter.pace <= 1);
+  s.settings.yearTarget = { kind: 'spend', value: 17500000 };
+  v = targetVerdict(yearSoFar(s, TODAY), f);
+  assert.equal(v.status, 'close');
+  assert.equal(v.gap, 350000);
+  s.settings.yearTarget = { kind: 'spend', value: 15000000 };
+  assert.equal(targetVerdict(yearSoFar(s, TODAY), f).status, 'behind');
+  // Junk is no target.
+  for (const bad of [null, {}, { kind: 'rate', value: 0 }, { kind: 'rate', value: 120 }, { kind: 'spend', value: -5 }, { kind: 'x', value: 5 }]) assert.equal(cleanTarget(bad), null);
+});
+
+test('bar scale: one huge month does not flatten the rest', () => {
+  const earned = [...Array(11).fill(2000000), 10000000];
+  const spent = Array(12).fill(500000);
+  assert.deepEqual(barScale([earned, spent]), { max: 3200000, capped: true });
+  assert.deepEqual(barScale([Array(12).fill(2000000), spent]), { max: 2000000, capped: false });
+  assert.deepEqual(barScale([[-300000, 400000, 500000, 450000, 5000000]]), { max: 720000, capped: true });
+  assert.deepEqual(barScale([[100, 9000]]), { max: 9000, capped: false }, 'too few months to call one unusual');
+  assert.deepEqual(barScale([[0, 0]]), { max: 1, capped: false });
 });

@@ -15,6 +15,13 @@
 //                And the freedom number: how many months your safety money plus
 //                "free to plan with" (js/layers.js) would carry your spending,
 //                and when it reaches 12 months at your pace.
+//   targetVerdict  the year against the target you set (settings.yearTarget, synced:
+//                { kind: 'rate', value: 70 } = keep 70% of what comes in, or
+//                { kind: 'spend', value: bani } = spend at most this much in the year):
+//                on track / a bit behind / behind, in calm words. Without a target,
+//                last year's spending is only a comparison, never an "over".
+//   barScale     the monthly bars' scale: one huge month (a big client payment)
+//                doesn't flatten the rest; bars above ~1.6× a usual month are cut.
 //   planVsActual for the year story: what you planned to keep (budgets, else the
 //                pace at the start of the year when you tried plans) against what
 //                you kept, and the category that surprised you most.
@@ -118,6 +125,7 @@ export function yearSoFar(state, today) {
   }
 
   return {
+    target: cleanTarget(state.settings.yearTarget),
     year, months, ...now, end, monthsLeft: Math.round((restOfMonth + after) * 10) / 10, pace: p,
     lastYear, vsLastYear: lastYear ? end.kept - lastYear.kept : null,
     plan, tax: taxRow(state, today),
@@ -133,11 +141,100 @@ export function yearWords(y, f) {
     const d = y.vsLastYear;
     out += Math.abs(d) < 100000 ? `, about the same as ${y.year - 1}.` : `, ${f(Math.abs(d))} ${d > 0 ? 'more' : 'less'} than ${y.year - 1}.`;
   } else out += '.';
-  if (y.plan) {
-    const what = y.plan.kind === 'budget' ? `your budgets (${y.plan.cats} categor${y.plan.cats === 1 ? 'y' : 'ies'})` : `last year's spending`;
+  const t = targetVerdict(y, f);
+  if (t.status) out += ` ${t.label} for your aim (${t.aim}).`;
+  else if (y.plan?.kind === 'budget') {
+    const what = `your budgets (${y.plan.cats} categor${y.plan.cats === 1 ? 'y' : 'ies'})`;
     out += y.plan.diff >= 0 ? ` Spending stays ${f(y.plan.diff)} under ${what}.` : ` Spending goes ${f(-y.plan.diff)} over ${what}.`;
+  } else if (y.plan?.kind === 'lastYear') {
+    // Only a comparison: spending more than last year isn't "over" anything.
+    const d = -y.plan.diff;
+    out += Math.abs(d) < 100000 ? ` Spending is about the same as last year.` : ` Spending is ${f(Math.abs(d))} ${d > 0 ? 'more' : 'less'} than last year.`;
   }
   return out;
+}
+
+export const TARGET_KINDS = ['rate', 'spend'];
+
+/** settings.yearTarget, checked: { kind: 'rate', value: 1..95 (%) } | { kind: 'spend', value: bani > 0 } | null. */
+export function cleanTarget(t) {
+  if (!t || typeof t !== 'object' || !TARGET_KINDS.includes(t.kind)) return null;
+  const value = Math.round(Number(t.value));
+  if (t.kind === 'rate') return value >= 1 && value <= 95 ? { kind: 'rate', value } : null;
+  return value > 0 ? { kind: 'spend', value } : null;
+}
+
+const pctText = (r) => `${Math.round(r * 100)}%`;
+
+/**
+ * The year against your target, at your pace (yearSoFar's `end`, the personal side).
+ * { kind: 'rate' | 'spend' | 'none', status: 'on' | 'close' | 'behind' | null,
+ *   label ('On track' | 'A bit behind' | 'Behind for now'), aim, text,
+ *   gap (bani: spending to cut by December, 0 when on track), room (bani to spare, 0 when behind),
+ *   meter: { so, pace } (0..1 of the target, for the bar) | null }
+ * Without a target: kind 'none', status null and a neutral line against last year.
+ */
+export function targetVerdict(y, f) {
+  const t = y.target;
+  const labels = { on: 'On track', close: 'A bit behind', behind: 'Behind for now' };
+  if (t?.kind === 'rate') {
+    const aimRate = t.value / 100;
+    const aim = `keep ${t.value}%`;
+    if (!(y.end.earned > 0)) return { kind: 'rate', status: null, label: '', aim, gap: 0, room: 0, meter: null, text: `Your aim: keep ${t.value}% of what comes in. Nothing came in this year yet to measure it.` };
+    const rate = y.end.rate;
+    const allowed = Math.round(y.end.earned * (1 - aimRate)); // the most you can spend this year and still keep the aim
+    const diff = allowed - y.end.spent; // + = room, − = spending to cut
+    const status = rate >= aimRate - 0.005 ? 'on' : rate >= aimRate - 0.05 ? 'close' : 'behind';
+    const months = Math.max(1, Math.ceil(y.monthsLeft));
+    const head = `At your pace you keep ${pctText(Math.max(0, rate))} of what comes in this year; your aim is ${t.value}%.`;
+    const tail = status === 'on'
+      ? (diff >= 100000 ? ` That leaves about ${f(diff)} of room.` : '')
+      : ` About ${f(Math.ceil(-diff / months / 100) * 100)} less spending a month until December gets you there.`;
+    return { kind: 'rate', status, label: labels[status], aim, gap: Math.max(0, -diff), room: Math.max(0, diff), text: `${labels[status]}. ${head}${tail}`,
+      meter: { so: Math.max(0, Math.min(1, (y.rate ?? 0) / aimRate)), pace: Math.max(0, Math.min(1, rate / aimRate)) } };
+  }
+  if (t?.kind === 'spend') {
+    const aim = `at most ${f(t.value)} spent`;
+    const diff = t.value - y.end.spent;
+    const status = diff >= 0 ? 'on' : -diff <= t.value * 0.05 ? 'close' : 'behind';
+    const months = Math.max(1, Math.ceil(y.monthsLeft));
+    const head = `At your pace you spend ${f(y.end.spent)} this year, against your cap of ${f(t.value)}`;
+    const tail = status === 'on' ? ` (${f(diff)} to spare).` : `. About ${f(Math.ceil(-diff / months / 100) * 100)} less a month until December brings it back.`;
+    return { kind: 'spend', status, label: labels[status], aim, gap: Math.max(0, -diff), room: Math.max(0, diff), text: `${labels[status]}. ${head}${tail}`,
+      meter: { so: Math.min(1, y.spent / t.value), pace: Math.min(1, y.end.spent / t.value) } };
+  }
+  // No target: last year is a comparison, said neutrally.
+  let text = '';
+  if (y.lastYear?.spent > 0) {
+    const d = y.end.spent - y.lastYear.spent;
+    const keep = y.end.rate != null && y.end.earned > 0 ? ` · you ${d > 0 ? 'still ' : ''}keep ${pctText(Math.max(0, y.end.rate))}` : '';
+    text = Math.abs(d) < 100000 ? `About the same spending as last year${keep}` : `${f(Math.abs(d))} ${d > 0 ? 'more' : 'less'} spending than last year${keep}`;
+  }
+  return { kind: 'none', status: null, label: '', aim: '', gap: 0, room: 0, meter: null, text };
+}
+
+const median = (xs) => {
+  const s = [...xs].sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+
+/**
+ * The scale for the monthly bars. `series`: lists of amounts (e.g. earned and spent,
+ * or kept). The scale is the biggest amount, unless one month is far above a usual
+ * month: then it stops at `cap` × the median month of the series (the larger one),
+ * and the bars above it are drawn cut, with their amount.
+ * { max (bani, > 0), capped }
+ */
+export function barScale(series, { cap = 1.6 } = {}) {
+  const top = Math.max(0, ...series.flat().map((v) => Math.abs(v)));
+  if (!top) return { max: 1, capped: false };
+  let limit = 0;
+  for (const list of series) {
+    const nz = list.map((v) => Math.abs(v)).filter((v) => v > 0);
+    if (nz.length >= 3) limit = Math.max(limit, Math.round(median(nz) * cap));
+  }
+  return limit > 0 && top > limit ? { max: limit, capped: true } : { max: top, capped: false };
 }
 
 /**

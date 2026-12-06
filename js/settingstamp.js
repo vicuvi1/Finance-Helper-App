@@ -21,7 +21,7 @@ export const BY_KEY_TIME = ['closedMonths', 'checkins'];
 /** "Last done on" days: the later day wins, whoever saved last. */
 export const LATER_DAY = ['cashCountLast', 'checkupSnooze'];
 /** Keys with their own merge in sync.js. */
-const OWN_MERGE = ['jars', 'incomeSources', 'accounts', 'categories', 'subcats', 'subMemory', 'rules', 'archive', 'budgets', 'checkupLast', 'updatedAt', 'changedAt'];
+const OWN_MERGE = ['jars', 'incomeSources', 'accounts', 'categories', 'subcats', 'subMemory', 'rules', 'archive', 'budgets', 'checkupLast', 'forecastLog', 'updatedAt', 'changedAt'];
 const NOT_PLAIN = new Set([...LOCAL_SETTINGS, ...BY_ID, ...BY_KEY_TIME, ...LATER_DAY, ...OWN_MERGE]);
 
 /** Two key → time maps merged: per key the later moment wins (|time|; negative = undone). */
