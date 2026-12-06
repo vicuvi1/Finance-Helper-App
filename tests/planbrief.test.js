@@ -7,7 +7,7 @@ import * as PB from '../js/planbrief.js';
 import { timeline } from '../js/timeline.js';
 import { addDays } from '../js/dates.js';
 
-// Money texts group thousands with a narrow space; the tests write a plain one.
+// Money texts use no-break spaces; the tests write plain ones.
 const sp = (x) => (typeof x === 'string' ? x.replace(/[\u202f\u00a0]/g, ' ') : x);
 const planText = (...a) => sp(PB.planText(...a));
 const weekText = (...a) => sp(PB.weekText(...a));
