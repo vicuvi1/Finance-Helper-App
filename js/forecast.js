@@ -5,9 +5,9 @@
 import { accountBalances, isBillCategory, isWorkCost, payOn, knownRates, B } from './model.js';
 import { dueItems, upcomingItems } from './recurring.js';
 import { invoiceStatus, invoiceTotal } from './invoices.js';
-import { addDays, daysBetween } from './dates.js';
+import { addDays, daysBetween, monthKey, addMonths, daysInMonth } from './dates.js';
 import { convert } from './fx.js';
-import { countsAsSpending, signed } from './catshare.js';
+import { countsAsSpending, countsAsIncome, signed } from './catshare.js';
 import { linesOf } from './splits.js';
 
 export const isLiquid = (a) => !a.archived && !a.savings && a.kind !== 'savings' && a.kind !== 'crypto';
@@ -59,6 +59,33 @@ export function dailySpend(state, today, window = 90) {
   return Math.round(list.reduce((a, t) => a + signed(t, B(t)), 0) / span);
 }
 
+// Your usual income when no regular income is set up in Plan: the average of
+// the last 3 full months that had income, on the day it usually arrives (the
+// median day of each month's biggest income). Without it the forecast only
+// ever goes down and warns "money runs short" for someone who is fine.
+// null when there's a regular income rule, Pay yourself is on, or no history.
+export function usualIncome(state, today) {
+  if ((state.recurring || []).some((r) => r.type === 'income' && !r.paused && r.every !== 'once')) return null;
+  if (state.settings.pay?.on) return null;
+  const key = monthKey(today);
+  const months = [];
+  for (let n = 1; n <= 3; n++) {
+    const k = addMonths(key, -n);
+    const list = state.tx.filter((t) => countsAsIncome(t) && !t.recurring && monthKey(t.date) === k);
+    if (!list.length) continue;
+    const big = list.reduce((m, t) => (B(t) > B(m) ? t : m), list[0]);
+    months.push({ total: list.reduce((a, t) => a + B(t), 0), day: Number(big.date.slice(8, 10)) });
+  }
+  if (!months.length) return null;
+  const amount = Math.round(months.reduce((a, m) => a + m.total, 0) / months.length);
+  const days = months.map((m) => m.day).sort((a, b) => a - b);
+  const day = days[Math.floor(days.length / 2)];
+  const got = state.tx.filter((t) => countsAsIncome(t) && monthKey(t.date) === key && t.date <= today).reduce((a, t) => a + B(t), 0);
+  return amount > 0 ? { amount, day, months: months.length, gotThisMonth: got } : null;
+}
+
+const onDay = (k, day) => `${k}-${String(Math.min(day, daysInMonth(k))).padStart(2, '0')}`;
+
 export function forecast(state, today, { days = 60 } = {}) {
   const base = state.settings.currency;
   // The same rates as Safe to spend and the account totals (live, else the newest known ones),
@@ -83,6 +110,19 @@ export function forecast(state, today, { days = 60 } = {}) {
     const date = st === 'overdue' ? addDays(today, 7) : inv.due || addDays(today, 14);
     if (date <= end) events.push({ date, amount: v, label: `Invoice ${inv.number}`, kind: 'invoice', late: st === 'overdue' });
   }
+  const usual = usualIncome(state, today);
+  if (usual) {
+    // This month: only what hasn't come in yet (most of it already arrived = nothing).
+    const key = monthKey(today);
+    const left = usual.gotThisMonth >= usual.amount * 0.7 ? 0 : usual.amount - usual.gotThisMonth;
+    if (left > 0) {
+      const d = onDay(key, usual.day);
+      events.push({ date: d > today ? d : addDays(today, 1), amount: left, label: 'Usual income (estimate)', kind: 'usual', late: false });
+    }
+    for (let n = 1; onDay(addMonths(key, n), usual.day) <= end; n++) {
+      events.push({ date: onDay(addMonths(key, n), usual.day), amount: usual.amount, label: 'Usual income (estimate)', kind: 'usual', late: false });
+    }
+  }
   events.sort((a, b) => a.date.localeCompare(b.date));
   const daily = dailySpend(state, today);
   const points = [];
@@ -97,5 +137,5 @@ export function forecast(state, today, { days = 60 } = {}) {
   }
   const income = events.filter((e) => e.amount > 0).reduce((a, e) => a + e.amount, 0);
   const bills = events.filter((e) => e.amount < 0).reduce((a, e) => a - e.amount, 0);
-  return { start, end: v, low, daily, events, points, income, bills, days };
+  return { start, end: v, low, daily, events, points, income, bills, days, usual };
 }

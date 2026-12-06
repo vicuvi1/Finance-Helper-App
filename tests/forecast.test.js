@@ -59,3 +59,23 @@ test('a dollar card counts with the newest known rate when this device has no li
   assert.equal(f.start, Math.round(9000 * 17.5)); // 90 USD left, not 0
   assert.equal(f.start, safeToSpend(s, '2026-10-01').liquid);
 });
+
+test('without a regular income rule, the usual income keeps the forecast from a false "runs short"', () => {
+  const s = defaultState();
+  s.settings.accounts.find((a) => a.id === 'card').start = 500000; // 5 000 on the card
+  const inc = (date, amount) => ({ id: `i-${date}`, type: 'income', amount, currency: 'MDL', rate: 1, base: amount, date, category: 'work', account: 'card', note: '' });
+  // Paid around the 5th for three months (20 000, 22 000, 24 000), 200 lei a day spent.
+  s.tx.push(inc('2026-08-05', 2000000), inc('2026-09-06', 2200000), inc('2026-10-05', 2400000));
+  for (let d = 1; d <= 30; d++) s.tx.push(ex(`2026-10-${String(d).padStart(2, '0')}`, 20000));
+  s.tx.push(inc('2026-11-05', 2200000)); // November's already came in
+  const f = forecast(s, '2026-11-10', { days: 60 });
+  assert.deepEqual({ amount: f.usual.amount, day: f.usual.day }, { amount: 2200000, day: 5 });
+  const usual = f.events.filter((e) => e.kind === 'usual');
+  assert.deepEqual(usual.map((e) => e.date), ['2026-12-05', '2027-01-05']); // not again in November
+  assert.ok(f.low.value > 0, 'no false shortfall');
+  // A regular income rule replaces the estimate.
+  s.recurring = [{ id: 'sal', type: 'income', amount: 2200000, currency: 'MDL', account: 'card', category: 'work', note: 'salary', every: 'month', start: '2026-12-05' }];
+  const g = forecast(s, '2026-11-10', { days: 60 });
+  assert.equal(g.usual, null);
+  assert.equal(g.events.filter((e) => e.kind === 'usual').length, 0);
+});
