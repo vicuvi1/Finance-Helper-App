@@ -14,6 +14,7 @@
 import { accountBalances, removeTx, uid } from './model.js';
 import { addDays, daysBetween } from './dates.js';
 import { dueItems } from './recurring.js';
+import { lastChecked, noBankCheck } from './lastcheck.js';
 
 export const RECON_DUE_DAYS = 31;
 export const ADJUST_NOTE = 'Reconciliation adjustment';
@@ -158,15 +159,16 @@ export function pointStatus(state, point) {
 
 // Accounts whose last reconciliation is more than RECON_DUE_DAYS old. An
 // account never reconciled is due once its first record is that old (a new
-// account is not nagged on day one). Archived accounts are left out.
+// account is not nagged on day one). Archived and crypto accounts are left out.
 export function reconDue(state, today, days = RECON_DUE_DAYS) {
   const out = [];
   for (const a of state.settings.accounts) {
-    if (a.archived) continue;
-    const last = lastRecon(state, a.id);
+    if (a.archived || noBankCheck(a)) continue;
+    // A reality check or To check's "Matches" counts too (js/lastcheck.js).
+    const last = lastChecked(state, a.id);
     if (last) {
-      const age = daysBetween(last.date, today);
-      if (age > days) out.push({ account: a, days: age, last: last.date });
+      const age = daysBetween(last, today);
+      if (age > days) out.push({ account: a, days: age, last });
       continue;
     }
     const first = state.tx.filter((t) => touches(t, a.id)).reduce((m, t) => (!m || t.date < m ? t.date : m), null);

@@ -129,6 +129,7 @@ const SHELL = [
   './js/billmatch.js',
   './js/movepairs.js',
   './js/linkcheck.js',
+  './js/lastcheck.js',
   './js/screens/thisyear.js',
   './js/quickadd.js',
   './js/salary.js',

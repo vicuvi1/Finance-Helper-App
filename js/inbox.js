@@ -17,9 +17,10 @@
 
 import { accountBalances, activeAccounts, removeTx, touch, uid, category as catOf, account as accOf } from './model.js';
 import { addDays, daysBetween, dowIndex } from './dates.js';
-import { lastRecon } from './reconcile.js';
+import { addRecon, appBalanceOn } from './reconcile.js';
+import { lastChecked, noBankCheck } from './lastcheck.js';
+import { finishAccount, newCheckId } from './reality.js';
 import { findDuplicates, markNotDuplicate, removeDuplicates } from './dupes.js';
-import { applyCheckup } from './checkup.js';
 import { linkItems, applyLinkAction } from './linkcheck.js';
 
 export const BALANCE_DAYS = 7;
@@ -51,12 +52,8 @@ export function arrivedRecords(state, today) {
 
 const touches = (t, id) => t.account === id || t.from === id || t.to === id;
 
-/** The last day this account's balance was compared with the bank ('' = never). */
-export function lastChecked(state, accountId) {
-  const r = lastRecon(state, accountId)?.date || '';
-  const c = state.settings.checkupLast?.[accountId] || '';
-  return r > c ? r : c;
-}
+// The last day an account was compared with the bank: one answer for the whole app (js/lastcheck.js).
+export { lastChecked };
 
 /**
  * Accounts not compared with the bank for `days` or more. Never checked: due once its first
@@ -66,7 +63,7 @@ export function lastChecked(state, accountId) {
 export function balancesDue(state, today, days = BALANCE_DAYS) {
   const out = [];
   for (const a of activeAccounts(state)) {
-    if (a.kind === 'crypto' || (a.holdings || []).length) continue;
+    if (noBankCheck(a)) continue;
     const last = lastChecked(state, a.id);
     if (last) {
       const age = daysBetween(last, today);
@@ -270,7 +267,13 @@ export function applyAction(state, item, action, { today, now = Date.now(), patc
   }
   if (item.kind === 'bill' || item.kind === 'move' || item.kind === 'rise') return applyLinkAction(state, item, action, { now, id });
   if (item.kind === 'balance') {
-    if (action === 'matches') { applyCheckup(state, item.accountId, null, today, { now }); return { ok: true, text: `${item.title} matches the bank ✓` }; }
+    if (action === 'matches') {
+      // One check, saved everywhere: the reality check's history (accuracy and drift count it) and
+      // a reconciliation point with the app's balance (diff 0), so every "last checked" agrees.
+      finishAccount(state, item.accountId, null, today, { checkId: newCheckId(), now });
+      addRecon(state, { account: item.accountId, date: today, real: appBalanceOn(state, item.accountId, today), now, ...(id ? { id } : {}) });
+      return { ok: true, text: `${item.title} matches the bank ✓` };
+    }
     return no;
   }
   return no;
