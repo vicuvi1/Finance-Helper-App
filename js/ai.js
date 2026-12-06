@@ -341,6 +341,7 @@ export const APP_MAP = [
   ['reports', 'Reports', 'any period, income and spending by category'],
   ['review', 'Reports → Year in review', 'the year in numbers'],
   ['longview', 'Reports → You over time', 'net worth over time and what moved it'],
+  ['journey', 'Past & future', 'how you did so far, where you are heading, sliders to try a change'],
   ['taxes', 'Reports → Taxes', 'tax profile, income for taxes, what is due'],
   ['tags', 'Reports → Tags', 'spending by tag'],
   ['receipts', 'Reports → Receipts', 'receipt photos'],

@@ -324,6 +324,11 @@ Rules that keep three agents from tripping over each other:
   rec-log-edit; step `alt` buttons now take `data`).
 - 1.181.0: timeline option `keep` (default `settings.moneyFloor`; Plan passes `floorAmount`): a `save` event takes only what
   is above it (whole 100 lei), zero moves are dropped from `events`. lineChart: no gradient area when a band is drawn.
+- 1.182.0: Past & future (#journey, first under Insights; You over time left the sidebar and is a Reports tab): `js/journey.js`
+  (pure, tests/journey.test.js: `journey` = past month ends from `netWorthHistory` + the line ahead from `longCompare`
+  + a change {income, spend, buy, buyIn} as a scenario, `journeyWords`, `sliderRange`), screen `js/screens/journey.js`
+  (+ css/journey.css): one sentence, one chart (solid past, dashed ahead, green change), sliders (re-render on `change`),
+  this year so far, links to Reports / You over time / Plan and to This year's parts. The change lives only in the page.
 - Calculator: math in `js/calc.js` (pure, no eval), floating panel `js/screens/calc.js`
   (position, open state and tape in localStorage: device-only, never synced).
 - End-to-end: `npm run e2e` (`e2e/*.e2e.mjs`, Playwright; on Linux `xvfb-run -a npm run e2e`

@@ -77,6 +77,7 @@ import * as RateGaps from './screens/rategaps.js';
 import * as WorkHour from './screens/workhour.js';
 import * as YearReview from './screens/yearreview.js';
 import * as LongView from './screens/longview.js';
+import * as Journey from './screens/journey.js';
 import * as MoneyB2 from './screens/moneyb2.js';
 import * as Taxes from './screens/taxes.js';
 import * as MoneyCalendar from './screens/calendar.js';
@@ -2255,7 +2256,7 @@ function render({ enter = false } = {}) {
     app.querySelector(`[data-id="${CSS.escape(ui.flashId)}"]`)?.classList.add('flash');
     ui.flashId = null;
   }
-  // A screen with its own sidebar link (You over time) lights that link, not its parent.
+  // A screen with its own sidebar link (Past & future) lights that link, not its parent.
   const ownLink = !!document.querySelector(`.tabbar a[data-tab="${ui.tab}"]`);
   for (const a of document.querySelectorAll('.tabbar a, .more-list a, .life-tabs a')) {
     if (a.dataset.tab === (ownLink && a.closest('.tabbar') ? ui.tab : NAV_PARENT[ui.tab] || ui.tab)) a.setAttribute('aria-current', 'page');
@@ -4452,6 +4453,7 @@ const SCREENS = {
   reports: ReportsScreen,
   review: YearReview,
   longview: LongView,
+  journey: Journey,
   taxes: Taxes,
   tags: TagsReport,
   receipts: ReceiptsScreen,
@@ -4477,6 +4479,7 @@ function openMoreSheet() {
       ${item('people', 'People & loans', 'Track who owes you, debts, IOUs & client invoices')}
       ${item('telegram', 'Telegram bot', 'Phone sync, custom keyboard buttons & bot commands')}
       ${AI.aiPrefs(state).on ? item('coach', 'AI coach', 'Ask anything, answer its questions about your records') : ''}
+      ${item('journey', 'Past & future', 'How you did, where you are heading, try a change')}
       ${item('reports', 'Reports', 'Any period, year in review, income for taxes')}
       ${item('rates', 'Rates & converter', 'Exchange rates, good day to convert USD?')}
       ${item('changes', 'Change history', 'Every change on this device, with Put back')}

@@ -6,6 +6,10 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.182.0', items: [
+    'New page "Past & future" in the sidebar (under Insights): how you did so far, where you are heading if you go on like this, and three sliders (earn, spend, one big buy) to see what a change would do. One chart: solid is the past, dashed is ahead, green is your change.',
+    'You over time is now a tab under Reports, so the sidebar stays the same size. Trying a change on the new page changes no record.',
+  ] },
   { v: '1.181.0', items: [
     'Plan no longer moves money to savings when that would take you under your floor. It used to say "move money from savings today" and "move money to savings on payday" at the same time; now savings on payday come only from what is above your floor.',
     'A calmer forecast chart: when the money is under your floor it no longer turns the whole chart orange and red. The likely range is a light shade, and the floor zone is softer.',

@@ -1,0 +1,65 @@
+/* Past & future (#journey, js/screens/journey.js). Loaded by the screen itself so
+   app.css stays untouched. Only theme tokens, so every look works. */
+
+.view-journey header.top { align-items: center; gap: 12px; flex-wrap: wrap; }
+.jr-span { margin: 0; min-width: 240px; }
+.jr-span button { padding: 6px 10px; font-size: 13px; }
+
+.jr-main { margin-bottom: 14px; }
+.jr-lead { font-family: var(--display); font-size: 22px; line-height: 1.3; margin: 0 0 6px; }
+.jr-lead b { font-weight: 600; }
+.jr-sub { margin: 0 0 12px; line-height: 1.45; }
+.jr-note { margin: 10px 0 0; }
+.jr-chart .chart { width: 100%; height: auto; display: block; }
+
+.jr-legend { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 6px; }
+.jr-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.jr-legend i { display: inline-block; width: 18px; border-top: 2px solid var(--gold); }
+.jr-legend i.dash { border-top-style: dashed; }
+.jr-legend i.b-in, .jr-legend i.b-out { width: 10px; height: 10px; border: 0; border-radius: 3px; background: var(--income); }
+.jr-legend i.b-out { background: var(--expense); }
+
+.jr-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.jr-h h2 { margin: 0; }
+
+.jr-change { margin-bottom: 14px; }
+.jr-sliders { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.jr-slider { display: grid; gap: 8px; min-width: 0; align-content: start; }
+.jr-sl-h { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--muted); }
+.jr-sl-h b { color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.jr-slider input[type="range"] { width: 100%; accent-color: var(--gold); }
+.jr-buy { display: grid; gap: 8px; align-content: start; }
+.jr-in { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.jr-in select { flex: 1; min-width: 0; }
+
+.jr-result { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 28px; margin-top: 16px; padding: 12px 14px; border-radius: var(--radius); background: var(--surface-2); }
+.jr-result span { display: grid; gap: 2px; }
+.jr-result small { color: var(--muted); font-size: 12px; }
+.jr-result b { font-size: 20px; font-variant-numeric: tabular-nums; }
+.jr-result p { flex-basis: 100%; margin: 0; color: var(--muted); }
+.jr-result.off span { display: block; }
+
+.jr-year { margin-bottom: 14px; }
+.jr-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.jr-tile { display: grid; gap: 4px; min-width: 0; }
+.jr-tile .k { color: var(--muted); font-size: 12px; }
+.jr-tile b { font-family: var(--display); font-size: 22px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jr-bars { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; height: 120px; margin-top: 16px; }
+.jr-bar { display: grid; grid-template-rows: 1fr auto; gap: 4px; min-width: 0; }
+.jr-bar-in { display: flex; align-items: flex-end; justify-content: center; gap: 3px; }
+.jr-bar-in i { display: block; width: min(14px, 40%); min-height: 1px; border-radius: 3px 3px 0 0; background: var(--income); }
+.jr-bar-in i.out { background: var(--expense); }
+.jr-bar span { text-align: center; font-size: 11px; color: var(--muted); }
+
+.jr-more h2 { font-size: 15px; margin: 18px 0 10px; }
+.jr-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.jr-link { display: grid; gap: 4px; text-align: left; padding: 14px 16px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); color: var(--text); text-decoration: none; font: inherit; cursor: pointer; }
+.jr-link:hover { border-color: var(--gold); }
+.jr-link span { color: var(--muted); font-size: 13px; }
+
+@media (max-width: 760px) {
+  .jr-sliders { grid-template-columns: 1fr; }
+  .jr-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .jr-lead { font-size: 19px; }
+  .jr-span { min-width: 0; width: 100%; }
+}
