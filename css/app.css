@@ -8275,6 +8275,7 @@ input.coach-pf-in[inputmode="decimal"] { width: 110px; }
   .coach-verdict-big { font-size: 19px; }
   .coach-pf.has-slide { grid-template-columns: auto 110px; }
   .coach-pf.has-slide .coach-pf-slide { grid-column: 1 / -1; }
+}
 
 /* Home v3.1: the example-data note and Home's tip in one quiet line; the milestone tile's thin
    bar; "since last week" under the tiles; the next 7 days' totals; a tighter hero on wide screens. */
