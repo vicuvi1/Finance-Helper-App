@@ -30,6 +30,8 @@ import * as Wrapped from './screens/wrapped.js';
 import { isClosed as monthClosed } from './closemonth.js';
 import * as Coach from './screens/coach.js'; // the AI coach: chat, proposals you accept, questions about records
 import CoachScreen from './screens/coach.js';
+import Notebook from './screens/notebook.js'; // Reports → Notebook: coach answers and live cards you kept
+import { installPointAsk } from './screens/coachlinks.js'; // right-click / long-press → Ask the coach about this
 import * as AI from './ai.js';
 import * as Standalone from './standalone.js'; // standalone app: cloud sync, Life import, update badge, notifications
 import * as Binance from './screens/binance.js';
@@ -4338,10 +4340,10 @@ document.addEventListener('keydown', (e) => {
 const SUB_TABS = [
   [{ tab: 'accounts', label: 'Cards & accounts' }, { tab: 'rates', label: 'Rates & converter' }],
   [{ tab: 'people', label: 'People & loans' }, { tab: 'clients', label: 'Clients & invoices' }],
-  [{ tab: 'reports', label: 'Reports' }, { tab: 'review', label: 'Year in review' }, { tab: 'longview', label: 'You over time' }, { tab: 'taxes', label: 'Taxes' }, { tab: 'tags', label: 'Tags' }, { tab: 'receipts', label: 'Receipts' }],
+  [{ tab: 'reports', label: 'Reports' }, { tab: 'review', label: 'Year in review' }, { tab: 'longview', label: 'You over time' }, { tab: 'taxes', label: 'Taxes' }, { tab: 'tags', label: 'Tags' }, { tab: 'receipts', label: 'Receipts' }, { tab: 'notebook', label: 'Notebook' }],
   [{ tab: 'plan', label: 'Next 90 days' }, { tab: 'future', label: 'This year' }],
 ];
-const NAV_PARENT = { rates: 'accounts', clients: 'people', review: 'reports', longview: 'reports', taxes: 'reports', tags: 'reports', receipts: 'reports', future: 'plan' };
+const NAV_PARENT = { rates: 'accounts', clients: 'people', review: 'reports', longview: 'reports', taxes: 'reports', tags: 'reports', receipts: 'reports', notebook: 'reports', future: 'plan' };
 // Pages that became a part of Plan's two tabs: old links land on that part.
 const MOVED = { calendar: { to: 'plan', id: 'money-calendar' }, wishlist: { to: 'future', id: 'planned-buys' } };
 
@@ -4360,6 +4362,7 @@ const SCREENS = {
   taxes: Taxes,
   tags: TagsReport,
   receipts: ReceiptsScreen,
+  notebook: Notebook,
   future: ThisYear,
   tocheck: ToCheck,
   changes: ChangesScreen,
@@ -4536,6 +4539,7 @@ function route() {
 }
 
 window.addEventListener('hashchange', route);
+installPointAsk(() => Coach.ready());
 
 // Life System's Money page asks to reconcile an account ("Reconcile: due"):
 // it leaves { screen: 'reconcile', account } under this key, read once.

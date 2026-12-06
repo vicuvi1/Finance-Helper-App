@@ -1,0 +1,71 @@
+/* The coach in the rest of the app (js/screens/coachlinks.js, js/screens/notebook.js):
+   Show me / Show on my plan buttons, the compare table, the glow on rows the coach points at,
+   the "Ask the coach about this" menu and the Money notebook. Tokens only (css/app.css). */
+
+/* Buttons under an answer */
+.coach-reply.cl-show, .coach-reply.cl-plan { border-style: solid; background: var(--surface-2); }
+.coach-reply.cl-plan { border-color: var(--income); }
+.coach-reply.cl-plan:hover { background: var(--income); color: var(--btn-ink); }
+
+/* Compare: 2-3 options side by side, the best one marked */
+.cl-compare-wrap { overflow-x: auto; margin: 4px -4px 0; }
+.cl-compare-t { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+.cl-compare-t th, .cl-compare-t td { text-transform: none; letter-spacing: normal; padding: 8px 10px; text-align: right; vertical-align: top; border-bottom: 1px solid var(--line); }
+.cl-compare-t thead th { font-weight: 600; color: var(--text); }
+.coach-drawer .cl-compare-t th, .coach-drawer .cl-compare-t td { padding: 7px 6px; }
+.coach-drawer .cl-compare-t tbody th { white-space: normal; }
+.cl-compare-t tbody th { text-align: left; font-weight: 500; color: var(--muted); white-space: nowrap; }
+.cl-compare-t td small { display: block; color: var(--faint); font-size: 11px; }
+.cl-compare-t .best { background: var(--gold-soft); }
+.cl-compare-t thead .best { border-radius: 10px 10px 0 0; }
+.cl-compare-t tr:last-child .best { border-radius: 0 0 10px 10px; }
+.cl-compare-t tr:last-child th, .cl-compare-t tr:last-child td { border-bottom: 0; }
+.cl-best { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--gold); color: var(--btn-ink); font-size: 10.5px; font-weight: 600; vertical-align: 1px; }
+.cl-compare-acts td { padding-top: 6px; }
+.cl-compare-acts .linkish { font-size: 12px; }
+
+/* The rows the coach points at: a gold glow that fades */
+@keyframes cl-glow {
+  0%, 35% { box-shadow: 0 0 0 2px var(--gold), 0 0 18px 2px var(--gold-soft); background-color: var(--gold-soft); }
+  100% { box-shadow: 0 0 0 0 transparent; background-color: transparent; }
+}
+.cl-glow { animation: cl-glow 3s var(--ease-out, ease-out) both; border-radius: var(--radius-sm, 10px); position: relative; z-index: 1; }
+@keyframes cl-glow-bg { 0%, 35% { background-color: var(--gold-soft); } 100% { background-color: transparent; } }
+tr.cl-glow { animation: none; outline: 2px solid var(--gold); outline-offset: -2px; transition: outline-color 2.5s ease-out; }
+tr.cl-glow > td, tr.cl-glow > th { animation: cl-glow-bg 3s var(--ease-out, ease-out) both; }
+@media (prefers-reduced-motion: reduce) { .cl-glow, tr.cl-glow > td { animation: none; outline: 2px solid var(--gold); } }
+
+/* Ask the coach about this */
+.pa-menu { position: fixed; z-index: 1000; min-width: 220px; padding: 5px; border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-pop); border: 1px solid var(--line); animation: pa-in .12s ease-out both; }
+.pa-menu button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 12px; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.pa-menu button span { color: var(--gold); }
+.pa-menu button:hover, .pa-menu button:focus-visible { background: var(--gold-soft); outline: none; }
+@keyframes pa-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } to { opacity: 1; transform: none; } }
+
+/* Chat list: topics and answers found by the search */
+.coach-group small { color: var(--faint); font-weight: 400; }
+.coach-item-sub.found { color: var(--text); font-style: italic; }
+
+/* The Money notebook */
+.nb-list { display: grid; gap: 14px; max-width: 920px; }
+.nb-entry { display: grid; gap: 10px; }
+.nb-h { display: flex; align-items: center; gap: 10px; }
+.nb-ic { color: var(--gold); font-size: 18px; }
+.nb-t { flex: 1; min-width: 0; display: grid; }
+.nb-t b { font-family: var(--display); font-weight: 500; font-size: 18px; }
+.nb-t small { color: var(--muted); font-size: 12px; }
+.nb-text { max-width: none; }
+.nb-cards { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+.nb-empty .btn { margin-top: 6px; }
+@media (max-width: 640px) { .nb-h .btn { display: none; } }
+
+/* Narrow (phone, the side panel): all options fit, labels wrap */
+@media (max-width: 560px) {
+  .cl-compare-t { font-size: 12px; table-layout: fixed; }
+  .cl-compare-t th, .cl-compare-t td { padding: 6px 4px; overflow-wrap: anywhere; }
+  .cl-compare-t thead th:first-child { width: 30%; }
+  .cl-compare-acts .linkish { white-space: normal; text-align: right; }
+  .cl-best { display: block; width: fit-content; margin: 3px 0 0 auto; }
+  .cl-compare-t tbody th { white-space: normal; }
+}
+.coach-drawer .cl-compare-t { font-size: 12px; }

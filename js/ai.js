@@ -29,6 +29,7 @@ import { daysInMonth } from './dates.js';
 import { withBrief, withPlaybook, retryNote, knownGaps, ownWords } from './coachbrain.js';
 import { routeModel, verifyNote, wantsReview, reviewBody, readReview, confidenceCap, capLine, clampConfidence, noteMeta, notesByType, noteType } from './coachrun.js';
 import { COACH_TOOLS, COACH_TOOL_NAMES, runCoachTool, coachStepLabel } from './coachtools.js';
+import { SHOW_TOOLS, SHOW_NAMES, runShowTool } from './coachlinks.js'; // highlight, compare, plan_line
 
 // The models you can pick, with what each is good at for money work and its price per
 // million tokens in US dollars (input / output / cache read / cache write). Claude prices
@@ -448,6 +449,8 @@ export const TOOLS = [
     schema: obj({ replies: { type: 'array', items: { type: 'string' }, description: '2-4 short replies' } }, ['replies']) },
   { name: 'ask_about_record', kind: 'ask', description: 'Ask the owner a question about one record you are unsure of ("Was this real?", "What was this?"). It shows on their coach screen with quick answers.',
     schema: obj({ id: str('The record id'), question: str('The question, short') }, ['id', 'question']) },
+  // The coach points into the app: "Show me", a compare table, "Show on my plan" (js/coachlinks.js).
+  ...SHOW_TOOLS,
 ];
 const TOOL = Object.fromEntries(TOOLS.map((t) => [t.name, t]));
 
@@ -1682,6 +1685,7 @@ export async function runTurn({ state, today, provider, model, effort, history =
           if (!links.some((x) => x.route === to.route) && links.length < 3) links.push({ route: to.route, label: clip(c.input?.label, 40) || `Open ${to.where.split(' → ').at(-1)}` });
           return { id: c.id, name: c.name, output: { shown: true, where: to.where } };
         }
+        if (SHOW_NAMES.has(c.name)) { const x = runShowTool(state, c.name, c.input, today, screenRoute); if (x.link && links.length < 4) links.push(x.link); if (x.card) cards.push(x.card); if (x.source) sources.push(x.source); return { id: c.id, name: c.name, output: x.output, ...(x.error ? { error: true } : {}) }; }
         if (c.name === 'show_card') {
           const card = cardSpec(c.input);
           if (!card) return { id: c.id, name: c.name, output: { error: 'unknown card kind' }, error: true };
@@ -1796,6 +1800,7 @@ export function stepLabel(name, input = {}) {
     case 'app_settings': return 'Reading your settings';
     case 'invoices_and_clients': return 'Reading your clients and invoices';
     case 'open_screen': return 'Adding a button to the right screen';
+    case 'highlight': case 'compare': case 'plan_line': return 'Drawing a card'; // js/coachlinks.js (not listed as a step)
     default: return name.startsWith('propose_') ? 'Preparing a change for you' : 'Working';
   }
 }
