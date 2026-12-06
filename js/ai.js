@@ -27,6 +27,7 @@ import { spendingIds } from './forecast.js';
 import { newInvoice, invoiceStatus, invoiceTotal } from './invoices.js';
 import { daysInMonth } from './dates.js';
 import { withBrief, withPlaybook, retryNote } from './coachbrain.js';
+import { COACH_TOOLS, COACH_TOOL_NAMES, runCoachTool, coachStepLabel } from './coachtools.js';
 
 // The models you can pick, with what each is good at for money work and its price per
 // million tokens in US dollars (input / output / cache read / cache write). Claude prices
@@ -235,6 +236,7 @@ You can look at everything, but you can NOT change anything yourself. To change 
 
 You see ALL of the app and can propose ANY change the owner can make by hand. Never say you lack access, can't see a setting or have no tool for it, and never say "look for it in Plan or Settings":
 - Read first: recurring_rules (income days, salary, bills), regular_candidates, app_settings (accounts and roles, categories, jars and the savings plan, spending money, Pay yourself, limit, salary watch, goals, life events), invoices_and_clients, find_records and the rest.
+- Worked out for you (never do this math yourself): simulate (several what-ifs), solve (answers backwards), stress_test, deep_dive, subscriptions, explain_change, fx_impact, tax.
 - Then propose: propose_recurring / propose_edit_recurring / propose_delete_recurring / propose_confirm_regular (income days and bills: twice a month = days [1, 15]), propose_setting, propose_life_event, propose_invoice, propose_goal, propose_budget, propose_planned_buy…
 - Name the exact place from the app map below ("Plan → Next 90 days → Bills & subscriptions → All repeating") and call open_screen with its route, so a button takes them there. Only what no tool covers (the PIN, encryption, AI keys, the bot token, an account's currency) is done by hand there.
 
@@ -418,6 +420,8 @@ export const TOOLS = [
     schema: obj({}) },
   { name: 'invoices_and_clients', kind: 'read', description: 'Clients (from People → Clients & invoices) and their invoices: number, client, date, due, status (draft, sent, overdue, paid), total.',
     schema: obj({}) },
+  // Deeper answers worked out by the app (js/coachtools.js): what-ifs, solving backwards, bad cases, deep dives, subscriptions, why money moved, exchange rates, tax.
+  ...COACH_TOOLS,
   { name: 'propose_recurring', kind: 'propose', description: 'Propose a NEW repeating income or bill (Plan → All repeating). Twice a month (e.g. the 1st and the 15th): give both days in `days`, the app makes one monthly rule per day, each with `amount`. Nothing is saved until the owner taps Accept.',
     schema: obj({ type: str('income or expense', { enum: ['income', 'expense'] }), name: str('Short name, e.g. "Salary" or "Rent"'), amount: num('Amount each time, in the account currency'), days: { type: 'array', items: { type: 'number' }, description: 'Day(s) of the month, 1-31 (up to 4), for monthly, quarterly and yearly rules' }, every: str('How often (default month)', { enum: EVERY }), start: str('YYYY-MM-DD, the first date (default: the next such day from today)'), end: str('YYYY-MM-DD, optional last date'), account: str('Account name (default: the usual one)'), category: str('Category name'), auto: { type: 'boolean', description: 'Log it by itself on the day (fixed amounts only). Default false: it waits in To confirm.' }, reason: REASON }, ['type', 'name', 'amount', 'category', 'reason']) },
   { name: 'propose_edit_recurring', kind: 'propose', description: 'Propose changing one repeating rule by its id from recurring_rules (only the fields you give change).',
@@ -1387,6 +1391,7 @@ export function runReadTool(state, name, input = {}, today) {
   if (name === 'regular_candidates') return candidatesTool(state, today);
   if (name === 'app_settings') return settingsTool(state, today);
   if (name === 'invoices_and_clients') return invoicesTool(state, today);
+  if (COACH_TOOL_NAMES.has(name)) return runCoachTool(state, name, input || {}, today);
   return { error: `unknown tool ${name}` };
 }
 
@@ -1664,6 +1669,7 @@ const monthWord = (m) => { try { const [y, mo] = m.split('-').map(Number); retur
 /** "Looking at November 2026…" while a tool runs. */
 export function stepLabel(name, input = {}) {
   const i = input || {};
+  if (coachStepLabel(name)) return coachStepLabel(name);
   switch (name) {
     case 'find_records': return `Searching your records${i.text ? ` for "${clip(i.text, 30)}"` : i.category ? ` in ${clip(i.category, 30)}` : ''}`;
     case 'month_summary': return `Looking at ${isMonth(i.month) ? monthWord(i.month) : 'the month'}`;
