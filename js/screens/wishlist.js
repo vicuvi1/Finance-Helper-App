@@ -1,4 +1,5 @@
-// The wishlist (#wishlist), next to Plan: things you want, each locked for a
+// The wishlist, shown as "Planned buys" on Plan → This year (the old #wishlist link
+// lands there; plannedBuysHTML): things you want, each locked for a
 // few days ("Ready on 20 Nov"), then "Still want it? Buy / Remove". Buy opens
 // the normal new-expense sheet filled in: the record is made only when you
 // save it. Shows the total of the list and what you saved by waiting.
@@ -35,30 +36,36 @@ function itemRow(it, today, wait, cur) {
 }
 
 export function view() {
+  const s = summary(ctx.state);
+  return `<header class="top"><div><h1>Wishlist</h1><div class="sub">Wait ${s.wait} day${s.wait === 1 ? '' : 's'} before you buy · nothing is spent from here</div></div></header>
+  ${plannedBuysHTML()}`;
+}
+
+// One card for Plan → This year ("Planned buys"): what you want with its price and the
+// day it is ready, a short form to add one, and the rarer bits (bought, the wait) folded.
+export function plannedBuysHTML() {
   const { state } = ctx;
   const today = todayISO();
   const cur = state.settings.currency;
   const s = summary(state);
   const whole = (c) => formatMoney(Math.round(c / 100) * 100, cur);
-  return `<header class="top"><div><h1>Wishlist</h1><div class="sub">Wait ${s.wait} day${s.wait === 1 ? '' : 's'} before you buy · nothing is spent from here</div></div></header>
-  <section class="card" data-testid="wishlist">
-    <h2>Add something you want</h2>
+  const days = `${s.wait} day${s.wait === 1 ? '' : 's'}`;
+  return `<section class="card wl-buys" id="planned-buys" data-testid="wishlist">
+    <h2>Planned buys <span class="right muted" data-testid="wl-total">${s.waiting.length ? `${s.waiting.length} item${s.waiting.length === 1 ? '' : 's'} · ${esc(whole(s.total))}` : ''}</span></h2>
+    <p class="muted small" style="margin-top:0">Things you want to buy. Each one waits ${days}, so you only buy what you still want. Nothing is spent from here.</p>
+    ${s.waiting.length ? `<div class="list">${s.waiting.map((it) => itemRow(it, today, s.wait, cur)).join('')}</div>` : Tips.EMPTY.wishlist()}
     <div class="wl-form" id="wl-form">
       <label class="field"><span>Name</span><input id="wl-name" type="text" placeholder="e.g. Headphones" aria-label="Name"></label>
       <label class="field"><span>Price (${esc(cur)})</span><input id="wl-price" type="text" inputmode="decimal" placeholder="0" aria-label="Price"></label>
       <label class="field wl-wide"><span>Link or note (optional)</span><input id="wl-note" type="text" placeholder="https://… or a note" aria-label="Link or note"></label>
       <div class="btns"><button type="button" class="btn primary" data-act="wl-add">Add to the list</button><button type="button" class="btn" data-act="afford-open">Can I afford it?</button></div>
     </div>
-  </section>
-  <section class="card">
-    <h2>Waiting <span class="right muted" data-testid="wl-total">${s.waiting.length ? `${s.waiting.length} item${s.waiting.length === 1 ? '' : 's'} · ${esc(whole(s.total))}` : ''}</span></h2>
-    ${s.waiting.length ? `<div class="list">${s.waiting.map((it) => itemRow(it, today, s.wait, cur)).join('')}</div>` : Tips.EMPTY.wishlist()}
     <p class="wl-saved" data-testid="wl-saved"><b>Saved by waiting: ${esc(whole(s.saved))}</b>${s.removed.length ? ` <span class="muted">from ${s.removed.length} item${s.removed.length === 1 ? '' : 's'} you decided against</span>` : ''}</p>
-  </section>
-  ${s.bought.length ? `<section class="card"><h2>Bought</h2><div class="list">${s.bought.map((it) => `<div class="tx"><span class="t"><b>${esc(it.name)}</b><span>bought ${esc(shortDay(it.boughtAt))} · if you did not save the expense, put it back</span></span><span class="v">${esc(formatMoney(it.price, cur))}</span><button type="button" class="btn sm" data-act="wl-back" data-id="${esc(it.id)}">Put back</button></div>`).join('')}</div></section>` : ''}
-  <section class="card"><h2>How long to wait</h2>
-    <label class="field wl-wait"><span>Days before you can buy</span><input id="wl-days" type="number" min="0" max="90" step="1" value="${s.wait}" aria-label="Days to wait"></label>
-    <p class="muted small" style="margin-bottom:0">It counts from the day an item was added, so a longer wait applies to items already on the list too.</p>
+    ${s.bought.length ? `<details class="wl-more"><summary>Bought (${s.bought.length})</summary><div class="list">${s.bought.map((it) => `<div class="tx"><span class="t"><b>${esc(it.name)}</b><span>bought ${esc(shortDay(it.boughtAt))} · if you did not save the expense, put it back</span></span><span class="v">${esc(formatMoney(it.price, cur))}</span><button type="button" class="btn sm" data-act="wl-back" data-id="${esc(it.id)}">Put back</button></div>`).join('')}</div></details>` : ''}
+    <details class="wl-more"><summary>How long to wait: ${days}</summary>
+      <label class="field wl-wait"><span>Days before you can buy</span><input id="wl-days" type="number" min="0" max="90" step="1" value="${s.wait}" aria-label="Days to wait"></label>
+      <p class="muted small" style="margin-bottom:0">It counts from the day an item was added, so a longer wait applies to items already on the list too.</p>
+    </details>
   </section>`;
 }
 

@@ -123,6 +123,8 @@ const SHELL = [
   './js/screens/calendar.js',
   './js/screens/afford.js',
   './js/screens/wishlist.js',
+  './js/planverdict.js',
+  './js/screens/thisyear.js',
   './js/quickadd.js',
   './js/salary.js',
   './js/prices.js',

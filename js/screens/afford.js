@@ -71,7 +71,7 @@ export function openSheet() {
       ctx.persistSync();
       ctx.closeSheet();
       ctx.toast(`Added to your wishlist. You can buy it after the wait.`);
-      if (ctx.ui.tab === 'wishlist') ctx.render();
+      if (ctx.ui.tab === 'future') ctx.render();
     });
     update();
     price.focus();
