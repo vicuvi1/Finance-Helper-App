@@ -178,6 +178,7 @@ const SHELL = [
   './js/screens/receipts.js',
   './js/pdfstatement.js',
   './js/future.js',
+  './js/yearplan.js',
   './js/screens/future.js',
   './js/accent.js',
   './css/recordx.css',
