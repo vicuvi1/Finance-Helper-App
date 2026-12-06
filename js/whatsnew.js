@@ -6,6 +6,7 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.175.2', items: ['The Android app builds again: the phone app and its widget (with your next round number) are back in each release.'] },
   { v: '1.175.0', items: [
     'Plan → Next 90 days is honest now: on each payday the forecast moves your usual share to savings, so your spending money rises and falls between paydays instead of climbing forever. Switch between Spending money and All money.',
     'Three answers on top (what you can spend a day until payday, your lowest point and when, what\'s free after bills on payday) and a Do now box with one button each.',
