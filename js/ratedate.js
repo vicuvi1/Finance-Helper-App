@@ -29,6 +29,13 @@ export function rateStatus(rates, today, staleDays = STALE_DAYS) {
   return { date, days, stale: days > staleDays, none: false };
 }
 
+// The quiet warning under a foreign amount in the record sheet, or '' while rates are fresh.
+export function staleRateText(rates, today, staleDays = STALE_DAYS) {
+  const st = rateStatus(rates, today, staleDays);
+  if (!st.stale) return '';
+  return `Exchange rates are ${st.days} days old (${rateFromText(st.date)}): check the rate, or update them in Accounts → Rates.`;
+}
+
 // "rate from 12 Nov"
 export function rateFromText(date) {
   if (!date) return '';

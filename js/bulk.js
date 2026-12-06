@@ -43,18 +43,49 @@ export function applyBulk(state, ids, kind, value, { rateFor = () => null, now =
       if (category(state, value)?.type !== t.type || t.splits) { skipped++; continue; }
       t.category = value;
     } else if (kind === 'account') {
-      t.account = value;
-      const cur = state.settings.accounts.find((a) => a.id === value)?.currency || state.settings.currency;
-      if (cur !== t.currency) {
-        t.currency = cur;
-        t.rate = rateFor(cur) || t.rate || 1;
-        t.base = Math.round(t.amount * t.rate);
-      }
+      if (!moveToAccount(state, t, value, { rateFor })) { skipped++; continue; }
     } else continue;
     touch(t, now);
     changed++;
   }
   return { changed, skipped };
+}
+
+/**
+ * Puts one income or spending record on another account. An account in another currency
+ * gets the record converted into its own currency (balances add `amount` as the account's
+ * money): the value in the main currency stays what it was, the amount as it was typed is
+ * kept in `orig` (as on the record sheet), and one typed in the new account's currency goes
+ * back to exactly that. `rateFor(cur)` = the main-currency price of one unit of `cur`.
+ * Returns false (nothing changed) when no rate is known or the account doesn't exist.
+ */
+export function moveToAccount(state, t, accountId, { rateFor = () => null } = {}) {
+  const acc = state.settings.accounts.find((a) => a.id === accountId);
+  if (!acc || !t || t.type === 'transfer') return false;
+  const base = state.settings.currency;
+  const cur = acc.currency || base;
+  const from = t.currency || base;
+  if (from === cur) { t.account = accountId; return true; }
+  const value = Number.isInteger(t.base) ? t.base : from === base ? t.amount : t.rate > 0 ? Math.round(t.amount * t.rate) : null;
+  if (value == null) return false;
+  let amount;
+  let rate;
+  if (t.orig?.currency === cur && Number.isInteger(t.orig.amount)) {
+    amount = t.orig.amount;
+    rate = cur === base ? 1 : amount ? value / amount : null;
+    delete t.orig;
+  } else {
+    rate = cur === base ? 1 : rateFor(cur);
+    if (!(rate > 0)) return false;
+    amount = cur === base ? value : Math.round(value / rate);
+    if (!t.orig) t.orig = { amount: t.amount, currency: from, rate: t.amount ? Math.round((amount / t.amount) * 10000) / 10000 : 1 };
+  }
+  t.account = accountId;
+  t.amount = amount;
+  t.currency = cur;
+  t.rate = rate > 0 ? Math.round(rate * 10000) / 10000 : 1;
+  t.base = cur === base ? amount : value;
+  return true;
 }
 
 // A record's note after a bulk note change, or null for a bad change.

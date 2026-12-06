@@ -10,7 +10,7 @@ import { parseLooseDate, daysBetween } from './dates.js';
 import { suggest } from './learn.js';
 import { suggestCategory, uid } from './model.js';
 import { txKey } from './importer.js';
-import { pairRate } from './fx.js';
+import { rateOnDay } from './fx.js';
 
 export const FIELDS = [
   { id: 'date', label: 'Date', need: true },
@@ -98,10 +98,23 @@ export function parseStatement(rows, { headerRow, map }, state, { account, flip 
     if (!rowsDates.from || date < rowsDates.from) rowsDates.from = date;
     if (!rowsDates.to || date > rowsDates.to) rowsDates.to = date;
     const type = v < 0 ? 'expense' : 'income';
-    const amount = Math.abs(v);
     const note = cleanNote(cell(row, map.desc));
     const code = String(cell(row, map.currency)).trim().toUpperCase();
-    const currency = /^[A-Z]{3}$/.test(code) ? code : acc?.currency || baseCur;
+    const accCur = acc?.currency || baseCur;
+    const rowCur = /^[A-Z]{3}$/.test(code) ? code : accCur;
+    // A row in another currency than the account (a EUR purchase on a lei card): converted into
+    // the account's money at that day's rate (balances add `amount` as the account's currency),
+    // the statement's own amount kept in `orig` like a record typed in another currency.
+    // No rate known: left as it is (To check's data doctor then flags it).
+    let amount = Math.abs(v);
+    let currency = rowCur;
+    let orig = null;
+    if (rowCur !== accCur) {
+      const a = rateOnDay(state, rowCur, date);
+      const b = rateOnDay(state, accCur, date);
+      const er = a > 0 && b > 0 ? Math.round((a / b) * 10000) / 10000 : null;
+      if (er) { orig = { amount, currency: rowCur, rate: er }; amount = Math.round(amount * er); currency = accCur; }
+    }
     // Category: what you chose before for this shop, else the keyword guess.
     const kw = suggestCategory(state, note, type);
     const s = note ? suggest(state, { note, type }, { guess: kw }) : null;
@@ -111,15 +124,16 @@ export function parseStatement(rows, { headerRow, map }, state, { account, flip 
     const t = { type, amount, date, note, account: acc.id, category, ...(level === 'sure' ? {} : { catBy: 'auto' }) };
     const key = txKey(t);
     if (existing.get(key)?.length) { exactIds.push(existing.get(key).shift()); duplicates++; continue; }
-    const near = (byAmount.get(`${type}|${amount}`) || []).filter((x) => !used.has(x.id) && x.date && Math.abs(daysBetween(x.date, date)) <= 2)
+    const near = (byAmount.get(`${type}|${amount}`) || []).filter((x) => !used.has(x.id) && (x.currency || baseCur) === currency && x.date && Math.abs(daysBetween(x.date, date)) <= 2)
       .sort((a, b) => (a.account === acc.id ? -1 : 0) - (b.account === acc.id ? -1 : 0) || Math.abs(daysBetween(a.date, date)) - Math.abs(daysBetween(b.date, date)))[0];
     if (near) used.add(near.id);
-    const rate = currency === baseCur ? 1 : pairRate(currency, baseCur, state.rates);
+    const live = currency === baseCur ? 1 : rateOnDay(state, currency, date);
+    const rate = live ? Math.round(live * 10000) / 10000 : null;
     stamp++;
     // `source: 'bank'`: came from a statement, not logged by you that day, so it
     // never pays "Spending logged" points in Life System.
     // The shop's spelling you already use ("LINELLA SRL 123" → "Linella"), js/shopnames.js.
-    out.push({ id: uid(), createdAt: stamp, updatedAt: stamp, ...t, note: canonicalFor(state, t.note), currency, rate, base: rate ? Math.round(amount * rate) : amount, source: 'bank',
+    out.push({ id: uid(), createdAt: stamp, updatedAt: stamp, ...t, note: canonicalFor(state, t.note), currency, rate, base: rate ? Math.round(amount * rate) : amount, ...(orig ? { orig } : {}), source: 'bank',
       _level: level, ...(near ? { _likely: { id: near.id, date: near.date, note: near.note || '' } } : {}) });
   }
   const income = out.filter((t) => t.type === 'income').reduce((a, t) => a + t.base, 0);

@@ -1,13 +1,19 @@
 // "To check" (#tocheck): one inbox for everything waiting for your eye, so the records stay true
 // with a minute a day. Pure and tested (tests/inbox.test.js); js/screens/tocheck.js draws it.
-// Four groups, newest first inside each:
+// Five groups, newest first inside each:
 //   records     arrived by themselves (phone `ph-…`, quick tile `qa-…`, bot `tg-…`) and not looked
 //               at yet: `review: true` (js/tocheck.js), or a guessed category (`catBy: 'auto'`,
 //               last 30 days). "Looks right" (category/card as picked), edit, delete.
 //   statement   rows of a bank statement you sent here from the import (kept on this device in
 //               `meta.stmtRows`) that no record covers yet: "Add", "Already logged as …", "Skip".
 //               A row is done once a record carries its key (`tx.stmt`), so Undo brings it back.
-//   duplicates  likely duplicates of the last 60 days (js/dupes.js): "Keep both" / "Merge".
+//               Statement imports' guessed categories (`source: 'bank'`) wait here too. A phone
+//               record flagged as maybe logged already (`maybeDupe`) asks "Both happened" / delete.
+//   duplicates  likely duplicates of the last 60 days (js/dupes.js, the one duplicate rule):
+//               "Keep both" / "Merge".
+//   data        the data doctor (js/doctor.js): numbers that can't be right (unknown account,
+//               currency other than the account's, moves between currencies without what arrived,
+//               counted 1:1, far-future dates) with one-tap fixes, and stale exchange rates.
 //   balances    accounts whose balance wasn't compared with the bank for 7+ days (reconcile
 //               points and the reality check's `settings.checkupLast`): "Matches" or "Check".
 // Every action is a normal edit (the app's commit gives Undo, Change history and sync), except
@@ -16,15 +22,19 @@
 import { accountBalances, activeAccounts, removeTx, touch, uid, category as catOf, account as accOf } from './model.js';
 import { addDays, daysBetween, dowIndex } from './dates.js';
 import { lastRecon } from './reconcile.js';
-import { findDuplicates, markNotDuplicate, removeDuplicates } from './dupes.js';
+import { findDuplicates, markNotDuplicate, removeDuplicates, dupeContext, isCaptured } from './dupes.js';
 import { applyCheckup } from './checkup.js';
+import { moveToAccount } from './bulk.js';
+import { rateToBase } from './fx.js';
+import { doctorIssues, fixAction, applyFix, rateItem, suggestAccount, KIND_TITLE as DOCTOR_TITLE } from './doctor.js';
+import { rateFromText } from './ratedate.js';
 
 export const BALANCE_DAYS = 7;
 export const GUESS_DAYS = 30;
 export const DUPE_DAYS = 60;
 export const MAX_ROWS = 400;
-export const GROUPS = ['records', 'statement', 'duplicates', 'balances'];
-export const GROUP_LABEL = { records: 'Came in by themselves', statement: 'From your statement, not in the app yet', duplicates: 'Maybe logged twice', balances: 'Balances to compare with the bank' };
+export const GROUPS = ['records', 'statement', 'duplicates', 'data', 'balances'];
+export const GROUP_LABEL = { records: 'Came in by themselves', statement: 'From your statement, not in the app yet', duplicates: 'Maybe logged twice', data: 'Numbers to fix', balances: 'Balances to compare with the bank' };
 
 const AUTO_ID = /^(ph|qa|tg)-/;
 
@@ -42,7 +52,7 @@ export function sourceOf(t) {
 export function arrivedRecords(state, today) {
   const from = addDays(today, -GUESS_DAYS);
   return (state.tx || []).filter((t) => t.review === true
-    || (t.type !== 'transfer' && t.catBy === 'auto' && (AUTO_ID.test(String(t.id)) || t.source === 'phone' || t.source === 'telegram') && t.date >= from && t.date <= today))
+    || (t.type !== 'transfer' && t.catBy === 'auto' && (AUTO_ID.test(String(t.id)) || t.source === 'phone' || t.source === 'telegram' || t.source === 'bank') && t.date >= from && t.date <= today))
     .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0));
 }
 
@@ -119,16 +129,24 @@ export function parkStatement(state, rows, { file = '', now = Date.now() } = {})
     if (have.has(key) || linked.has(key) || skip[key]) return;
     have.add(key);
     keep.push({ key, account: t.account, date: t.date, type: t.type, amount: t.amount, currency: t.currency, rate: t.rate ?? null, base: t.base ?? t.amount,
-      note: t.note || '', category: t.category, ...(t.catBy ? { catBy: t.catBy } : {}), file, at: now });
+      note: t.note || '', category: t.category, ...(t.catBy ? { catBy: t.catBy } : {}), ...(t.orig ? { orig: t.orig } : {}), file, at: now });
     added++;
   });
   meta.stmtRows = keep.sort((a, b) => b.date.localeCompare(a.date)).slice(0, MAX_ROWS);
   return added;
 }
 
-/** A record this row is probably already logged as: same type and amount, within 3 days, not linked to another row. */
+/**
+ * A record this row is probably already logged as: same type, amount and currency, within 3 days,
+ * not linked to another row, on the statement's account (or a phone/bot record on the capture's
+ * fallback card: the phone couldn't tell which card paid).
+ */
 export function rowMatch(state, row, taken = new Set()) {
-  const near = (state.tx || []).filter((t) => t.type === row.type && t.amount === row.amount && t.date && Math.abs(daysBetween(t.date, row.date)) <= 3
+  const base = state.settings?.currency || 'MDL';
+  const fallback = dupeContext(state).captureAccount;
+  const sameCard = (t) => t.account === row.account || (isCaptured(t) && (!t.account || t.account === fallback));
+  const near = (state.tx || []).filter((t) => t.type === row.type && t.amount === row.amount && (t.currency || base) === (row.currency || base)
+    && sameCard(t) && t.date && Math.abs(daysBetween(t.date, row.date)) <= 3
     && !t.stmt && !taken.has(t.id) && !t.reconcile && !t.checkup)
     .sort((a, b) => (b.account === row.account) - (a.account === row.account) || Math.abs(daysBetween(a.date, row.date)) - Math.abs(daysBetween(b.date, row.date)));
   return near[0] || null;
@@ -154,11 +172,14 @@ export function inboxItems(state, today, { statementRows } = {}) {
   const A = (id, label, extra = {}) => ({ id, label, ...extra });
 
   for (const t of arrivedRecords(state, today)) {
+    // Flagged at capture as maybe logged already (js/phonepay.js twinOf), while that one still exists.
+    const twin = t.maybeDupe && !t.notDupe ? (state.tx || []).find((x) => x.id === t.maybeDupe) : null;
     out.push({ id: `rec:${t.id}`, kind: 'record', group: 'records', date: t.date, txId: t.id, type: t.type,
       title: t.note || (t.type === 'income' ? 'Money in' : 'Payment'),
       detail: [sourceOf(t), t.type === 'transfer' ? 'Move' : `${catName(state, t.category)}${t.catBy === 'auto' ? ' (a guess)' : ''}`, accName(state, t.account || t.from)].filter(Boolean).join(' · '),
       amount: t.type === 'transfer' ? t.amount : signed(t), currency: t.currency, guess: t.catBy === 'auto',
-      actions: [A('ok', 'Looks right', { primary: true }), A('edit', 'Edit'), A('delete', 'Delete')] });
+      twin: twin ? { id: twin.id, note: twin.note || '', date: twin.date, account: accName(state, twin.account) } : null,
+      actions: [A('ok', twin ? 'Both happened' : 'Looks right', { primary: !twin }), ...(twin ? [A('delete', 'Logged twice: delete this one', { primary: true, text: true })] : []), A('edit', 'Edit'), ...(twin ? [] : [A('delete', 'Delete')])] });
   }
 
   const taken = new Set();
@@ -180,9 +201,27 @@ export function inboxItems(state, today, { statementRows } = {}) {
     const keep = g.records.find((t) => t.id === g.keep) || g.records[0];
     out.push({ id: `dup:${g.id}`, kind: 'duplicate', group: 'duplicates', date: last.date, ids: g.records.map((t) => t.id), keep: keep.id,
       title: keep.note || catName(state, keep.category),
-      detail: `${g.records.length} records, same amount · ${accName(state, keep.account)}`,
+      detail: `${g.records.length} records, same amount · ${[...new Set(g.records.map((t) => accName(state, t.account)))].filter(Boolean).join(' and ')}`,
       amount: signed(keep), currency: keep.currency, records: g.records,
       actions: [A('keep', 'Keep both'), A('merge', g.records.length > 2 ? `Keep one, remove ${g.records.length - 1}` : 'Merge into one', { primary: true })] });
+  }
+
+  // Data doctor (js/doctor.js): numbers that can't be right, each with its fix.
+  const rates = rateItem(state, today);
+  if (rates) {
+    out.push({ id: 'rates', kind: 'rates', group: 'data', date: today, title: `Exchange rates are ${rates.days} days old`,
+      detail: `${rateFromText(rates.date)}: amounts in other currencies are priced with it`, amount: null, currency: null,
+      actions: [A('refresh', 'Refresh rates', { primary: true })] });
+  }
+  for (const d of doctorIssues(state, today)) {
+    const t = d.tx;
+    const fix = fixAction(state, d);
+    out.push({ id: `doc:${t.id}`, kind: 'doctor', group: 'data', date: t.date, txId: t.id, issue: d.kind, type: t.type,
+      title: t.note || (t.type === 'transfer' ? 'Move' : t.type === 'income' ? 'Money in' : catName(state, t.category)),
+      detail: [DOCTOR_TITLE[d.kind], t.type === 'transfer' ? [accName(state, t.from) || 'unknown account', accName(state, t.to) || 'unknown account'].join(' → ') : accName(state, t.account) || 'unknown account'].join(' · '),
+      amount: t.type === 'transfer' ? t.amount : signed(t), currency: t.currency,
+      ...(d.kind === 'noaccount' ? { suggest: suggestAccount(state, t) } : {}),
+      actions: [...(fix ? [A(fix.id, fix.label, { primary: true, text: true })] : []), A('edit', 'Edit')] });
   }
 
   const bal = accountBalances(state, today);
@@ -199,9 +238,9 @@ export function inboxItems(state, today, { statementRows } = {}) {
     || (p.x.group === 'balances' ? p.i - q.i : (q.x.date || '').localeCompare(p.x.date || '') || p.i - q.i)).map((o) => o.x);
 }
 
-/** How many wait in each group: { records, statement, duplicates, balances, total }. */
+/** How many wait in each group: { records, statement, duplicates, data, balances, total }. */
 export function inboxCounts(items) {
-  const c = { records: 0, statement: 0, duplicates: 0, balances: 0, total: items.length };
+  const c = { records: 0, statement: 0, duplicates: 0, data: 0, balances: 0, total: items.length };
   for (const x of items) c[x.group]++;
   return c;
 }
@@ -222,7 +261,10 @@ export function applyAction(state, item, action, { today, now = Date.now(), patc
     if (!t) return no;
     if (action === 'ok') {
       if (patch.category && patch.category !== t.category) { t.category = patch.category; delete t.sub; }
-      if (patch.account && t.type !== 'transfer') t.account = patch.account;
+      // Another card in another currency: converted, never just relabelled (js/bulk.js moveToAccount).
+      if (patch.account && patch.account !== t.account && t.type !== 'transfer'
+        && !moveToAccount(state, t, patch.account, { rateFor: (c) => rateToBase(state, c) })) return { ok: false, text: 'No exchange rate for that card yet (Accounts → Rates)' };
+      if (t.maybeDupe) { delete t.maybeDupe; t.notDupe = true; } // "Looks right" = it really happened
       delete t.review;
       if (t.catBy === 'auto') t.catBy = 'you';
       touch(t, now);
@@ -237,7 +279,7 @@ export function applyAction(state, item, action, { today, now = Date.now(), patc
     if (action === 'add') {
       const cat = patch.category || row.category;
       const tx = { id: id || uid(), createdAt: now, updatedAt: now, type: row.type, amount: row.amount, currency: row.currency, rate: row.rate, base: row.base, date: row.date,
-        note: row.note, account: row.account, category: cat, source: 'bank', stmt: row.key, bankOk: today,
+        note: row.note, account: row.account, category: cat, source: 'bank', stmt: row.key, bankOk: today, ...(row.orig ? { orig: { ...row.orig } } : {}),
         ...(row.catBy === 'auto' && !patch.category ? { catBy: 'auto' } : {}) };
       state.tx.push(tx);
       return { ok: true, tx, text: 'Added from the statement' };
@@ -262,6 +304,7 @@ export function applyAction(state, item, action, { today, now = Date.now(), patc
     if (action === 'merge') { const r = removeDuplicates(state, [{ keep: item.keep, ids: item.ids }], now); return { ok: r.length > 0, removed: r, text: r.length === 1 ? 'One copy removed' : `${r.length} copies removed` }; }
     return no;
   }
+  if (item.kind === 'doctor') return applyFix(state, item.txId, item.issue, action, { patch, now });
   if (item.kind === 'balance') {
     if (action === 'matches') { applyCheckup(state, item.accountId, null, today, { now }); return { ok: true, text: `${item.title} matches the bank ✓` }; }
     return no;

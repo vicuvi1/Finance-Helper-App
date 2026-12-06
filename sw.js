@@ -164,6 +164,7 @@ const SHELL = [
   './js/screens/reprice.js',
   './js/reconcile.js',
   './js/dupes.js',
+  './js/doctor.js',
   './js/cashcount.js',
   './js/bulk.js',
   './js/shortcuts.js',
