@@ -255,8 +255,25 @@ export function milestones(points, { count = 3, step = null, perMonth = 0, upTo 
   return Array.from({ length: count }, (_, k) => {
     const amount = Math.round(first + k * st);
     const i = points.findIndex((p) => p.value >= amount);
-    return { amount, key: i >= 0 ? points[i].key : null, i: i >= 0 ? i : null };
+    return { amount, key: i >= 0 ? points[i].key : null, i: i >= 0 ? i : null, months: i >= 0 ? i : null };
   });
+}
+
+/**
+ * How long until, in plain words: 0 → "this month", 1 → "in 1 month", 16 → "in 1 year 4 months",
+ * 36 → "in 3 years"; null → null. `short: true` gives "in 1 mo", "in 1 yr 4 mo" for small badges.
+ */
+export function inWords(months, { short = false } = {}) {
+  if (months == null || !Number.isFinite(months) || months < 0) return null;
+  const m = Math.round(months);
+  if (m === 0) return 'this month';
+  const y = Math.floor(m / 12);
+  const r = m % 12;
+  const part = (n, one, many, s) => (short ? `${n} ${s}` : `${n} ${n === 1 ? one : many}`);
+  const bits = [];
+  if (y) bits.push(part(y, 'year', 'years', 'yr'));
+  if (r) bits.push(part(r, 'month', 'months', 'mo'));
+  return `in ${bits.join(' ')}`;
 }
 
 /**

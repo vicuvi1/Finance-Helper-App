@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { defaultState } from '../js/model.js';
 import { dailySpend } from '../js/forecast.js';
-import { pace, futureLine, compareScenarios, clientShare, grow, investPlan, taxPlan, extendLine, longCompare, milestones, roundStep, layerPoints, cleanGoal, goalProgress, readyPlans } from '../js/future.js';
+import { pace, futureLine, compareScenarios, clientShare, grow, investPlan, taxPlan, extendLine, longCompare, milestones, roundStep, layerPoints, cleanGoal, goalProgress, readyPlans, inWords } from '../js/future.js';
 import { grownTo } from '../js/freedom.js';
 import { addMonths } from '../js/dates.js';
 
@@ -200,4 +200,16 @@ test('ready-made plans: a car in euros with rates, a raise and spending less fro
   assert.equal(plain.find((p) => p.id === 'less').scenario.spend, -150000); // 10% of 15 000
   const c = compareScenarios(s, TODAY, [plain.find((p) => p.id === 'trip').scenario]);
   assert.equal(c.scenarios[0].vsBase, -3000000);
+});
+
+test('inWords says how long until, in plain words', () => {
+  assert.equal(inWords(0), 'this month');
+  assert.equal(inWords(1), 'in 1 month');
+  assert.equal(inWords(5), 'in 5 months');
+  assert.equal(inWords(12), 'in 1 year');
+  assert.equal(inWords(16), 'in 1 year 4 months');
+  assert.equal(inWords(36), 'in 3 years');
+  assert.equal(inWords(16, { short: true }), 'in 1 yr 4 mo');
+  assert.equal(inWords(null), null);
+  assert.equal(milestones([{ key: '2026-12', value: 100 }, { key: '2027-01', value: 300 }], { step: 200, count: 1 })[0].months, 1);
 });
