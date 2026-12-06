@@ -240,3 +240,15 @@ test('batch A: trusted kinds, learning notes, records behind a number, confidenc
   assert.match(P.learnNote(st, { kind: 'dupe', txIds: ['a', 'b'] }, 'notdupe'), /usually both real/);
   assert.equal(P.learnNote(st, { kind: 'dupe', txIds: ['a', 'b'] }, 'dupe-keep'), '');
 });
+
+test('tgAnswer: text, the list of changes and a ✓ / ✕ row for each', () => {
+  const a = P.tgAnswer('Weekly review', 'You spent **less** <than> usual', [{ id: 'p1', title: 'Move 500 to savings' }, { id: 'p2', title: 'Food & drinks budget' }]);
+  assert.match(a.text, /^<b>Weekly review<\/b>/);
+  assert.match(a.text, /<b>less<\/b> &lt;than&gt;/);
+  assert.match(a.text, /2 changes waiting for your OK/);
+  assert.match(a.text, /• Food &amp; drinks budget/);
+  assert.deepEqual(a.extra.reply_markup.inline_keyboard.map((r) => r.map((b) => b.callback_data)), [['aiy:p1', 'ain:p1'], ['aiy:p2', 'ain:p2']]);
+  const b = P.tgAnswer('', 'Just words', []);
+  assert.equal(b.text, 'Just words');
+  assert.equal(b.extra, undefined);
+});

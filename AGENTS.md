@@ -266,6 +266,10 @@ Rules that keep three agents from tripping over each other:
   `futureLine`/`compareScenarios` (12 months, scenarios in `meta.scenarios`, device-only), `clientShare`, `grow`/`investPlan`,
   `taxPlan` (Home step `taxdue:` when a profile is set). Screen `js/screens/future.js` (#future under Plan), chart
   `multiLineChart` (charts.js). Year story `openYearStory` in js/screens/recap.js (shared `play()` with the month recap).
+- 1.169.0: `tgAnswer` (coachplus.js) sends a coach answer with ✓/✕ per open proposal (✈ and auto reviews; callbacks
+  `aiy:`/`ain:` → `decideFromTelegram`); page changes slide by direction (`Motion.crossFade(update, dir)`, html[data-vt]
+  only while running, `view-transition-name: page` on #app); accent colour `js/accent.js` (`accentVars`, pure, tested),
+  `meta.accent` (device-only), applied by app.js `applyAccent`.
 - Calculator: math in `js/calc.js` (pure, no eval), floating panel `js/screens/calc.js`
   (position, open state and tape in localStorage: device-only, never synced).
 - End-to-end: `npm run e2e` (`e2e/*.e2e.mjs`, Playwright; on Linux `xvfb-run -a npm run e2e`

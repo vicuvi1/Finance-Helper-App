@@ -6,6 +6,11 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.169.0', items: [
+    'Telegram buttons for every change: sending a coach answer to Telegram (✈), and the coach\'s automatic reviews, now list the changes it suggests with ✓ / ✕ for each. Nothing changes until you tap ✓.',
+    'Smoother page changes: only the page moves and the sidebar stays still. Tabs of one screen (Plan · Calendar · Future…) slide left or right in their order.',
+    'Your own accent colour (Settings → General → Look): pick one of seven or any colour. Buttons, highlights and charts follow it; on a light page it is darkened so text stays readable.',
+  ] },
   { v: '1.168.0', items: [
     'Plan → Future: all your money for the next 12 months at your pace, on one chart. Try up to two plans next to it ("earn 3 000 more", "buy a car in March") and see where each ends, the lowest point, and a warning if money would go under zero.',
     'Investing starter (under Future): emergency fund first, then a fixed amount every month, and what it could grow to. A learning tool, not advice.',

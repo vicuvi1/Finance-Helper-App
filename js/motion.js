@@ -11,9 +11,15 @@ const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').ma
 const canHover = () => window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
 
 // Runs `update` as a cross-fade from the old screen to the new one.
-export function crossFade(update) {
+// html[data-vt] says which way the page moves; it is there only while the change runs.
+export function crossFade(update, dir = '') {
+  const root = document.documentElement;
   if (reduced() || flowOff() || typeof document.startViewTransition !== 'function') { update(); return; }
-  try { document.startViewTransition(update); } catch { update(); }
+  if (dir) root.dataset.vt = dir;
+  try {
+    const t = document.startViewTransition(update);
+    t.finished.finally(() => { if (root.dataset.vt === dir) delete root.dataset.vt; });
+  } catch { delete root.dataset.vt; update(); }
 }
 
 // Each switch remembers where its highlight was, so after a redraw it

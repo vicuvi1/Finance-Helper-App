@@ -87,6 +87,7 @@ import * as RecordX from './screens/recordx.js'; // your own fields, split recor
 import * as TagsReport from './screens/tagsreport.js';
 import * as ReceiptsScreen from './screens/receipts.js';
 import * as FutureScreen from './screens/future.js';
+import { ACCENTS, accentVars, isHex } from './accent.js';
 import * as BudgetWarn from './screens/budgetwarn.js';
 import * as IncomeSources from './screens/incomesources.js';
 import * as IS from './incomesources.js';
@@ -383,6 +384,36 @@ function applyTheme() {
     delete document.documentElement.dataset.theme;
     ownTheme = false;
   }
+  applyAccent();
+}
+
+// Your own accent colour (meta.accent, this device): the accent tokens set on <html>.
+let accentKeys = [];
+function applyAccent() {
+  const root = document.documentElement;
+  for (const k of accentKeys) root.style.removeProperty(k);
+  accentKeys = [];
+  const hex = state.meta?.accent;
+  if (!isHex(hex) || themeChoice() === 'life') return;
+  const mode = root.dataset.theme || (window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+  const bg = getComputedStyle(root).getPropertyValue('--bg').trim();
+  const vars = accentVars(hex, mode, /^#[0-9a-f]{6}$/i.test(bg) ? bg : undefined);
+  for (const [k, v] of Object.entries(vars)) { root.style.setProperty(k, v); accentKeys.push(k); }
+}
+function setAccent(hex) {
+  state.meta.accent = isHex(hex) ? hex.toLowerCase() : '';
+  persist({ quiet: true });
+  applyAccent();
+  render();
+}
+function accentPicker() {
+  const cur = state.meta?.accent || '';
+  const custom = cur && !ACCENTS.some(([c]) => c === cur);
+  return `<fieldset class="accent-picker" data-testid="accent-picker"><legend>Accent colour</legend>
+    <div class="accent-row">${ACCENTS.map(([c, name]) => `<button type="button" class="accent-sw${c ? '' : ' theme'}" data-act="accent" data-c="${c}" aria-pressed="${cur === c}" title="${name}" aria-label="${name}" style="${c ? `--sw:${c}` : ''}">${c ? '' : 'A'}</button>`).join('')}
+      <label class="accent-sw custom${custom ? ' on' : ''}" title="Pick any colour" style="${custom ? `--sw:${cur}` : ''}"><input type="color" id="accent-custom" value="${esc(cur || '#e3b95f')}" aria-label="Pick any colour"><span aria-hidden="true">+</span></label>
+    </div>
+    <p class="muted small">Buttons, highlights and charts take this colour, on this device. On a light page it is darkened so text stays readable.</p></fieldset>`;
 }
 
 // Life switched light/dark (EmbedHost sets data-life-mode and tells us).
@@ -1756,6 +1787,7 @@ function viewSettings() {
   </section>`,
     look: `<section class="card look-card"><h2>Look</h2>
     ${themePicker(st)}
+    ${accentPicker()}
     <label class="field"><span>Currency</span><input type="text" data-set="currency" value="${esc(st.currency)}" maxlength="5"></label>
     ${Tips.settingsRow()}
     ${Flow.settingsRow()}
@@ -3865,6 +3897,7 @@ document.addEventListener('click', (e) => {
   else if (act === 'bulk-clear') { ui.selected.clear(); refreshSelection(); }
   else if (act === 'bulk-del') bulkDelete();
   else if (act === 'bulk-note') bulkNote();
+  else if (act === 'accent') setAccent(el.dataset.c);
   else if (act === 'undo') undoRedo(-1);
   else if (act === 'redo') undoRedo(1);
   else if (act === 'row-add') addDraftRow();
@@ -4109,7 +4142,7 @@ const SCREENS = {
   telegram: TelegramHub,
   bot: TelegramHub,
   coach: CoachScreen,
-  settings: { view: viewSettings, onClick: (a, el) => IncomeSources.onClick(a, el) || Security.onClick(a, el) || Cats.onClick(a, el) || Rules.onClick(a, el) || Telegram.onClick(a) || TgBlocks.onClick(a, el) || Buddy.onClick(a, el) || Binance.onClick(a) || Sync.onClick(a) || SelfCheck.onClick(a) || Backups.onClick(a, el) || (a.startsWith('update-') && (Updates.onClick(a), true)), onChange: (el) => Coach.onChange(el) || Security.onChange(el) || Cats.onChange(el) || Telegram.onChange(el) || Buddy.onChange(el) || WorkHour.onChange(el) },
+  settings: { view: viewSettings, onClick: (a, el) => IncomeSources.onClick(a, el) || Security.onClick(a, el) || Cats.onClick(a, el) || Rules.onClick(a, el) || Telegram.onClick(a) || TgBlocks.onClick(a, el) || Buddy.onClick(a, el) || Binance.onClick(a) || Sync.onClick(a) || SelfCheck.onClick(a) || Backups.onClick(a, el) || (a.startsWith('update-') && (Updates.onClick(a), true)), onChange: (el) => (el.id === 'accent-custom' ? (setAccent(el.value), true) : false) || Coach.onChange(el) || Security.onChange(el) || Cats.onChange(el) || Telegram.onChange(el) || Buddy.onChange(el) || WorkHour.onChange(el) },
 };
 
 function openMoreSheet() {
@@ -4251,8 +4284,13 @@ function route() {
   ui.tab = tab in SCREENS ? tab : 'home';
   closeSheet();
   const show = () => { render({ enter: true }); window.scrollTo(0, 0); };
-  // Another screen: the old one fades into the new one.
-  if (from && from !== ui.tab && app.firstChild) Motion.crossFade(show); else show();
+  // Another screen: only the page moves (the sidebar stays). Tabs of one screen slide
+  // left or right in their order; any other screen rises in.
+  if (from && from !== ui.tab && app.firstChild) {
+    const group = SUB_TABS.find((g) => g.some((x) => x.tab === from) && g.some((x) => x.tab === ui.tab));
+    const dir = group ? (group.findIndex((x) => x.tab === ui.tab) > group.findIndex((x) => x.tab === from) ? 'left' : 'right') : 'up';
+    Motion.crossFade(show, dir);
+  } else show();
   // "Add a record" shortcut from the home-screen icon.
   if (tab === 'add' || tab === 'add-income' || tab === 'add-expense') {
     history.replaceState(null, '', '#home');

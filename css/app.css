@@ -7804,3 +7804,34 @@ body.coach-resizing { cursor: ew-resize; user-select: none; }
 .yr-play { white-space: nowrap; }
 @media (max-width: 600px) { .fu-plans { grid-template-columns: 1fr; } .fu-res b, .tax-aside-k b { font-size: 1.1rem; } }
 .cl-share-rows span { display: inline-flex; align-items: center; gap: 6px; } .cl-share-rows i { width: 9px; height: 9px; border-radius: 50%; }
+
+/* Smooth page changes 1.169.0: only the page moves; tabs of one screen slide in their order. */
+html[data-vt] #app { view-transition-name: page; }
+html[data-vt]::view-transition-old(root), html[data-vt]::view-transition-new(root) { animation: none; }
+::view-transition-group(page) { animation-duration: .28s; }
+::view-transition-old(page) { animation: vt-page-out .16s ease-in both; }
+::view-transition-new(page) { animation: vt-page-up .32s var(--ease-out, cubic-bezier(.2, .8, .2, 1)) both; }
+html[data-vt="left"]::view-transition-new(page) { animation-name: vt-page-left; }
+html[data-vt="right"]::view-transition-new(page) { animation-name: vt-page-right; }
+html[data-vt="left"]::view-transition-old(page) { animation-name: vt-page-out-left; }
+html[data-vt="right"]::view-transition-old(page) { animation-name: vt-page-out-right; }
+@keyframes vt-page-out { to { opacity: 0; transform: scale(.992); } }
+@keyframes vt-page-up { from { opacity: 0; transform: translateY(14px); } }
+@keyframes vt-page-left { from { opacity: 0; transform: translateX(28px); } }
+@keyframes vt-page-right { from { opacity: 0; transform: translateX(-28px); } }
+@keyframes vt-page-out-left { to { opacity: 0; transform: translateX(-20px); } }
+@keyframes vt-page-out-right { to { opacity: 0; transform: translateX(20px); } }
+@media (prefers-reduced-motion: reduce) { ::view-transition-old(page), ::view-transition-new(page), ::view-transition-group(page) { animation: none !important; } }
+
+/* Accent colour 1.169.0 (Settings → Look) */
+.accent-picker { border: 0; padding: 0; margin: 14px 0 6px; }
+.accent-picker legend { font-weight: 600; margin-bottom: 8px; }
+.accent-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.accent-sw { width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--line-strong); background: var(--sw, var(--surface-2)); cursor: pointer; padding: 0; position: relative; display: grid; place-items: center; transition: transform .15s ease, box-shadow .15s ease; color: var(--muted); font-weight: 700; font-size: .8rem; }
+.accent-sw:hover { transform: scale(1.08); }
+.accent-sw[aria-pressed="true"], .accent-sw.custom.on { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--gold); border-color: transparent; }
+.accent-sw.theme { background: conic-gradient(#e3b95f, #82caff, #b8d88d, #ff4d6d, #e3b95f); color: #111; }
+.accent-sw.custom { overflow: hidden; }
+.accent-sw.custom input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; border: 0; padding: 0; }
+.accent-sw.custom span { pointer-events: none; font-size: 1.1rem; color: var(--text); }
+.accent-sw.custom.on span { color: transparent; }

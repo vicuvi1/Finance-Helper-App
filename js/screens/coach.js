@@ -719,7 +719,7 @@ async function runAuto() {
     if (ctx.ui.tab === 'coach') ctx.render();
     try {
       const tg = await import('./telegram.js');
-      if (tg.isLinked?.() && r.text) tg.sendDirect(`🧭 <b>${esc(due.title)}</b>\n\n${P.tgHTML(r.text)}`); // the bot sends HTML: a bare < or & would be refused
+      if (tg.isLinked?.() && r.text) { const a = P.tgAnswer(`🧭 ${due.title}`, r.text, C.chats[0]?.proposals); tg.sendDirect(a.text, a.extra); } // HTML, with ✓ / ✕ for each proposal
     } catch { /* Telegram is optional */ }
   } catch { /* tried once; next week again */ }
   autoRunning = false;
@@ -1758,8 +1758,10 @@ export function onClick(act, el) {
     if (ctx.DEMO) { ctx.toast('Preview: nothing is sent'); return true; }
     import('./telegram.js').then((tg) => {
       if (!tg.isLinked?.()) { ctx.toast('Link your Telegram bot first (Telegram bot page)'); return; }
-      tg.sendDirect(`✦ ${P.tgHTML(m.text)}`);
-      ctx.toast('Sent to Telegram');
+      const open = C.proposals.filter((x) => x.turn === Number(el.dataset.i));
+      const a = P.tgAnswer('', `✦ ${m.text}`, open);
+      tg.sendDirect(a.text, a.extra);
+      ctx.toast(open.length ? `Sent to Telegram with ${open.length} button${open.length === 1 ? '' : 's'} to accept` : 'Sent to Telegram');
     }).catch(() => ctx.toast('Could not send'));
     return true;
   }

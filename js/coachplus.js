@@ -361,6 +361,18 @@ export function tgHTML(md, max = 3500) {
       .replace(/\u0000(\d+)\u0000/g, (m, i) => `<code>${code[i]}</code>`);
   }).join('\n');
 }
+/**
+ * A coach answer for Telegram with its open proposals: the text (HTML), a short list of
+ * what would change, and ✓ / ✕ buttons for each (proposalButtons). `head` goes first, bold.
+ * Returns { text, extra } for the bot's send.
+ */
+export function tgAnswer(head, text, proposals = []) {
+  const open = (proposals || []).filter((p) => p && p.id).slice(0, 6);
+  const top = head ? `<b>${tgHTML(head)}</b>\n\n` : '';
+  const list = open.length ? `\n\n<b>${open.length === 1 ? '1 change' : `${open.length} changes`} waiting for your OK:</b>\n${open.map((p) => `• ${tgHTML(String(p.title || 'Change'))}`).join('\n')}\n<i>Nothing changes until you tap ✓.</i>` : '';
+  return { text: `${top}${tgHTML(text || '')}${list}`, extra: open.length ? { reply_markup: { inline_keyboard: proposalButtons(open) } } : undefined };
+}
+
 /** Accept / Reject buttons under a Telegram answer, one row per proposal (callback aiy:<id> / ain:<id>). */
 export function proposalButtons(proposals) {
   return proposals.slice(0, 6).map((p) => [{ text: `✓ ${String(p.title || 'Accept').slice(0, 40)}`, callback_data: `aiy:${p.id}` }, { text: '✕', callback_data: `ain:${p.id}` }]);

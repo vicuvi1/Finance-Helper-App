@@ -175,6 +175,7 @@ const SHELL = [
   './js/pdfstatement.js',
   './js/future.js',
   './js/screens/future.js',
+  './js/accent.js',
   './css/recordx.css',
   './js/ratedate.js',
   './js/learn.js',
