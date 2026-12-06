@@ -80,6 +80,24 @@ function monotone(xy) {
   });
 }
 let lineId = 0;
+// Line charts are drawn at the width they really get on screen (measured after each
+// render by app.js fitCharts), so text and lines keep their real size instead of a
+// 620-wide drawing stretched 2-3x on a wide window (huge labels) or squeezed on a phone.
+const fitted = new Map();
+export function noteChartWidth(key, px) {
+  const w = Math.round(px);
+  if (!key || !(w > 120)) return false;
+  const old = fitted.get(key);
+  if (old && Math.abs(old - w) / old < 0.04) return false;
+  fitted.set(key, w);
+  return true;
+}
+function fitSize(key, width, height) {
+  const w = fitted.get(key);
+  if (!w) return [width, height];
+  const k = Math.min(1.4, Math.max(0.85, Math.sqrt(w / width)));
+  return [w, Math.round(height * k)];
+}
 const niceDate = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d || '') ? `${Number(d.slice(8))} ${monthLabel(d.slice(0, 7), true)}` : d);
 
 // A value over time (e.g. savings at the end of each month): a smooth line
@@ -87,8 +105,7 @@ const niceDate = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d || '') ? `${Number(d.slice
 // under the mouse (or keyboard focus). Estimated stretches are dashed.
 export function lineChart(points, fmt, { color = 'var(--gold)', label = 'Savings over time', width = 620, height = 170, axis = null } = {}) {
   // width/height: a wider drawing for a full-width card; axis(v): short amounts on the grid lines.
-  const W = width;
-  const H = height;
+  const [W, H] = fitSize(label, width, height);
   const top = 26;
   const bottom = 22;
   const plotH = H - top - bottom;
@@ -111,7 +128,7 @@ export function lineChart(points, fmt, { color = 'var(--gold)', label = 'Savings
     + (axis ? [0, 0.5, 1].map((r) => `<text class="lc-axis" x="2" y="${f(top + plotH * r - 4)}">${escapeText(axis(max - span * r))}</text>`).join('') : '')
     + (min < 0 && max > 0 ? `<line class="lc-zero" x1="0" x2="${W}" y1="${f(base - ((0 - min) / span) * plotH)}" y2="${f(base - ((0 - min) / span) * plotH)}"/>` : '');
   const [lx, ly] = xy.at(-1);
-  const every = Math.ceil(points.length / 6);
+  const every = Math.ceil(points.length / Math.max(2, Math.min(6, Math.floor(W / 95)))); // a label per ~95 px
   const labels = points.map((p, i) => ((i % every === 0 && points.length - 1 - i >= every / 2) || i === points.length - 1
     ? `<text x="${f(xy[i][0])}" y="${H - 5}" text-anchor="${points.length === 1 ? 'middle' : i === 0 ? 'start' : i === points.length - 1 ? 'end' : 'middle'}">${escapeText(p.label)}</text>` : '')).join('');
   const segments = segs.map((sg, i) => `<path d="M${f(sg[0][0])} ${f(sg[0][1])} ${curve(sg)}" style="fill:none;stroke:${color};stroke-width:2.25;stroke-linecap:round;${points[i].snap === false || points[i + 1].snap === false ? 'stroke-dasharray:5 4;' : ''}"/>`).join('');
@@ -122,7 +139,7 @@ export function lineChart(points, fmt, { color = 'var(--gold)', label = 'Savings
     const tx = Math.min(W - 4, Math.max(4, left ? x + 10 : x - 10));
     return `<g class="chart-point" tabindex="0" aria-label="${tip}"><rect x="${f(Math.max(0, x - step / 2))}" y="0" width="${f(Math.min(step, W))}" height="${base}" fill="transparent"><title>${tip}</title></rect><line class="point-guide" x1="${f(x)}" x2="${f(x)}" y1="${top - 6}" y2="${base}"/><circle class="point-mark" cx="${f(x)}" cy="${f(y)}" r="5" style="fill:${color}"/><text class="point-tip" x="${f(tx)}" y="${top - 10}" text-anchor="${left ? 'start' : 'end'}">${tip}</text></g>`;
   }).join('');
-  return `<svg class="chart line-chart" viewBox="0 0 ${W} ${H}" role="group" aria-label="${escapeText(label)}">
+  return `<svg class="chart line-chart" viewBox="0 0 ${W} ${H}" data-fit="${escapeText(label)}" role="group" aria-label="${escapeText(label)}">
     <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${color};stop-opacity:.3"/><stop offset="1" style="stop-color:${color};stop-opacity:0"/></linearGradient></defs>
     ${grid}
     ${area ? `<path d="${area}" fill="url(#${id})"/>` : ''}
@@ -139,8 +156,7 @@ export function lineChart(points, fmt, { color = 'var(--gold)', label = 'Savings
 export function multiLineChart(series, fmt, { width = 760, height = 220, label = 'Lines over time', axis = null } = {}) {
   const list = series.filter((x) => x.points?.length);
   if (!list.length) return '';
-  const W = width;
-  const H = height;
+  const [W, H] = fitSize(label, width, height);
   const top = 18;
   const bottom = 22;
   const plotH = H - top - bottom;
@@ -163,7 +179,7 @@ export function multiLineChart(series, fmt, { width = 760, height = 220, label =
     const [lx, ly] = xy.at(-1);
     return `<path d="${d}" style="fill:none;stroke:${x.color};stroke-width:${x.dash ? 2 : 2.5};stroke-linecap:round;${x.dash ? 'stroke-dasharray:6 5;' : ''}"/><circle cx="${f(lx)}" cy="${f(ly)}" r="4" style="fill:${x.color}"/>`;
   }).join('');
-  const every = Math.ceil(n / 6);
+  const every = Math.ceil(n / Math.max(2, Math.min(6, Math.floor(W / 95))));
   const labels = list[0].points.map((p, i) => ((i % every === 0 && n - 1 - i >= every / 2) || i === n - 1
     ? `<text x="${f(X(i))}" y="${H - 5}" text-anchor="${i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}">${escapeText(p.label)}</text>` : '')).join('');
   const hovers = list[0].points.map((p, i) => {
@@ -172,7 +188,7 @@ export function multiLineChart(series, fmt, { width = 760, height = 220, label =
     const tx = Math.min(W - 4, Math.max(4, left ? X(i) + 10 : X(i) - 10));
     return `<g class="chart-point" tabindex="0" aria-label="${tip}"><rect x="${f(Math.max(0, X(i) - step / 2))}" y="0" width="${f(Math.min(step, W))}" height="${top + plotH}" fill="transparent"><title>${tip}</title></rect><line class="point-guide" x1="${f(X(i))}" x2="${f(X(i))}" y1="${top - 6}" y2="${top + plotH}"/>${list.map((x) => `<circle class="point-mark" cx="${f(X(i))}" cy="${f(Y(x.points[i].value))}" r="4.5" style="fill:${x.color}"/>`).join('')}<text class="point-tip" x="${f(tx)}" y="${top - 6}" text-anchor="${left ? 'start' : 'end'}">${tip}</text></g>`;
   }).join('');
-  return `<svg class="chart line-chart multi-line" viewBox="0 0 ${W} ${H}" role="group" aria-label="${escapeText(label)}">${grid}${lines}${labels}${hovers}</svg>`;
+  return `<svg class="chart line-chart multi-line" viewBox="0 0 ${W} ${H}" data-fit="${escapeText(label)}" role="group" aria-label="${escapeText(label)}">${grid}${lines}${labels}${hovers}</svg>`;
 }
 
 // Interactive Cash Flow Sankey Diagram.

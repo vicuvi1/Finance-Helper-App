@@ -115,7 +115,7 @@ import * as Pay from './payyourself.js';
 import { sound } from './audio.js';
 import { AmbientMusic } from './ambient.js';
 import { openPalette, closePalette, isPaletteOpen } from './palette.js';
-import { bindSankeyHover } from './charts.js';
+import { bindSankeyHover, noteChartWidth } from './charts.js';
 import { APP_VERSION } from './version.js';
 import { countsAsSpending, countsAsIncome, signed, isRefund, isNotCounted } from './catshare.js';
 import * as E from './everyday.js';
@@ -2040,9 +2040,23 @@ function render({ enter = false } = {}) {
   }
   if (ui.tab === 'settings') updateJarSum();
   renderSidebar();
+  fitCharts();
   clearTimeout(render.ms);
   render.ms = setTimeout(() => Goals.checkMilestones(), 700);
 }
+
+// Line charts are drawn at their real width (js/charts.js noteChartWidth): after a render,
+// measure each one; if a width changed (first visit, a resized window), draw once more.
+// Never twice in a row, so a layout that keeps shifting can't loop.
+function fitCharts() {
+  if (fitCharts.busy) { fitCharts.busy = false; return; }
+  let changed = false;
+  for (const svg of app.querySelectorAll('svg[data-fit]')) {
+    if (noteChartWidth(svg.dataset.fit, svg.getBoundingClientRect().width)) changed = true;
+  }
+  if (changed) { fitCharts.busy = true; render(); }
+}
+addEventListener('resize', () => { clearTimeout(fitCharts.t); fitCharts.t = setTimeout(() => { if (app.querySelector('svg[data-fit]')) fitCharts(); }, 200); });
 
 // ---------- Bottom sheet ----------
 

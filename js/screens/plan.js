@@ -532,7 +532,7 @@ function forecastCard({ events = true } = {}) {
       <div><span class="k">Lowest</span><b class="${short ? 'expense' : ''}">${ctx.money(lei(f.low.value))}</b><span class="muted small">${esc(shortDay(f.low.date))}</span></div>
     </div>
     ${short ? `<p class="fc-warn">Money runs short around <b>${esc(dayLabel(f.low.date))}</b>. Move some from savings before then, or plan smaller spending.</p>` : ''}
-    ${lineChart(f.points.map((p) => ({ label: shortDay(p.date), value: lei(p.value) })), (c) => ctx.money(c), { color: short ? 'var(--expense)' : 'var(--gold)' })}
+    ${lineChart(f.points.map((p) => ({ label: shortDay(p.date), value: lei(p.value) })), (c) => ctx.money(c), { color: short ? 'var(--expense)' : 'var(--gold)', label: `Cash-flow forecast, ${days} days` })}
     ${next.length ? `<div class="fc-events">${next.map((e) => `<div class="kv"><span>${esc(shortDay(e.date))} · ${esc(e.label)}${e.late ? ' <span class="pill pill-out">late</span>' : ''}</span><b class="${e.amount > 0 ? 'income' : ''}">${ctx.money(lei(e.amount), { sign: true })}</b></div>`).join('')}</div>` : ''}
     ${f.usual ? `<p class="fc-note small">No regular income is set up, so this counts your usual income: about <b>${ctx.money(lei(f.usual.amount))}</b> a month around day ${f.usual.day} (your last ${f.usual.months === 1 ? 'month' : `${f.usual.months} months`}). Add it as a repeating income for exact dates.
       <button class="btn sm" data-act="rec-income" data-amount="${f.usual.amount}" data-start="${esc(f.events.find((e) => e.kind === 'usual')?.date || todayISO())}">Add regular income</button></p>` : ''}
