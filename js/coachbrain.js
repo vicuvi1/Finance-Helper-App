@@ -348,7 +348,7 @@ const ESTIMATE = 'No real price yet? Ask for it in ONE question (reply buttons w
 export const PLAYBOOKS = {
   afford: [
     'Get the cost: use the owner\'s number. ' + ESTIMATE,
-    'Run afford_check with the price (and the month when it is later); for a range, check the high end too.',
+    'Run afford_check with the price (and the month when it is later); for a range, check the high end too. "When is best?": solve kind best_month.',
     'Read the brief: Safe to spend today, Free to plan with, the next income date and the lowest point in the next 90 days.',
     'Answer low / likely / high: yes, yes if…, or not yet (and from when), with the deciding figure.',
     'Say which money pays: spending money or Free to plan with; never the safety money or business money.',
@@ -359,20 +359,20 @@ export const PLAYBOOKS = {
     'Missing dates, nights or number of people? Ask that one question first.',
   ],
   status: [
-    'Start from the brief: this month for you (income, spent, kept) against your pace, and Safe to spend.',
+    'Start from the brief: this month for you (income, spent, kept) against your pace, and Safe to spend. "Why do I have less/more?": explain_change.',
     'One win and one risk, each with its figure (month_summary or show_card kind "month" for the proof).',
     'Check the Known gaps first: if a figure is off because of a gap, say so and propose the fix.',
     'End with ONE action for this week.',
   ],
   leak: [
-    'Use "Running hot" and the month-over-month changes in the brief; find_records for the biggest category or shop.',
+    'Use "Running hot" and the month-over-month changes in the brief; deep_dive on the biggest category or shop, subscriptions for repeating payments.',
     'Name the top 1-3 leaks with amounts and how often they happen.',
     'Suggest a concrete cut (a budget with propose_budget, a limit, cancelling a subscription), with what it saves a month.',
     'Bills and work costs are not leaks unless they grew.',
   ],
   savings: [
     'Ladder first: safety money (months covered in the brief) before goals and investing.',
-    'Base the amount on pace (kept a month) and Free to plan with, not on hopes.',
+    'Base the amount on pace (kept a month) and Free to plan with, not on hopes: solve (monthly_saving_needed, target_date, max_monthly_spend) and simulate for what-ifs.',
     'Give a monthly amount and where it goes (an account or a goal); offer propose_move_money / propose_goal / propose_plan.',
     'Investing: only after the emergency fund; low-cost and long-term; never advice to buy one product.',
   ],
@@ -380,7 +380,7 @@ export const PLAYBOOKS = {
     'Use the brief: next income date and whether it is a rule or an ESTIMATE, income sources (regular or irregular, usual day), top client share.',
     'Irregular income: plan on the low months, keep a bigger buffer, pay yourself a fixed salary (Pay yourself).',
     'No income rule set: say Safe to spend uses a fallback payday and propose confirming the regular income.',
-    'Late invoice or client risk: say it with the figure and one step.',
+    'Late invoice or client risk: say it with the figure and one step (stress_test for losing a client or the dollar falling, fx_impact for USD income).',
   ],
   debt: [
     'Use the debts in the brief (left, rate, payoff month); ask for the rate or payment if missing, don\'t assume.',
@@ -389,7 +389,7 @@ export const PLAYBOOKS = {
     'Never propose a new loan for spending.',
   ],
   tax: [
-    'Use the tax line in the brief (so far, a month to put aside, next deadline); no tax profile set → say so and point to Settings.',
+    'Run the tax tool (so far, the share of each payment to put aside, next deadline); no tax profile set → say so and point to Reports → Taxes.',
     'You are not a tax adviser: give the app\'s estimate and the deadline, and tell them to check the exact rules.',
     'Offer propose_move_money / propose_planned_buy to put the tax aside before the deadline.',
   ],
