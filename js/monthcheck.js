@@ -11,7 +11,8 @@
 // holds what happened until that day, so only the rest of the month is judged.
 //
 // settings.forecastLog = [{ month: 'YYYY-MM', from: 'YYYY-MM-DD' (made on),
-//   end, income, spent (bani, main currency), at (ms) }], the last 24 months.
+//   end, income, spent (bani, main currency), at (ms), line?: [[date, total], …] every 7 days }],
+//   the last 24 months.
 // Synced with its own merge (mergeForecastLog, js/sync.js): month by month the
 // earlier forecast wins, so phone and desktop keep the same one.
 // Money in bani, main currency. Dates 'YYYY-MM-DD', months 'YYYY-MM'.
@@ -50,7 +51,10 @@ export function snapshotFor(state, today) {
   const daysLeft = daysInMonth(key) - Number(today.slice(8, 10));
   const income = s.income + ahead.reduce((a, e) => a + (e.all > 0 ? e.all : 0), 0);
   const spent = s.expense + t.daily * daysLeft + ahead.reduce((a, e) => a + (e.all < 0 ? -e.all : 0), 0);
-  return { month: key, from: today, end: r100(endOfMonth.total), income: r100(income), spent: r100(spent) };
+  // The line itself, kept small: all your money every 7 days from `from`, and the last day
+  // ([[date, total], …]), so a month that is over can be drawn against what happened (pastLine).
+  const line = t.points.filter((p, i) => i % 7 === 0 || i === t.points.length - 1).map((p) => [p.date, r100(p.total)]);
+  return { month: key, from: today, end: r100(endOfMonth.total), income: r100(income), spent: r100(spent), line };
 }
 
 /** Two copies of the log (this device and the synced one): month by month the earlier forecast wins. */
@@ -129,6 +133,38 @@ export function checkWords(c, f) {
   const head = `You ended ${f(Math.abs(diff.end))} ${up ? 'above' : 'below'} plan`;
   if (why.length) return `${head}: ${why.join(' and ')}.`;
   return `${head}. Income and spending were close to the plan, so it's mostly other changes (rates, transfers, balance fixes).`;
+}
+
+/**
+ * How good the forecast has been: the last (up to) 6 months that are over and have a
+ * remembered forecast, each checked with checkMonth. A month's error = how far all your money
+ * at its end was from the forecast, as a % of what it really was (at most 100%).
+ * → { pct (100 − the mean error, at least 0, whole), months, last: { key, predicted, actual } } | null
+ */
+export function accuracy(state, today) {
+  const key = monthKey(today);
+  const keys = forecastLog(state).map((x) => x.month).filter((m) => m < key).slice(-6);
+  const checks = keys.map((m) => checkMonth(state, m, (c) => String(c))).filter(Boolean);
+  if (!checks.length) return null;
+  const errs = checks.map((c) => Math.min(100, (Math.abs(c.diff.end) / Math.max(Math.abs(c.actual.end), 100)) * 100));
+  const mean = errs.reduce((a, x) => a + x, 0) / errs.length;
+  const last = checks.at(-1);
+  return { pct: Math.max(0, Math.round(100 - mean)), months: checks.length, last: { key: last.month, predicted: last.planned.end, actual: last.actual.end } };
+}
+
+/**
+ * Last month's forecast as a line: { key, from, points: [{ date, value }] } (all your money,
+ * every 7 days from the day it was made and the month's last day), to draw against what
+ * happened. null when last month has no remembered forecast, or it was remembered before the
+ * log kept the line (`line`, added with the Next 90 days rework): the older entries hold only the month's end,
+ * income and spending, not enough to draw a line.
+ */
+export function pastLine(state, today) {
+  const key = addMonths(monthKey(today), -1);
+  const snap = (state?.settings?.forecastLog || []).find((x) => x && x.month === key);
+  if (!snap || !Array.isArray(snap.line) || snap.line.length < 2) return null;
+  const points = snap.line.filter((p) => Array.isArray(p) && DAY.test(p[0] || '') && Number.isFinite(p[1])).map(([date, value]) => ({ date, value }));
+  return points.length >= 2 ? { key, from: snap.from, points } : null;
 }
 
 /** Home's step: the 1st to the 7th, until you looked at it on this device (meta.planCheckSeen). */

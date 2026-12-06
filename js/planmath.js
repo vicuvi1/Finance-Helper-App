@@ -1,0 +1,118 @@
+// Plan → Next 90 days: the safety floor and "Do now". Pure and tested
+// (tests/planmath.test.js): numbers from the one forecast (js/timeline.js), no DOM.
+//
+// Safety floor: the money you want to always keep on your cards and cash.
+//   settings.planFloor = { kind: 'month' | '2weeks' | 'none' | 'custom', amount (bani, custom) }
+//   month = a month of everyday spending (dailySpend × 30), 2weeks = × 14, custom = amount.
+// The app already has a floor: settings.moneyFloor (bani; the money calendar, Can I afford
+// it?, the coach). It is reused: without planFloor, a moneyFloor above 0 reads as
+// { kind: 'custom', amount: moneyFloor }; applyFloor() writes both, so every screen keeps
+// the same number.
+//
+// doNow(t, { floor, today, cycles }) → up to 3 things to do now (see below).
+// Money in bani, main currency. Dates 'YYYY-MM-DD'.
+
+import { dailySpend } from './forecast.js';
+import { cycles as payCycles } from './timeline.js';
+import { formatMoney } from './money.js';
+import { addDays, daysBetween } from './dates.js';
+import { shortDay } from './safespend.js';
+
+export const FLOOR_CHIPS = [
+  { id: 'month', label: '1 month of spending' },
+  { id: '2weeks', label: '2 weeks' },
+  { id: 'none', label: 'None' },
+  { id: 'custom', label: 'Custom' },
+];
+const KINDS = new Set(FLOOR_CHIPS.map((c) => c.id));
+const r100 = (c) => Math.round(c / 100) * 100;
+const up100 = (c) => Math.ceil(c / 10000) * 10000; // up to 100 lei: what you need is enough
+const down100 = (c) => Math.floor(c / 10000) * 10000;
+
+/** The floor the owner picked: settings.planFloor, else the old settings.moneyFloor as Custom, else None. */
+export function floorPick(state) {
+  const p = state?.settings?.planFloor;
+  if (p && KINDS.has(p.kind)) return { kind: p.kind, amount: Math.max(0, Math.round(Number(p.amount) || 0)) };
+  const old = Math.max(0, Math.round(Number(state?.settings?.moneyFloor) || 0));
+  return old > 0 ? { kind: 'custom', amount: old } : { kind: 'none', amount: 0 };
+}
+
+/** The floor in bani for a pick ({ kind, amount }; default: floorPick(state)). */
+export function floorAmount(state, today, pick = floorPick(state)) {
+  const kind = pick && KINDS.has(pick.kind) ? pick.kind : 'none';
+  if (kind === 'none') return 0;
+  if (kind === 'custom') return Math.max(0, Math.round(Number(pick.amount) || 0));
+  const daily = dailySpend(state, today);
+  return r100(Math.max(0, daily) * (kind === 'month' ? 30 : 14));
+}
+
+/**
+ * Saves a pick: settings.planFloor = { kind, amount } and settings.moneyFloor = its amount
+ * today (so the calendar and Can I afford it? use the same floor). Changes state; returns the amount.
+ */
+export function applyFloor(state, today, pick, now = Date.now()) {
+  const kind = pick && KINDS.has(pick.kind) ? pick.kind : 'none';
+  const clean = { kind, amount: kind === 'custom' ? Math.max(0, Math.round(Number(pick.amount) || 0)) : 0 };
+  const amount = floorAmount(state, today, clean);
+  state.settings.planFloor = clean;
+  state.settings.moneyFloor = amount;
+  state.settings.updatedAt = now;
+  return amount;
+}
+
+/**
+ * Up to 3 things to do now: [{ id, text, amount, date, act }], the most urgent first.
+ *   'move'    the line goes under the floor (under zero with no floor): "You'd go under your
+ *             floor on 3 Jan: move N from savings on 1 Jan" (N: up to 100 lei; 2 days before)
+ *   'save'    on the next payday: "On 15 Dec, move X to savings and keep Y on the card"
+ *             (X = that day's savings move, Y = spending money at the end of that day; `keep`)
+ *   'bills'   bills before the next payday (the next 31 days at most): "Keep Z for Rent on 20 Dec"
+ *             or "Keep Z for 3 bills before 15 Dec"
+ *   'regular' the usual income is only an estimate: "Confirm your regular income…" (amount: the estimate)
+ * `act` is what the button does. `fmt` formats bani (default: the main currency).
+ */
+export function doNow(t, { floor = 0, today = null, cycles = null, fmt = null } = {}) {
+  if (!t?.points?.length) return [];
+  today = today || t.today || t.points[0].date;
+  const f = fmt || ((c) => formatMoney(c, t.currency || 'MDL'));
+  const cs = cycles || payCycles(t, { floor });
+  const out = [];
+  const fl = Math.max(0, floor || 0);
+
+  // Under the floor (or zero).
+  const dip = t.points.find((p) => p.value < fl);
+  if (dip) {
+    const low = t.points.filter((p) => p.date >= dip.date).reduce((m, p) => (p.value < m.value ? p : m), dip);
+    const need = up100(fl - low.value);
+    const on = addDays(dip.date, -2) > today ? addDays(dip.date, -2) : today;
+    const head = fl > 0 ? `You'd go under your floor on ${shortDay(dip.date)}` : `Your money runs out on ${shortDay(dip.date)}`;
+    out.push({ id: 'move', text: `${head}: move ${f(need)} from savings ${on === today ? 'today' : `on ${shortDay(on)}`}`, amount: need, date: on, act: 'move' });
+  }
+
+  // The next payday's savings move.
+  const next = cs[1];
+  if (next) {
+    const saved = t.events.filter((e) => e.date === next.from && e.kind === 'save').reduce((a, e) => a - e.amount, 0);
+    const keep = t.points[daysBetween(today, next.from)]?.value;
+    if (saved > 0 && keep != null) {
+      out.push({ id: 'save', text: `On ${shortDay(next.from)}, move ${f(saved)} to savings and keep ${f(down100(Math.max(0, keep)))} on the card`, amount: saved, keep: down100(Math.max(0, keep)), date: next.from, act: 'save' });
+    }
+  }
+
+  // Bills before the next payday.
+  const until = next ? next.from : addDays(today, 32);
+  const bills = t.events.filter((e) => e.kind === 'recurring' && e.amount < 0 && e.date >= today && e.date < until && daysBetween(today, e.date) <= 31);
+  if (bills.length) {
+    const z = bills.reduce((a, e) => a - e.amount, 0);
+    const text = bills.length === 1
+      ? `Keep ${f(z)} for ${bills[0].label} on ${shortDay(bills[0].date)}`
+      : `Keep ${f(z)} for ${bills.length} bills before ${next ? `payday on ${shortDay(next.from)}` : shortDay(until)}`;
+    out.push({ id: 'bills', text, amount: z, date: bills[0].date, act: 'bills' });
+  }
+
+  // The usual income is a guess.
+  if (t.usual) {
+    out.push({ id: 'regular', text: 'Your income here is an estimate from the last months: confirm your regular income so the plan is exact', amount: t.usual.amount, date: null, act: 'regular' });
+  }
+  return out.slice(0, 3);
+}

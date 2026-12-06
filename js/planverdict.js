@@ -17,6 +17,7 @@ import { addDays, dayLabel, daysBetween, MONTHS } from './dates.js';
 import { spendingIds } from './forecast.js';
 import { lastChecked } from './lastcheck.js';
 import { drift } from './reality.js';
+import { cycles, isPayday } from './timeline.js';
 
 export const STALE_DAYS = 7;
 export const AGE_CAP = 60;
@@ -92,4 +93,55 @@ function verdict(f, { floor = 0, savings = 0, currency = 'MDL' } = {}) {
   }
   const last = f.points.at(-1)?.date || addDays(f.low.date, f.days || 90);
   return { tone: 'ok', text: `You're fine until ${MONTHS[Number(last.slice(5, 7)) - 1]}: your money stays above ${fm(down(f.low.value))}.` };
+}
+
+// ---------- The three answers on top of Next 90 days (read a timeline, js/timeline.js) ----------
+
+export { doNow } from './planmath.js';
+
+/**
+ * planAnswers(t, { floor, today }) → three { id, title, value, sub, date } (value in bani;
+ * the screen formats it):
+ *   'perDay' what you can spend a day until the next payday (the first pay cycle's perDay,
+ *            js/timeline.js cycles, after bills, the savings move and your floor)
+ *   'low'    the lowest point of spending money and why: "2 days before payday", "after Rent"
+ *   'free'   after bills on the next payday: the first cycle's end + that day's income − its
+ *            savings move − the bills that day. With no payday ahead: what's left at the end.
+ */
+export function planAnswers(t, { floor = 0, today = null } = {}) {
+  if (!t?.points?.length) return [];
+  today = today || t.today || t.points[0].date;
+  const cs = cycles(t, { floor });
+  const c0 = cs[0];
+  const next = cs[1] || null;
+  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  const out = [];
+  out.push(next
+    ? { id: 'perDay', title: 'You can spend a day until payday', value: c0.perDay, sub: `Payday is ${shortDay(next.from)}, in ${plural(c0.days, 'day')}`, date: next.from }
+    : { id: 'perDay', title: `You can spend a day until ${shortDay(c0.to)}`, value: c0.perDay, sub: 'No income expected in this time', date: c0.to });
+
+  // The lowest point and why.
+  const low = t.low;
+  let why = '';
+  const payAfter = t.events.find((e) => isPayday(e) && e.date > low.date);
+  const gap = payAfter ? daysBetween(low.date, payAfter.date) : null;
+  const bill = t.events.filter((e) => e.amount < 0 && e.kind !== 'save' && e.date <= low.date && daysBetween(e.date, low.date) <= 3).at(-1);
+  if (low.date === today) why = 'today';
+  else if (gap != null && gap <= 7) why = `${plural(gap, 'day')} before payday`;
+  else if (bill) why = `after ${bill.label}`;
+  else if (low.date === t.points.at(-1).date) why = 'at the end of this forecast';
+  out.push({ id: 'low', title: `Lowest on ${shortDay(low.date)}`, value: low.value, sub: why, date: low.date });
+
+  // Free after bills on the next payday.
+  if (next) {
+    const day = t.events.filter((e) => e.date === next.from);
+    const income = day.filter((e) => e.amount > 0).reduce((a, e) => a + e.amount, 0);
+    const saved = day.filter((e) => e.kind === 'save').reduce((a, e) => a - e.amount, 0);
+    const bills = day.filter((e) => e.amount < 0 && e.kind !== 'save').reduce((a, e) => a - e.amount, 0);
+    out.push({ id: 'free', title: 'Free after bills on payday', value: c0.end + income - saved - bills, sub: `On ${shortDay(next.from)}${saved ? ', after the savings move' : ''}`, date: next.from });
+  } else {
+    const last = t.points.at(-1);
+    out.push({ id: 'free', title: 'Left at the end', value: last.value, sub: `On ${shortDay(last.date)}`, date: last.date });
+  }
+  return out;
 }

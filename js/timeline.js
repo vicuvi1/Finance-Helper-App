@@ -17,16 +17,21 @@
 //           that adds up to about spread × √n either way. Estimated incomes
 //           (kind 'usual') count ±10%. Bills and income rules are taken as exact.
 //
-// timeline(state, today, { days, months, scenario }) →
-//   { start, other, daily, spread, usual, end, events: [{ date, amount, all, label, kind, late }],
-//     points: [{ date, value, low, high, total }], low: { date, value },
+// timeline(state, today, { days, months, scenario, save, shift, incomeScale }) →
+//   { today, currency, start, other, daily, spread, usual, saveRate, end,
+//     events: [{ date, amount, all, label, kind, late, income?, orig? }],
+//     points: [{ date, value, low, high, total, bad }], low: { date, value },
 //     months: [{ key, value, total, low, high }], belowZero }
+// kinds: recurring, invoice, usual, salary (Pay yourself), buy, scenario, save (to savings).
+// Savings moves on payday, Pay yourself, `bad` and the what-if options: see timeline() below.
+// cycles(t) pay cycles, agenda(t) the day list, QUICK / quickScenario() the quick what-ifs.
 // `amount` changes spending money, `all` changes all your money (they differ for a
 // planned buy kept in savings). points are spending money; `total` adds `other`.
 // months: the end of this month and each month ahead inside the horizon;
 // low/high there are for all your money. Money in bani, main currency.
 
-import { accountBalances, totalBalance, knownRates, B } from './model.js';
+import { accountBalances, totalBalance, knownRates, savingsJar, personalMonth, monthSummary, payOn, B } from './model.js';
+import { salaryDates } from './payyourself.js';
 import { dueItems, occurrences, paidIds, recId } from './recurring.js';
 import { invoiceStatus, invoiceTotal } from './invoices.js';
 import { plannedList, planStatus } from './planned.js';
@@ -69,7 +74,78 @@ export function spendSpread(state, today, window = 90) {
   return Math.round(Math.sqrt(sq / span));
 }
 
-export function timeline(state, today, { days = 365, months = null, scenario = null } = {}) {
+/** The savings jar's % (0..1): Safe to spend's monthly savings plan. */
+export function planRate(state) {
+  const jar = savingsJar(state);
+  return jar?.savings && Number(jar.pct) > 0 ? Math.min(1, Number(jar.pct) / 100) : 0;
+}
+
+/**
+ * How much of each income the forecast moves to savings on payday:
+ * { plan, kept, rate } (0..1). plan = the savings jar's %; kept = the share of income you
+ * really kept over the last 3 full months that had income (null with no income yet);
+ * rate = the smaller of the two (0 with no history). So the line follows your plan, but
+ * never assumes you save more than you have been keeping (a default 70% jar for someone who
+ * keeps 25% would otherwise draw a false "money runs out").
+ */
+export function saveRateOf(state, today) {
+  const plan = planRate(state);
+  const key = monthKey(today);
+  let inc = 0;
+  let out = 0;
+  let n = 0;
+  for (let i = 1; i <= 6 && n < 3; i++) {
+    const m = monthSummary(state, addMonths(key, -i));
+    if (!(m.income > 0)) continue;
+    inc += m.income;
+    out += m.expense;
+    n++;
+  }
+  const kept = n ? Math.max(0, Math.min(1, (inc - out) / inc)) : null;
+  return { plan, kept, rate: kept == null ? 0 : Math.min(plan, Math.floor(kept * 100) / 100) };
+}
+
+// This month's savings plan not moved yet (the same sum as Safe to spend's `savingsLeft`):
+// what came in for you this month × the savings jar %, minus what already went from
+// spending money to other accounts this month.
+function savingsLeftNow(state, today, spend, rate) {
+  const key = monthKey(today);
+  const plan = Math.round((personalMonth(state, key).personalIncome * rate) / 100) * 100;
+  let moved = 0;
+  for (const t of state.tx) {
+    if (t.type !== 'transfer' || monthKey(t.date) !== key || t.date > today) continue;
+    if (spend.has(t.from) && !spend.has(t.to)) moved += B(t);
+    else if (!spend.has(t.from) && spend.has(t.to)) moved -= B(t);
+  }
+  return Math.max(0, plan - moved);
+}
+
+const r100 = (c) => Math.round(c / 100) * 100;
+
+/**
+ * timeline(state, today, opts). Options (all optional):
+ *   days | months   the horizon (months: to the end of the n-th month ahead)
+ *   scenario        a "what if" plan (cleanScenario)
+ *   save            move the savings plan out of spending money on each payday (saveRateOf: the
+ *                   jar's %, at most what you really kept lately). Default: on when that rate
+ *                   is above 0 and Pay yourself is off. With Pay
+ *                   yourself on it is always off: incomes go to the buffer and saving happens
+ *                   there (what stays after the salary). save: false = "skip the savings move".
+ *   shift           { kinds: ['invoice', 'usual'], days: 14 }: those events come n days later
+ *   incomeScale     0.8 = every income (rules, usual, invoices) 20% smaller
+ * Savings moves: after each income that lands in spending money (an income rule, the usual
+ * income, an invoice) a `{ kind: 'save', amount: −income × saveRate, all: 0 }` event the same
+ * day, plus today this month's plan not moved yet. Spending money becomes a sawtooth; all
+ * money is unchanged.
+ * Pay yourself on: incomes paid into an account that isn't spending money (the buffer) and
+ * invoices only change all money (amount 0); spending money gets the salary (kind 'salary',
+ * all 0) on each salary day (half each with settings.pay.days, js/payyourself.js).
+ * Each point has `bad`: the line if estimated incomes ('usual', 'invoice') come 30% smaller
+ * and 7 days later and everyday spending runs one spread high (spread × √days, the bottom of
+ * the likely range).
+ * Events from a rule or invoice in another currency keep `orig: { amount, currency }`.
+ */
+export function timeline(state, today, { days = 365, months = null, scenario = null, save = null, shift = null, incomeScale = 1 } = {}) {
   const key = monthKey(today);
   if (months != null) days = daysBetween(today, lastDay(addMonths(key, months)));
   days = Math.max(0, Math.min(MAX_DAYS, Math.round(days)));
@@ -78,13 +154,15 @@ export function timeline(state, today, { days = 365, months = null, scenario = n
   // The same rates as Safe to spend and the account totals (live, else the newest known ones),
   // so a dollar card doesn't count as 0 on a device whose rate download failed.
   const rates = knownRates(state);
-  const toBase = (c, cur) => (cur === base ? c : convert(c, cur, base, rates));
+  const toBase = (c, cur) => (!cur || cur === base ? c : convert(c, cur, base, rates));
   const bal = accountBalances(state);
   const spend = spendingIds(state, today);
   const start = state.settings.accounts.filter((a) => spend.has(a.id)).reduce((a, acc) => a + (toBase(bal[acc.id] || 0, acc.currency) || 0), 0);
   const other = totalBalance(state).total - start;
+  const pay = payOn(state) ? state.settings.pay : null;
   const events = [];
   const add = (e) => events.push({ all: e.amount, late: false, ...e });
+  const orig = (amount, currency) => (currency && currency !== base ? { orig: { amount, currency } } : {});
 
   // Recurring rules: what is due and not logged yet (today), then every date ahead.
   const ahead = [];
@@ -97,8 +175,11 @@ export function timeline(state, today, { days = 365, months = null, scenario = n
   for (const { rule, date } of [...dueItems(state, today), ...ahead]) {
     const v = toBase(rule.amount, rule.currency);
     if (v == null) continue;
-    const amount = rule.type === 'income' ? v : -v;
-    add({ date: date < today ? today : date, amount, all: rule.type === 'transfer' ? 0 : amount, label: rule.note || 'Recurring', kind: 'recurring', every: rule.every, late: date < today });
+    const income = rule.type === 'income';
+    const amount = income ? v : -v;
+    // Pay yourself: an income paid into the buffer (any account that isn't spending money) waits there.
+    const buffered = income && pay && rule.account && !spend.has(rule.account);
+    add({ date: date < today ? today : date, amount: buffered ? 0 : amount, all: rule.type === 'transfer' ? 0 : amount, label: rule.note || 'Recurring', kind: 'recurring', every: rule.every, late: date < today, ...(income ? { income: true } : {}), ...orig(income ? rule.amount : -rule.amount, rule.currency) });
   }
   for (const inv of state.invoices || []) {
     const st = invoiceStatus(inv, today);
@@ -106,19 +187,38 @@ export function timeline(state, today, { days = 365, months = null, scenario = n
     const v = toBase(invoiceTotal(inv), inv.currency);
     if (v == null) continue;
     const date = st === 'overdue' ? addDays(today, 7) : inv.due || addDays(today, 14);
-    if (date <= end) add({ date, amount: v, label: `Invoice ${inv.number}`, kind: 'invoice', late: st === 'overdue' });
+    if (date <= end) add({ date, amount: pay ? 0 : v, all: v, label: `Invoice ${inv.number}`, kind: 'invoice', late: st === 'overdue', income: true, ...orig(invoiceTotal(inv), inv.currency) });
   }
   const usual = usualIncome(state, today);
   if (usual) {
-    // This month: only what hasn't come in yet (most of it already arrived = nothing).
+    // Twice a month (usual.days): half on each day; the second half takes the odd bani.
+    const days2 = usual.days || [usual.day];
+    const part = (i) => (days2.length === 1 ? usual.amount : i === 0 ? Math.round(usual.amount / 2) : usual.amount - Math.round(usual.amount / 2));
+    const ev = (date, amount) => add({ date, amount, label: 'Usual income (estimate)', kind: 'usual', income: true });
+    // This month: only what hasn't come in yet (most of it already arrived = nothing). The parts
+    // still ahead this month get their share; what should have come already comes tomorrow.
     const left = usual.gotThisMonth >= usual.amount * 0.7 ? 0 : usual.amount - usual.gotThisMonth;
     if (left > 0) {
-      const d = onDay(key, usual.day);
-      const date = d > today ? d : addDays(today, 1);
-      if (date <= end) add({ date, amount: left, label: 'Usual income (estimate)', kind: 'usual' });
+      const future = days2.map((d, i) => ({ date: onDay(key, d), i })).filter((x) => x.date > today);
+      let rest = left;
+      const later = [];
+      for (const x of [...future].reverse()) { const a = Math.min(rest, part(x.i)); if (a > 0) later.unshift({ date: x.date, a }); rest -= a; }
+      const tomorrow = addDays(today, 1);
+      if (rest > 0 && tomorrow <= end) ev(tomorrow, rest);
+      for (const x of later) if (x.date <= end) ev(x.date, x.a);
     }
-    for (let n = 1; onDay(addMonths(key, n), usual.day) <= end; n++) {
-      add({ date: onDay(addMonths(key, n), usual.day), amount: usual.amount, label: 'Usual income (estimate)', kind: 'usual' });
+    for (let n = 1; onDay(addMonths(key, n), days2[0]) <= end; n++) {
+      days2.forEach((d, i) => { const date = onDay(addMonths(key, n), d); if (date <= end) ev(date, part(i)); });
+    }
+  }
+  // Pay yourself: the salary moves from the buffer to spending money on each salary day
+  // (this month's parts not paid yet; a late one today).
+  if (pay) {
+    const paidN = state.tx.filter((t) => t.type === 'transfer' && t.salary === key).length;
+    for (const x of salaryDates(pay, `${key}-01`, end)) {
+      if (x.key === key && x.part < paidN) continue;
+      const late = x.date < today;
+      add({ date: late ? today : x.date, amount: x.amount, all: 0, label: 'Salary (Pay yourself)', kind: 'salary', late });
     }
   }
   // Planned big expenses in their month (on the 1st; this month's unpaid ones today).
@@ -143,7 +243,42 @@ export function timeline(state, today, { days = 365, months = null, scenario = n
       if (date <= end) add({ date, amount: -o.amount, label: o.label || 'One-off buy', kind: 'buy' });
     }
   }
-  events.sort((a, b) => a.date.localeCompare(b.date));
+
+  // Savings moves (see above).
+  const rate = saveRateOf(state, today).rate;
+  const saving = !pay && rate > 0 && (save == null ? true : !!save);
+  const saveRate = saving ? rate : 0;
+  const nowLeft = saving ? savingsLeftNow(state, today, spend, rate) : 0;
+  // The what-ifs (shift, incomeScale), then the savings moves, applied to a copy of the events.
+  const shape = (list, mods) => {
+    let out = list;
+    for (const m of mods) {
+      if (!m) continue;
+      out = out.map((e) => {
+        let x = e;
+        if (m.scale != null && m.scale !== 1 && e.income && (!m.kinds || m.kinds.includes(e.kind))) {
+          x = { ...x, amount: Math.round(x.amount * m.scale), all: Math.round(x.all * m.scale) };
+        }
+        if (m.days && (m.kinds || []).includes(e.kind)) x = { ...x, date: addDays(x.date, m.days) };
+        return x;
+      }).filter((e) => e.date <= end);
+    }
+    out = [...out].sort((a, b) => a.date.localeCompare(b.date));
+    const withSaves = nowLeft > 0 ? [{ date: today, amount: -nowLeft, all: 0, label: "Move to savings (this month's plan)", kind: 'save', late: false }] : [];
+    for (const e of out) {
+      withSaves.push(e);
+      const x = e.income && e.amount > 0 ? r100(e.amount * saveRate) : 0;
+      if (x > 0) withSaves.push({ date: e.date, amount: -x, all: 0, label: 'Move to savings (plan)', kind: 'save', late: false });
+    }
+    return withSaves;
+  };
+  const scale = Number(incomeScale);
+  const mods = [
+    Number.isFinite(scale) && scale !== 1 ? { scale: Math.max(0, scale) } : null,
+    shift && Array.isArray(shift.kinds) && Math.round(Number(shift.days) || 0) ? { kinds: shift.kinds, days: Math.round(Number(shift.days)) } : null,
+  ];
+  const list = shape(events, mods);
+  const badList = shape(events, [...mods, { kinds: ['usual', 'invoice'], scale: 0.7, days: 7 }]);
 
   const daily = dailySpend(state, today);
   const spread = spendSpread(state, today);
@@ -160,26 +295,113 @@ export function timeline(state, today, { days = 365, months = null, scenario = n
   const monthsOut = [];
   let v = start;
   let all = start + other;
+  let bv = start;
   let usualSoFar = 0;
   let low = { date: today, value: start };
   let belowZero = null;
   let j = 0;
+  let k = 0;
   for (let d = 0; d <= days; d++) {
     const date = addDays(today, d);
-    if (d > 0) { const x = daily + extra(date); v -= x; all -= x; }
-    for (; j < events.length && events[j].date <= date; j++) {
-      const e = events[j];
+    if (d > 0) { const x = daily + extra(date); v -= x; all -= x; bv -= x; }
+    for (; j < list.length && list[j].date <= date; j++) {
+      const e = list[j];
       v += e.amount;
       all += e.all;
       if (e.kind === 'usual') usualSoFar += e.amount;
     }
+    for (; k < badList.length && badList[k].date <= date; k++) bv += badList[k].amount;
     const drift = Math.round(spread * Math.sqrt(d) + usualSoFar * 0.1);
-    points.push({ date, value: v, low: v - drift, high: v + drift, total: all });
+    points.push({ date, value: v, low: v - drift, high: v + drift, total: all, bad: bv - Math.round(spread * Math.sqrt(d)) });
     if (v < low.value) low = { date, value: v };
     if (v < 0 && !belowZero) belowZero = date;
     if (date === lastDay(monthKey(date))) monthsOut.push({ key: monthKey(date), value: v, total: all, low: all - drift, high: all + drift });
   }
-  return { start, other, daily, spread, usual, end: v, events, points, low, months: monthsOut, belowZero };
+  return { today, currency: base, start, other, daily, spread, usual, saveRate, end: v, events: list, points, low, months: monthsOut, belowZero };
+}
+
+// ---------- Pay cycles, the agenda and quick what-ifs (they read a timeline) ----------
+
+const lei = (c) => Math.floor(c / 100) * 100; // whole lei, rounded down: never promise more
+/** An income that lands in spending money (a payday): income rules, usual income, invoices, the salary. */
+export const isPayday = (e) => e.amount > 0 && (!!e.income || e.kind === 'salary');
+
+/**
+ * Payday-to-payday periods from today: [{ from, to, days, start, income, bills, everyday,
+ * saved, end, low: { date, value }, perDay }]. `from` is today, then each payday (a date
+ * with an income into spending money, isPayday); `to` is the last day before the next payday
+ * (or the timeline's last day); `days` = from..to. start = spending money at the start of
+ * `from` (the first: now); income/bills/saved = that period's incomes, outgoings (bills,
+ * buys) and savings moves; everyday = what everyday spending takes (the rest); end = spending
+ * money on `to`; perDay = (start + income − bills − saved − floor) / days, whole lei, ≥ 0.
+ * No income in the horizon: one period to the end. Money in bani.
+ */
+export function cycles(t, { max = 4, floor = 0 } = {}) {
+  if (!t?.points?.length) return [];
+  const today = t.points[0].date;
+  const last = t.points.at(-1).date;
+  const paydays = [...new Set(t.events.filter((e) => isPayday(e) && e.date > today && e.date <= last).map((e) => e.date))].sort();
+  const froms = [today, ...paydays].slice(0, Math.max(1, max));
+  return froms.map((from, i) => {
+    const toEx = paydays[i] || addDays(last, 1);
+    const i0 = daysBetween(today, from);
+    const i1 = daysBetween(today, toEx) - 1;
+    const start = i0 === 0 ? t.start : t.points[i0 - 1].value;
+    const evs = t.events.filter((e) => e.date >= from && e.date < toEx);
+    const income = evs.filter((e) => e.amount > 0).reduce((a, e) => a + e.amount, 0);
+    const bills = evs.filter((e) => e.amount < 0 && e.kind !== 'save').reduce((a, e) => a - e.amount, 0);
+    const saved = evs.filter((e) => e.kind === 'save').reduce((a, e) => a - e.amount, 0);
+    const end = t.points[i1].value;
+    let low = { date: t.points[i0].date, value: t.points[i0].value };
+    for (let d = i0; d <= i1; d++) if (t.points[d].value < low.value) low = { date: t.points[d].date, value: t.points[d].value };
+    const days = i1 - i0 + 1;
+    const pool = start + income - bills - saved - Math.max(0, floor || 0);
+    return { from, to: t.points[i1].date, days, start, income, bills, everyday: start + income - bills - saved - end, saved, end, low, perDay: pool > 0 ? lei(pool / days) : 0 };
+  });
+}
+
+/**
+ * Each day with something on it, for a list: [{ date, items: [{ label, kind, amount, cur?, orig?, all? }],
+ * balance }]. balance = spending money at the end of that day. Savings moves are included.
+ * An item from a rule or invoice in another currency has `orig: { amount, currency }` and
+ * `cur` (the main currency `amount` is in); `all` is there when it differs from `amount`
+ * (an income kept in the Pay yourself buffer: amount 0, all = the income).
+ */
+export function agenda(t, { days = 90 } = {}) {
+  if (!t?.points?.length) return [];
+  const today = t.points[0].date;
+  const stop = addDays(today, days);
+  const by = new Map();
+  for (const e of t.events) {
+    if (e.date > stop) continue;
+    if (!by.has(e.date)) by.set(e.date, []);
+    by.get(e.date).push({ label: e.label, kind: e.kind, amount: e.amount, ...(e.orig ? { cur: t.currency, orig: e.orig } : {}), ...(e.all !== e.amount ? { all: e.all } : {}) });
+  }
+  return [...by.entries()].sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([date, items]) => ({ date, items, balance: t.points[daysBetween(today, date)]?.value ?? null }));
+}
+
+/** Quick what-ifs for Plan → Next 90 days. quickScenario(id, …) gives the timeline options. */
+export const QUICK = [
+  { id: 'late', label: 'Client pays 2 weeks late' },
+  { id: 'nosave', label: 'Skip the savings move' },
+  { id: 'trip', label: 'A trip next month' },
+  { id: 'less', label: 'Income 20% lower' },
+];
+
+/**
+ * Options for timeline() for one quick what-if (null for an unknown id):
+ *   late   invoices and the usual income 14 days later
+ *   nosave no savings moves
+ *   trip   a one-off of a month of everyday spending (daily × 30) on the 10th of next month
+ *   less   every income 20% smaller
+ */
+export function quickScenario(id, state, today) {
+  if (id === 'late') return { shift: { kinds: ['invoice', 'usual'], days: 14 } };
+  if (id === 'nosave') return { save: false };
+  if (id === 'trip') return { scenario: { name: 'A trip', oneOff: [{ month: 1, day: 10, amount: dailySpend(state, today) * 30, label: 'A trip' }] } };
+  if (id === 'less') return { incomeScale: 0.8 };
+  return null;
 }
 
 /**

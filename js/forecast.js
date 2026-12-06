@@ -7,6 +7,7 @@ import { addDays, daysBetween, monthKey, addMonths } from './dates.js';
 import { timeline } from './timeline.js';
 import { countsAsSpending, countsAsIncome, signed } from './catshare.js';
 import { linesOf } from './splits.js';
+import { twoPartDays } from './recurring.js';
 
 export const isLiquid = (a) => !a.archived && !a.savings && a.kind !== 'savings' && a.kind !== 'crypto';
 
@@ -62,6 +63,10 @@ export function dailySpend(state, today, window = 90) {
 // median day of each month's biggest income). Without it the forecast only
 // ever goes down and warns "money runs short" for someone who is fine.
 // null when there's a regular income rule, Pay yourself is on, or no history.
+// When it usually comes in two parts a month (recurring.js twoPartDays: two groups of days
+// at least 10 days apart in most months), `days` = [a, b] and `day` = a: the forecast then
+// counts half on each day.
+// → { amount, day, days?, months, gotThisMonth } | null
 export function usualIncome(state, today) {
   if ((state.recurring || []).some((r) => r.type === 'income' && !r.paused && r.every !== 'once')) return null;
   if (state.settings.pay?.on) return null;
@@ -72,22 +77,27 @@ export function usualIncome(state, today) {
     const list = state.tx.filter((t) => countsAsIncome(t) && !t.recurring && monthKey(t.date) === k);
     if (!list.length) continue;
     const big = list.reduce((m, t) => (B(t) > B(m) ? t : m), list[0]);
-    months.push({ total: list.reduce((a, t) => a + B(t), 0), day: Number(big.date.slice(8, 10)) });
+    months.push({ total: list.reduce((a, t) => a + B(t), 0), day: Number(big.date.slice(8, 10)), parts: list.map((t) => ({ day: Number(t.date.slice(8, 10)), amount: B(t) })) });
   }
   if (!months.length) return null;
   const amount = Math.round(months.reduce((a, m) => a + m.total, 0) / months.length);
   const days = months.map((m) => m.day).sort((a, b) => a - b);
   const day = days[Math.floor(days.length / 2)];
   const got = state.tx.filter((t) => countsAsIncome(t) && monthKey(t.date) === key && t.date <= today).reduce((a, t) => a + B(t), 0);
-  return amount > 0 ? { amount, day, months: months.length, gotThisMonth: got } : null;
+  if (!(amount > 0)) return null;
+  const two = twoPartDays(months.map((m) => m.parts));
+  return two ? { amount, day: two[0], days: two, months: months.length, gotThisMonth: got } : { amount, day, months: months.length, gotThisMonth: got };
 }
 
 // The next `days` days of spending money. The numbers come from the one
-// forecast engine (timeline.js), so Plan and Future always agree.
-export function forecast(state, today, { days = 60 } = {}) {
-  const t = timeline(state, today, { days });
+// forecast engine (timeline.js), so Plan and Future always agree. `save: false` leaves
+// out the savings moves on payday (timeline's option). bills don't count the savings
+// moves; `saved` is their total.
+export function forecast(state, today, { days = 60, save = null } = {}) {
+  const t = timeline(state, today, { days, save });
   const events = t.events.filter((e) => e.amount); // a planned buy kept in savings doesn't touch spending money
   const income = events.filter((e) => e.amount > 0).reduce((a, e) => a + e.amount, 0);
-  const bills = events.filter((e) => e.amount < 0).reduce((a, e) => a - e.amount, 0);
-  return { start: t.start, end: t.end, low: t.low, daily: t.daily, events, points: t.points, income, bills, days, usual: t.usual, belowZero: t.belowZero };
+  const bills = events.filter((e) => e.amount < 0 && e.kind !== 'save').reduce((a, e) => a - e.amount, 0);
+  const saved = events.filter((e) => e.kind === 'save').reduce((a, e) => a - e.amount, 0);
+  return { start: t.start, end: t.end, low: t.low, daily: t.daily, events, points: t.points, income, bills, saved, saveRate: t.saveRate, days, usual: t.usual, belowZero: t.belowZero };
 }

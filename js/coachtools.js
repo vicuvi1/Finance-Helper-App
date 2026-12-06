@@ -127,7 +127,9 @@ export function changesBy(changes, today, date) {
 export function forecastBase(state, today) {
   const events = lifeEvents(state).filter((e) => e.on !== false);
   const sc = toScenario(events, today);
-  const t = timeline(state, today, { months: 12, scenario: sc });
+  // All-money what-ifs: a big buy is weighed against all your money, so spending money here
+  // keeps what you'd move to savings on payday (save: false), as before the savings moves.
+  const t = timeline(state, today, { months: 12, scenario: sc, save: false });
   const line = futureLine(state, today, sc);
   const p = pace(state, today);
   const L = moneyLayers(state, today);
