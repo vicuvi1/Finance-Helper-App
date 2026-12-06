@@ -6,6 +6,12 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.178.0', items: [
+    'Reality check is easier: accounts come in groups (money you live from first, then savings, then business and other, folded), with "3 of 9 checked" and a clear "All checked ✓" at the end.',
+    'A card or cash below zero now gets a warning with a button to see its records: that is usually a payment logged twice or an income that is missing.',
+    'Check an account less often: under each account, pick every week, every 2 weeks, every month, or "Don\'t ask" for ones that barely change. For cash the box says "What you count".',
+    'New records that look unusual (income with no note, much bigger than usual, dated long before you added them) moved to To check, under "Look unusual", with "All are right" for many at once.',
+  ] },
   { v: '1.177.0', items: [
     'Set up your plan: Plan now starts with five plain questions (are your balances right, which money you live from, when you get paid, how much goes to savings on payday, how much you always want to keep). Each shows what the app uses now and has one button to change it. Once all five are set it folds into a small "Your plan settings" bar you can open any time.',
     'A calmer Plan page: one message on top instead of the same warning four times, "Set your pay" in one place only, and the what-ifs and explanations folded under the chart.',

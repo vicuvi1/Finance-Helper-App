@@ -310,6 +310,10 @@ Rules that keep three agents from tripping over each other:
   yourself on, a floor picked), `confirmSetup` ("Looks right" for spend/savings). Plan card `setupCardHTML` (open until all
   five are done, then one bar; `ctx.ui.planSetupOpen`), the pay step keeps testid `plan-pay`. The verdict line hides
   when Do now has a 'move'; Do now drops 'regular'; floor chips live in the setup card; what-ifs fold in `plan-fc-more`.
+- 1.178.0: Reality check page. reality.js `checkGroups` (live = spendingIds, save, other folded), `oddBalance` (cash/card/
+  savings below zero), `quietAccount`, `checkProgress`, `flagWhy`; checkup.js `ACCT_EVERY` adds per-account 'never'
+  ("Don't ask", due `NEVER_DUE`, left out of checkupDue/nextCheck); sheet `openEverySheet`. guardFlags moved to To check:
+  inbox group `unusual` (kind 'unusual', "It's right" = markRight, bulk `ib-odd-all`; no Home nudge in nextsteps).
 - Calculator: math in `js/calc.js` (pure, no eval), floating panel `js/screens/calc.js`
   (position, open state and tape in localStorage: device-only, never synced).
 - End-to-end: `npm run e2e` (`e2e/*.e2e.mjs`, Playwright; on Linux `xvfb-run -a npm run e2e`

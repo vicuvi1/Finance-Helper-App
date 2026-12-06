@@ -20,7 +20,8 @@ import { addDays, daysBetween, monthKey, dayLabel } from './dates.js';
 import { dueItems } from './recurring.js';
 import { effectOn, likelyDuplicates } from './reconcile.js';
 import { countsAsIncome, countsAsSpending, isCorrection, isPointsReward } from './catshare.js';
-import { applyCheckup, checkupConfig, everyOf, EVERY } from './checkup.js';
+import { applyCheckup, checkupConfig, everyOf, EVERY, ACCT_EVERY } from './checkup.js';
+import { spendingIds } from './forecast.js';
 
 /** Within this much (main currency cents) the app counts as "right". */
 export const CLOSE_ENOUGH = 5000;
@@ -229,7 +230,7 @@ export function habitTips(state) {
 /** Checks one account on its own interval (null = back to the general one). */
 export function setAcctEvery(state, accountId, every, now = Date.now()) {
   const map = { ...(state.settings.checkupAcctEvery && typeof state.settings.checkupAcctEvery === 'object' ? state.settings.checkupAcctEvery : {}) };
-  if (every && EVERY.includes(every)) map[accountId] = every;
+  if (every && ACCT_EVERY.includes(every)) map[accountId] = every;
   else delete map[accountId];
   state.settings.checkupAcctEvery = map;
   state.settings.updatedAt = now;
@@ -304,4 +305,68 @@ export function markRight(state, ids, now = Date.now()) {
   let n = 0;
   for (const t of state.tx) if (ids.includes(t.id) && !t.guardOk) { t.guardOk = true; t.updatedAt = now; n++; }
   return n;
+}
+
+// ---------- The window's layout (js/screens/reality.js) ----------
+
+export const GROUP_TITLE = { live: 'Money you live from', save: 'Savings', other: 'Business and other' };
+
+/**
+ * The accounts in three groups, the ones that matter for Safe to spend and the plan first:
+ * live = spending money (forecast.js spendingIds), save = savings, other = the rest.
+ * `rows` = checkupAccounts(state, today). Returns [{ id, title, rows }] (empty groups left out).
+ */
+export function checkGroups(state, today, rows) {
+  const live = spendingIds(state, today);
+  const by = { live: [], save: [], other: [] };
+  for (const x of rows) {
+    const a = x.account;
+    const g = live.has(a.id) ? 'live' : (a.savings || a.kind === 'savings') ? 'save' : 'other';
+    by[g].push(x);
+  }
+  return ['live', 'save', 'other'].filter((g) => by[g].length).map((g) => ({ id: g, title: GROUP_TITLE[g], rows: by[g] }));
+}
+
+/** A balance that can't be right: cash, a card or savings below zero. Returns a plain sentence or null. */
+export function oddBalance(account, app) {
+  if (!account || !(app < 0)) return null;
+  if (!['cash', 'card', 'virtual', 'savings'].includes(account.kind || 'cash') && !account.savings) return null;
+  return account.kind === 'cash'
+    ? 'Cash can\'t be below zero. Usually some money that came in was never logged, or a payment was logged twice.'
+    : 'This is below zero. Usually a payment was logged twice, logged on the wrong card, or an income is missing.';
+}
+
+/** Barely used: almost nothing on it (under 10 in its currency) and not spending money. Suggests checking it less often. */
+export function quietAccount(state, today, account, app) {
+  if (!account || spendingIds(state, today).has(account.id)) return false;
+  return Math.abs(app || 0) < 1000;
+}
+
+/**
+ * Progress of today's check: the accounts due (or checked today) and how many are done.
+ * `rows` = checkupAccounts; `doneIds` = accounts checked today. Returns { total, done, left }.
+ */
+export function checkProgress(rows, today, doneIds) {
+  const inPlay = rows.filter((x) => x.due <= today || doneIds.has(x.account.id));
+  const done = inPlay.filter((x) => doneIds.has(x.account.id)).length;
+  return { total: inPlay.length, done, left: inPlay.length - done };
+}
+
+/** Why the guard flagged a record, in one plain sentence. */
+export function flagWhy(state, t, reasons) {
+  const cat = (id) => state.settings.categories.find((c) => c.id === id)?.name || 'Other';
+  const acc = accOf(state, t.type === 'transfer' ? t.from : t.account);
+  const one = (r) => {
+    switch (r.code) {
+      case 'range': return `much more than your usual ${cat(t.category)}`;
+      case 'future': return 'dated in the future';
+      case 'old': return `dated ${r.days} days before it was added`;
+      case 'currency': return `in ${t.currency}, but ${acc?.name || 'the account'} is in ${r.want}`;
+      case 'dupe': return 'exactly the same as another record';
+      case 'nosource': return 'income with no source or note';
+      default: return '';
+    }
+  };
+  const txt = reasons.map(one).filter(Boolean).join('; ');
+  return txt ? txt[0].toUpperCase() + txt.slice(1) : '';
 }

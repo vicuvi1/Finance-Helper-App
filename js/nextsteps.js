@@ -124,7 +124,7 @@ export function nextSteps(state, today, { hidden = {}, max = 3, demo = false, co
 
   // 2c. The "To check" inbox (js/inbox.js): records that came in by themselves, statement rows
   // not in the app yet, possible duplicates. One look, one tap each. (Balances: 2g.)
-  const inbox = inboxItems(state, today).filter((x) => x.group !== 'balances');
+  const inbox = inboxItems(state, today).filter((x) => x.group !== 'balances' && x.kind !== 'unusual'); // unusual records wait in To check, no Home nudge
   if (inbox.length) {
     const rec = inbox.filter((x) => x.kind === 'record');
     const only = rec.length === inbox.length;

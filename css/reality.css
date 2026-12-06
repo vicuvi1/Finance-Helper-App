@@ -4,7 +4,7 @@
 .rc-tag.ok { background: color-mix(in srgb, var(--income) 18%, transparent); color: var(--income); }
 .rc-home.overdue { border-color: color-mix(in srgb, var(--expense) 40%, var(--line)); }
 .rc-status { font-size: 0.95rem; }
-.rc-head, .rc-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr) 130px; gap: 10px 14px; align-items: center; }
+.rc-head, .rc-row { display: grid; grid-template-columns: minmax(200px, 1.5fr) minmax(110px, 0.8fr) minmax(170px, 1fr) minmax(100px, 0.7fr) 120px; gap: 10px 16px; align-items: center; }
 .rc-acts { display: flex; justify-content: flex-end; }
 .rc-head { padding: 0 4px 6px; border-bottom: 1px solid var(--line); }
 .rc-row { padding: 12px 4px; border-bottom: 1px solid var(--line); }
@@ -40,4 +40,27 @@
   .rc-lbl { display: block; }
   .rc-acts { grid-column: 1 / -1; }
   .rc-cause, .rc-flag { flex-direction: column; align-items: flex-start; }
+}
+
+/* 1.178.0: groups, progress, odd balances, how often per account. */
+.rc-list { max-width: 1120px; }
+.rc-progress { display: flex; flex-direction: column; gap: 8px; padding: 2px 0 14px; }
+.rc-progress.done { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.rc-progress.done b { color: var(--income); }
+.rc-bar { height: 6px; border-radius: 99px; background: var(--surface-2); overflow: hidden; max-width: 1120px; }
+.rc-bar span { display: block; height: 100%; background: var(--gold); border-radius: inherit; transition: width .3s; }
+.rc-group { margin-top: 18px; }
+.rc-group:first-of-type { margin-top: 8px; }
+.rc-group > div:first-child, .rc-group > summary { padding: 0 4px 6px; }
+.rc-group-h { font-weight: 600; font-size: 0.98rem; }
+.rc-other > summary { cursor: pointer; list-style: revert; }
+.rc-other > summary:hover .rc-group-h { color: var(--gold); }
+.rc-name-t { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.rc-every { align-self: flex-start; background: none; border: 0; padding: 0; color: var(--muted); cursor: pointer; font: inherit; font-size: 0.78rem; text-decoration: underline dotted; text-underline-offset: 3px; }
+.rc-every:hover { color: var(--gold); }
+.rc-odd { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border-radius: var(--radius-sm, 10px); background: var(--expense-soft); font-size: 0.88rem; }
+.rc-flags-note { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.rc-every-list { display: flex; flex-direction: column; gap: 8px; }
+@media (max-width: 760px) {
+  .rc-odd { flex-direction: column; align-items: flex-start; }
 }

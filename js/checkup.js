@@ -22,6 +22,10 @@ import { lastChecked } from './lastcheck.js';
 export const CHECKUP_NOTE = 'Monthly check-up';
 export const EVERY = ['week', '2weeks', 'month'];
 export const EVERY_LABEL = { week: 'Every week', '2weeks': 'Every 2 weeks', month: 'Every month' };
+/** One account can also be left out of the reminders ('never': it barely changes, or it is empty). */
+export const ACCT_EVERY = [...EVERY, 'never'];
+export const ACCT_EVERY_LABEL = { ...EVERY_LABEL, never: "Don't ask" };
+export const NEVER_DUE = '9999-12-31';
 /** A check this many days before a check day counts for that day's cycle. */
 const EARLY = { week: 2, '2weeks': 3, month: 7 };
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -31,7 +35,7 @@ export function checkupConfig(state) {
   const day = Number.isInteger(st.checkupDay) && st.checkupDay >= 1 && st.checkupDay <= 28 ? st.checkupDay : 1;
   const wd = Number.isInteger(st.checkupWeekday) && st.checkupWeekday >= 0 && st.checkupWeekday <= 6 ? st.checkupWeekday : 0;
   const acctEvery = {};
-  if (st.checkupAcctEvery && typeof st.checkupAcctEvery === 'object') for (const [k, v] of Object.entries(st.checkupAcctEvery)) if (EVERY.includes(v)) acctEvery[k] = v;
+  if (st.checkupAcctEvery && typeof st.checkupAcctEvery === 'object') for (const [k, v] of Object.entries(st.checkupAcctEvery)) if (ACCT_EVERY.includes(v)) acctEvery[k] = v;
   return {
     on: st.checkupOn !== false,
     every: EVERY.includes(st.checkupEvery) ? st.checkupEvery : '2weeks',
@@ -76,6 +80,7 @@ export const everyOf = (c, accountId) => c.acctEvery[accountId] || c.every;
  */
 export function accountDue(c, accountId, last, today) {
   const every = everyOf(c, accountId);
+  if (every === 'never') return { due: NEVER_DUE, cycle: NEVER_DUE, every };
   let due;
   if (!last) due = gridOnOrBefore(every, c, today);
   else {
@@ -124,7 +129,7 @@ export function checkupDue(state, today, hhmm = '') {
 
 /** The next day a check is due (after today), for "Next check: Sun, 29 Nov". */
 export function nextCheck(state, today) {
-  return checkupAccounts(state, today).map((x) => x.due).filter((d) => d > today).sort()[0] || null;
+  return checkupAccounts(state, today).map((x) => x.due).filter((d) => d > today && d !== NEVER_DUE).sort()[0] || null;
 }
 
 /** The Home card: due and not snoozed for today. */

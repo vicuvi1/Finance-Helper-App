@@ -4,8 +4,11 @@
 // the last check and "Matches". A difference lists what could explain it first
 // (To confirm, duplicates, odd dates, other currencies, transfers on their way,
 // spending that usually happens); what is left can become ONE adjustment record
-// (notIncome / notSpending). Below: "Check these" (new records that look wrong),
-// how accurate the app has been, the accounts that drift most, and past checks.
+// (notIncome / notSpending). The accounts come in groups (money you live from first;
+// business and other folded), with today's progress, a warning on balances that can't
+// be right (cash or a card below zero) and how often each account is checked ("Don't
+// ask" for ones that barely change). New records that look wrong wait in To check
+// (js/inbox.js 'unusual'); below: how accurate the app has been, drift, past checks.
 // Keyboard: Tab between boxes and buttons, Enter in a box compares (and saves
 // "matches" when there is no difference). Amounts follow Space (hidden amounts
 // stay hidden; the boxes still work). Every change is a normal save: Change
@@ -18,9 +21,10 @@ import * as Plan from './plan.js';
 import { evalAmount, formatMoney, centsToPlain } from '../money.js';
 import { todayISO, dayLabel } from '../dates.js';
 import { cardHTML } from '../cards.js';
+import { inboxItems } from '../inbox.js';
 
 /** What you typed in this window (kept while the window is open; nothing is saved until you finish a row). */
-const W = { real: {}, first: {}, firstBase: {}, counter: {}, notes: {}, checkId: null, day: '', focus: null };
+const W = { real: {}, first: {}, firstBase: {}, counter: {}, notes: {}, checkId: null, day: '', focus: null, otherOpen: false };
 const NOTES = { MDL: [1000, 500, 200, 100, 50, 20, 10, 5, 1], EUR: [500, 200, 100, 50, 20, 10, 5, 2, 1], USD: [100, 50, 20, 10, 5, 2, 1] };
 
 const main = () => ctx.state.settings.currency || 'MDL';
@@ -62,7 +66,8 @@ function rowHTML(x, today, histToday) {
   const d = RC.rowDiff(state, a.id, real ?? null, today, rate || 0);
   const done = x.last === today && histToday.get(a.id);
   const lastTxt = x.last ? (x.last === today ? 'today' : dayLabel(x.last)) : 'never';
-  const dueTxt = x.due <= today ? (x.due < today ? `due since ${dayLabel(x.due)}` : 'due today') : `next ${dayLabel(x.due)}`;
+  const dueTxt = x.every === 'never' ? 'not asked' : x.due <= today ? (x.due < today ? `due since ${dayLabel(x.due)}` : 'due today') : `next ${dayLabel(x.due)}`;
+  const everyTxt = C.ACCT_EVERY_LABEL[x.every] || '';
   const inMain = (c) => (cur !== main() && c != null ? `<small class="muted rc-main">≈ ${esc(fm(c, main()))}</small>` : '');
   let diffCell = '<span class="muted">–</span>';
   if (done) diffCell = `<span class="rc-ok">✓ ${esc({ match: 'Matched', fixed: 'Fixed', adjusted: 'Adjusted', 'fixed+adjusted': 'Fixed and adjusted' }[done.how] || 'Checked')}</span>`;
@@ -77,13 +82,16 @@ function rowHTML(x, today, histToday) {
       <div class="btns"><button type="button" class="btn" data-act="rc-adjust" data-acc="${esc(a.id)}" data-testid="reality-adjust">Add one adjustment of ${esc(fm(d.diff, cur, { sign: true }))}</button>
       <span class="muted small">It moves the balance only: not income, not spending. Undo takes it back.</span></div></div>`;
   }
+  const odd = !done ? RC.oddBalance(a, d.app) : null;
+  const quiet = !done && x.every !== 'never' && x.every !== 'month' && RC.quietAccount(state, today, a, d.app);
+  const oddHTML = odd ? `<div class="rc-odd" data-testid="reality-odd"><span>⚠ ${esc(odd)}</span><button type="button" class="btn sm" data-act="acc-open" data-id="${esc(a.id)}">See its records</button></div>` : '';
   return `<div class="rc-row${done ? ' done' : ''}${x.due <= today && !done ? ' due' : ''}" data-testid="reality-row" data-acc="${esc(a.id)}">
-    <div class="rc-name rc-with-card"><span class="mini-card" aria-hidden="true" title="${esc(a.name)}">${cardHTML({ account: a, own: 0, inBase: 0 }, { money: () => '', act: null, base: ctx.state.settings.currency })}</span><span class="rc-name-t"><b>${esc(a.name)}</b><span class="muted small">${esc(cur)} · last check ${esc(lastTxt)} · ${esc(dueTxt)}</span></span></div>
+    <div class="rc-name rc-with-card"><span class="mini-card" aria-hidden="true" title="${esc(a.name)}">${cardHTML({ account: a, own: 0, inBase: 0 }, { money: () => '', act: null, base: ctx.state.settings.currency })}</span><span class="rc-name-t"><b>${esc(a.name)}</b><span class="muted small">Last check ${esc(lastTxt)} · ${esc(dueTxt)}</span><button type="button" class="rc-every link-btn small" data-act="rc-every" data-acc="${esc(a.id)}" data-testid="reality-every-acct">${quiet ? 'Barely changes: check less often' : `${esc(everyTxt)} · change`}</button></span></div>
     <div class="rc-app"><span class="muted small rc-lbl">In the app</span><span class="money" data-testid="reality-app">${esc(fm(d.app, cur))}</span>${inMain(d.appBase)}</div>
-    <div class="rc-real"><span class="muted small rc-lbl">Real balance</span>${done ? `<span class="money">${esc(fm(done.real, cur))}</span>` : `<input type="text" inputmode="decimal" data-rc-real="${esc(a.id)}" value="${real != null ? esc(centsToPlain(real)) : ''}" placeholder="What the bank shows" aria-label="Real balance of ${esc(a.name)} in ${esc(cur)}" data-testid="reality-real">${inMain(d.realBase)}${a.kind === 'cash' ? `<button type="button" class="btn sm rc-count-btn" data-act="rc-counter" data-acc="${esc(a.id)}" aria-expanded="${W.counter[a.id] ? 'true' : 'false'}">Count notes</button>` : ''}`}</div>
+    <div class="rc-real"><span class="muted small rc-lbl">Real balance</span>${done ? `<span class="money">${esc(fm(done.real, cur))}</span>` : `<input type="text" inputmode="decimal" data-rc-real="${esc(a.id)}" value="${real != null ? esc(centsToPlain(real)) : ''}" placeholder="${a.kind === 'cash' ? 'What you count' : 'What the bank shows'}" aria-label="Real balance of ${esc(a.name)} in ${esc(cur)}" data-testid="reality-real">${inMain(d.realBase)}${a.kind === 'cash' ? `<button type="button" class="btn sm rc-count-btn" data-act="rc-counter" data-acc="${esc(a.id)}" aria-expanded="${W.counter[a.id] ? 'true' : 'false'}">Count notes</button>` : ''}`}</div>
     <div class="rc-diff"><span class="muted small rc-lbl">Difference</span>${diffCell}</div>
     <div class="rc-acts">${done ? '' : `<button type="button" class="btn${d.diff === 0 ? ' primary' : ''}" data-act="rc-match" data-acc="${esc(a.id)}" data-testid="reality-match">${d.diff ? 'Matches' : d.diff === 0 ? 'Save: matches' : 'Matches'}</button>`}</div>
-    ${counter}${causes}
+    ${oddHTML}${counter}${causes}
   </div>`;
 }
 
@@ -96,27 +104,11 @@ function counterHTML(a) {
     <span class="rc-count-total">= <b data-rc-total>${esc(fm(total, cur))}</b></span><button type="button" class="btn sm primary" data-act="rc-use-count" data-acc="${esc(a.id)}">Use this total</button></div>`;
 }
 
-function flagsHTML(flags) {
+// "Check these" moved to To check (js/inbox.js kind 'unusual'): one line pointing there.
+function flagsNote(flags) {
   if (!flags.length) return '';
-  const why = (r, t) => {
-    const acc = accOf(t.type === 'transfer' ? t.from : t.account);
-    switch (r.code) {
-      case 'range': return `much more than your usual ${esc(catName(t.category))} (about ${esc(fm(r.usual, main()))})`;
-      case 'future': return 'dated in the future';
-      case 'old': return `dated ${r.days} days before it was added`;
-      case 'currency': return `in ${esc(t.currency)}, but ${esc(acc?.name || 'the account')} is in ${esc(r.want)}`;
-      case 'dupe': return 'exactly the same as another record (day, amount, account and note)';
-      case 'nosource': return 'income with no source or note';
-      default: return '';
-    }
-  };
-  return `<section class="card" data-testid="reality-flags"><h2>Check these <span class="rc-tag">${flags.length}</span></h2>
-    <p class="muted small" style="margin-top:0">New records (last ${RC.GUARD_DAYS} days) that look unusual. Nothing was changed or blocked: say it's right, or open it to fix it.</p>
-    <ul class="rc-flags">${flags.slice(0, 30).map(({ tx: t, reasons }) => `<li class="rc-flag" data-testid="reality-flag" data-id="${esc(t.id)}">
-      <span><b>${txName(t)}</b> <span class="money">${esc(fm(t.type === 'expense' ? -t.amount : t.amount, t.currency || main(), { sign: t.type === 'income' }))}</span> <span class="muted small">${esc(dayLabel(t.date))} · ${esc(accOf(t.type === 'transfer' ? t.from : t.account)?.name || '')}${t.source && RC.SOURCE_WORD[t.source] ? ` · from ${esc(RC.SOURCE_WORD[t.source])}` : ''}</span>
-      <br><span class="small rc-why">${reasons.map((r) => why(r, t)).filter(Boolean).map((s) => s[0].toUpperCase() + s.slice(1)).join('; ')}</span></span>
-      <span class="rc-cause-btns"><button type="button" class="btn sm" data-act="rc-flag-ok" data-id="${esc(t.id)}" data-testid="reality-flag-ok">It's right</button><button type="button" class="btn sm" data-act="rc-open" data-id="${esc(t.id)}">Fix</button></span></li>`).join('')}</ul>
-    ${flags.length > 30 ? `<p class="muted small">${flags.length - 30} more after these.</p>` : ''}</section>`;
+  return `<section class="card rc-flags-note" data-testid="reality-flags"><span>${flags.length === 1 ? 'One new record looks' : `${flags.length} new records look`} unusual (for example income with no note). They wait in To check with the rest.</span>
+    <button type="button" class="btn sm" data-act="tocheck-open" data-group="unusual">Open To check</button></section>`;
 }
 
 function adaptHTML() {
@@ -160,24 +152,59 @@ export function view() {
   if (state._sealed) return '<header class="top"><div><h1>Reality check</h1></div></header>';
   const today = todayISO();
   const rows = C.checkupAccounts(state, today);
-  const due = C.checkupDue(state, today);
-  const next = C.nextCheck(state, today);
-  const flags = RC.guardFlags(state, today);
+  const flags = inboxItems(state, today).filter((x) => x.kind === 'unusual'); // the same list To check shows
   const histToday = new Map();
   for (const e of RC.historyOf(state)) if (e.date === today) for (const r of e.rows) if (!histToday.has(r.account)) histToday.set(r.account, r);
-  const status = due
-    ? `${due.left.length === 1 ? 'One account is' : `${due.left.length} accounts are`} due${due.overdue ? ` <span class="rc-tag alert">overdue since ${esc(dayLabel(due.due))}</span>` : ''}.`
-    : `All accounts checked.${next ? ` Next check: ${esc(dayLabel(next))}.` : ''}`;
-  return `<header class="top"><div><h1>Reality check</h1><div class="sub">Is the money in the app the real money? Type what your bank (or wallet) shows for each account.</div></div></header>
+  const next = C.nextCheck(state, today);
+  const pr = RC.checkProgress(rows, today, new Set(histToday.keys()));
+  const groups = RC.checkGroups(state, today, rows);
+  const hint = { live: 'Cards and cash you spend from. Your plan and Safe to spend start from these.', save: '', other: '' };
+  const progress = pr.total && pr.left
+    ? `<div class="rc-progress" data-testid="reality-progress"><div><b>${pr.done} of ${pr.total} checked</b> <span class="muted small">Start with the money you live from. Open your bank app next to this page.</span></div>
+        <div class="rc-bar" aria-hidden="true"><span style="width:${Math.round((pr.done / pr.total) * 100)}%"></span></div></div>`
+    : pr.done
+      ? `<div class="rc-progress done" data-testid="reality-done"><div><b>All checked ✓</b> <span class="muted small">Your plan and Safe to spend now start from the real money.${next ? ` Next check: ${esc(dayLabel(next))}.` : ''}</span></div><a class="btn sm primary" href="#plan">Back to Plan</a></div>`
+      : `<div class="rc-progress done"><div><b>Nothing due</b> <span class="muted small">${next ? `Next check: ${esc(dayLabel(next))}.` : 'Every account is up to date.'} You can still check any account below.</span></div></div>`;
+  const groupHTML = (g) => {
+    const dueN = g.rows.filter((x) => x.due <= today && !histToday.has(x.account.id)).length;
+    const body = g.rows.map((x) => rowHTML(x, today, histToday)).join('');
+    if (g.id === 'other') {
+      return `<details class="rc-group rc-other" data-testid="reality-group-other"${W.otherOpen ? ' open' : ''}><summary data-act="rc-other"><span class="rc-group-h">${esc(g.title)}</span> <span class="muted small">${g.rows.length} account${g.rows.length === 1 ? '' : 's'}${dueN ? `, ${dueN} due` : ''}</span></summary>${body}</details>`;
+    }
+    return `<div class="rc-group" data-testid="reality-group-${g.id}"><div><span class="rc-group-h">${esc(g.title)}</span>${dueN ? ` <span class="rc-tag">${dueN} due</span>` : ''}${hint[g.id] ? ` <span class="muted small">${esc(hint[g.id])}</span>` : ''}</div>${body}</div>`;
+  };
+  return `<header class="top"><div><h1>Reality check</h1><div class="sub">Is the money in the app the real money? Type what your bank app (or your wallet) shows.</div></div></header>
   <section class="card rc-window" data-testid="reality-window">
-    <p class="rc-status" style="margin-top:0">${status} ${flags.length ? `<a href="#rc-flags" class="card-link" data-act="rc-to-flags">${flags.length} record${flags.length === 1 ? '' : 's'} to check</a>` : ''}</p>
-    <div class="rc-head muted small" aria-hidden="true"><span>Account</span><span>In the app</span><span>Real balance</span><span>Difference</span><span></span></div>
-    ${rows.length ? rows.map((x) => rowHTML(x, today, histToday)).join('') : '<p class="muted">No open accounts.</p>'}
+    ${progress}
+    <div class="rc-list">
+      <div class="rc-head muted small" aria-hidden="true"><span>Account</span><span>In the app</span><span>Real balance</span><span>Difference</span><span></span></div>
+      ${groups.length ? groups.map(groupHTML).join('') : '<p class="muted">No open accounts.</p>'}
+    </div>
     <p class="muted small" style="margin-bottom:0">Tab moves between boxes, Enter compares. Space shows or hides amounts; the boxes work either way.</p>
   </section>
-  <div id="rc-flags">${flagsHTML(flags)}</div>
+  ${flagsNote(flags)}
   ${adaptHTML()}
   ${pastHTML()}`;
+}
+
+// How often one account is checked (a bottom sheet; "Don't ask" leaves it out of the reminders).
+function openEverySheet(accId) {
+  const a = accOf(accId);
+  if (!a) return;
+  const cur = C.everyOf(C.checkupConfig(ctx.state), accId);
+  const own = ctx.state.settings.checkupAcctEvery?.[accId];
+  ctx.openSheet(`<h3>How often to check ${esc(a.name)} <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></h3>
+    <p class="muted small" style="margin-top:0">Accounts you spend from are worth a weekly look. Savings, business or empty accounts can wait longer.</p>
+    <div class="rc-every-list">${C.ACCT_EVERY.map((e) => `<button type="button" class="btn block${e === cur && own ? ' primary' : ''}" data-rc-set="${e}">${esc(C.ACCT_EVERY_LABEL[e])}${e === 'never' ? ' <span class="muted small">(it barely changes)</span>' : ''}</button>`).join('')}
+    <button type="button" class="btn block${own ? '' : ' primary'}" data-rc-set="">Same as the others (${esc(C.EVERY_LABEL[C.checkupConfig(ctx.state).every].toLowerCase())})</button></div>`, (sheet) => {
+    sheet.querySelectorAll('[data-rc-set]').forEach((b) => b.addEventListener('click', () => {
+      const v = b.dataset.rcSet || null;
+      RC.setAcctEvery(ctx.state, accId, v);
+      ctx.closeSheet();
+      ctx.commit();
+      ctx.toast(`${a.name}: ${v ? C.ACCT_EVERY_LABEL[v].toLowerCase() : 'same as the others'}`, 'Undo', () => ctx.undo?.());
+    }));
+  });
 }
 
 // ---------- Actions ----------
@@ -311,6 +338,8 @@ export function onClick(act, el) {
     ctx.toast(`${accOf(el.dataset.id)?.name || 'This account'}: checked every week`, 'Undo', () => ctx.undo?.());
     return true;
   }
+  if (act === 'rc-every') { openEverySheet(accId); return true; }
+  if (act === 'rc-other') { W.otherOpen = !el.parentElement.open; return true; }
   if (act === 'rc-to-flags') {
     document.getElementById('rc-flags')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     return true;

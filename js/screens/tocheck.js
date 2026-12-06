@@ -11,6 +11,7 @@ import { formatMoney } from '../money.js';
 import { dayLabel, todayISO } from '../dates.js';
 import { inboxItems, inboxCounts, applyAction, approveArrived, minutesFor, weekOf, GROUPS, GROUP_LABEL } from '../inbox.js';
 import * as Reconcile from './reconcile.js';
+import { markRight } from '../reality.js';
 
 const g = { focus: null };
 const BULK_FROM = 3; // "Mark all as right" once this many records wait
@@ -76,7 +77,7 @@ function rowHTML(st, x) {
       <div class="muted small">${esc(x.detail)}</div>
       <div class="tc-edit"><span class="ib-btns">${btns(x)}</span></div></div>`;
   }
-  if (x.group === 'links') {
+  if (x.group === 'links' || x.kind === 'unusual') {
     return `<div class="tc-row ib-row" data-testid="ib-row" data-id="${esc(x.id)}">${top}
       <div class="muted small">${esc(dayLabel(x.date))} · ${esc(x.detail)}</div>
       <div class="tc-edit"><span class="ib-btns">${btns(x)}</span></div></div>`;
@@ -108,11 +109,13 @@ export function view() {
   }
   const groups = GROUPS.filter((k) => c[k]).map((k) => {
     const list = items.filter((x) => x.group === k);
-    const bulk = k === 'records' && list.length >= BULK_FROM ? `<button type="button" class="btn sm" data-act="ib-all" data-testid="tc-all">Mark all ${list.length} as right</button>` : '';
+    const bulk = k === 'records' && list.length >= BULK_FROM ? `<button type="button" class="btn sm" data-act="ib-all" data-testid="tc-all">Mark all ${list.length} as right</button>`
+      : k === 'unusual' && list.length >= 2 ? `<button type="button" class="btn sm" data-act="ib-odd-all" data-testid="tc-odd-all">All ${list.length} are right</button>` : '';
     const lead = {
       records: 'They already count everywhere. Right category and card? What you pick is what the next payment at the same shop gets.',
       statement: 'On the statement, not in the app. Add it, or say which record it already is.',
       duplicates: 'Same amount, a day apart, a similar note (or a phone payment and the same one on your card). Keep both if they really happened twice.',
+      unusual: 'New records that look different from your usual ones: much bigger, income with no note, or dated long before you added them. Nothing was changed: say it\'s right, or fix it.',
       data: 'These records make a balance or a total wrong. One tap fixes each; Undo puts it back.',
       links: 'A payment that may be a monthly bill (linked, it counts once), money moved between your accounts logged as two records, a monthly payment that got dearer.',
       balances: 'Open your bank app and compare. If it differs, the next window explains it or fixes it with one adjustment.',
@@ -137,6 +140,12 @@ export function onClick(act, el) {
   if (act === 'ib-all') {
     const n = approveArrived(ctx.state, todayISO());
     if (n) { ctx.commit(); ctx.toast(`${n} checked ✓`, 'Undo', () => ctx.undo?.()); }
+    return true;
+  }
+  if (act === 'ib-odd-all') {
+    const ids = inboxItems(ctx.state, todayISO()).filter((x) => x.kind === 'unusual').map((x) => x.txId);
+    const n = markRight(ctx.state, ids);
+    if (n) { ctx.commit(); ctx.toast(`${n} marked as right`, 'Undo', () => ctx.undo?.()); }
     return true;
   }
   if (act !== 'ib') return false;

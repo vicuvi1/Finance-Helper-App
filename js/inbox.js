@@ -11,6 +11,8 @@
 //               record flagged as maybe logged already (`maybeDupe`) asks "Both happened" / delete.
 //   duplicates  likely duplicates of the last 60 days (js/dupes.js, the one duplicate rule):
 //               "Keep both" / "Merge".
+//   unusual     new records that look unusual (js/reality.js guardFlags: far above the usual,
+//               income with no source or note, odd dates): "It's right" (guardOk) or Fix.
 //   data        the data doctor (js/doctor.js): numbers that can't be right (unknown account,
 //               currency other than the account's, moves between currencies without what arrived,
 //               counted 1:1, far-future dates) with one-tap fixes, and stale exchange rates.
@@ -31,15 +33,15 @@ import { rateToBase } from './fx.js';
 import { doctorIssues, fixAction, applyFix, rateItem, suggestAccount, KIND_TITLE as DOCTOR_TITLE } from './doctor.js';
 import { rateFromText } from './ratedate.js';
 import { lastChecked, noBankCheck } from './lastcheck.js';
-import { finishAccount, newCheckId } from './reality.js';
+import { finishAccount, newCheckId, guardFlags, markRight, flagWhy } from './reality.js';
 import { linkItems, applyLinkAction } from './linkcheck.js';
 
 export const BALANCE_DAYS = 7;
 export const GUESS_DAYS = 30;
 export const DUPE_DAYS = 60;
 export const MAX_ROWS = 400;
-export const GROUPS = ['records', 'statement', 'duplicates', 'data', 'links', 'balances'];
-export const GROUP_LABEL = { records: 'Came in by themselves', statement: 'From your statement, not in the app yet', duplicates: 'Maybe logged twice', data: 'Numbers to fix', links: 'Link and tidy', balances: 'Balances to compare with the bank' };
+export const GROUPS = ['records', 'statement', 'duplicates', 'data', 'unusual', 'links', 'balances'];
+export const GROUP_LABEL = { records: 'Came in by themselves', statement: 'From your statement, not in the app yet', duplicates: 'Maybe logged twice', data: 'Numbers to fix', unusual: 'Look unusual', links: 'Link and tidy', balances: 'Balances to compare with the bank' };
 
 const AUTO_ID = /^(ph|qa|tg)-/;
 
@@ -224,6 +226,20 @@ export function inboxItems(state, today, { statementRows } = {}) {
       ...(d.kind === 'noaccount' ? { suggest: suggestAccount(state, t) } : {}),
       actions: [...(fix ? [A(fix.id, fix.label, { primary: true, text: true })] : []), A('edit', 'Edit')] });
   }
+  // New records that look unusual (the reality check's guard); not ones already listed above.
+  const listed = new Set(out.map((x) => x.txId).filter(Boolean));
+  for (const ids of out.filter((x) => x.ids).map((x) => x.ids)) for (const i of ids) listed.add(i);
+  for (const f of guardFlags(state, today)) {
+    const t = f.tx;
+    if (listed.has(t.id)) continue;
+    const reasons = f.reasons.filter((r) => r.code !== 'dupe'); // the duplicates group has those
+    if (!reasons.length) continue;
+    out.push({ id: `odd:${t.id}`, kind: 'unusual', group: 'unusual', date: t.date, txId: t.id, type: t.type,
+      title: t.note || (t.type === 'income' ? 'Money in' : catName(state, t.category)),
+      detail: [flagWhy(state, t, reasons), accName(state, t.type === 'transfer' ? t.from : t.account)].filter(Boolean).join(' · '),
+      amount: t.type === 'transfer' ? t.amount : signed(t), currency: t.currency,
+      actions: [A('right', "It's right", { primary: true }), A('edit', 'Fix')] });
+  }
   // Link and tidy (js/linkcheck.js): a bill that may be a rule's date, two records that are one move, a price rise.
   out.push(...linkItems(state, today));
 
@@ -241,9 +257,9 @@ export function inboxItems(state, today, { statementRows } = {}) {
     || (p.x.group === 'balances' ? p.i - q.i : (q.x.date || '').localeCompare(p.x.date || '') || p.i - q.i)).map((o) => o.x);
 }
 
-/** How many wait in each group: { records, statement, duplicates, data, links, balances, total }. */
+/** How many wait in each group: { records, statement, duplicates, data, unusual, links, balances, total }. */
 export function inboxCounts(items) {
-  const c = { records: 0, statement: 0, duplicates: 0, data: 0, links: 0, balances: 0, total: items.length };
+  const c = { records: 0, statement: 0, duplicates: 0, data: 0, unusual: 0, links: 0, balances: 0, total: items.length };
   for (const x of items) c[x.group]++;
   return c;
 }
@@ -307,6 +323,7 @@ export function applyAction(state, item, action, { today, now = Date.now(), patc
     if (action === 'merge') { const r = removeDuplicates(state, [{ keep: item.keep, ids: item.ids }], now); return { ok: r.length > 0, removed: r, text: r.length === 1 ? 'One copy removed' : `${r.length} copies removed` }; }
     return no;
   }
+  if (item.kind === 'unusual') return action === 'right' ? { ok: markRight(state, [item.txId], now) > 0, text: 'OK, marked as right' } : no;
   if (item.kind === 'doctor') return applyFix(state, item.txId, item.issue, action, { patch, now });
   if (item.kind === 'bill' || item.kind === 'move' || item.kind === 'rise') return applyLinkAction(state, item, action, { now, id });
   if (item.kind === 'balance') {
