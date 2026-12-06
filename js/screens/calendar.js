@@ -1,4 +1,4 @@
-// The money calendar (#calendar), next to Plan: a month where each day shows
+// The money calendar, on Plan → Next 90 days (the old #calendar link lands there): a month where each day shows
 // what was spent, the bills due, the income expected and big buys, with a
 // "money left" line for days still to come, "tight" days under your safety
 // floor, and a small mark on no-spend days. Tap a day for its records and
@@ -25,6 +25,12 @@ function noSpendLine(m, today) {
 }
 
 export function view() {
+  return `<header class="top"><div><h1>Money calendar</h1><div class="sub">Spending, bills and income by day · read only</div></div></header>
+  ${calendarCard()}`;
+}
+
+// The calendar card on its own; `small` on Plan → Next 90 days (shorter days).
+export function calendarCard({ small = false } = {}) {
   const { state } = ctx;
   const today = todayISO();
   const key = cal.key || monthKey(today);
@@ -49,8 +55,8 @@ export function view() {
   }
   const floor = floorOf(state);
   const tightNote = m.tightDays ? `${m.tightDays} tight day${m.tightDays === 1 ? '' : 's'} (money left under ${formatMoney(floor, state.settings.currency)})` : (m.endLeft != null ? `Money left at month end: ${formatMoney(Math.round(m.endLeft / 100) * 100, state.settings.currency)}` : '');
-  return `<header class="top"><div><h1>Money calendar</h1><div class="sub">Spending, bills and income by day · read only</div></div></header>
-  <section class="card mc" data-testid="money-calendar">
+  return `<section class="card mc${small ? ' mc-small' : ''}" id="money-calendar" data-testid="money-calendar">
+    <div class="mc-month">
     <div class="mc-head">
       <button type="button" class="btn sm" data-act="mc-prev" aria-label="Previous month">‹</button>
       <h2>${esc(monthLabel(key))}</h2>
@@ -60,8 +66,11 @@ export function view() {
     <p class="mc-sum"><b data-testid="mc-nospend">${esc(noSpendLine(m, today))}</b>${tightNote ? `<br><span class="muted">${esc(tightNote)}</span>` : ''}</p>
     <div class="mc-grid" role="grid">${DOW_SHORT.map((n) => `<span class="mc-dow" aria-hidden="true">${n}</span>`).join('')}${cells.join('')}</div>
     <p class="muted small mc-key"><span class="mc-ns">●</span> no-spend day · <span class="mc-bill">▾</span> bills due · <span class="mc-inc">▴</span> income expected · ★ big buy · small number: money left from today's cards and cash, minus bills, plus income</p>
+    </div>
+    <div class="mc-aside">
     ${billsHTML(m, today)}
     <label class="field mc-floor"><span>Keep at least (safety floor)</span><input id="mc-floor" type="text" inputmode="decimal" value="${esc(centsToPlain(floor))}" aria-label="Safety floor in ${esc(state.settings.currency)}"></label>
+    </div>
   </section>`;
 }
 
@@ -73,7 +82,7 @@ function billsHTML(m, today) {
   const cur = state.settings.currency;
   const subs = findSubscriptions(state, today).filter((x) => !x.cancelled).length;
   const subsLine = subs ? `<button type="button" class="linkish small" data-act="mc-subs" data-testid="mc-subs">${subs} payment${subs === 1 ? '' : 's'} look${subs === 1 ? 's' : ''} like a subscription you never set up ›</button>` : '';
-  if (!b.list.length) return `<div class="mc-bills" data-testid="mc-bills"><h3>Bills this month</h3><p class="muted small">No repeating bills. Set them up in Plan → Bills &amp; subscriptions.</p>${subsLine}</div>`;
+  if (!b.list.length) return `<div class="mc-bills" data-testid="mc-bills"><h3>Bills this month</h3><p class="muted small">No repeating bills. Set them up under Bills &amp; subscriptions.</p>${subsLine}</div>`;
   const f = (c) => formatMoney(c, cur);
   return `<div class="mc-bills" data-testid="mc-bills">
     <h3>Bills this month</h3>
@@ -121,7 +130,7 @@ function openDay(date) {
 
 export function onClick(act, el) {
   if (act === 'mc-day') { openDay(el.dataset.date); return true; }
-  if (act === 'mc-subs') { ctx.ui.planTab = 'subtable'; location.hash = '#plan'; return true; }
+  if (act === 'mc-subs') { ctx.ui.planTab = 'subtable'; if (location.hash === '#plan') ctx.render(); else location.hash = '#plan'; return true; }
   const today = todayISO();
   const cur = cal.key || monthKey(today);
   if (act === 'mc-prev' || act === 'mc-next') {
