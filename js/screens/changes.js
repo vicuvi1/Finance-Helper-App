@@ -8,7 +8,7 @@
 
 import { ctx, esc } from '../ctx.js';
 import { dayLabel, todayISO } from '../dates.js';
-import { DEVICES, changesOf, afterOf, alreadyBack, putBack } from '../changelog.js';
+import { DEVICES, BY, changesOf, afterOf, alreadyBack, putBack } from '../changelog.js';
 import * as Store from '../changestore.js';
 
 const LIST_WORD = {
@@ -91,7 +91,7 @@ const timeOf = (ms) => { const d = new Date(ms); return `${String(d.getHours()).
 export function filtered(all = Store.entries()) {
   return all.filter((e) => {
     if (f.rid && e.rid !== f.rid) return false;
-    if (f.dev && e.dev !== f.dev) return false;
+    if (f.dev && (f.dev === 'coach' ? e.by !== 'coach' : e.dev !== f.dev)) return false;
     if (f.day && localDay(e.at) !== f.day) return false;
     if (f.kind === 'deleted') return e.act === 'delete' || (e.gone && e.act !== 'putback');
     if (f.kind !== 'all' && (e.act === 'many' || kindOf(e) !== f.kind)) return false;
@@ -132,7 +132,7 @@ function groupsOf(list) {
   for (const e of list) {
     const g = out.at(-1);
     if (g && g.grp === e.grp) g.items.push(e);
-    else out.push({ grp: e.grp, at: e.at, dev: e.dev, label: e.label, items: [e] });
+    else out.push({ grp: e.grp, at: e.at, dev: e.dev, by: e.by, label: e.label, items: [e] });
   }
   return out;
 }
@@ -153,7 +153,7 @@ export function view() {
     lastDay = d;
     const many = g.items.filter((e) => e.act !== 'many' && !alreadyBack(state, e)).length;
     return `${dayHead}<div class="ch-step card" data-testid="ch-step">
-      <div class="ch-step-head"><span class="muted small">${timeOf(g.at)} · ${esc(DEVICES[g.dev] || 'Another device')}${g.items.length > 1 ? ` · ${g.items.length} changes` : ''}${g.label ? ` · ${esc(g.label)}` : ''}</span>
+      <div class="ch-step-head"><span class="muted small">${timeOf(g.at)} · ${g.by ? `<span class="ch-by" data-testid="ch-by">✦ ${esc(BY[g.by] || g.by)}</span> on ` : ''}${esc(DEVICES[g.dev] || 'Another device')}${g.items.length > 1 ? ` · ${g.items.length} changes` : ''}${g.label ? ` · ${esc(g.label)}` : ''}</span>
       ${g.items.length > 1 && many > 1 ? `<button type="button" class="btn sm" data-ch="back-all" data-grp="${esc(g.grp)}" data-testid="ch-back-all">Put back all ${many}</button>` : ''}</div>
       ${g.items.map(entryHTML).join('')}
     </div>`;
@@ -162,7 +162,7 @@ export function view() {
   <section class="card ch-filters" data-testid="changes-screen">
     <label class="field"><span>Show</span><select data-ch="kind" aria-label="Kind of change">${KINDS.map(([k, l]) => `<option value="${k}"${f.kind === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
     <label class="field"><span>Day</span><input type="date" data-ch="day" value="${esc(f.day)}" aria-label="Day"></label>
-    <label class="field"><span>Device</span><select data-ch="dev" aria-label="Device" data-testid="ch-dev"><option value="">All devices</option>${devs.map((d) => `<option value="${d}"${f.dev === d ? ' selected' : ''}>${esc(DEVICES[d])}</option>`).join('')}</select></label>
+    <label class="field"><span>Device</span><select data-ch="dev" aria-label="Device" data-testid="ch-dev"><option value="">All devices</option>${devs.map((d) => `<option value="${d}"${f.dev === d ? ' selected' : ''}>${esc(DEVICES[d])}</option>`).join('')}${all.some((e) => e.by === 'coach') ? `<option value="coach"${f.dev === 'coach' ? ' selected' : ''}>✦ AI coach</option>` : ''}</select></label>
     ${f.rid ? `<button type="button" class="chip on" data-ch="rec-clear" data-testid="ch-rec-clear">Only ${esc(recName)} ✕</button>` : ''}
     ${f.kind !== 'all' || f.day || f.dev || f.rid ? '<button type="button" class="btn sm" data-ch="clear">Show everything</button>' : ''}
   </section>

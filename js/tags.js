@@ -178,3 +178,28 @@ export function tagRecords(state, tag, from, to) {
     .filter((t) => t && t.date >= from && t.date <= to && (countsAsSpending(t) || countsAsIncome(t)) && tagsOf(t.note).includes(g))
     .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
 }
+
+/**
+ * One tag as an event (a trip, a wedding, a move): when it started and ended,
+ * how many days, what it cost in all and a day, and the top 3 categories.
+ * Same lines and rules as tagTotals. null when the tag has no spending.
+ */
+export function tagEvent(state, tag, from = '0000-01-01', to = '9999-12-31') {
+  const lines = tagRecords(state, tag, from, to).filter((t) => countsAsSpending(t));
+  if (!lines.length) return null;
+  let spent = 0;
+  const cats = new Map();
+  let first = lines[0].date;
+  let last = lines[0].date;
+  for (const t of lines) {
+    const v = signed(t, B(t));
+    spent += v;
+    cats.set(t.category || '', (cats.get(t.category || '') || 0) + v);
+    if (t.date < first) first = t.date;
+    if (t.date > last) last = t.date;
+  }
+  const days = Math.round((Date.UTC(+last.slice(0, 4), +last.slice(5, 7) - 1, +last.slice(8)) - Date.UTC(+first.slice(0, 4), +first.slice(5, 7) - 1, +first.slice(8))) / 864e5) + 1;
+  const top = [...cats.entries()].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 3)
+    .map(([id, v]) => ({ id, name: state.settings.categories.find((c) => c.id === id)?.name || 'Other', amount: v, pct: spent > 0 ? Math.round((v / spent) * 100) : 0 }));
+  return { tag: normTag(tag), first, last, days, spent, perDay: Math.round(spent / days), count: new Set(lines.map((t) => t.id)).size, top };
+}

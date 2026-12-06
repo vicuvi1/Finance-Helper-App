@@ -256,6 +256,12 @@ Rules that keep three agents from tripping over each other:
   Models and prices: `MODELS` in js/ai.js (update prices there); "Auto" = `pickAuto` (Fable for big
   plans, Opus for reviews, Sonnet for questions, Haiku for small edits). Each answer shows time,
   tokens, cost and model (`usedLine`); spending per month/model in `meta.ai.spend` (device-only).
+- Records (1.167.0): bills status on the calendar (`monthCalendar(...).bills` paid/due/late/left, moneycal.js); receipts
+  outside Life System are kept on this device (IndexedDB `fh-receipts`, js/receipts.js `keepLocal`/`localReceipts`),
+  gallery `js/screens/receipts.js` (#receipts under Reports); PDF statements `js/pdfstatement.js` (`pdfText`: Flate +
+  ToUnicode, no deps; `statementRows`: text → rows for js/bank.js; paste fallback `openPasteStatement`); bulk note
+  (`applyBulk` kind `note`, `noteAfter`); `tagEvent` (tags.js); change history `by: 'coach'` (`expectCoach` in
+  changestore.js, called by coach.js `acceptTracked`). Tests: `tests/records.test.js`.
 - Calculator: math in `js/calc.js` (pure, no eval), floating panel `js/screens/calc.js`
   (position, open state and tape in localStorage: device-only, never synced).
 - End-to-end: `npm run e2e` (`e2e/*.e2e.mjs`, Playwright; on Linux `xvfb-run -a npm run e2e`

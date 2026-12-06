@@ -6,6 +6,14 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.167.0', items: [
+    'Bills on the Money calendar: each of this month\'s bills says Paid, Due or Late, with "Left to pay" on top. Payments that look like a subscription you never set up are one tap away.',
+    'Receipts: attach a photo or PDF to any spending record (kept on this device). Reports → Receipts shows them all by month, plus big buys from the last 60 days that have no receipt yet.',
+    'Statement import reads PDF bank statements too. If a PDF is a scan, paste its text instead (Settings → Your data → Paste statement text).',
+    'Notes on many records: tick records in Log → Table, tap "Note…" to add text to the end (handy for a #tag), replace the note or clear it. One Undo.',
+    'Tags as events: open a tag in Reports → Tags to see its dates, number of days, total cost, cost a day and top categories.',
+    'Change history marks what the AI coach changed (✦ AI coach), and you can show only those.',
+  ] },
   { v: '1.166.0', items: [
     'Answers look like a card: a short first line, then up to three number tiles (spent this month, savings rate, runway…) right under it, then the details.',
     'Side by side: on a wide screen (1600px and up) the ◫ button keeps the coach open next to the page you are on. Drag its edge to make it wider or narrower.',

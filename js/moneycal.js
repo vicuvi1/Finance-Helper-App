@@ -116,7 +116,8 @@ export function monthCalendar(state, today, key) {
   for (const rule of (state.recurring || []).filter((r) => !r.paused)) {
     if (rule.type !== 'income' && rule.type !== 'expense') continue;
     for (const date of occurrences(rule, first, last, 100)) {
-      const item = { rule, label: rule.note || (rule.type === 'income' ? 'Income' : 'Bill'), amount: toBase(rule.amount, rule.currency), done: !!rule.lastDone && date <= rule.lastDone };
+      const done = !!rule.lastDone && date <= rule.lastDone;
+      const item = { rule, date, label: rule.note || (rule.type === 'income' ? 'Income' : 'Bill'), amount: toBase(rule.amount, rule.currency), done, status: done ? 'paid' : date < today ? 'late' : 'due' };
       byDate.get(date)[rule.type === 'income' ? 'income' : 'bills'].push(item);
     }
   }
@@ -134,8 +135,12 @@ export function monthCalendar(state, today, key) {
   // Last month, over the same days when this month isn't over.
   const upTo = key === monthKey(today) ? Number(today.slice(8)) - 1 : null;
   const prev = noSpendDays(state, addMonths(key, -1), today, { upTo });
+  // Bills of the month: paid, still to pay, late (due before today, not logged).
+  const billList = days.flatMap((d) => d.bills).sort((a, b) => a.date.localeCompare(b.date));
+  const sum = (st) => billList.filter((b) => b.status === st).reduce((a, b) => a + b.amount, 0);
+  const bills = { list: billList, paid: sum('paid'), due: sum('due'), late: sum('late'), left: sum('due') + sum('late'), lateCount: billList.filter((b) => b.status === 'late').length };
   return {
-    key, days, floor,
+    key, days, floor, bills,
     noSpend: ns.count, counted: ns.counted, prev: { count: prev.count, counted: prev.counted, upTo },
     spent: days.reduce((a, d) => a + d.spent, 0),
     tightDays: days.filter((d) => d.tight).length,

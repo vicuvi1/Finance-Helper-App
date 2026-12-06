@@ -8,6 +8,7 @@ import { ctx, esc } from '../ctx.js';
 import { formatMoney, evalAmount, centsToPlain } from '../money.js';
 import { todayISO, monthLabel, addMonths, dayLabel, DOW_SHORT, dowIndex, monthKey } from '../dates.js';
 import { monthCalendar, floorOf } from '../moneycal.js';
+import { findSubscriptions } from '../subs.js';
 
 const cal = { key: null };
 
@@ -59,8 +60,35 @@ export function view() {
     <p class="mc-sum"><b data-testid="mc-nospend">${esc(noSpendLine(m, today))}</b>${tightNote ? `<br><span class="muted">${esc(tightNote)}</span>` : ''}</p>
     <div class="mc-grid" role="grid">${DOW_SHORT.map((n) => `<span class="mc-dow" aria-hidden="true">${n}</span>`).join('')}${cells.join('')}</div>
     <p class="muted small mc-key"><span class="mc-ns">●</span> no-spend day · <span class="mc-bill">▾</span> bills due · <span class="mc-inc">▴</span> income expected · ★ big buy · small number: money left from today's cards and cash, minus bills, plus income</p>
+    ${billsHTML(m, today)}
     <label class="field mc-floor"><span>Keep at least (safety floor)</span><input id="mc-floor" type="text" inputmode="decimal" value="${esc(centsToPlain(floor))}" aria-label="Safety floor in ${esc(state.settings.currency)}"></label>
   </section>`;
+}
+
+// The month's bills: paid, still to pay, late, and what is left to pay in all.
+const STATUS = { paid: 'Paid', due: 'Due', late: 'Late' };
+function billsHTML(m, today) {
+  const { state } = ctx;
+  const b = m.bills;
+  const cur = state.settings.currency;
+  const subs = findSubscriptions(state, today).filter((x) => !x.cancelled).length;
+  const subsLine = subs ? `<button type="button" class="linkish small" data-act="mc-subs" data-testid="mc-subs">${subs} payment${subs === 1 ? '' : 's'} look${subs === 1 ? 's' : ''} like a subscription you never set up ›</button>` : '';
+  if (!b.list.length) return `<div class="mc-bills" data-testid="mc-bills"><h3>Bills this month</h3><p class="muted small">No repeating bills. Set them up in Plan → Bills &amp; subscriptions.</p>${subsLine}</div>`;
+  const f = (c) => formatMoney(c, cur);
+  return `<div class="mc-bills" data-testid="mc-bills">
+    <h3>Bills this month</h3>
+    <div class="mc-bsum">
+      <span><small>Left to pay</small><b data-testid="mc-left-to-pay">${f(b.left)}</b></span>
+      <span><small>Paid</small><b class="income">${f(b.paid)}</b></span>
+      ${b.late ? `<span><small>Late</small><b class="expense">${f(b.late)}</b></span>` : ''}
+    </div>
+    <div class="mc-bbar" aria-hidden="true"><i class="p" style="flex:${b.paid}"></i><i class="l" style="flex:${b.late}"></i><i class="d" style="flex:${b.due}"></i></div>
+    <div class="list">${b.list.map((x) => `<button type="button" class="tx mc-brow" data-act="mc-day" data-date="${x.date}">
+      <span class="t"><b>${esc(x.label)}</b><span>${esc(dayLabel(x.date))}</span></span>
+      <span class="mc-st ${x.status}">${STATUS[x.status]}</span>
+      <span class="v expense">${f(x.amount)}</span></button>`).join('')}</div>
+    ${subsLine}
+  </div>`;
 }
 
 function openDay(date) {
@@ -93,6 +121,7 @@ function openDay(date) {
 
 export function onClick(act, el) {
   if (act === 'mc-day') { openDay(el.dataset.date); return true; }
+  if (act === 'mc-subs') { ctx.ui.planTab = 'subtable'; location.hash = '#plan'; return true; }
   const today = todayISO();
   const cur = cal.key || monthKey(today);
   if (act === 'mc-prev' || act === 'mc-next') {

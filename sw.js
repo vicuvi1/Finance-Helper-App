@@ -171,6 +171,8 @@ const SHELL = [
   './js/tags.js',
   './js/screens/recordx.js',
   './js/screens/tagsreport.js',
+  './js/screens/receipts.js',
+  './js/pdfstatement.js',
   './css/recordx.css',
   './js/ratedate.js',
   './js/learn.js',

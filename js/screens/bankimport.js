@@ -7,6 +7,7 @@ import { ctx, esc } from '../ctx.js';
 import * as M from '../model.js';
 import { FIELDS, guessMapping, parseStatement, signature } from '../bank.js';
 import { parseCSV } from '../csv.js';
+import { pdfText, statementRows } from '../pdfstatement.js';
 import { readWorkbook } from '../xlsx-read.js';
 import { formatMoney } from '../money.js';
 import { dayLabel, monthLabel, todayISO } from '../dates.js';
@@ -28,6 +29,14 @@ export function decodeText(buf) {
 }
 
 export async function rowsFromFile(file) {
+  if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') {
+    const text = await pdfText(await file.arrayBuffer());
+    const rows = statementRows(text);
+    if (rows.length > 1) return rows;
+    const err = new Error('No statement lines found in this PDF');
+    err.paste = true;
+    throw err;
+  }
   if (/\.xlsx$/i.test(file.name)) {
     const sheets = await readWorkbook(await file.arrayBuffer());
     const withData = sheets.filter((s) => guessMapping(s.rows));
@@ -43,6 +52,26 @@ function findPreset(rows) {
     if (p) return { ...p, headerRow: r };
   }
   return null;
+}
+
+// When a PDF has no readable text (a scan) or an odd layout: paste the statement's text.
+export function openPasteStatement(why = '') {
+  ctx.openSheet(`<h3>Paste the statement <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></h3>
+    ${why ? `<p class="mc-warn">${esc(why)}</p>` : ''}
+    <p class="muted small">Open the statement, select all (Ctrl+A), copy (Ctrl+C) and paste it here. Lines that start with a date and have an amount become records you check before anything is added.</p>
+    <label class="field"><span>Statement text</span><textarea id="ps-text" rows="10" data-testid="paste-statement" placeholder="03.11.2026  Linella  -245,50  9 754,50"></textarea></label>
+    <p class="muted small" id="ps-count"></p>
+    <div class="btns"><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" id="ps-ok" data-testid="paste-statement-ok" disabled>Check the lines</button></div>`, (sheet) => {
+    const ta = sheet.querySelector('#ps-text');
+    const upd = () => {
+      const n = Math.max(0, statementRows(ta.value).length - 1);
+      sheet.querySelector('#ps-count').textContent = ta.value.trim() ? (n ? `${n} line${n === 1 ? '' : 's'} found` : 'No lines with a date and an amount yet') : '';
+      sheet.querySelector('#ps-ok').disabled = !n;
+    };
+    ta.addEventListener('input', upd);
+    setTimeout(() => ta.focus(), 30);
+    sheet.querySelector('#ps-ok').addEventListener('click', () => { const rows = statementRows(ta.value); ctx.closeSheet(); openBankImport(rows, { fileName: 'pasted statement' }); });
+  });
 }
 
 export function openBankImport(rows, { fileName = '' } = {}) {

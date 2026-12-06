@@ -164,3 +164,5 @@ if (typeof window !== 'undefined') {
 export const thisDevice = tracker.dev;
 /** The coming save is an undo or redo of the action whose first entry is `of`. */
 export const expectRevert = (of) => tracker.expect({ of });
+/** The next save is the AI coach's proposal(s) you accepted: the history says "AI coach". */
+export const expectCoach = (label) => tracker.expect({ by: 'coach', label });

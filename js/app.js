@@ -85,12 +85,13 @@ import * as GridEdit from './gridedit.js';
 import * as ChangesScreen from './screens/changes.js';
 import * as RecordX from './screens/recordx.js'; // your own fields, split records, colour tags
 import * as TagsReport from './screens/tagsreport.js';
+import * as ReceiptsScreen from './screens/receipts.js';
 import * as BudgetWarn from './screens/budgetwarn.js';
 import * as IncomeSources from './screens/incomesources.js';
 import * as IS from './incomesources.js';
 import { workText } from './workhours.js';
 import { planSplit, splitTransfers, splitPrefs, isSplit } from './split.js';
-import { openBankImport, rowsFromFile, decodeText } from './screens/bankimport.js';
+import { openBankImport, rowsFromFile, decodeText, openPasteStatement } from './screens/bankimport.js';
 import { guessMapping } from './bank.js';
 import { forecast, spendingIds, spentFrom } from './forecast.js';
 import { bindTilt, cardHTML } from './cards.js';
@@ -1269,6 +1270,7 @@ function bulkBar() {
     ${Taxes.bulkSelectHTML()}
     ${RecordX.bulkHTML()}
     <label class="bulk-date"><span>Set date</span><input type="date" data-bulk="date" aria-label="Set date"></label>
+    <button type="button" class="btn" data-act="bulk-note" data-testid="bulk-note">Note…</button>
     <button type="button" class="btn" data-act="bulk-all" data-testid="bulk-all">Select all shown</button>
     <button type="button" class="btn danger" data-act="bulk-del" data-testid="bulk-del">Delete</button>
     <button type="button" class="btn" data-act="bulk-clear">Clear</button>
@@ -1345,7 +1347,7 @@ function runBulk(kind, v, ids) {
   closeSheet();
   if (!changed) { toast(skipped ? 'None of the selected records can take that (moves, or a different type)' : 'Nothing changed'); return; }
   commit();
-  const what = { category: 'category', account: 'account', date: 'date', tax: 'tax tag', income: 'income setting', spending: 'spending setting', source: 'income source' }[kind];
+  const what = { note: 'note', category: 'category', account: 'account', date: 'date', tax: 'tax tag', income: 'income setting', spending: 'spending setting', source: 'income source' }[kind];
   toast(`Changed the ${what} of ${plural(changed)}${skipped ? ` (${skipped} skipped)` : ''}`, 'Undo', () => undoRedo(-1));
 }
 
@@ -1372,6 +1374,36 @@ function onBulkChange(el) {
     return;
   }
   confirmBulk({ title: `Set ${what}`, text: `Set the ${what} of ${plural(n)} to ${label}? One Undo puts every record back exactly as it was.`, ok: `Change ${plural(n)}`, onOk: () => runBulk(kind, v, ids) });
+}
+
+// Notes on many records: replace, add to the end (handy for a #tag), or clear. One Undo.
+function bulkNote() {
+  const ids = selectedTx().map((t) => t.id);
+  if (!ids.length) return;
+  openSheet(`<h3>Note on ${plural(ids.length)} <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></h3>
+    <div class="seg" role="radiogroup" aria-label="How">
+      <label><input type="radio" name="bn-mode" value="add" checked> Add to the end</label>
+      <label><input type="radio" name="bn-mode" value="set"> Replace the note</label>
+      <label><input type="radio" name="bn-mode" value="clear"> Clear it</label>
+    </div>
+    <label class="field"><span>Text</span><input id="bn-text" type="text" maxlength="500" placeholder="e.g. #trip or Groceries" data-testid="bulk-note-text"></label>
+    <p class="muted small" id="bn-count"></p>
+    <div class="btns"><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" id="bn-ok" data-testid="bulk-note-ok">Change</button></div>`, (sheet) => {
+    const val = () => ({ mode: sheet.querySelector('input[name="bn-mode"]:checked').value, text: sheet.querySelector('#bn-text').value });
+    const upd = () => {
+      const v = val();
+      const n = Bulk.countApplicable(state, ids, 'note', v);
+      sheet.querySelector('#bn-text').disabled = v.mode === 'clear';
+      sheet.querySelector('#bn-count').textContent = n ? `${plural(n)} will change. One Undo puts them back.` : (v.mode === 'clear' || v.text.trim() ? 'Nothing would change.' : '');
+      sheet.querySelector('#bn-ok').textContent = n ? `Change ${plural(n)}` : 'Change';
+      sheet.querySelector('#bn-ok').disabled = !n;
+    };
+    sheet.addEventListener('input', upd);
+    sheet.addEventListener('change', upd);
+    upd();
+    setTimeout(() => sheet.querySelector('#bn-text')?.focus(), 30);
+    sheet.querySelector('#bn-ok').addEventListener('click', () => runBulk('note', val(), ids));
+  });
 }
 
 function bulkDelete() {
@@ -1712,7 +1744,7 @@ function viewSettings() {
       ${state.meta.lastImportCheck ? '<button class="btn" data-act="import-check">Last import check</button>' : ''}
     </div>
     <div class="btns" style="margin-top:8px">
-      <button class="btn" data-act="import-bank">Import bank statement</button>
+      <button class="btn" data-act="import-bank">Import bank statement (CSV, Excel, PDF)</button><button class="btn" data-act="paste-bank" data-testid="paste-bank">Paste statement text</button>
       <button class="btn" data-act="export-csv">Export CSV</button>
     </div>
     <div class="btns" style="margin-top:8px">
@@ -3831,6 +3863,7 @@ document.addEventListener('click', (e) => {
   else if (act === 'sel-all') onSelectAll(el);
   else if (act === 'bulk-clear') { ui.selected.clear(); refreshSelection(); }
   else if (act === 'bulk-del') bulkDelete();
+  else if (act === 'bulk-note') bulkNote();
   else if (act === 'undo') undoRedo(-1);
   else if (act === 'redo') undoRedo(1);
   else if (act === 'row-add') addDraftRow();
@@ -3847,6 +3880,7 @@ document.addEventListener('click', (e) => {
   else if (act === 'import-csv') document.getElementById('file-csv').click();
   else if (act === 'import-check') ImportCheck.open();
   else if (act === 'import-bank') document.getElementById('file-bank').click();
+  else if (act === 'paste-bank') openPasteStatement();
   else if (act === 'import-json') document.getElementById('file-json').click();
   else if (act === 'jars-pct') { ui.settingsTab = 'saving'; location.hash = '#settings'; }
   else if (act === 'home-pick') { ui.settingsTab = 'general'; location.hash = '#settings'; setTimeout(() => document.getElementById('home-pick')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 120); }
@@ -3909,7 +3943,7 @@ document.addEventListener('change', (e) => {
   else if (e.target.id === 'file-bank') {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (file) rowsFromFile(file).then((rows) => openBankImport(rows, { fileName: file.name })).catch((err) => toast(err.message));
+    if (file) rowsFromFile(file).then((rows) => openBankImport(rows, { fileName: file.name })).catch((err) => (err.paste || /pdf/i.test(file.name) ? openPasteStatement(`${err.message}. It may be a scan, or a layout the app can't read.`) : toast(err.message)));
   }
   else if (e.target.id === 'file-json') readFile(e.target).then(onJSONFile);
   else onSettingsChange(e.target);
@@ -4046,10 +4080,10 @@ document.addEventListener('keydown', (e) => {
 const SUB_TABS = [
   [{ tab: 'accounts', label: 'Cards & accounts' }, { tab: 'rates', label: 'Rates & converter' }],
   [{ tab: 'people', label: 'People & loans' }, { tab: 'clients', label: 'Clients & invoices' }],
-  [{ tab: 'reports', label: 'Reports' }, { tab: 'review', label: 'Year in review' }, { tab: 'longview', label: 'You over time' }, { tab: 'taxes', label: 'Taxes' }, { tab: 'tags', label: 'Tags' }],
+  [{ tab: 'reports', label: 'Reports' }, { tab: 'review', label: 'Year in review' }, { tab: 'longview', label: 'You over time' }, { tab: 'taxes', label: 'Taxes' }, { tab: 'tags', label: 'Tags' }, { tab: 'receipts', label: 'Receipts' }],
   [{ tab: 'plan', label: 'Plan' }, { tab: 'calendar', label: 'Calendar' }, { tab: 'wishlist', label: 'Wishlist' }],
 ];
-const NAV_PARENT = { rates: 'accounts', clients: 'people', review: 'reports', longview: 'reports', taxes: 'reports', tags: 'reports', calendar: 'plan', wishlist: 'plan' };
+const NAV_PARENT = { rates: 'accounts', clients: 'people', review: 'reports', longview: 'reports', taxes: 'reports', tags: 'reports', receipts: 'reports', calendar: 'plan', wishlist: 'plan' };
 
 const SCREENS = {
   home: { view: viewHome, onClick: (a, el) => Plan.onClick(a, el) || Afford.onClick(a) },
@@ -4064,6 +4098,7 @@ const SCREENS = {
   longview: LongView,
   taxes: Taxes,
   tags: TagsReport,
+  receipts: ReceiptsScreen,
   calendar: MoneyCalendar,
   wishlist: Wishlist,
   changes: ChangesScreen,

@@ -3,8 +3,8 @@
 // line's own #tag counts only its part). Read only; numbers from js/tags.js.
 
 import { ctx, esc } from '../ctx.js';
-import { addMonths, monthLabel, todayISO } from '../dates.js';
-import { tagTotals, tagRecords } from '../tags.js';
+import { addMonths, monthLabel, todayISO, dayLabel } from '../dates.js';
+import { tagTotals, tagRecords, tagEvent } from '../tags.js';
 import { tagChip } from './recordx.js';
 import { forRange } from '../archive.js';
 
@@ -34,6 +34,18 @@ function bars(r, months) {
   return `<span class="rx-bars" aria-hidden="true">${months.map((k) => `<i style="height:${Math.max(2, Math.round(((r.months[k] || 0) / max) * 26))}px" title="${esc(monthLabel(k, true))}"></i>`).join('')}</span>`;
 }
 
+// The tag as an event: dates, days, total, a day, top categories.
+function eventHTML(state, tag, rg) {
+  const e = tagEvent(state, tag, rg.from, rg.to);
+  if (!e) return '';
+  const money = ctx.money;
+  const when = e.first === e.last ? dayLabel(e.first) : `${dayLabel(e.first)} – ${dayLabel(e.last)}`;
+  return `<div class="tag-event" data-testid="tag-event">
+    <div class="tag-event-k"><span><small>When</small><b>${esc(when)}</b></span><span><small>Days</small><b>${e.days}</b></span><span><small>Cost</small><b class="expense">${money(e.spent)}</b></span><span><small>A day</small><b>${money(e.perDay)}</b></span></div>
+    ${e.top.length ? `<div class="tag-event-cats">${e.top.map((c) => `<span><i style="width:${Math.max(4, c.pct)}%"></i>${esc(c.name)} <b>${money(c.amount)}</b> <small class="muted">${c.pct}%</small></span>`).join('')}</div>` : ''}
+  </div>`;
+}
+
 export function view() {
   const today = todayISO();
   const rg = range(today);
@@ -50,6 +62,7 @@ export function view() {
         ${bars(r, rg.months)}
         <span class="rx-rep-amt">${r.spent ? `<b class="expense" data-testid="tag-spent">${money(r.spent)}</b>` : ''}${r.earned ? ` <b class="income">+${money(r.earned)}</b>` : ''}</span>
       </button>
+      ${open ? eventHTML(state, r.tag, rg) : ''}
       ${open ? `<div class="list rx-rep-list">${recs.map((t) => ctx.txRow(t, { showDate: true })).join('') || '<p class="muted small">Nothing in this period.</p>'}</div>` : ''}
     </div>`;
   }).join('');

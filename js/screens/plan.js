@@ -726,7 +726,7 @@ export function view() {
       tabContent = MoneyB2.subsTab();
       break;
     case 'subtable':
-      tabContent = SubTable.tab();
+      tabContent = subsFinderCard(state, today) + SubTable.tab();
       break;
     case 'planned':
       tabContent = Planned.tab();

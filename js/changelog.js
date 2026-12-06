@@ -32,6 +32,9 @@ export const LOGGED = ['tx', 'goals', 'goalAllocations', 'recurring', 'invoices'
 /** Bookkeeping fields: never shown as a change. */
 export const QUIET_FIELDS = new Set(['updatedAt', 'createdAt', 'editedOn', 'lastMilestone']);
 
+/** Who besides a device: changes the AI coach proposed and you accepted. */
+export const BY = { coach: 'AI coach' };
+
 export const DEVICES = { desktop: 'Desktop', web: 'Web', phone: 'Phone', bot: 'Telegram bot', auto: 'Automatic', other: 'Another device' };
 
 /** This device: the desktop app (Electron), a phone browser or the website. */
@@ -80,7 +83,7 @@ function actOf(before, after, mode) {
  * 'redo' | 'putback'), dev, label, of (the entry put back) }.
  */
 export function entriesFrom(changes, next, info) {
-  const { at = Date.now(), mode = 'local', dev = 'web', label = '', of = null } = info || {};
+  const { at = Date.now(), mode = 'local', dev = 'web', label = '', of = null, by = null } = info || {};
   const list = (changes || []).filter((c) => LOGGED.includes(c.list));
   if (!list.length) return [];
   const grp = rid();
@@ -106,6 +109,7 @@ export function entriesFrom(changes, next, info) {
     }
     if (!after) e.gone = true;
     if (of) e.of = of;
+    if (by) e.by = by; // 'coach': a proposal you accepted, or a fix you trust
     out.push(e);
   }
   if (list.length > out.length && out.length >= limit) out.push({ id: rid(), at, dev, act: 'many', list: null, rid: null, grp, n: list.length - out.length, label: `and ${list.length - out.length} more changes in the same step` });
@@ -223,7 +227,7 @@ export function createTracker({ dev = deviceLabel(), now = () => Date.now() } = 
         }
       }
       base = snap;
-      return entriesFrom(changes, snap, { at: now(), mode, dev, of: plan?.of || null, label: plan?.label || '' });
+      return entriesFrom(changes, snap, { at: now(), mode, dev, of: plan?.of || null, label: plan?.label || '', by: plan?.by || null });
     },
   };
 }

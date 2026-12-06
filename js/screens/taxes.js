@@ -236,10 +236,10 @@ export function sheetRow(id) {
   const def = tagLabel(category(state, t.category)?.tax);
   const ids = R.receiptIds(t);
   const ix = R.receiptIndex();
-  const label = { drive: 'In Google Drive', local: 'On this device, waiting for Google Drive', gone: 'Removed', unknown: 'On another device' };
+  const label = { drive: 'In Google Drive', local: R.inLife() ? 'On this device, waiting for Google Drive' : 'On this device', gone: 'Removed', unknown: 'On another device' };
   return `<div class="tax-sheet" data-taxsheet="${esc(t.id)}">
     <label class="field"><span>Tax tag</span><select data-sheettax aria-label="Tax tag">${tagOptions(t.type, src === 'own' ? t.tax : 'auto', { defName: def })}</select></label>
-    ${t.type === 'expense' && R.inLife() ? `<div class="rc-row"><span class="rc-k">Receipts</span>
+    ${t.type === 'expense' ? `<div class="rc-row"><span class="rc-k">Receipts</span>
       ${ids.map((rid) => `<span class="rc-chip ${R.receiptStatus(ix, rid)}" data-rid="${esc(rid)}"><button type="button" class="linkish" data-rc="open" data-rid="${esc(rid)}" title="${esc(label[R.receiptStatus(ix, rid)])}">🧾 ${esc(ix[rid]?.name || 'Receipt')}</button><span class="muted small">${esc(label[R.receiptStatus(ix, rid)])}</span><button type="button" class="icon-btn" data-rc="remove" data-rid="${esc(rid)}" aria-label="Take this receipt off the record">✕</button></span>`).join('')}
       <button type="button" class="btn small" data-rc="add" data-testid="rc-add">Attach receipt</button><input type="file" data-rcfile accept="image/*,application/pdf" hidden>
       <div class="rc-view" hidden></div></div>` : ''}
@@ -267,7 +267,7 @@ export function bindSheet(sheet) {
         ctx.toast('Keeping the receipt on this device…');
         const rid = await R.sendReceipt(t, file);
         const live = ctx.state.tx.find((x) => x.id === t.id);
-        if (live && R.addReceiptId(live, rid)) { ctx.commit(); ctx.toast('Receipt kept on this device; it goes to your Google Drive next'); }
+        if (live && R.addReceiptId(live, rid)) { ctx.commit(); ctx.toast(R.inLife() ? 'Receipt kept on this device; it goes to your Google Drive next' : 'Receipt kept on this device (Reports → Receipts)'); }
         await R.refreshIndex([rid]);
         redraw();
       } catch (err) { ctx.toast(err.message || 'Could not keep that receipt'); }
@@ -295,7 +295,7 @@ export function bindSheet(sheet) {
       } catch (err) { ctx.toast(err.message || 'Could not open the receipt'); }
     }
   });
-  if (R.inLife()) R.refreshIndex().then(redraw).catch(() => {});
+  R.refreshIndex().then(redraw).catch(() => {});
 }
 
 // The Log table's bulk bar: one more choice, "Tax tag…".

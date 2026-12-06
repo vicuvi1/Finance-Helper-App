@@ -7698,3 +7698,54 @@ body.coach-resizing { cursor: ew-resize; user-select: none; }
   body:has(.coach-drawer.split) .coach-dock { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .coach-doc { animation: none; } }
+
+/* ---------- Records 1.167.0: bills on the calendar, receipts gallery, tag events, coach in history ---------- */
+.mc-bills { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.mc-bills h3 { margin: 0 0 10px; font-size: 1rem; }
+.mc-bsum { display: flex; gap: 22px; flex-wrap: wrap; margin-bottom: 8px; }
+.mc-bsum span { display: flex; flex-direction: column; gap: 2px; }
+.mc-bsum small { color: var(--muted); font-size: .78rem; }
+.mc-bsum b { font-family: var(--display); font-size: 1.35rem; font-weight: 500; }
+.mc-bbar { display: flex; height: 6px; border-radius: 99px; overflow: hidden; background: var(--surface-2); margin-bottom: 10px; }
+.mc-bbar i { display: block; min-width: 0; }
+.mc-bbar .p { background: var(--income); }
+.mc-bbar .l { background: var(--expense); }
+.mc-bbar .d { background: var(--gold); opacity: .55; }
+.mc-bills .list .mc-brow { width: 100%; text-align: left; background: none; border: 0; cursor: pointer; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 8px 4px; }
+.mc-brow .t { display: flex; flex-direction: column; min-width: 0; }
+.mc-brow .v { white-space: nowrap; }
+.mc-st { font-size: .72rem; font-weight: 600; padding: 2px 8px; border-radius: 99px; margin-right: 10px; white-space: nowrap; }
+.mc-st.paid { color: var(--income); background: var(--income-soft); }
+.mc-st.due { color: var(--gold-ink, var(--gold)); background: var(--gold-soft); }
+.mc-st.late { color: var(--expense); background: var(--expense-soft); }
+.mc-bills .linkish { margin-top: 8px; display: inline-block; }
+
+.rg-month { margin: 14px 0 8px; font-size: .95rem; }
+.rg-month:first-child { margin-top: 0; }
+.rg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+.rg-tile { background: var(--surface-2); border-radius: var(--radius-sm); overflow: hidden; display: flex; flex-direction: column; }
+.rg-pic { aspect-ratio: 4 / 3; border: 0; padding: 0; background: var(--surface-3); cursor: pointer; display: grid; place-items: center; overflow: hidden; }
+.rg-pic img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .25s ease; }
+.rg-pic:hover img { transform: scale(1.04); }
+.rg-doc { font-size: 1.6rem; color: var(--muted); font-weight: 600; letter-spacing: .04em; }
+.rg-load { width: 40%; height: 8px; border-radius: 99px; background: var(--line); animation: coach-shine 1.4s linear infinite; }
+.rg-meta { padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rg-meta b { font-size: .9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rg-acts { display: flex; gap: 12px; margin-top: 4px; }
+.rg-del { color: var(--expense); }
+.rg-missing .list .tx { width: 100%; text-align: left; background: none; border: 0; cursor: pointer; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 4px; }
+.rg-missing .tx .t { display: flex; flex-direction: column; min-width: 0; }
+
+.tag-event { margin: 4px 0 10px; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--surface-2); }
+.tag-event-k { display: flex; gap: 22px; flex-wrap: wrap; }
+.tag-event-k span { display: flex; flex-direction: column; gap: 2px; }
+.tag-event-k small { color: var(--muted); font-size: .76rem; }
+.tag-event-k b { font-size: 1.02rem; }
+.tag-event-cats { display: grid; gap: 6px; margin-top: 10px; }
+.tag-event-cats span { position: relative; isolation: isolate; font-size: .86rem; padding: 3px 8px; border-radius: 6px; overflow: hidden; }
+.tag-event-cats i { position: absolute; inset: 0 auto 0 0; background: var(--gold-soft); z-index: -1; border-radius: 6px; }
+
+.ch-by { color: var(--gold); font-weight: 600; }
+.mc-bills .list, .rg-missing .list { margin: 0; }
+.rg-acts .linkish { font-size: .82rem; }
+@media (max-width: 600px) { .mc-bsum { gap: 16px; } .mc-bsum b { font-size: 1.1rem; } .rg-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

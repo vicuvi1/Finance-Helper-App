@@ -5,7 +5,7 @@
 import { touch, category, removeTx } from './model.js';
 import { canHaveSource, setTxSource, sourceById, NONE } from './incomesources.js';
 
-// kind: 'category' | 'date' | 'account' | 'source' (an income source id, or NONE to clear it; Earned records only). `rateFor(cur)` gives a rate when a
+// kind: 'note' ({mode, text}) | 'category' | 'date' | 'account' | 'source' (an income source id, or NONE to clear it; Earned records only). `rateFor(cur)` gives a rate when a
 // record moves to an account in another currency. Transfers are skipped for
 // category and account changes. Returns { changed, skipped }.
 export function applyBulk(state, ids, kind, value, { rateFor = () => null, now = Date.now() } = {}) {
@@ -15,6 +15,15 @@ export function applyBulk(state, ids, kind, value, { rateFor = () => null, now =
   if (kind === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(value)) return { changed, skipped };
   for (const t of state.tx) {
     if (!set.has(t.id)) continue;
+    if (kind === 'note') {
+      // value = { mode: 'set' | 'add' | 'clear', text }: any record type, #tags in the text work as usual.
+      const next = noteAfter(t.note, value);
+      if (next == null || next === (t.note || '')) continue;
+      if (next) t.note = next; else delete t.note;
+      touch(t, now);
+      changed++;
+      continue;
+    }
     if (kind === 'source') {
       if (value !== NONE && !sourceById(state, value)) return { changed, skipped };
       if (!canHaveSource(t)) { skipped++; continue; }
@@ -48,9 +57,21 @@ export function applyBulk(state, ids, kind, value, { rateFor = () => null, now =
   return { changed, skipped };
 }
 
+// A record's note after a bulk note change, or null for a bad change.
+export function noteAfter(note, value) {
+  const cur = String(note || '');
+  const text = String(value?.text || '').trim().slice(0, 500);
+  if (value?.mode === 'clear') return '';
+  if (!text) return null;
+  if (value?.mode === 'add') return cur.includes(text) ? cur : (cur ? `${cur} ${text}` : text);
+  if (value?.mode === 'set') return text;
+  return null;
+}
+
 // How many of the selected records a change would touch (for the confirm text).
 export function countApplicable(state, ids, kind, value) {
   const set = new Set(ids);
+  if (kind === 'note') return state.tx.filter((t) => set.has(t.id) && noteAfter(t.note, value) != null && noteAfter(t.note, value) !== (t.note || '')).length;
   if (kind === 'source') {
     return state.tx.filter((t) => set.has(t.id) && canHaveSource(t) && (value === NONE ? !!t.incomeSource : t.incomeSource !== value)).length;
   }

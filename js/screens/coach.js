@@ -21,6 +21,7 @@ import { isEncrypted } from '../store.js';
 import { cloudEngine } from '../standalone.js';
 import { lineChart } from '../charts.js';
 import * as P from '../coachplus.js';
+import { expectCoach } from '../changestore.js';
 
 const KEEP = 'fh-ai-chat';
 const C = { history: [], messages: [], proposals: [], asked: [], busy: false, error: '', draft: '', keys: null, server: null, loaded: false, provider: '',
@@ -486,6 +487,7 @@ function acceptTracked(list) {
   const snap = P.snapshotOf(ctx.state);
   const texts = list.map(applyOne).filter(Boolean);
   if (texts.length) {
+    expectCoach(list.length === 1 ? list[0].title : `${texts.length} changes from the coach`);
     changes().push({ id: `x${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, day: today(), at: Date.now(), title: list.length === 1 ? list[0].title : `${texts.length} changes`, ch: P.changeOf(snap, ctx.state) });
     saveChanges();
   }
