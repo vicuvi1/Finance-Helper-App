@@ -6,6 +6,9 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.172.1', items: [
+    'Big amounts read as millions: 1,01M MDL instead of 1011k MDL on charts and short totals.',
+  ] },
   { v: '1.172.0', items: [
     'One forecast for Plan and This year: your bills and income on their real dates, unpaid invoices, planned big expenses and everyday spending, day by day for a year. The line follows your money instead of a straight line, with a likely range around it.',
     'Charts read like a plan: the forecast is dashed, big days (salary, rent, planned buys) are dots on the line, and hovering shows a small card with the date, the amount and the likely range.',

@@ -101,7 +101,12 @@ export function formatMoney(cents, currency = 'MDL', { sign = false, compact = f
   let whole = Math.floor(abs / 100);
   const frac = abs % 100;
   let text;
-  if (compact && whole >= 10000) {
+  if (compact && whole >= 1000000) {
+    // Millions: 1,01M · 12,5M · 125M (trailing zeros dropped: 1M, 1,5M).
+    const m = whole / 1e6;
+    const d = m >= 100 ? 0 : m >= 10 ? 1 : 2;
+    text = String(Number((Math.floor(m * 10 ** d) / 10 ** d).toFixed(d))).replace('.', ',') + 'M';
+  } else if (compact && whole >= 10000) {
     const k = whole / 1000;
     text = (k >= 100 ? Math.round(k) : Math.round(k * 10) / 10).toString().replace('.', ',') + 'k';
   } else {

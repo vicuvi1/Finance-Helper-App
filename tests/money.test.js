@@ -37,6 +37,11 @@ test('formatMoney groups thousands and never wraps', () => {
   assert.equal(formatMoney(5000, 'MDL', { sign: true }), '+50 MDL');
   assert.equal(formatMoney(10000000, '', { compact: true }), '100k');
   assert.equal(formatMoney(1250000, '', { compact: true }), '12,5k');
+  assert.equal(formatMoney(101100000, '', { compact: true }), '1,01M');
+  assert.equal(formatMoney(150000000, '', { compact: true }), '1,5M');
+  assert.equal(formatMoney(100000000, '', { compact: true }), '1M');
+  assert.equal(formatMoney(1299900000, '', { compact: true }), '12,9M');
+  assert.equal(formatMoney(-107600000, '', { compact: true }), '−1,07M');
 });
 
 test('splitByPercent always adds up exactly', () => {
