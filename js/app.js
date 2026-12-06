@@ -49,7 +49,7 @@ import * as Checkup from './screens/checkup.js';
 import * as RealityScreen from './screens/reality.js';
 import * as Shortcuts from './shortcuts.js';
 import * as Bulk from './bulk.js';
-import { backupBefore } from './dupes.js';
+import { backupBefore, likelyDuplicate } from './dupes.js';
 import * as Plan from './screens/plan.js';
 import * as Clients from './screens/clients.js';
 import * as Rules from './screens/rules.js';
@@ -97,6 +97,7 @@ import { planSplit, splitTransfers, splitPrefs, isSplit } from './split.js';
 import { openBankImport, rowsFromFile, decodeText, openPasteStatement } from './screens/bankimport.js';
 import { guessMapping } from './bank.js';
 import { forecast, spendingIds, spentFrom } from './forecast.js';
+import { futureLine, pace as futurePace } from './future.js';
 import { bindTilt, cardHTML } from './cards.js';
 import { FREQS, markDone, dueItems } from './recurring.js';
 import { invoiceStatus } from './invoices.js';
@@ -1164,6 +1165,44 @@ function stepsCard(today) {
   </section>`;
 }
 
+// Home's third question, "Am I on track?": the cash-flow forecast (forecast.js) and where
+// all your money is heading in 12 months (future.js futureLine). Read-only, one card.
+function planLine(today) {
+  if (!state.tx.length) return '';
+  const f = forecast(state, today, { days: 60 });
+  const round = (c) => Math.round(c / 100) * 100;
+  const endDay = f.points.at(-1)?.date || today;
+  const tight = !!f.belowZero;
+  const head = tight
+    ? `Money gets tight around <b>${esc(shortDay(f.belowZero))}</b>`
+    : `You're fine until <b>${esc(shortDay(endDay))}</b>`;
+  const sub = tight
+    ? `Cards and cash would be at ${money(round(f.low.value))} on ${esc(shortDay(f.low.date))}, with your bills and usual spending. Move some from savings or spend less before then.`
+    : `As far as the 60-day forecast looks, with your bills, income and usual spending. Lowest point ${money(round(f.low.value))} on ${esc(shortDay(f.low.date))}.`;
+  const p = futurePace(state, today);
+  let dir = '';
+  if (p.months || p.partial) {
+    const line = futureLine(state, today);
+    const last = line.points.at(-1);
+    dir = `<div class="pl-dir" data-testid="home-plan-dir"><span class="k">In 12 months</span><span class="pl-head">By ${esc(monthLabel(last.key, true))} about <b>${money(round(line.end), { compact: true })}</b> at this pace</span>
+      <span class="muted small">${line.perMonth >= 0 ? '+' : '−'}${money(round(Math.abs(line.perMonth)), { compact: true })} a month · all your money</span></div>`;
+  }
+  return `<section class="card plan-line pl-${tight ? 'watch' : 'ok'}" aria-label="Am I on track for my plan?" data-testid="home-plan">
+    <div class="pl-now"><span class="k">On track?</span><span class="pl-head">${head}</span><span class="muted small">${sub}</span></div>
+    ${dir}
+    <div class="pl-links"><button type="button" class="card-link" data-go="plan">Plan →</button><button type="button" class="card-link" data-go="future">Future →</button></div>
+  </section>`;
+}
+
+// "More on this month": the fold under Home's three questions. Open or closed is this
+// device's choice (localStorage), closed at first so Home stays calm.
+const HOME_MORE_KEY = 'fh-home-more';
+const homeMoreOpen = () => { try { return localStorage.getItem(HOME_MORE_KEY) === '1'; } catch { return false; } };
+document.addEventListener('toggle', (e) => {
+  if (e.target?.id !== 'home-more') return;
+  try { localStorage.setItem(HOME_MORE_KEY, e.target.open ? '1' : '0'); } catch { /* private mode */ }
+}, true);
+
 function viewHome() {
   const today = todayISO();
   // On a phone: four swipe screens, one question each (js/screens/phonehome.js).
@@ -1173,10 +1212,8 @@ function viewHome() {
   const key = monthKey(today);
   const s = M.monthSummary(state, key);
   const recent = M.sortTx(state.tx).slice(0, 5);
-  const fc = forecast(state, today, { days: 45 });
-  const fcTip = fc.low.value < 0 && (state.recurring.length || state.tx.length > 20)
-    ? [{ level: 'bad', title: `Money may run short around ${dayLabel(fc.low.date)}`, text: `With your bills and usual spending, cards and cash would be at ${money(Math.round(fc.low.value / 100) * 100)}. See the forecast on Plan.` }] : [];
-  const tips = [...fcTip, ...M.insights(state, key, today).filter((t) => t.level !== 'info')].slice(0, 2);
+  // The forecast's "money may run short" lives in Home's "On track?" card now (planLine).
+  const tips = M.insights(state, key, today).filter((t) => t.level !== 'info').slice(0, 2);
   const hour = new Date().getHours();
   const hello = hour < 5 ? 'Good night' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   const v = verdict(state, today);
@@ -1192,6 +1229,30 @@ function viewHome() {
   </section>`;
 
   const on = (id) => HomeCards.showOnHome(state, id);
+  // The month in detail, under the three questions and "Do this next" (folded).
+  const more = [
+    on('spending') ? Spending.spendingCard({ key: 'home', period: ui.spendPeriod }) : '',
+    on('goal') && !(on('emergency') && isEmergencyGoal(M.mainGoal(state)) && Money3.emergencyCard()) ? Goals.homeCard({ featured: true }) : '',
+    on('emergency') ? Money3.emergencyCard() : '',
+    on('compare') ? monthComparison(today) : '',
+    on('favs') ? Money3.favsCard() || quickRow() : '',
+    on('cash') ? CashCount.card(today) : '',
+  ].join('');
+  const main = on('recent') && recent.length ? `<section class="card"><h2>Recent <button class="card-link right" data-go="log">Open log</button></h2><div class="list">${recent.map((t) => txRow(t, { showDate: true })).join('')}</div></section>` : '';
+  const side = [
+    on('goals') ? Goals.otherGoalsCard() : '',
+    on('plan') ? Plan.homeCard() : '',
+    on('networth') ? MoneyB2.netWorthCard(today) : '',
+    on('tips') && tips.length ? `<section class="card"><h2>Heads up <button class="card-link right" data-go="reports">Reports</button></h2>${tips.map(tipCard).join('')}</section>` : '',
+    on('jars') ? jarsCard(key) : '',
+  ].join('');
+  const fold = more.trim() || main || side.trim() ? `<details class="home-more" id="home-more" data-testid="home-more"${homeMoreOpen() ? ' open' : ''}>
+    <summary><span class="hm-t">More on this month</span><span class="muted small">Where your money goes, goals, recent records, coming up, jars…</span></summary>
+    ${more}
+    <div class="dash"><div class="dash-main">${main}</div><div class="dash-side">${side}</div></div>
+  </details>` : '';
+
+  // Home answers three questions first: can I spend today, how is my month, am I on track.
   return `<header class="top home-top v-${v.tone}"><div><div class="eyebrow">${esc(monthLabel(key))} · ${hello}</div><h1>${esc(v.title)}</h1><div class="sub home-verdict">${esc(v.sub)}</div></div><div class="sub">${dayLabel(today)}</div></header>
   ${Updates.updateBanner()}
   ${DEMO ? '<div class="banner"><p>Live preview with <b>example data</b> (a made-up month). What you add here stays in this browser only.</p></div>' : ''}
@@ -1199,31 +1260,15 @@ function viewHome() {
   ${Reprice.banner()}
   ${welcome}
   ${safeCard(today)}
-  ${MoneyB.topHTML()}
-  ${MoneyB2.reviewCard(today)}
+  ${on('strip') ? homeStrip(s, key) : ''}
+  ${planLine(today)}
   ${stepsCard(today)}
+  ${MoneyB.topHTML()}
+  ${on('pay') ? payCard(today) : ''}
+  ${MoneyB2.reviewCard(today)}
   ${Coach.pinnedHome()}
   ${on('afford') ? Afford.homeRow() : ''}
-  ${on('pay') ? payCard(today) : ''}
-  ${on('cash') ? CashCount.card(today) : ''}
-  ${on('strip') ? homeStrip(s, key) : ''}
-  ${on('spending') ? Spending.spendingCard({ key: 'home', period: ui.spendPeriod }) : ''}
-  ${on('goal') && !(on('emergency') && isEmergencyGoal(M.mainGoal(state)) && Money3.emergencyCard()) ? Goals.homeCard({ featured: true }) : ''}
-  ${on('emergency') ? Money3.emergencyCard() : ''}
-  ${on('compare') ? monthComparison(today) : ''}
-  ${on('favs') ? Money3.favsCard() || quickRow() : ''}
-  <div class="dash">
-    <div class="dash-main">
-      ${on('recent') && recent.length ? `<section class="card"><h2>Recent <button class="card-link right" data-go="log">Open log</button></h2><div class="list">${recent.map((t) => txRow(t, { showDate: true })).join('')}</div></section>` : ''}
-    </div>
-    <div class="dash-side">
-      ${on('goals') ? Goals.otherGoalsCard() : ''}
-      ${on('plan') ? Plan.homeCard() : ''}
-      ${on('networth') ? MoneyB2.netWorthCard(today) : ''}
-      ${on('tips') && tips.length ? `<section class="card"><h2>Heads up <button class="card-link right" data-go="reports">Reports</button></h2>${tips.map(tipCard).join('')}</section>` : ''}
-      ${on('jars') ? jarsCard(key) : ''}
-    </div>
-  </div>
+  ${fold}
   <p class="home-pick-link"><button type="button" class="linkish" data-act="home-pick" data-testid="home-pick-open">Choose what Home shows</button>${window.matchMedia?.('(max-width: 600px)').matches ? ' · <button type="button" class="linkish" data-act="phone-home-new">The phone Home</button>' : ''}</p>`;
 }
 
@@ -1682,6 +1727,7 @@ function viewLog() {
         ${isArchived(state) ? `<button type="button" class="lq-chip" data-act="log-archived" aria-pressed="${!!ui.archived}" data-testid="include-archived">${ui.archived ? '✓ ' : ''}Include archived years</button>` : ''}
       </div>`;
   return `<header class="top"><div><h1>Log</h1><div class="sub">${q ? 'Searching all months' : `Today is ${DOW_LONG[dowIndex(t0)]}, ${Number(t0.slice(8, 10))} ${MONTHS[Number(t0.slice(5, 7)) - 1]}`}</div></div></header>
+  ${MoneyB.quickAddHTML({ compact: true })}
   ${q ? '' : logBar(s)}
   ${q || !ui.logMonths ? '' : monthNav({ picker: true })}
   ${q ? '' : freeDayStrip()}
@@ -2255,6 +2301,9 @@ function openTxSheet(existing = null, preset = {}) {
   // A short form: the extras (split, who, lent, repeat, "doesn't count", your own fields) fold under "More".
   let moreOpen = null;
   let catsAll = false;
+  // A possible duplicate found on Add (js/dupes.js likelyDuplicate): shown in the sheet until you choose.
+  let dupeTwin = null;
+  let dupeOk = false;
   // Subcategory: picked by you (or confirmed), else a guess from the note.
   let subTouched = !!existing?.sub;
   let subGuess = null;
@@ -2338,6 +2387,30 @@ function openTxSheet(existing = null, preset = {}) {
       ${addingSub ? `<span class="cat-new"><input id="new-sub" type="text" placeholder="New subcategory" aria-label="New subcategory name"><button type="button" class="btn primary" data-act="sub-create">Add</button></span>` : `<button type="button" class="sub-chip sub-add" data-act="sub-new">+ New</button>`}</div>` : '';
     return `<div class="sub-row">${guessLine}${list}</div>`;
   };
+  // The category the note usually gets (your rules, the shop's history, the word lists):
+  // a chip you can accept when it isn't the one picked (a new record, or one still in Other).
+  const catGuessRow = () => {
+    if (draft.type === 'transfer' || RecordX.hidesCategory(draft) || !draft.note.trim()) return '';
+    if (existing && !T.isOther(draft.category)) return '';
+    const g = M.suggestCategory(state, draft.note, catType());
+    if (!g) return '';
+    const c = catOf(g);
+    const name = `${c.emoji ? `${esc(c.emoji)} ` : ''}${esc(c.name)}`;
+    if (g === draft.category) {
+      // Picked by itself but its chip is folded under "More…": say which one.
+      const hidden = !catsAll && categoryOrder(catType()).findIndex((x) => x.id === g) >= 8;
+      return hidden && !catTouched ? `<div class="guess-line cat-guess" data-testid="cat-guess-info"><span class="guess-q">From the note: <b>${name}</b></span></div>` : '';
+    }
+    return `<div class="guess-line cat-guess" data-testid="cat-guess"><span class="guess-q">Usually <b>${name}</b> for “${esc(draft.note.trim().slice(0, 40))}”</span>
+      <button type="button" class="guess-yes" data-act="cat-guess-yes" data-cat="${esc(g)}" data-testid="cat-guess-yes">✓ Use it</button></div>`;
+  };
+  const dupeHTML = () => {
+    const t = dupeTwin;
+    if (!t) return '';
+    const when = t.date === todayISO() ? 'today' : t.date === addDays(todayISO(), -1) ? 'yesterday' : dayLabel(t.date);
+    return `<div class="dupe-warn" role="alert" data-testid="dupe-warn"><p><b>Already logged?</b> ${esc(formatMoney(t.amount, t.currency))}${t.note ? ` · “${esc(t.note)}”` : ''} · ${esc(when)}${M.account(state, t.account) ? ` · ${esc(M.account(state, t.account).name)}` : ''}</p>
+      <div class="dupe-btns"><button type="button" class="btn sm" data-act="dupe-keep" data-testid="dupe-keep">Keep both</button><button type="button" class="btn sm primary" data-act="dupe-same" data-testid="dupe-same">It's the same, don't add</button></div></div>`;
+  };
   const paintSrc = (sheet) => {
     const wrap = sheet.querySelector('#src-row-wrap');
     if (wrap) wrap.innerHTML = srcShown() ? IncomeSources.pickerHTML(state, { selected: draft.incomeSource, adding: addingSrc }) : '';
@@ -2350,6 +2423,8 @@ function openTxSheet(existing = null, preset = {}) {
   const paintSub = (sheet) => {
     const wrap = sheet.querySelector('#sub-row-wrap');
     if (wrap) wrap.innerHTML = subRow();
+    const gw = sheet.querySelector('#cat-guess-wrap');
+    if (gw) gw.innerHTML = catGuessRow();
     for (const b of sheet.querySelectorAll('.cat[data-cat]')) b.setAttribute('aria-pressed', String(b.dataset.cat === draft.category));
     const box = sheet.querySelector('#new-sub');
     if (box) {
@@ -2381,6 +2456,7 @@ function openTxSheet(existing = null, preset = {}) {
       ${isT || RecordX.hidesCategory(draft) ? '' : `<div class="cats" role="group" aria-label="Category">${categoryOrder(catType()).map((c, i) => `<button type="button" class="cat${!catsAll && i >= 8 && draft.category !== c.id ? ' cat-extra' : ''}" data-cat="${esc(c.id)}" aria-pressed="${draft.category === c.id}">${catChipIcon(c)}<span>${esc(c.name)}</span></button>`).join('')}
         ${!catsAll && categoryOrder(catType()).length > 8 ? `<button type="button" class="cat cat-more" data-act="cats-all" data-testid="cats-all">More…</button>` : ''}
         ${addingCat ? `<span class="cat-new"><input id="new-cat" type="text" placeholder="New category" aria-label="New category name"><button type="button" class="btn primary" data-act="cat-create">Add</button></span>` : '<button type="button" class="cat cat-add" data-act="cat-new">+ New</button>'}</div>
+        <div id="cat-guess-wrap">${catGuessRow()}</div>
         <div id="sub-row-wrap">${subRow()}</div>
         <div id="src-row-wrap">${srcShown() ? IncomeSources.pickerHTML(state, { selected: draft.incomeSource, adding: addingSrc }) : ''}</div>`}
       <div class="row2">
@@ -2406,6 +2482,7 @@ function openTxSheet(existing = null, preset = {}) {
       ${existing ? Taxes.sheetRow(existing.id) : ''}
       </details>`;
       })()}
+      <div id="dupe-slot">${dupeHTML()}</div>
       <div class="btns">
         ${existing ? '<button type="button" class="btn danger" data-act="tx-delete">Delete</button>' : ''}
         ${existing && draft.type === 'income' && !existing.loan && !draft.refund ? '<button type="button" class="btn" data-act="tx-split">Divide into jars</button>' : ''}
@@ -2606,6 +2683,17 @@ function openTxSheet(existing = null, preset = {}) {
         if (!(er > 0)) return fail(sheet, `Enter the rate: 1 ${entryCur} = ? ${cur}`, '#tx-erate');
         entry = M.entryAmounts(amount, entryCur, cur, er, { loan: !!(draft.personName.trim() && draft.loan) });
       }
+      // Looks like one already logged (same amount, a day apart, a similar note): ask, never block silently.
+      if (!existing && !draft.fromRule && !dupeOk) {
+        dupeTwin = likelyDuplicate(state, { type: draft.type, amount: entry.amount, currency: cur, date: draft.date, note: draft.note, account: draft.account });
+        if (dupeTwin) {
+          const slot = sheet.querySelector('#dupe-slot');
+          if (slot) slot.innerHTML = dupeHTML();
+          slot?.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' });
+          slot?.querySelector('[data-act="dupe-keep"]')?.focus({ preventScroll: true });
+          return;
+        }
+      }
       const personId = M.ensurePerson(state, draft.personName, now);
       tx = {
         ...common,
@@ -2623,6 +2711,7 @@ function openTxSheet(existing = null, preset = {}) {
         ...(draft.type === 'income' && draft.notIncome && !draft.refund && !draft.loan ? { notIncome: true } : {}),
         ...(draft.type === 'income' && !draft.refund && !(personId && draft.loan) && draft.incomeSource && IS.sourceById(state, draft.incomeSource) ? { incomeSource: draft.incomeSource } : {}),
         ...(draft.type === 'expense' && draft.notSpending && !draft.loan ? { notSpending: true } : {}),
+        ...(dupeOk && dupeTwin ? { notDupe: true } : {}),
       };
     }
     // Logged from a recurring item on the Plan screen.
@@ -2725,6 +2814,30 @@ function openTxSheet(existing = null, preset = {}) {
         } else if (r.error === 'exists') toast(`"${r.source.name}" is archived. Bring it back in Settings → Income sources.`);
         else toast('Give the source a name');
         paintSrc(sheet);
+        return;
+      }
+      const useGuess = e.target.closest('[data-act="cat-guess-yes"]');
+      if (useGuess) {
+        readInputs(sheet);
+        draft.category = useGuess.dataset.cat;
+        catTouched = true;
+        if (draft.sub && T.subById(state, draft.sub)?.parent !== draft.category) { draft.sub = null; subTouched = false; }
+        reguess();
+        followCategory(sheet);
+        paint(sheet, false);
+        return;
+      }
+      if (e.target.closest('[data-act="dupe-keep"]')) {
+        dupeOk = true;
+        readInputs(sheet);
+        saveDraft(sheet);
+        return;
+      }
+      if (e.target.closest('[data-act="dupe-same"]')) {
+        const twin = dupeTwin;
+        closeSheet();
+        if (twin) { ui.flashId = twin.id; render(); }
+        toast('Not added: it is already in your log');
         return;
       }
       if (e.target.closest('[data-act="cats-all"]')) {

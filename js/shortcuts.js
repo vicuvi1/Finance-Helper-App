@@ -10,6 +10,7 @@ export const GO = { h: 'home', l: 'log', a: 'accounts', g: 'goals', p: 'plan', r
 export const LIST = [
   ['Space', 'Show or hide all amounts (H does the same)'],
   ['N', 'New record'],
+  ['Q', 'Quick add: type "120 lunch" and Enter (on Home and the Log)'],
   ['/', 'Search the log'],
   ['E', 'Edit the selected record (tick one in the Table first)'],
   ['Ctrl+Z', 'Undo the last change on any screen (Ctrl+Shift+Z or Ctrl+Y redoes it; in a text box it undoes the text)'],
@@ -44,7 +45,7 @@ export function openHelp() { ctx.openSheet(helpHTML()); }
 
 export function settingsCard() {
   return `<section class="card"><h2>Keyboard shortcuts</h2>
-    <p class="muted small" style="margin-top:0">Space show or hide amounts, N new record, / search, E edit, Ctrl+Z undo, U recent actions, G then a letter to go to a screen.</p>
+    <p class="muted small" style="margin-top:0">Space show or hide amounts, N new record, Q quick add, / search, E edit, Ctrl+Z undo, U recent actions, G then a letter to go to a screen.</p>
     <button type="button" class="btn" data-act="shortcuts-help" data-testid="shortcuts-open">Keyboard shortcuts</button></section>`;
 }
 

@@ -1,6 +1,6 @@
 // Money ideas B on Money Home: the one-line quick add (Q), the salary watch
 // (card, settings, one message to Life), price memory in the record sheet and
-// "Ask about your money". The logic lives in js/quickadd.js, salary.js,
+// answers to questions typed in the quick add. The logic lives in js/quickadd.js, salary.js,
 // prices.js and ask.js (pure); this file draws it and listens. Its own
 // listeners (data-mb, data-sal), so the big handlers in app.js stay as they are.
 
@@ -15,12 +15,14 @@ import { priceMemory } from '../prices.js';
 import { askMoney, CANT } from '../ask.js';
 import { shortDay } from '../safespend.js';
 import { subsOf, suggestSub } from '../cattree.js';
+import { likelyDuplicate } from '../dupes.js';
 
 let qaText = '';
 let qaCat = null;
 let qaSub = null; // null = the app's guess; '' = none; else a subcategory id
 let askText = '';
 let askOut = null; // the last answer, kept while the page redraws
+let qaTwin = null; // a record already logged that this one looks like (js/dupes.js), shown until you choose
 
 // ---------- Quick add ----------
 
@@ -43,8 +45,16 @@ export const isQuestion = (text) => {
   return /\?$/.test(t) || /^(how|what|when|where|which|who|why|did|do|does|show|list|average|biggest|total)\b/i.test(t);
 };
 
+function dupeHTML() {
+  const t = qaTwin;
+  const when = t.date === todayISO() ? 'today' : t.date === addDays(todayISO(), -1) ? 'yesterday' : dayLabel(t.date);
+  return `<div class="dupe-warn" role="alert" data-testid="qa-dupe"><p><b>Already logged?</b> ${esc(formatMoney(t.amount, t.currency))}${t.note ? ` · “${esc(t.note)}”` : ''} · ${esc(when)}</p>
+    <div class="dupe-btns"><button type="button" class="btn sm" data-mb="qa-keep" data-testid="qa-dupe-keep">Keep both</button><button type="button" class="btn sm primary" data-mb="qa-same" data-testid="qa-dupe-same">It's the same, don't add</button></div></div>`;
+}
+
 function previewHTML() {
   const { state } = ctx;
+  if (qaTwin && qaText.trim()) return dupeHTML();
   if (!qaText.trim()) return '<span class="muted">Type an amount and a note (+ for income, a minus for a refund, usd or eur if it is not lei, "yesterday" or "12 nov" for another day). Or ask a question: "how much on food in October?"</span>';
   if (isQuestion(qaText)) {
     if (askOut && askText === qaText) return answerHTML();
@@ -79,6 +89,7 @@ function paintPreview() {
 
 function clearQuick(focus = true) {
   qaText = '';
+  qaTwin = null;
   qaCat = null;
   qaSub = null;
   const el = document.getElementById('qa-input');
@@ -93,14 +104,20 @@ function askQuick() {
   paintPreview();
 }
 
-function saveQuick() {
+function saveQuick(keepBoth = false) {
   const { state } = ctx;
   if (isQuestion(qaText)) { askQuick(); return; }
   if (state._sealed) { ctx.toast('The data is locked. Unlock it first.'); return; }
   const r = parse();
   if (!r.ok) { ctx.toast(r.missing || 'Type an amount first, like "120 lunch".'); return; }
+  // Looks like one already logged: ask first (Keep both / It's the same), never block silently.
+  if (!keepBoth) {
+    qaTwin = likelyDuplicate(state, r.tx);
+    if (qaTwin) { paintPreview(); document.querySelector('[data-mb="qa-keep"]')?.focus(); return; }
+  }
   const now = Date.now();
-  const tx = { id: M.uid(), createdAt: now, updatedAt: now, ...r.tx };
+  const tx = { id: M.uid(), createdAt: now, updatedAt: now, ...r.tx, ...(keepBoth && qaTwin ? { notDupe: true } : {}) };
+  qaTwin = null;
   const sub = subFor(r).id;
   if (sub) tx.sub = sub;
   state.tx.push(tx);
@@ -275,14 +292,6 @@ function answerHTML() {
     <button type="button" class="btn sm" data-mb="ask-log" data-testid="ask-log">Open these in the Log</button></div>`;
 }
 
-function runAsk() {
-  const el = document.getElementById('ask-input');
-  askText = el ? el.value : askText;
-  askOut = askText.trim() ? askMoney(ctx.state, askText, todayISO()) : null;
-  const out = document.getElementById('ask-out');
-  if (out) out.innerHTML = answerHTML();
-}
-
 function openLog() {
   if (!askOut?.search) return;
   ctx.ui.search = askOut.search;
@@ -291,23 +300,19 @@ function openLog() {
   ctx.render();
 }
 
-function askHTML() {
-  return `<section class="card ask-card" data-testid="ask-money"><h2>Ask about your money</h2>
-    <div class="ask-row"><input id="ask-input" type="text" autocomplete="off" value="${esc(askText)}" placeholder="e.g. how much on food in October?" aria-label="Ask about your money" data-testid="ask-input">
-    <button type="button" class="btn sm primary" data-mb="ask" data-testid="ask-go">Ask</button></div>
-    <div id="ask-out" aria-live="polite">${answerHTML()}</div></section>`;
-}
-
 // ---------- Home ----------
+
+/** The quick add box (Home and the top of the Log). `compact`: one line, the help shows only while typing. */
+export function quickAddHTML({ compact = false, label = !compact } = {}) {
+  return `<section class="card qa-card${compact ? ' qa-compact' : ''}${label ? '' : ' qa-nolabel'}" data-testid="quick-add"><label class="qa-label" for="qa-input">Quick add or ask <kbd>Q</kbd></label>
+    <input id="qa-input" type="text" autocomplete="off" value="${esc(qaText)}" placeholder='${label ? '120 lunch · 3000 salary + · or ask: how much on food in October?' : 'Quick add (Q): 120 lunch · 3000 salary + · or ask a question'}' aria-label="Quick add a record or ask about your money" data-testid="qa-input">
+    <div id="qa-preview" class="qa-preview" aria-live="polite">${compact && !qaText.trim() ? '' : previewHTML()}</div></section>`;
+}
 
 /** The top of Money Home: the quick add, then the salary cards. */
 export function topHTML() {
-  return `<section class="card qa-card" data-testid="quick-add"><label class="qa-label" for="qa-input">Quick add or ask <kbd>Q</kbd></label>
-    <input id="qa-input" type="text" autocomplete="off" value="${esc(qaText)}" placeholder='120 lunch · 3000 salary + · or ask: how much on food in October?' aria-label="Quick add a record or ask about your money" data-testid="qa-input">
-    <div id="qa-preview" class="qa-preview" aria-live="polite">${previewHTML()}</div></section>${salaryCards(todayISO())}`;
+  return `${quickAddHTML({ compact: true, label: true })}${salaryCards(todayISO())}`;
 }
-
-export const askBox = askHTML;
 
 let bound = false;
 /** Installs the listeners (once). */
@@ -316,8 +321,7 @@ export function init() {
   bound = true;
   document.addEventListener('input', (e) => {
     const t = e.target;
-    if (t.id === 'qa-input') { qaText = t.value; qaCat = null; qaSub = null; paintPreview(); }
-    else if (t.id === 'ask-input') askText = t.value;
+    if (t.id === 'qa-input') { qaText = t.value; qaCat = null; qaSub = null; qaTwin = null; paintPreview(); }
   });
   document.addEventListener('change', (e) => {
     const t = e.target;
@@ -334,15 +338,13 @@ export function init() {
       else if (e.key === 'ArrowUp' && t.id === 'qa-cat') { e.preventDefault(); document.getElementById('qa-input')?.focus(); }
       return;
     }
-    if (t.id === 'ask-input') {
-      if (e.key === 'Enter') { e.preventDefault(); runAsk(); }
-      return;
-    }
-    // Q: jump to the quick add (from any section).
+    // Q: jump to the quick add: the one on this screen (Home or Log), else Home's.
     if ((e.key === 'q' || e.key === 'Q') && !e.ctrlKey && !e.metaKey && !e.altKey && !t.closest?.('input, select, textarea, [contenteditable]') && !document.querySelector('#sheet-root .sheet')) {
       e.preventDefault();
-      if (ctx.ui.tab !== 'home') location.hash = '#home';
-      setTimeout(() => document.getElementById('qa-input')?.focus(), ctx.ui.tab === 'home' ? 0 : 120);
+      const here = document.getElementById('qa-input');
+      if (here) { here.focus(); return; }
+      location.hash = '#home';
+      setTimeout(() => document.getElementById('qa-input')?.focus(), 120);
     }
   }, true);
   document.addEventListener('click', (e) => {
@@ -350,8 +352,9 @@ export function init() {
     if (!el) return;
     const a = el.dataset.mb;
     if (a === 'qa-save') saveQuick();
+    else if (a === 'qa-keep') saveQuick(true);
+    else if (a === 'qa-same') { const id = qaTwin?.id; clearQuick(); ctx.toast('Not added: it is already in your log'); if (id) { ctx.ui.flashId = id; ctx.render(); } }
     else if (a === 'qa-ask') askQuick();
-    else if (a === 'ask') runAsk();
     else if (a === 'ask-log') openLog();
     else if (a === 'sal-log') logSalary();
     else if (a === 'src-log') logSource(el.dataset.id);

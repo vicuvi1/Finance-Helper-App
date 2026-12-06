@@ -6254,12 +6254,12 @@ html[data-calm] .theme-atmosphere, html[data-calm] .atmosphere-particle { displa
 .b2-row .n input[type="checkbox"] { margin-right: 6px; }
 .b2-sub .sub-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .b2-note { display: block; color: var(--gold); font-size: 12px; margin-top: 2px; }
-/* Money ideas B: quick add (Q), salary watch, price memory, Ask about your money. */
-.qa-card, .ask-card { margin-bottom: 14px; }
+/* Money ideas B: quick add (Q), salary watch, price memory, answers to questions in the quick add. */
+.qa-card { margin-bottom: 14px; }
 .qa-label { display: block; font-weight: 600; margin: 0 0 6px; }
 .qa-label kbd { font: inherit; font-size: 11px; padding: 1px 6px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); margin-left: 4px; }
-#qa-input, #ask-input { width: 100%; box-sizing: border-box; font-size: 17px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); }
-#qa-input:focus, #ask-input:focus { outline: 2px solid var(--gold); outline-offset: 1px; }
+#qa-input { width: 100%; box-sizing: border-box; font-size: 17px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); }
+#qa-input:focus { outline: 2px solid var(--gold); outline-offset: 1px; }
 .qa-preview { margin-top: 8px; min-height: 22px; font-size: 14px; }
 .qa-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 4px; }
 .qa-amt { font-weight: 700; font-size: 16px; }
@@ -6272,8 +6272,6 @@ html[data-calm] .theme-atmosphere, html[data-calm] .atmosphere-particle { displa
 .sal-card h2 { margin-top: 0; }
 .price-mem { font-size: 13px; color: var(--muted); margin: 2px 0 8px; }
 .pm-high { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--warn); color: var(--warn); margin-left: 4px; }
-.ask-row { display: flex; gap: 8px; align-items: center; }
-.ask-row input { flex: 1; min-width: 0; }
 .ask-answer { margin-top: 12px; }
 .ask-num { font-size: 28px; font-weight: 700; }
 .ask-list { margin-bottom: 8px; }
@@ -7972,3 +7970,36 @@ html[data-vt="right"]::view-transition-old(page) { animation-name: vt-page-out-r
   .ib-btns { margin-left: 0; width: 100%; }
   .ib-btns .btn { flex: 1 1 auto; }
 }
+
+/* Home and Log made simpler (phase 7): "On track?" card, the "More on this month" fold,
+   the compact quick add on the Log, the category guess and the duplicate warning. */
+.plan-line { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 14px 24px; align-items: center; margin-bottom: 14px; }
+.plan-line .k { display: block; color: var(--muted); font-size: 13px; margin-bottom: 2px; }
+.pl-now, .pl-dir { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.pl-head { font-size: 17px; color: var(--text); }
+.pl-head b { font-family: var(--display); font-weight: 600; }
+.pl-ok .pl-now .pl-head b { color: var(--income); }
+.pl-watch .pl-now .pl-head b { color: var(--warn); }
+.pl-dir { padding-left: 24px; border-left: 1px solid var(--line); }
+.pl-links { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+@media (max-width: 900px) {
+  .plan-line { grid-template-columns: 1fr; }
+  .pl-dir { padding-left: 0; border-left: 0; padding-top: 12px; border-top: 1px solid var(--line); }
+  .pl-links { flex-direction: row; justify-content: flex-start; }
+}
+.home-more { margin: 4px 0 14px; }
+.home-more > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; cursor: pointer; list-style: none; padding: 14px 18px; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-card); margin-bottom: 14px; }
+.home-more > summary::-webkit-details-marker { display: none; }
+.home-more > summary::before { content: '\25B8'; color: var(--gold); transition: transform 0.15s; }
+.home-more[open] > summary::before { transform: rotate(90deg); }
+.home-more > summary .hm-t { font-weight: 600; color: var(--text); }
+.home-more > summary:hover { background: var(--surface-2); }
+.card.qa-compact { padding-top: 12px; padding-bottom: 12px; }
+.qa-nolabel .qa-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.qa-compact #qa-input { font-size: 15px; padding: 10px 12px; }
+.qa-compact .qa-preview { min-height: 0; }
+.qa-compact .qa-preview:empty { margin-top: 0; }
+.dupe-warn { border: 1px solid var(--warn); background: var(--warn-soft); border-radius: var(--radius-sm); padding: 10px 12px; margin: 8px 0; font-size: 14px; }
+.dupe-warn p { margin: 0 0 8px; color: var(--text); }
+.dupe-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.cat-guess { margin-top: 8px; }
