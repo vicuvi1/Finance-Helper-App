@@ -4,7 +4,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { defaultState } from '../js/model.js';
 import { dailySpend } from '../js/forecast.js';
-import { pace, futureLine, compareScenarios, clientShare, grow, investPlan, taxPlan } from '../js/future.js';
+import { pace, futureLine, compareScenarios, clientShare, grow, investPlan, taxPlan, extendLine, longCompare, milestones, roundStep, layerPoints, cleanGoal, goalProgress, readyPlans } from '../js/future.js';
+import { grownTo } from '../js/freedom.js';
+import { addMonths } from '../js/dates.js';
 
 const TODAY = '2026-11-15';
 let n = 0;
@@ -108,4 +110,94 @@ test('tax plan: nothing without a profile, a monthly amount with one', () => {
     assert.ok(t.soFar > 0);
     assert.equal(t.perMonth, Math.round(Math.round((t.soFar / 11) * 12) / 12));
   }
+});
+
+// ---- Longer spans, milestones, layers, a goal, ready-made plans ----
+
+const line = (values, start = '2026-12') => ({ points: values.map((v, i) => ({ key: addMonths(start, i), value: v, low: v, high: v })) });
+
+test('extendLine: 12 months as they are, then the pace a month; growth on invested money', () => {
+  const l = line(Array.from({ length: 13 }, (_, i) => 100000000 + i * 1000000)); // 1M + 10k a month
+  const flat = extendLine(l, { years: 1 });
+  assert.equal(flat.points.length, 13);
+  assert.equal(flat.end, 112000000);
+  const e = extendLine(l, { years: 3, perMonth: 2000000 });
+  assert.equal(e.points.length, 37);
+  assert.equal(e.points[12].value, 112000000);
+  assert.equal(e.points[36].value, 112000000 + 24 * 2000000);
+  assert.equal(e.points[36].key, '2029-12');
+  // the range widens the further it looks
+  const w = (p) => p.high - p.low;
+  assert.ok(w(e.points[36]) > w(e.points[24]) && w(e.points[24]) > 0);
+  // invested money grows at the example rate, from month 1 (as Your long view)
+  const g = extendLine(l, { years: 10, perMonth: 0, invested: 10000000, ratePct: 6 });
+  assert.equal(g.points[120].growth, grownTo(10000000, 0, 6, 120) - 10000000);
+  assert.equal(g.points[120].value, 112000000 + g.points[120].growth);
+});
+
+test('longCompare: 1 year is the forecast, longer spans carry on at your pace (+ a plan)', () => {
+  const s = state();
+  const one = longCompare(s, TODAY, [{ income: 100000 }], { years: 1 });
+  const base = futureLine(s, TODAY);
+  assert.equal(one.base.end, base.end);
+  assert.equal(one.base.points.length, 13);
+  assert.equal(one.far.points.length, 121);
+  const three = longCompare(s, TODAY, [{ income: 100000 }], { years: 3 });
+  assert.equal(three.base.points.length, 37);
+  assert.equal(three.base.end, base.end + 24 * 500000); // kept 5 000 a month, nothing invested
+  assert.equal(three.scenarios[0].vsBase, 12 * 100000 + 24 * 100000);
+  assert.equal(longCompare(s, TODAY, [], { years: 7 }).years, 1); // unknown span: 1 year
+});
+
+test('milestones: the next round numbers and when the line gets there', () => {
+  assert.equal(roundStep(101000000), 50000000); // 1,01M: steps of 500k
+  assert.equal(roundStep(30000000), 10000000); // 300k: steps of 100k
+  assert.equal(roundStep(0), 1000000); // at least 10 000
+  const l = line(Array.from({ length: 25 }, (_, i) => 101000000 + i * 4000000));
+  const m = milestones(l.points);
+  assert.deepEqual(m.map((x) => x.amount), [150000000, 200000000, 250000000]);
+  assert.equal(m[0].key, addMonths('2026-12', 13)); // 1,01M + 13 × 40k ≥ 1,5M
+  assert.equal(m[0].i, 13);
+  assert.equal(m[1].key, null);
+  assert.equal(milestones(l.points, { count: 1, step: 10000000 })[0].amount, 110000000);
+  // a longer span climbs further: bigger steps (a third of the climb, rounded down)
+  assert.deepEqual(milestones([{ key: '2026-12', value: 9000000 }], { upTo: 264000000 }).map((x) => x.amount), [50000000, 100000000, 150000000]);
+});
+
+test('layerPoints: business, safety and goals held, invest grows, spending takes the rest', () => {
+  const pts = [{ key: '2026-12', value: 1000, growth: 0 }, { key: '2027-01', value: 1200, growth: 10 }];
+  const rows = layerPoints(pts, { spending: 400, safety: 300, goals: 100, invest: 150, business: 50 });
+  assert.deepEqual(rows[0], { key: '2026-12', safety: 300, goals: 100, invest: 150, business: 50, spending: 400 });
+  assert.equal(rows[1].invest, 160);
+  assert.equal(rows[1].spending, 1200 - 300 - 100 - 160 - 50);
+});
+
+test('goal on the line: ahead, behind, on track, never, done', () => {
+  const l = line(Array.from({ length: 61 }, (_, i) => 100000000 + i * 2000000)).points; // +20k a month from 1M
+  assert.equal(cleanGoal({ amount: 0, date: '2030-01' }), null);
+  assert.equal(cleanGoal({ amount: 5, date: 'soon' }), null);
+  assert.deepEqual(cleanGoal({ amount: 200000000, date: '2030-06-01', updatedAt: 5 }), { amount: 200000000, date: '2030-06', updatedAt: 5 });
+  const reach = addMonths('2026-12', 50); // 2M after 50 months
+  assert.deepEqual(goalProgress(l, { amount: 200000000, date: addMonths(reach, 4) }), { status: 'ahead', months: 4, reach, at: l[54].value, perMonth: 0 });
+  const b = goalProgress(l, { amount: 200000000, date: addMonths(reach, -2) });
+  assert.equal(b.status, 'behind');
+  assert.equal(b.months, 2);
+  assert.equal(b.perMonth, Math.ceil((200000000 - l[48].value) / 48 / 10000) * 10000);
+  assert.equal(goalProgress(l, { amount: 200000000, date: reach }).status, 'on');
+  assert.equal(goalProgress(l, { amount: 900000000, date: '2030-01' }).status, 'never');
+  assert.equal(goalProgress(l, { amount: 50000000, date: '2030-01' }).status, 'done');
+});
+
+test('ready-made plans: a car in euros with rates, a raise and spending less from your pace', () => {
+  const s = state();
+  const plain = readyPlans(s, TODAY);
+  assert.deepEqual(plain.map((p) => p.id), ['car', 'flat', 'raise', 'less', 'trip']);
+  assert.equal(plain[0].scenario.oneOff[0].amount, 15000000); // no rates: 150 000
+  const withRates = readyPlans(s, TODAY, { usd: { MDL: 17.5, EUR: 0.9 } });
+  assert.equal(withRates[0].label, 'Buy a car (15 000 €)');
+  assert.equal(withRates[0].scenario.oneOff[0].amount, Math.round(((1500000 / 0.9) * 17.5) / 100000) * 100000);
+  assert.equal(plain.find((p) => p.id === 'raise').scenario.income, 400000); // 20% of 20 000
+  assert.equal(plain.find((p) => p.id === 'less').scenario.spend, -150000); // 10% of 15 000
+  const c = compareScenarios(s, TODAY, [plain.find((p) => p.id === 'trip').scenario]);
+  assert.equal(c.scenarios[0].vsBase, -3000000);
 });
