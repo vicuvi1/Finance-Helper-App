@@ -352,7 +352,7 @@ function tick() {
     ctx.persist();
     send(`${recapText(state, prevKey)}\n\n<i>Open Finance Helper for the full story.</i>`, keyboard());
   }
-  // The week ahead on Mondays, and "money gets tight" once per low day (js/planbrief.js), from 09:00.
+  // The week ahead on Mondays, and "money gets tight" once per day it gets tight (js/planbrief.js), from 09:00.
   if (p.weekBrief !== false && weekday(today) === 1 && hm >= '09:00' && m.tgWeekBrief !== today && state.tx.length) {
     m.tgWeekBrief = today;
     ctx.persist();

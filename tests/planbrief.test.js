@@ -89,14 +89,14 @@ test('tight alert: when, how much from which savings account, and the same id th
   assert.equal(a.date, '2026-12-10');
   assert.equal(a.lowDate, '2026-12-14');
   assert.equal(a.low, -20000);
-  assert.equal(a.id, 'tight:2026-12-14');
+  assert.equal(a.id, 'tight:2026-12-10', 'the day it gets tight');
   assert.equal(a.amount, 70000, 'back up to 5 days of spending (500) from −200, rounded up to 100 lei');
   assert.equal(a.from, 'safe');
   assert.equal(a.moveOn, '2026-12-08');
   assert.equal(a.title, 'Money gets tight on the 10th');
   assert.equal(a.body, 'Move 700 MDL from Safe on the 8th. Lowest point: −200 MDL on the 14th.');
   assert.match(a.text, /^⚠️ Money gets tight on the 10th\. Move 700 MDL/);
-  // The next day (one more day of spending logged), the low day is the same: same id, sent once.
+  // The next day (one more day of spending logged), it still gets tight on the 10th: same id, sent once.
   s.tx.push(tx('2026-12-08', 'expense', 10000));
   assert.equal(tightAlert(s, '2026-12-08').id, a.id);
 });

@@ -6,7 +6,9 @@
 //   weekText(state, today, { html })             "This week: 2 bills (Rent 4 500 Fri), Salary Fri, on track."
 //   tightAlert(state, today)                     null, or { id, title, body, text, date, low, amount, from }
 //                                                when spending money gets tight within 14 days;
-//                                                the id stays the same for the same low day (sent once)
+//                                                the id is the day it gets tight, so the same warning is
+//                                                sent once (the lowest day can move with each day of
+//                                                spending when no income comes inside the 14 days)
 //   timelineAt(state, today, date)               { date, spending, total, low, high, events, lowest } (bani)
 //
 // "Tight" = below zero, or below about 5 days of everyday spending.
@@ -122,7 +124,7 @@ export function tightAlert(state, today) {
   const body = from
     ? `Move ${f(amount)} from ${from.acc.name} ${by}. Lowest point: ${f(low.value)} on ${nth(low.date)}.`
     : `You'd need about ${f(amount)} more ${by === 'today' ? 'today' : `by ${nth(moveOn)}`}. Lowest point: ${f(low.value)} on ${nth(low.date)}.`;
-  return { id: `tight:${low.date}`, title, body, text: `⚠️ ${title}. ${body}`, date: cross, low: low.value, lowDate: low.date, amount, moveOn, from: from?.acc.id || null };
+  return { id: `tight:${cross}`, title, body, text: `⚠️ ${title}. ${body}`, date: cross, low: low.value, lowDate: low.date, amount, moveOn, from: from?.acc.id || null };
 }
 
 /** The forecast on one day (for the coach): spending money, all money, the likely range, what happens that day. */

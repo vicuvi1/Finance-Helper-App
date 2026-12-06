@@ -1,6 +1,6 @@
 // The desktop bot (js/screens/telegram.js) speaks "plan": /plan and /week answer from
 // js/planbrief.js, the week ahead comes on Monday morning and "money gets tight" once
-// per low day. A fake desktop bridge stands in for Electron. Made-up data only.
+// per day it gets tight. A fake desktop bridge stands in for Electron. Made-up data only.
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { ctx } from '../js/ctx.js';
@@ -53,7 +53,7 @@ test('/plan and /week answer; Monday 09:00 sends the week and the tight alert on
   const tight = sent.find((x) => /Money gets tight on the 10th/.test(x));
   assert.ok(tight, sent.join('\n---\n'));
   assert.match(tight, /Move 700.MDL from Safe on the 8th/);
-  assert.equal(ctx.state.meta.tgTightSent, 'tight:2026-12-14');
+  assert.equal(ctx.state.meta.tgTightSent, 'tight:2026-12-10');
 
   sent.length = 0;
   mock.timers.tick(60000); // a minute later: nothing again
