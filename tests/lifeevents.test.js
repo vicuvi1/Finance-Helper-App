@@ -220,3 +220,25 @@ test('parseAfford: the command and plain words in English, Romanian and Russian'
   assert.equal(p('lunch 120'), null);
   assert.equal(p('march rent 2000'), null);
 });
+
+test('the bot reply: the question, the answer, the lowest point and the best month', async () => {
+  const T = await import('../js/telegram.js');
+  const s = state();
+  const ask = T.parseAfford('/afford 40000 january', TODAY);
+  const text = T.affordReply(s, TODAY, ask).replace(/<[^>]+>/g, '').replace(/[^\S\n]/g, ' ');
+  assert.match(text, /^🛍️ 40 000 MDL in January 2027\?/);
+  assert.match(text, /🔴 Not in January 2027: your money would go under zero in January 2027\./);
+  assert.match(text, /Lowest point: 25 000 MDL → −10 000 MDL \(Jan 2027\)/);
+  assert.match(text, /Best month to buy: August 2027/);
+  assert.match(T.affordReply(s, TODAY, T.parseAfford('/afford', TODAY)), /Write it like/);
+  assert.match(T.affordReply(s, TODAY, T.parseAfford('can I afford 5000 in march', TODAY)).replace(/[^\S\n]/g, ' '), /^🛍️ <b>5 000 MDL in March 2027\?<\/b>\n✅ Yes/);
+});
+
+test('affordCheck: going under zero at your pace alone is said as such (no life events to blame)', () => {
+  const s = state();
+  for (const m of ['2026-09', '2026-10', '2026-11']) s.tx.push(tx(`${m}-20`, 'expense', 1500000)); // now −10 000 a month
+  const r = L.affordCheck(s, TODAY, { amount: 100000, month: '2027-06', events: [] });
+  assert.equal(r.withEvents, false);
+  assert.ok(r.alreadyBelow);
+  assert.match(r.text, /^At your pace your money goes under zero in .* even without this, so not for now\.$/);
+});

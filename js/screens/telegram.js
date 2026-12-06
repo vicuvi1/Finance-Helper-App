@@ -240,6 +240,7 @@ async function handle(updates) {
           else send('Write it like <code>/limit 8000</code>.');
         } else if (!late) send(T.limitText(state, todayISO()), keyboard());
       }
+      else if (T.parseAfford(text, todayISO())) { if (!late) send(T.affordReply(state, todayISO(), T.parseAfford(text, todayISO())), keyboard()); }
       else if (cmd === '/goals' || text === '🎯 Goals') { if (!late) send(T.goalsText(state, todayISO()), keyboard()); }
       else if (cmd === '/rates' || text === '💵 Rates') { if (!late) send(T.ratesText(state), keyboard()); }
       else if (cmd === '/today' || text === '📊 Today') { if (!late) send(T.todayText(state, todayISO()), keyboard()); }
