@@ -21,6 +21,7 @@ import { isEncrypted } from '../store.js';
 import { cloudEngine } from '../standalone.js';
 import { lineChart } from '../charts.js';
 import * as P from '../coachplus.js';
+import { withAdviceReply } from '../coachbrain.js';
 import { expectCoach } from '../changestore.js';
 
 const KEEP = 'fh-ai-chat';
@@ -410,6 +411,7 @@ async function ask(text, label = '', opt = {}) {
     const { auto, ask: waiting } = P.splitTrusted(r.proposals, prefs().trust || {});
     let autoId = '';
     if (auto.length && acceptTracked(auto).length) { autoId = changes().at(-1)?.id || ''; ctx.commit(); tellModel(`(Done by itself, the owner trusts these kinds of fix: ${auto.map((x) => x.title).join('; ')}.)`); }
+    r.replies = withAdviceReply(r.text, r.replies); // no recommendation in the answer: a "What should I do now?" button
     C.messages.push({ who: 'coach', text: r.text || (r.cards?.length ? 'Here it is in a card.' : 'The coach didn\'t write an answer this time. Ask again, or try a bigger model.'), used, cards: r.cards, replies: r.replies, unchecked: r.unchecked, confidence: r.confidence || null, auto: auto.length ? { titles: auto.map((x) => x.title), id: autoId } : null, steps: C.live.steps, fresh: true, at, mood: moodNow(r) });
     for (const x of waiting) x.turn = turn;
     AI.recordSpend(ctx.state.meta, today().slice(0, 7), r.model, r.cost);

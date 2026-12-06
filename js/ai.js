@@ -21,6 +21,7 @@ import { affordCard, whatIfMonth, paydayPlan, splitConfidence } from './coachplu
 import { planText, timelineAt } from './planbrief.js';
 import { addPlan } from './planned.js';
 import { affordCheck as affordAhead, lifeEvents } from './lifeevents.js';
+import { withBrief, withPlaybook, retryNote } from './coachbrain.js';
 
 // The models you can pick, with what each is good at for money work and its price per
 // million tokens in US dollars (input / output / cache read / cache write). Claude prices
@@ -263,6 +264,7 @@ export const coachPlans = (state) => (Array.isArray(state?.settings?.coachPlans)
 export function dataContext(state, today) {
   let base = '';
   try { base = buildPrompt(state, today, { records: 'none' }).text; } catch { base = ''; }
+  base = withBrief(base, state, today); // the financial brief and known gaps (js/coachbrain.js)
   const mem = memoryContext(state, today);
   return mem ? `${base}\n\n${mem}` : base;
 }
@@ -925,7 +927,7 @@ export async function runTurn({ state, today, provider, model, effort, history =
   let cost = 0;
   let served = model;
   let exact = provider === 'openrouter'; // every step's cost came from OpenRouter itself
-  const h = [...history, userMessage(provider, text, image)];
+  const h = [...history, userMessage(provider, withPlaybook(text), image)]; // with the checklist for this kind of question
   const system = systemPrompt(state, today);
   const context = dataContext(state, today);
   const proposals = [];
@@ -936,6 +938,7 @@ export async function runTurn({ state, today, provider, model, effort, history =
   const sources = [context];
   let stop = 'end';
   let nudged = false;
+  let retried = false;
   for (let step = 0; step < maxSteps; step++) {
     // A streaming `send` reports the words as they come (onText); the full answer comes back as usual.
     const onText = (t) => { if (t) tell({ type: 'text', text: [...said, t].join('\n\n') }); };
@@ -957,6 +960,8 @@ export async function runTurn({ state, today, provider, model, effort, history =
       addWords(provider, h, NUDGE);
       continue;
     }
+    // "I can't see…" about something the app gives it: once more, with a reminder of what it has (js/coachbrain.js).
+    if (r.stop === 'end' && !retried && step < maxSteps - 1) { const fix = retryNote(r.text, TOOLS); if (fix) { retried = true; said.pop(); addWords(provider, h, fix); continue; } }
     if (r.stop !== 'tool') break;
     const results = r.calls.map((c) => {
       const def = TOOL[c.name];
