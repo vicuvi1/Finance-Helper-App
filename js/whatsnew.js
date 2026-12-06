@@ -6,6 +6,9 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.170.0', items: [
+    'Plan forecast counts your usual income: with no regular income set up, it adds your last 3 months\' average on the day it usually arrives, so it no longer warns "money runs short" when you\'re fine. "Add regular income" under the chart makes the dates exact.',
+  ] },
   { v: '1.169.1', items: [
     'AI coach on a wide window: the chat now uses the room (up to about 1 100 px) instead of a narrow strip with empty space on both sides.',
     'The thinking line speaks plainly: "Finishing the answer" instead of "Writing reply buttons", and behind-the-scenes steps no longer count as steps.',
