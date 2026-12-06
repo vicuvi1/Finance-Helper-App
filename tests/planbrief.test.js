@@ -44,7 +44,7 @@ test('/plan: fine, the next income, the biggest bills and where spending money e
   assert.ok(lines.length <= 5, text);
   assert.match(lines[0], /Next 30 days/);
   assert.match(lines[1], /You're fine until 6 Jan/);
-  assert.match(lines[2], /Next income: Salary \+12 000 MDL Fri/);
+  assert.match(lines[2], /Next income: Salary \+12 000 MDL on Fri/);
   // The 3 biggest by amount, in date order; Phone (the smallest) is left out.
   assert.match(lines[3], /Biggest bills: Gym 500 18 Dec, Rent 4 500 20 Dec, Internet 300 22 Dec\./);
   const t = timeline(s, TODAY, { days: 30 });

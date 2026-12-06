@@ -38,6 +38,8 @@ export function when(date, today) {
   if (d < 7) return DOW_SHORT[dowIndex(date)];
   return shortDay(date);
 }
+/** "on Fri", "on 3 Jan", but "today" / "tomorrow". */
+export const onDay = (date, today) => { const w = when(date, today); return w === 'today' || w === 'tomorrow' ? w : `on ${w}`; };
 /** "the 3rd". */
 export const nth = (date) => {
   const d = Number(String(date).slice(8, 10));
@@ -57,11 +59,11 @@ export function planText(state, today, { days = 30, html = false } = {}) {
   const end = addDays(today, t.points.length - 1);
   const lines = [`${html ? '<b>' : ''}🗓 Next ${days} days${html ? '</b>' : ''}`];
   const cushion = cushionOf(t);
-  if (t.belowZero) lines.push(`⚠️ Money runs out around ${when(t.belowZero, today)} (lowest ${f(t.low.value)} ${when(t.low.date, today)}).`);
+  if (t.belowZero) lines.push(`⚠️ Money runs out around ${when(t.belowZero, today)} (lowest ${f(t.low.value)} ${onDay(t.low.date, today)}).`);
   else if (t.low.date > today && t.low.value < cushion) lines.push(`⚠️ Money gets tight around ${when(t.low.date, today)} (lowest ${f(t.low.value)}).`);
-  else lines.push(`✅ You're fine until ${shortDay(end)} (lowest ${f(t.low.value)}${t.low.date > today ? ` ${when(t.low.date, today)}` : ''}).`);
+  else lines.push(`✅ You're fine until ${shortDay(end)} (lowest ${f(t.low.value)}${t.low.date > today ? ` ${onDay(t.low.date, today)}` : ''}).`);
   const inc = incomes(t.events)[0];
-  lines.push(inc ? `💰 Next income: ${e(inc.label)} +${f(inc.amount)} ${when(inc.date, today)}.` : `💰 No income expected in the next ${days} days.`);
+  lines.push(inc ? `💰 Next income: ${e(inc.label)} +${f(inc.amount)} ${onDay(inc.date, today)}.` : `💰 No income expected in the next ${days} days.`);
   const big = bills(t.events).slice().sort((a, b) => a.amount - b.amount).slice(0, 3).sort((a, b) => a.date.localeCompare(b.date));
   if (big.length) lines.push(`🧾 Biggest bills: ${big.map((b) => `${e(b.label)} ${f(-b.amount, '')} ${when(b.date, today)}`).join(', ')}.`);
   lines.push(`💳 In ${days} days: about ${f(t.end)} on cards and cash.`);
