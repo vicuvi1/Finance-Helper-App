@@ -25,7 +25,8 @@ export function open(opts = {}) {
   if (location.hash === '#tocheck') { if (document.querySelector('.sheet')) ctx.closeSheet(); ctx.render(); } else location.hash = '#tocheck';
 }
 
-const amountHTML = (x) => `<b class="ib-amt money ${x.amount > 0 && x.kind !== 'balance' ? 'income' : ''}">${esc(x.kind === 'balance' ? formatMoney(x.amount, x.currency) : formatMoney(x.amount, x.currency, { sign: x.amount > 0 }))}</b>`;
+const plainAmount = (x) => x.kind === 'balance' || x.transfer;
+const amountHTML = (x) => `<b class="ib-amt money ${x.amount > 0 && !plainAmount(x) ? 'income' : ''}">${esc(plainAmount(x) ? formatMoney(x.amount, x.currency) : formatMoney(x.amount, x.currency, { sign: x.amount > 0 }))}</b>`;
 
 function catSelect(st, type, value, attr) {
   const cats = st.settings.categories.filter((c) => !c.archived && (c.type || 'expense') === (type === 'income' ? 'income' : 'expense'));
@@ -60,6 +61,11 @@ function rowHTML(st, x) {
       <div class="muted small">${esc(x.detail)}</div>
       <div class="tc-edit"><span class="ib-btns">${btns(x)}</span></div></div>`;
   }
+  if (x.group === 'links') {
+    return `<div class="tc-row ib-row" data-testid="ib-row" data-id="${esc(x.id)}">${top}
+      <div class="muted small">${esc(dayLabel(x.date))} · ${esc(x.detail)}</div>
+      <div class="tc-edit"><span class="ib-btns">${btns(x)}</span></div></div>`;
+  }
   return `<div class="tc-row ib-row" data-testid="ib-row" data-id="${esc(x.id)}">${top}
     <div class="muted small">What the app has now. Same in your bank app or wallet? · ${esc(x.detail)}</div>
     <div class="tc-edit"><span class="ib-btns">${btns(x)}</span></div></div>`;
@@ -92,6 +98,7 @@ export function view() {
       records: 'They already count everywhere. Right category and card? What you pick is what the next payment at the same shop gets.',
       statement: 'On the statement, not in the app. Add it, or say which record it already is.',
       duplicates: 'Same amount, a day apart, a similar note. Keep both if they really happened twice.',
+      links: 'A payment that may be a monthly bill (linked, it counts once), money moved between your accounts logged as two records, a monthly payment that got dearer.',
       balances: 'Open your bank app and compare. If it differs, the next window explains it or fixes it with one adjustment.',
     }[k];
     return `<section class="card ib-group" id="ib-${k}" data-testid="ib-${k}">

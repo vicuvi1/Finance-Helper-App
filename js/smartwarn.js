@@ -57,9 +57,29 @@ export function priceRises(state, today) {
     if (paid.length < 2) continue;
     const [a, b] = paid.slice(-2);
     if (b.date < addDays(today, -45) || !(b.amount > a.amount * 1.05)) continue;
-    out.push({ rule: r, from: a.amount, to: b.amount, currency: r.currency, date: b.date, name: r.note || 'A repeating payment' });
+    if (r.riseOk && r.riseOk >= b.date) continue; // you said keep it as it is, for this payment
+    // `stale`: the rule still says the old amount (To check offers to update it).
+    out.push({ rule: r, from: a.amount, to: b.amount, currency: r.currency, date: b.date, name: r.note || 'A repeating payment', stale: r.amount < b.amount });
   }
   return out;
+}
+
+/** "Update the monthly payment to the new amount": the rule's amount becomes `amount` (a normal edit). */
+export function updateRuleAmount(state, ruleId, amount, now = Date.now()) {
+  const r = (state.recurring || []).find((x) => x.id === ruleId);
+  if (!r || !Number.isInteger(amount) || amount <= 0) return null;
+  r.amount = amount;
+  r.updatedAt = now;
+  return r;
+}
+
+/** "Keep it as it is": this rise is not shown again (a later one is). */
+export function keepRuleAmount(state, ruleId, date, now = Date.now()) {
+  const r = (state.recurring || []).find((x) => x.id === ruleId);
+  if (!r) return null;
+  r.riseOk = date;
+  r.updatedAt = now;
+  return r;
 }
 
 /** Pairs that look like the same thing logged twice (last 14 days). */
@@ -125,7 +145,7 @@ export function smartSteps(state, today) {
   const pace = categoryPace(state, today)[0];
   if (pace) steps.push({ id: `catpace:${pace.cat}:${monthKey(today)}`, level: 'warn', icon: '📈', title: `${pace.name}: ${pace.pct}% more than usual`, text: `${fmt(pace.now)} so far; by this day of a usual month it's about ${fmt(pace.byToday)}. ${pace.daysLeft} day${pace.daysLeft === 1 ? '' : 's'} left.`, btn: 'See it', go: 'reports' });
   for (const p of priceRises(state, today).slice(0, 1)) {
-    steps.push({ id: `rise:${p.rule.id}:${p.date}`, level: 'warn', icon: '💸', title: `${p.name} went up`, text: `From ${formatMoney(p.from, p.currency)} to ${formatMoney(p.to, p.currency)}. Still worth it? You can change or pause it in Plan → Subscriptions.`, btn: 'Check', go: 'plan' });
+    steps.push({ id: `rise:${p.rule.id}:${p.date}`, level: 'warn', icon: '💸', title: `${p.name} went up`, text: `From ${formatMoney(p.from, p.currency)} to ${formatMoney(p.to, p.currency)}. Still worth it? ${p.stale ? 'Update the monthly payment in To check, or pause it in Plan → Subscriptions.' : 'You can change or pause it in Plan → Subscriptions.'}`, ...(p.stale ? { btn: 'Update it', go: 'tocheck' } : { btn: 'Check', go: 'plan' }) });
   }
   for (const s of staleSubscriptions(state, today).slice(0, 1)) {
     steps.push({ id: `stale:${s.rule.id}:${monthKey(today)}`, level: 'do', icon: '🧾', title: `${s.name}: ${s.missed} payments not logged`, text: 'Did you cancel it? Pause or delete it in Plan → Subscriptions, or log the payments.', btn: 'Check', go: 'plan' });

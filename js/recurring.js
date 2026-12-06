@@ -91,16 +91,34 @@ export function occurrences(rule, from, to, max = 1000) {
 export const nextDate = (rule, after) => occurrences(rule, addDays(after, 1), '9999-12-31', 1)[0] || null;
 
 const active = (state) => (state.recurring || []).filter((r) => !r.paused);
+
+/**
+ * The rule dates already paid, as record ids (`rec-<rule>-<date>`): a record the rule made,
+ * or any record linked to a date of the rule (`tx.recurring` + `tx.recurDate`: rent typed by
+ * hand, from the phone, the bot or a statement, linked by js/billmatch.js).
+ */
+export function paidIds(state) {
+  const have = new Set();
+  for (const t of state.tx || []) {
+    if (!t) continue;
+    have.add(t.id);
+    if (t.recurring && t.recurDate) have.add(`rec-${t.recurring}-${t.recurDate}`);
+  }
+  return have;
+}
+/** Is this date of the rule already paid (see paidIds)? `have` = paidIds(state), for loops. */
+export const isPaid = (state, rule, date, have = paidIds(state)) => have.has(recId(rule, date));
 const sortItems = (a, b) => a.date.localeCompare(b.date) || (a.rule.note || '').localeCompare(b.rule.note || '');
 
 // Dates up to today that were neither logged nor skipped.
 export function dueItems(state, today) {
   const out = [];
-  const have = new Set((state.tx || []).map((t) => t.id));
+  const have = paidIds(state);
   for (const rule of active(state)) {
     const from = rule.lastDone ? addDays(rule.lastDone, 1) : rule.start;
     for (const date of occurrences(rule, from, today, 60)) {
-      // Another device may have logged it already (its lastDone not here yet): never offer it again.
+      // Another device may have logged it already (its lastDone not here yet), or a record
+      // logged another way is linked to it: never offer it again.
       if (have.has(recId(rule, date))) continue;
       out.push({ rule, date });
     }
@@ -108,13 +126,14 @@ export function dueItems(state, today) {
   return out.sort(sortItems);
 }
 
-// What comes in the next `days` days (after today).
+// What comes in the next `days` days (after today), less what was paid ahead (paidIds).
 export function upcomingItems(state, today, days = 30) {
   const out = [];
   const to = addDays(today, days);
+  const have = paidIds(state);
   for (const rule of active(state)) {
     const from = addDays(rule.lastDone && rule.lastDone > today ? rule.lastDone : today, 1);
-    for (const date of occurrences(rule, from, to, 60)) out.push({ rule, date });
+    for (const date of occurrences(rule, from, to, 60)) if (!have.has(recId(rule, date))) out.push({ rule, date });
   }
   return out.sort(sortItems);
 }

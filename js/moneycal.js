@@ -10,7 +10,7 @@
 import { B, knownRates } from './model.js';
 import { spendingIds } from './forecast.js';
 import { safeToSpend, isEveryday } from './safespend.js';
-import { dueItems, upcomingItems, occurrences } from './recurring.js';
+import { dueItems, upcomingItems, occurrences, paidIds, recId } from './recurring.js';
 import { countsAsSpending } from './catshare.js';
 import { convert } from './fx.js';
 import { addDays, addMonths, daysBetween, daysInMonth, monthKey } from './dates.js';
@@ -113,10 +113,11 @@ export function monthCalendar(state, today, key) {
     if (countsAsSpending(t)) day.spent += B(t);
     if (isEveryday(state, t) && B(t) >= BIG_BUY) day.big.push(t);
   }
+  const paid = paidIds(state); // logged another way and linked to the rule counts as paid too
   for (const rule of (state.recurring || []).filter((r) => !r.paused)) {
     if (rule.type !== 'income' && rule.type !== 'expense') continue;
     for (const date of occurrences(rule, first, last, 100)) {
-      const done = !!rule.lastDone && date <= rule.lastDone;
+      const done = (!!rule.lastDone && date <= rule.lastDone) || paid.has(recId(rule, date));
       const item = { rule, date, label: rule.note || (rule.type === 'income' ? 'Income' : 'Bill'), amount: toBase(rule.amount, rule.currency), done, status: done ? 'paid' : date < today ? 'late' : 'due' };
       byDate.get(date)[rule.type === 'income' ? 'income' : 'bills'].push(item);
     }

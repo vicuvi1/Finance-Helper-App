@@ -162,7 +162,7 @@ test('groups in order, counts, minutes, the weekly key and a locked state', () =
   s.tx.push(tx({ id: 'ph-1', review: true, date: '2026-11-01' }));
   const items = inboxItems(s, TODAY);
   assert.deepEqual(items.map((x) => x.group), ['records', 'balances']);
-  assert.deepEqual(inboxCounts(items), { records: 1, statement: 0, duplicates: 0, balances: 1, total: 2 });
+  assert.deepEqual(inboxCounts(items), { records: 1, statement: 0, duplicates: 0, links: 0, balances: 1, total: 2 });
   assert.equal(minutesFor(items), 1);
   assert.equal(weekOf('2026-12-06'), '2026-11-30'); // a Sunday belongs to the week from Monday
   assert.equal(weekOf('2026-12-07'), '2026-12-07');

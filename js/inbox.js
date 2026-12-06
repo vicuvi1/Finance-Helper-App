@@ -1,6 +1,6 @@
 // "To check" (#tocheck): one inbox for everything waiting for your eye, so the records stay true
 // with a minute a day. Pure and tested (tests/inbox.test.js); js/screens/tocheck.js draws it.
-// Four groups, newest first inside each:
+// Five groups, newest first inside each:
 //   records     arrived by themselves (phone `ph-…`, quick tile `qa-…`, bot `tg-…`) and not looked
 //               at yet: `review: true` (js/tocheck.js), or a guessed category (`catBy: 'auto'`,
 //               last 30 days). "Looks right" (category/card as picked), edit, delete.
@@ -8,6 +8,8 @@
 //               `meta.stmtRows`) that no record covers yet: "Add", "Already logged as …", "Skip".
 //               A row is done once a record carries its key (`tx.stmt`), so Undo brings it back.
 //   duplicates  likely duplicates of the last 60 days (js/dupes.js): "Keep both" / "Merge".
+//   links       a bill that may be a monthly rule's date, two records that are one move between
+//               your accounts, a monthly payment that got dearer (js/linkcheck.js).
 //   balances    accounts whose balance wasn't compared with the bank for 7+ days (reconcile
 //               points and the reality check's `settings.checkupLast`): "Matches" or "Check".
 // Every action is a normal edit (the app's commit gives Undo, Change history and sync), except
@@ -18,13 +20,14 @@ import { addDays, daysBetween, dowIndex } from './dates.js';
 import { lastRecon } from './reconcile.js';
 import { findDuplicates, markNotDuplicate, removeDuplicates } from './dupes.js';
 import { applyCheckup } from './checkup.js';
+import { linkItems, applyLinkAction } from './linkcheck.js';
 
 export const BALANCE_DAYS = 7;
 export const GUESS_DAYS = 30;
 export const DUPE_DAYS = 60;
 export const MAX_ROWS = 400;
-export const GROUPS = ['records', 'statement', 'duplicates', 'balances'];
-export const GROUP_LABEL = { records: 'Came in by themselves', statement: 'From your statement, not in the app yet', duplicates: 'Maybe logged twice', balances: 'Balances to compare with the bank' };
+export const GROUPS = ['records', 'statement', 'duplicates', 'links', 'balances'];
+export const GROUP_LABEL = { records: 'Came in by themselves', statement: 'From your statement, not in the app yet', duplicates: 'Maybe logged twice', links: 'Link and tidy', balances: 'Balances to compare with the bank' };
 
 const AUTO_ID = /^(ph|qa|tg)-/;
 
@@ -185,6 +188,9 @@ export function inboxItems(state, today, { statementRows } = {}) {
       actions: [A('keep', 'Keep both'), A('merge', g.records.length > 2 ? `Keep one, remove ${g.records.length - 1}` : 'Merge into one', { primary: true })] });
   }
 
+  // Link and tidy (js/linkcheck.js): a bill that may be a rule's date, two records that are one move, a price rise.
+  out.push(...linkItems(state, today));
+
   const bal = accountBalances(state, today);
   for (const d of balancesDue(state, today)) {
     const a = d.account;
@@ -199,9 +205,9 @@ export function inboxItems(state, today, { statementRows } = {}) {
     || (p.x.group === 'balances' ? p.i - q.i : (q.x.date || '').localeCompare(p.x.date || '') || p.i - q.i)).map((o) => o.x);
 }
 
-/** How many wait in each group: { records, statement, duplicates, balances, total }. */
+/** How many wait in each group: { records, statement, duplicates, links, balances, total }. */
 export function inboxCounts(items) {
-  const c = { records: 0, statement: 0, duplicates: 0, balances: 0, total: items.length };
+  const c = { records: 0, statement: 0, duplicates: 0, links: 0, balances: 0, total: items.length };
   for (const x of items) c[x.group]++;
   return c;
 }
@@ -262,6 +268,7 @@ export function applyAction(state, item, action, { today, now = Date.now(), patc
     if (action === 'merge') { const r = removeDuplicates(state, [{ keep: item.keep, ids: item.ids }], now); return { ok: r.length > 0, removed: r, text: r.length === 1 ? 'One copy removed' : `${r.length} copies removed` }; }
     return no;
   }
+  if (item.kind === 'bill' || item.kind === 'move' || item.kind === 'rise') return applyLinkAction(state, item, action, { now, id });
   if (item.kind === 'balance') {
     if (action === 'matches') { applyCheckup(state, item.accountId, null, today, { now }); return { ok: true, text: `${item.title} matches the bank ✓` }; }
     return no;

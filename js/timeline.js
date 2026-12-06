@@ -27,7 +27,7 @@
 // low/high there are for all your money. Money in bani, main currency.
 
 import { accountBalances, totalBalance, knownRates, B } from './model.js';
-import { dueItems, occurrences } from './recurring.js';
+import { dueItems, occurrences, paidIds, recId } from './recurring.js';
 import { invoiceStatus, invoiceTotal } from './invoices.js';
 import { plannedList, planStatus } from './planned.js';
 import { addDays, daysBetween, monthKey, addMonths, daysInMonth } from './dates.js';
@@ -88,9 +88,10 @@ export function timeline(state, today, { days = 365, months = null, scenario = n
 
   // Recurring rules: what is due and not logged yet (today), then every date ahead.
   const ahead = [];
+  const paid = paidIds(state); // paid ahead, or logged another way and linked (js/billmatch.js)
   for (const rule of (state.recurring || []).filter((r) => !r.paused)) {
     const from = addDays(rule.lastDone && rule.lastDone > today ? rule.lastDone : today, 1);
-    for (const date of occurrences(rule, from, end, 1000)) ahead.push({ rule, date });
+    for (const date of occurrences(rule, from, end, 1000)) if (!paid.has(recId(rule, date))) ahead.push({ rule, date });
   }
   ahead.sort((a, b) => a.date.localeCompare(b.date) || (a.rule.note || '').localeCompare(b.rule.note || ''));
   for (const { rule, date } of [...dueItems(state, today), ...ahead]) {

@@ -106,6 +106,7 @@ import { sheetHTML, monthTabs } from './sheetview.js';
 import { toCheckIn } from './logcheck.js';
 import { createHistory } from './history.js';
 import { mergeLocal } from './sync.js';
+import * as BillMatch from './billmatch.js';
 import { settingsBase, stampSettings } from './settingstamp.js';
 import { searchTx, searchSummary, SEARCH_HINT, savedFilters, saveFilter, removeFilter } from './search.js';
 import { chipsHTML, withoutTerm } from './searchchips.js';
@@ -134,6 +135,8 @@ let settingsWas = null;
 const resetHistory = history.reset;
 history.reset = (s) => { resetHistory(s); settingsWas = settingsBase(s); };
 const stampChanged = () => { settingsWas = stampSettings(state, settingsWas); };
+// Bills that came in while the app was closed (phone, bot): linked to their rule before the first look.
+if (!state._sealed && BillMatch.autoLink(state, todayISO()).length) saveSoon(state);
 history.reset(state);
 Changes.reset(state); // change history (js/changestore.js)
 const ui = {
@@ -235,6 +238,9 @@ const fxLine = (c) => fxHint(c).replace('class="fx-hint"', 'class="fx-hint fx-li
 const SAVE_FAILED = 'Could not save. Is your browser storage full or blocked?';
 let holdDepth = 0; // a paste or fill of many cells: every cell saves, but it is one undo step
 function persist({ quiet = false } = {}) {
+  // Bills logged by hand, phone, bot or statement: the sure ones are linked to their monthly rule
+  // now, as part of this save (js/billmatch.js), so they are never counted twice.
+  if (!state._sealed) BillMatch.autoLink(state, todayISO());
   stampChanged();
   if (holdDepth) { if (!saveSoon(state)) toast(SAVE_FAILED); return; }
   const added = Changes.track(state, quiet ? 'quiet' : 'local');
