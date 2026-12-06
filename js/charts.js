@@ -114,8 +114,20 @@ function niceTicks(min, max, count) {
   return out.length > 1 ? out : [lo, lo + step];
 }
 const okBand = (b) => b && Number.isFinite(b.low) && Number.isFinite(b.high);
-const KIND_COLOR = { income: 'var(--income)', bill: 'var(--expense)', event: 'var(--muted)', goal: 'var(--text)', milestone: 'var(--surface)' };
-const KIND_ORDER = ['goal', 'milestone', 'bill', 'income', 'buy', 'event'];
+const KIND_COLOR = { income: 'var(--income)', estimate: 'var(--income)', save: 'var(--muted)', bill: 'var(--expense)', event: 'var(--muted)', goal: 'var(--text)', milestone: 'var(--surface)' };
+const KIND_ORDER = ['goal', 'milestone', 'bill', 'income', 'estimate', 'buy', 'save', 'event'];
+// A marker dot: income solid, an estimated income hollow, money put aside a small muted dot with a down arrow.
+function markerDot(m, x, y, fallback, f, title) {
+  const cls = `lc-marker${FIRST.has(m.kind) || m.kind === 'estimate' || m.kind === 'save' ? ` lc-m-${m.kind}` : ''}`;
+  if (m.kind === 'estimate') return `<circle class="${cls}" cx="${f(x)}" cy="${f(y)}" r="4" style="fill:var(--surface);stroke:var(--income)"><title>${title}</title></circle>`;
+  if (m.kind === 'save') {
+    return `<g class="${cls}"><title>${title}</title><circle cx="${f(x)}" cy="${f(y)}" r="3.5" style="fill:var(--muted)"/>`
+      + `<path class="lc-save-arrow" d="M${f(x - 3)} ${f(y + 7)} L${f(x + 3)} ${f(y + 7)} L${f(x)} ${f(y + 11)} Z" style="fill:var(--muted)"/></g>`;
+  }
+  return `<circle class="${cls}" cx="${f(x)}" cy="${f(y)}" r="${FIRST.has(m.kind) ? 5 : 4}" style="fill:${KIND_COLOR[m.kind] || fallback}"><title>${title}</title></circle>`;
+}
+const shortDate = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d || '') ? `${Number(d.slice(8))} ${monthLabel(d.slice(0, 7), true).slice(0, 3)}` : '');
+const numOf = (p) => (p == null ? NaN : typeof p === 'object' ? (p.value == null ? NaN : Number(p.value)) : Number(p));
 const FIRST = new Set(['goal', 'milestone']); // always drawn (a round number reached, your goal's month)
 const MAX_MARKERS = 8;
 // Markers on the same point become one (all labels kept); at most 8 are drawn,
@@ -191,7 +203,7 @@ function hoverCard(x, W, rows, f) {
 // One drawing for lineChart and multiLineChart: round grid, optional range band,
 // solid actual line then dashed forecast (after `split`), a Today tick, event
 // markers and a hover card per point (mouse or keyboard focus).
-function plotLines(list, fmt, { W, H, top, bottom, label, axis, split, markers, single, zero = true, target = null, stack = false }) {
+function plotLines(list, fmt, { W, H, top, bottom, label, axis, split, markers, single, zero = true, target = null, stack = false }, more = {}) {
   const f = (v) => v.toFixed(1);
   const n = list[0].points.length;
   const plotH = H - top - bottom;
@@ -206,10 +218,17 @@ function plotLines(list, fmt, { W, H, top, bottom, label, axis, split, markers, 
     });
   }
   const tgt = target && Number.isFinite(target.value) ? target : null;
+  // lineChart extras (all optional; with none of them the drawing is exactly as before).
+  const { yAxis = false, today: todayDate = null, floor = null, lowest = false, lowestNote = '', extra = null, bad = null } = more;
+  const extras = (Array.isArray(extra) ? extra : []).filter((e) => Array.isArray(e?.points) && e.points.length)
+    .map((e, k) => ({ label: String(e.label ?? `Line ${k + 1}`), color: escapeText(e.color || 'var(--muted)'), dash: e.dash, faint: Boolean(e.faint), vals: Array.from({ length: n }, (_, i) => numOf(e.points[i])) }));
+  const badVals = Array.isArray(bad) ? Array.from({ length: n }, (_, i) => numOf(bad[i]))
+    : single && list[0].points.some((p) => Number.isFinite(p?.bad)) ? list[0].points.map((p) => (Number.isFinite(p?.bad) ? p.bad : NaN)) : null;
+  const flo = floor && Number.isFinite(floor.value) ? floor : null;
   const vals = list.flatMap((s) => [
     ...s.points.map((p) => p.value),
     ...(Array.isArray(s.band) ? s.band.filter(okBand).flatMap((b) => [b.low, b.high]) : []),
-  ]).concat(tgt ? [tgt.value] : []).filter(Number.isFinite);
+  ]).concat(tgt ? [tgt.value] : [], ...extras.map((e) => e.vals), badVals || [], flo ? [flo.value] : []).filter(Number.isFinite);
   // zero: 'auto' starts the scale near the line when it is far above 0 (so a climb shows);
   // it keeps 0 when the line comes near or under it. Stacked areas always start at 0.
   const vMin = Math.min(...vals);
@@ -224,14 +243,62 @@ function plotLines(list, fmt, { W, H, top, bottom, label, axis, split, markers, 
   const Y = (v) => base - (((Number.isFinite(v) ? v : 0) - lo) / span) * plotH;
   const sp = Number.isInteger(split) && split >= 0 ? Math.min(split, n - 1) : null;
   const curve = (sg) => `C${f(sg[1][0])} ${f(sg[1][1])} ${f(sg[2][0])} ${f(sg[2][1])} ${f(sg[3][0])} ${f(sg[3][1])}`;
+  const tickText = axis || ((v) => fmt(v, { compact: true }));
+  // A smooth path through the finite values only (gaps break the line).
+  const freeLine = (vs) => {
+    const out = [];
+    let run = [];
+    const flush = () => {
+      if (run.length > 1) { const xy = run.map((i) => [X(i), Y(vs[i])]); out.push(`M${f(xy[0][0])} ${f(xy[0][1])} ${monotone(xy).map(curve).join(' ')}`); }
+      run = [];
+    };
+    vs.forEach((v, i) => (Number.isFinite(v) ? run.push(i) : flush()));
+    flush();
+    return out.join(' ');
+  };
 
   const future = sp !== null && sp > 0 && sp < n - 1
     ? `<rect class="lc-future" x="${f(X(sp))}" y="${top - 4}" width="${f(W - X(sp))}" height="${f(plotH + 4)}"/>` : '';
   const grid = ticks.map((v) => `<line class="lc-grid" x1="0" x2="${W}" y1="${f(Y(v))}" y2="${f(Y(v))}"/>`).join('')
-    + (axis ? ticks.map((v) => `<text class="lc-axis" x="2" y="${f(Y(v) - 4)}">${escapeText(axis(v))}</text>`).join('') : '')
+    + (axis && !yAxis ? ticks.map((v) => `<text class="lc-axis" x="2" y="${f(Y(v) - 4)}">${escapeText(axis(v))}</text>`).join('') : '')
+    + (yAxis ? ticks.map((v) => `<text class="lc-axis ch-tick" x="2" y="${f(Y(v) - 4)}">${escapeText(tickText(v))}</text>`).join('') : '')
     + (lo < 0 ? `<line class="lc-zero" x1="0" x2="${W}" y1="${f(Y(0))}" y2="${f(Y(0))}"/>` : '');
   const today = future
     ? `<line class="lc-today-line" x1="${f(X(sp))}" x2="${f(X(sp))}" y1="${top - 4}" y2="${f(base)}"/><text class="lc-today" x="${f(X(sp))}" y="${top - 8}" text-anchor="middle">Today</text>` : '';
+
+  // Today: the point with that date (or the last one before it); points without dates: the first.
+  let ti = null;
+  if (typeof todayDate === 'string' && todayDate) {
+    const pts = list[0].points;
+    if (pts.some((p) => p.date)) {
+      const k = pts.findIndex((p) => p.date && p.date >= todayDate);
+      ti = k < 0 ? null : pts[k].date === todayDate ? k : k > 0 ? k - 1 : null;
+    } else ti = 0;
+    if (ti !== null && today && ti === sp) ti = null; // the split's Today tick is already there
+  }
+  const tdx = ti !== null ? X(ti) : 0;
+  const tdAnchor = tdx < 24 ? 'start' : tdx > W - 24 ? 'end' : 'middle';
+  const todayMark = ti !== null
+    ? `<g class="ch-today"><line class="ch-today-line" x1="${f(tdx)}" x2="${f(tdx)}" y1="${top - 4}" y2="${f(base)}"/><text class="ch-today-t" x="${f(tdx)}" y="${top - 8}" text-anchor="${tdAnchor}">Today</text></g>` : '';
+  // Floor: a dashed level with the area under it tinted, named at the right end.
+  let floorZone = '';
+  let floorLine = '';
+  let floorBox = null;
+  if (flo) {
+    const fy = Y(flo.value);
+    const ft = flo.label != null ? String(flo.label) : `Floor ${fmt(flo.value, { compact: true })}`;
+    const ty = fy - 5 < 12 ? fy + 13 : fy - 5;
+    floorZone = `<rect class="ch-floor-zone" x="0" y="${f(fy)}" width="${W}" height="${f(Math.max(0, base - fy))}"/>`;
+    floorLine = `<line class="ch-floor" x1="0" x2="${W}" y1="${f(fy)}" y2="${f(fy)}"/>${ft ? `<text class="ch-floor-t" x="${W - 4}" y="${f(ty)}" text-anchor="end">${escapeText(ft)}</text>` : ''}`;
+    if (ft) floorBox = { x: W - 8 - ft.length * 6.4, y: ty - 12, w: ft.length * 6.4 + 4, h: 16 };
+  }
+  const extraLines = extras.map((e) => {
+    const d = freeLine(e.vals);
+    const dash = e.dash === true ? '6 5' : typeof e.dash === 'string' ? escapeText(e.dash) : '';
+    return d ? `<path class="ch-extra${e.faint ? ' ch-faint' : ''}" d="${d}" style="fill:none;stroke:${e.color};stroke-width:${e.faint ? 1.5 : 2};stroke-linecap:round;${dash ? `stroke-dasharray:${dash};` : ''}"/>` : '';
+  }).join('');
+  const badD = badVals ? freeLine(badVals) : '';
+  const badLine = badD ? `<path class="ch-bad" d="${badD}" style="fill:none;stroke:${list[0].color};stroke-width:1.5;stroke-linecap:round;stroke-dasharray:1.5 3.5;"/>` : '';
 
   let gid = '';
   const drawn = list.map((s) => {
@@ -285,10 +352,38 @@ function plotLines(list, fmt, { W, H, top, bottom, label, axis, split, markers, 
   const lead = list[0];
   const top1 = stack ? list.at(-1) : lead; // markers sit on the top line
   const kindColor = (k) => (k === 'milestone' ? 'var(--gold)' : KIND_COLOR[k] || lead.color);
-  const marks = mk.drawn.map((m) => `<circle class="lc-marker${FIRST.has(m.kind) ? ` lc-m-${m.kind}` : ''}" cx="${f(X(m.i))}" cy="${f(Y(top1.points[m.i].value))}" r="${FIRST.has(m.kind) ? 5 : 4}" style="fill:${KIND_COLOR[m.kind] || lead.color}"><title>${escapeText(m.list.map((x) => x.label).join(' · '))}</title></circle>`).join('');
+  const marks = mk.drawn.map((m) => markerDot(m, X(m.i), Y(top1.points[m.i].value), lead.color, f, escapeText(m.list.map((x) => x.label).join(' · ')))).join('');
+  // Lowest point: a dot and a pill "7 567 · 16 Dec" (plus lowestNote), below the dot when there is room.
+  let lowMark = '';
+  let lowBox = null;
+  if (lowest) {
+    let li = -1;
+    lead.points.forEach((p, i) => { if (Number.isFinite(p.value) && (li < 0 || p.value < lead.points[li].value)) li = i; });
+    if (li >= 0) {
+      const p = lead.points[li];
+      const text = [fmt(p.value), shortDate(p.date) || p.label || '', lowestNote || ''].filter(Boolean).join(' · ');
+      const cx = X(li);
+      const cy = Y(p.value);
+      const h = 18;
+      const w = Math.min(W - 4, Math.round(text.length * 6.1 + 16));
+      const x = Math.max(2, Math.min(W - 2 - w, cx - w / 2));
+      // Below the dot when it fits (under the floor line if the pill would cross it); else above.
+      const fy = flo ? Y(flo.value) : null;
+      const crosses = fy !== null && fy >= cy + 6 && fy <= cy + 12 + h;
+      const y = crosses && fy + 4 + h <= base - 2 ? fy + 4 : !crosses && cy + 10 + h <= base - 2 ? cy + 10 : Math.max(2, cy - 10 - h);
+      lowBox = { x, y, w, h };
+      lowMark = `<g class="ch-low" data-i="${li}"><circle class="ch-low-dot" cx="${f(cx)}" cy="${f(cy)}" r="4.5" style="fill:${lead.color}"/>`
+        + `<rect class="ch-low-bg" x="${f(x)}" y="${f(y)}" width="${w}" height="${h}" rx="9"/>`
+        + `<text class="ch-low-t" x="${f(x + w / 2)}" y="${f(y + 12.5)}" text-anchor="middle">${escapeText(text)}</text></g>`;
+    }
+  }
   const badges = milestoneBadges(mk.drawn, { W, base, f, X, Y: (i) => Y(top1.points[i].value), avoid: [
     ...(today ? [{ x: X(sp) - 22, y: top - 20, w: 44, h: 16 }] : []),
-    ...(axis ? ticks.map((v) => ({ x: 0, y: Y(v) - 15, w: String(axis(v)).length * 6 + 4, h: 12 })) : []),
+    ...(todayMark ? [{ x: tdAnchor === 'start' ? tdx : tdAnchor === 'end' ? tdx - 44 : tdx - 22, y: top - 20, w: 44, h: 16 }] : []),
+    ...(floorBox ? [floorBox] : []),
+    ...(lowBox ? [lowBox] : []),
+    ...(axis && !yAxis ? ticks.map((v) => ({ x: 0, y: Y(v) - 15, w: String(axis(v)).length * 6 + 4, h: 12 })) : []),
+    ...(yAxis ? ticks.map((v) => ({ x: 0, y: Y(v) - 15, w: String(tickText(v)).length * 6 + 4, h: 12 })) : []),
     ...(tgt?.label && tgt.value >= lo && tgt.value <= ticks.at(-1) ? [{ x: W - 8 - tgt.label.length * 6.6, y: Y(tgt.value) - 18, w: tgt.label.length * 6.6 + 4, h: 16 }] : []),
   ] });
   // A target: a dashed level line with its name at the right end.
@@ -324,6 +419,10 @@ function plotLines(list, fmt, { W, H, top, bottom, label, axis, split, markers, 
       rows = [{ t: 'date', text: `${when}${snap}` }, { t: 'value', text: fmt(p.value) }];
       if (b) rows.push({ t: 'note', text: `L${range(b).slice(1)}` });
       tip = `${when}: ${fmt(p.value)}${snap}${b ? ` · ${range(b)}` : ''}`;
+      const others = extras.filter((e) => Number.isFinite(e.vals[i])).map((e) => ({ name: e.label, v: e.vals[i], color: e.color }))
+        .concat(badVals && Number.isFinite(badVals[i]) ? [{ name: 'Bad case', v: badVals[i], color: lead.color }] : []);
+      for (const o of others) rows.push({ t: 'series', name: o.name, value: fmt(o.v), color: o.color });
+      if (others.length) tip += ` · ${others.map((o) => `${o.name} ${fmt(o.v)}`).join(' · ')}`;
     } else {
       const here = list.filter((s) => s.points[i] && Number.isFinite(s.points[i].value));
       const own = (s) => (stack ? s.points[i].own : s.points[i].value);
@@ -343,8 +442,12 @@ function plotLines(list, fmt, { W, H, top, bottom, label, axis, split, markers, 
   }).join('');
 
   const defs = gid ? `<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${lead.color};stop-opacity:.3"/><stop offset="1" style="stop-color:${lead.color};stop-opacity:0"/></linearGradient></defs>` : '';
-  return `<svg class="chart line-chart${single ? '' : ' multi-line'}" viewBox="0 0 ${W} ${H}" data-fit="${escapeText(label)}" role="group" aria-label="${escapeText(label)}">${defs}${future}${grid}${today}`
-    + `${drawn.map((d) => d.band).join('')}${drawn.map((d) => d.area).join('')}${goal}${drawn.map((d) => d.lines).join('')}${marks}${badges}${drawn.map((d) => d.end).join('')}${labels}${hovers}</svg>`;
+  // A legend chip per extra line (and the bad case) under the chart.
+  const chip = (name, color, style, faint) => `<span class="ch-chip${faint ? ' ch-faint' : ''}"><i style="border-top-color:${color};border-top-style:${style}"></i>${escapeText(name)}</span>`;
+  const legend = extras.length || badD
+    ? `<div class="ch-legend">${extras.map((e) => chip(e.label, e.color, e.dash ? 'dashed' : 'solid', e.faint)).join('')}${badD ? chip('Bad case', lead.color, 'dotted', false) : ''}</div>` : '';
+  return `<svg class="chart line-chart${single ? '' : ' multi-line'}" viewBox="0 0 ${W} ${H}" data-fit="${escapeText(label)}" role="group" aria-label="${escapeText(label)}">${defs}${future}${grid}${floorZone}${today}${todayMark}`
+    + `${drawn.map((d) => d.band).join('')}${drawn.map((d) => d.area).join('')}${goal}${floorLine}${extraLines}${badLine}${drawn.map((d) => d.lines).join('')}${marks}${lowMark}${badges}${drawn.map((d) => d.end).join('')}${labels}${hovers}</svg>${legend}`;
 }
 
 // A value over time (e.g. savings at the end of each month): a smooth line over a
@@ -356,11 +459,23 @@ function plotLines(list, fmt, { W, H, top, bottom, label, axis, split, markers, 
 //   split   index of the last actual point: dashed after it (0 = all forecast), a "Today" tick
 //           there; points with snap === false are dashed too
 //   markers [{ i, label, kind, badge? }] kind income | bill | buy | event | goal | milestone: a dot on
-//           the line at point i; a milestone's `badge` ("250k · in 1 mo") shows in a pill above it
-export function lineChart(points, fmt, { color = 'var(--gold)', label = 'Savings over time', width = 620, height = 170, axis = null, band = null, split = null, markers = null } = {}) {
+//           the line at point i; a milestone's `badge` ("250k · in 1 mo") shows in a pill above it;
+//           kind estimate = an expected (not yet confirmed) income, a hollow dot; save = money put
+//           aside, a small muted dot with a down arrow
+//   yAxis   true: amount labels on the round grid lines (3-4), from axis(v) or fmt(v, { compact: true })
+//   today   'YYYY-MM-DD': a "Today" line at the point with that date (or the last one before it);
+//           points without dates: at the first point
+//   floor   { value, label? }: a dashed level with the area under it tinted, named at the right
+//           ("Floor 12k"; default "Floor " + fmt(value, { compact: true }))
+//   lowest  true: a dot and a pill at the lowest point "7 567 · 16 Dec"; lowestNote is appended
+//   extra   [{ points, label, color, dash, faint }]: more lines on the same scale (points: numbers
+//           or { value }, one per point), each with a legend chip under the chart and a hover row
+//   bad     [values] (or points carrying `bad`): a thin dotted "bad case" line
+// The extras add a <div class="ch-legend"> after the <svg> when extra or bad is given.
+export function lineChart(points, fmt, { color = 'var(--gold)', label = 'Savings over time', width = 620, height = 170, axis = null, band = null, split = null, markers = null, yAxis = false, today = null, floor = null, lowest = false, lowestNote = '', extra = null, bad = null } = {}) {
   if (!points?.length) return '';
   const [W, H] = fitSize(label, width, height);
-  return plotLines([{ name: '', color, points, band }], fmt, { W, H, top: 26, bottom: 22, label, axis, split, markers, single: true });
+  return plotLines([{ name: '', color, points, band }], fmt, { W, H, top: 26, bottom: 22, label, axis, split, markers, single: true }, { yAxis, today, floor, lowest, lowestNote, extra, bad });
 }
 
 // Several lines over the same months (Plan → Future: as now and up to two plans).
