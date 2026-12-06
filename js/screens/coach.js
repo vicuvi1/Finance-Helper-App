@@ -228,6 +228,18 @@ function demoReply(body) {
   const isResult = (m) => m.role === 'tool' || m.content?.some?.((b) => b.type === 'tool_result') || m.parts?.some?.((x) => x.functionResponse);
   let rounds = 0;
   for (let i = msgs.length - 1; i >= 0 && (isResult(msgs[i]) || msgs[i].role === 'assistant' || msgs[i].role === 'model'); i--) if (isResult(msgs[i])) rounds++;
+  // "Can I set my income days?": it reads the rules, proposes them and adds a button to the right screen.
+  if (/income day|pay ?day|regular|repeat/i.test(demoQuestion(msgs))) {
+    if (afterTool) return { model: body.model, usage, stop_reason: 'end_turn', content: [{ type: 'text', text: 'Tap **Accept** and the forecast counts your income on those days.' }] };
+    const inc = ctx.state.settings.categories.find((c) => c.type === 'income');
+    return { model: body.model, usage, stop_reason: 'tool_use', content: [
+      { type: 'text', text: '**Yes: income days are repeating income rules (Plan → Next 90 days → Bills & subscriptions → All repeating).**\n\nI proposed one on the 1st and one on the 15th below, with an example amount.\n\nConfidence: guessing · example data in this preview' },
+      { type: 'tool_use', id: `demo-rr${demoStep}`, name: 'recurring_rules', input: {} },
+      ...(inc ? [{ type: 'tool_use', id: `demo-pr${demoStep}`, name: 'propose_recurring', input: { type: 'income', name: 'Salary (example)', amount: 7500, days: [1, 15], category: inc.name, reason: 'Example: paid twice a month' } }] : []),
+      { type: 'tool_use', id: `demo-os${demoStep}`, name: 'open_screen', input: { route: 'plan/repeating', label: 'Open All repeating' } },
+      { type: 'tool_use', id: `demo-sr${demoStep++}`, name: 'suggest_replies', input: { replies: ['Show my settings', 'What looks regular?'] } },
+    ] };
+  }
   if (afterTool && rounds === 1) {
     const prev = today().slice(0, 7);
     return { model: body.model, usage, stop_reason: 'tool_use', content: [
@@ -410,7 +422,7 @@ async function ask(text, label = '', opt = {}) {
     const { auto, ask: waiting } = P.splitTrusted(r.proposals, prefs().trust || {});
     let autoId = '';
     if (auto.length && acceptTracked(auto).length) { autoId = changes().at(-1)?.id || ''; ctx.commit(); tellModel(`(Done by itself, the owner trusts these kinds of fix: ${auto.map((x) => x.title).join('; ')}.)`); }
-    C.messages.push({ who: 'coach', text: r.text || (r.cards?.length ? 'Here it is in a card.' : 'The coach didn\'t write an answer this time. Ask again, or try a bigger model.'), used, cards: r.cards, replies: r.replies, unchecked: r.unchecked, confidence: r.confidence || null, auto: auto.length ? { titles: auto.map((x) => x.title), id: autoId } : null, steps: C.live.steps, fresh: true, at, mood: moodNow(r) });
+    C.messages.push({ who: 'coach', text: r.text || (r.cards?.length ? 'Here it is in a card.' : 'The coach didn\'t write an answer this time. Ask again, or try a bigger model.'), used, cards: r.cards, replies: r.replies, links: r.links || [], unchecked: r.unchecked, confidence: r.confidence || null, auto: auto.length ? { titles: auto.map((x) => x.title), id: autoId } : null, steps: C.live.steps, fresh: true, at, mood: moodNow(r) });
     for (const x of waiting) x.turn = turn;
     AI.recordSpend(ctx.state.meta, today().slice(0, 7), r.model, r.cost);
     C.cost = (C.cost || 0) + (r.cost || 0);
@@ -989,6 +1001,8 @@ function messageHTML(m, i, last) {
   const long = !fold && m.text.length > 1100 && !m.open;
   const props = C.proposals.filter((x) => x.turn === i);
   const warn = m.unchecked?.length ? `<p class="coach-warn" data-testid="coach-unchecked">⚠ Not found in your records: ${m.unchecked.map(esc).join(', ')}. They may be suggestions or estimates: check before you act.</p>` : '';
+  // open_screen: buttons to the place in the app the answer talks about (stay on older answers too).
+  const links = m.links?.length ? `<div class="coach-replies coach-links" data-testid="coach-links">${m.links.map((l) => `<button type="button" class="coach-reply" data-act="coach-open-screen" data-route="${esc(l.route)}">${esc(l.label)} →</button>`).join('')}</div>` : '';
   const replies = last && !C.busy && m.replies?.length ? `<div class="coach-replies" data-testid="coach-replies">${m.replies.map((r) => `<button type="button" class="coach-reply" data-act="coach-reply" data-text="${esc(r)}">${esc(r)}</button>`).join('')}</div>` : '';
   const acts = `<div class="coach-acts${last ? ' last' : ''}">
       <button type="button" class="coach-act" data-act="coach-copy" data-i="${i}" title="Copy" aria-label="Copy">⧉</button>
@@ -1006,7 +1020,7 @@ function messageHTML(m, i, last) {
     <div class="coach-msg coach${long ? ' long' : ''}">${fold || (nums ? withNumbers(m.text, nums) : linkNumbers(mdLite(m.text)))}${long ? `<button type="button" class="coach-more" data-act="coach-open-msg" data-i="${i}">Show all</button>` : ''}</div>
     ${confHTML(m.confidence)}${warn}${autoHTML(m.auto)}${cards ? `<div class="coach-cards">${cards}</div>` : ''}
     ${props.length ? proposalsBlock(props, i) : ''}
-    ${acts}${replies}</div></div>`;
+    ${links}${acts}${replies}</div></div>`;
 }
 
 // Short answer first: a long answer that opens with one bold line shows that line; the rest folds.
@@ -1655,6 +1669,14 @@ function applyOne(p) {
     return '';
   }
 }
+/** Opens a place from the app map (open_screen): the Settings section or Plan tab, then the page. */
+function openScreen(route) {
+  const to = AI.screenRoute(route);
+  if (!to) return;
+  if (to.settingsTab) ctx.ui.settingsTab = to.settingsTab;
+  if (to.planTab) ctx.ui.planTab = to.planTab;
+  if (location.hash === to.hash) ctx.render(); else location.hash = to.hash;
+}
 function tellModel(text) {
   // The coach learns what you decided on its next turn (a note before your next question).
   C.pendingNote = [C.pendingNote, text].filter(Boolean).join(' ');
@@ -1792,6 +1814,7 @@ export function onClick(act, el) {
   if (act === 'coach-note-del') { AI.forgetNote(ctx.state, el.dataset.id); ctx.commit(); openMemory(); ctx.toast('Forgotten', 'Undo', ctx.undo); return true; }
   if (act === 'coach-plan-del') { AI.removePlan(ctx.state, el.dataset.id); ctx.commit(); ctx.toast('Plan deleted', 'Undo', ctx.undo); return true; }
   if (act === 'coach-reply') { ask(el.dataset.text); return true; }
+  if (act === 'coach-open-screen') { openScreen(el.dataset.route); return true; }
   if (act === 'coach-open-msg') { const m = C.messages[Number(el.dataset.i)]; if (m) { m.open = true; ctx.render(); } return true; }
   if (act === 'coach-expand') { C.expand = C.expand === el.dataset.k ? '' : el.dataset.k; ctx.render(); return true; }
   if (act === 'coach-open-tx') { const t = ctx.state.tx.find((x) => x.id === el.dataset.id); if (t) ctx.openTxSheet(t); return true; }
@@ -2095,7 +2118,7 @@ export function init() {
         if (b) { e.preventDefault(); b.click(); return; }
       }
     }
-    const rs = [...document.querySelectorAll('.coach-reply')];
+    const rs = [...document.querySelectorAll('.coach-replies:not(.coach-links) .coach-reply')];
     // ↑ in an empty box: edit your last question. ↓: the reply buttons.
     if (e.target?.id === 'coach-input' && e.key === 'ArrowUp' && !e.target.value) { const ed = document.querySelector('.coach-edit'); if (ed) { e.preventDefault(); ed.click(); return; } }
     if (e.target?.id === 'coach-input' && (e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.target.value && rs.length) { e.preventDefault(); rs[0].focus(); return; }
