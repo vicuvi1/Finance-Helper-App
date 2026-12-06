@@ -17,6 +17,7 @@ import { refreshRates, backfillRates, recordRates } from './rates.js';
 import { ctx } from './ctx.js';
 import * as RatesScreen from './screens/rates.js';
 import * as AccountsScreen from './screens/accounts.js';
+import { moneyLayers } from './layers.js'; // the sidebar's "All my money" layers and Free to plan with
 import * as Spending from './screens/spending.js';
 import * as PeopleScreen from './screens/people.js';
 import * as ReportsScreen from './screens/reports.js';
@@ -576,6 +577,11 @@ function renderSidebar() {
     const v = convert(shown, state.settings.currency, c, M.knownRates(state));
     return v == null ? null : isMasked ? `•••• ${c}` : formatMoney(Math.round(v / 1000) * 1000, c);
   }).filter(Boolean).join(' · ');
+  // Money by what it's for (js/layers.js): a thin bar of the layers and what's free to plan with.
+  const ly = moneyLayers(state, today);
+  const lyPos = ly.layers.reduce((a, l) => a + Math.max(0, l.amount), 0);
+  const lyBar = lyPos > 0 ? `<div class="sc-ly-bar" role="img" aria-label="${esc(ly.layers.filter((l) => l.amount > 0).map((l) => `${l.name} ${Math.round((l.amount / lyPos) * 100)}%`).join(', '))}">${ly.layers.filter((l) => l.amount > 0).map((l) => `<i class="ly-${l.id}" style="width:${((l.amount / lyPos) * 100).toFixed(2)}%" title="${esc(l.name)}"></i>`).join('')}</div>` : '';
+  const lyLine = `<div class="sc-free" data-testid="sidebar-free" title="What's left after spending until your next income, safety money and goals"><span>Free to plan with</span><b>${money(Math.round(ly.free / 100) * 100)}</b></div>`;
 
   top.innerHTML = `<div class="sc-body" role="button" tabindex="0" data-go="accounts" title="Open Accounts &amp; Net Worth">
     <div class="sc-head">
@@ -591,6 +597,7 @@ function renderSidebar() {
       </span>
     </div>
     ${fxLine ? `<div class="sc-fx" data-testid="sidebar-fx" title="All your money in dollars and euros at today's rates">≈ ${fxLine}</div>` : ''}
+    ${lyBar}${lyLine}
     ${sparkline(series)}
     <div class="sc-row">
       <div class="sc-stat">

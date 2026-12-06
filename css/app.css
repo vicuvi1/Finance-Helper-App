@@ -7870,3 +7870,54 @@ html[data-vt="right"]::view-transition-old(page) { animation-name: vt-page-out-r
 @media (min-width: 1900px) {
   .coach-app .coach-inner, .coach-app .coach-compose > * { max-width: 1120px; }
 }
+
+/* ---------- Money by what it's for (js/layers.js): Accounts card, roles sheet, sidebar bar ---------- */
+.ly-spending { background: var(--income); }
+.ly-safety { background: var(--c1); }
+.ly-goals { background: var(--gold); }
+.ly-invest { background: var(--c7); }
+.ly-business { background: color-mix(in srgb, var(--text) 35%, transparent); }
+.layers-card h2 .card-link { margin-left: auto; }
+.ly-bar { display: flex; height: 10px; border-radius: 99px; overflow: hidden; background: var(--surface-2); gap: 2px; margin: 0 0 14px; }
+.ly-bar i { display: block; height: 100%; min-width: 3px; }
+.ly-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 4px 40px; }
+.ly-item { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; padding: 8px 0; }
+.ly-item .ah-dot { margin-top: 5px; }
+.ly-t { display: grid; gap: 2px; min-width: 0; }
+.ly-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.ly-amt { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ly-acc { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ly-note { color: var(--text); font-size: 12.5px; }
+.ly-free { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 12px 32px; align-items: start; margin-top: 12px; padding-top: 14px; border-top: 1px solid var(--line); }
+.ly-free p { margin: 4px 0 0; }
+.ly-free-amt { font-family: var(--display); font-size: 28px; font-weight: 600; color: var(--gold); font-variant-numeric: tabular-nums; line-height: 1.15; }
+.ly-why summary { cursor: pointer; color: var(--gold); font-weight: 600; font-size: 13px; width: max-content; }
+.ly-parts { display: grid; gap: 2px; margin-top: 8px; font-size: 13px; }
+.ly-part { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; }
+.ly-part span { display: grid; min-width: 0; }
+.ly-part small { color: var(--muted); font-size: 12px; }
+.ly-part b { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ly-part:not(.first):not(.total) b { color: var(--muted); }
+.ly-part.total { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 8px; }
+.ly-part.total b { color: var(--gold); }
+@media (max-width: 760px) { .ly-free { grid-template-columns: minmax(0, 1fr); } }
+
+.roles-list { display: grid; gap: 8px; }
+.role-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--card-line, var(--line)); border-radius: 12px; }
+.role-t { display: grid; min-width: 0; }
+.role-t b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.role-t small { color: var(--muted); font-size: 12.5px; }
+.role-sts { color: var(--income); }
+.role-bal { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; }
+.role-row select { grid-column: 1 / -1; width: 100%; }
+
+.sc-ly-bar { display: flex; height: 5px; border-radius: 99px; overflow: hidden; background: var(--surface-2); gap: 1px; margin: 8px 0 4px; }
+.sc-ly-bar i { display: block; height: 100%; min-width: 2px; }
+.sc-free { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); margin: 2px 0 6px; }
+.sc-free b { color: var(--gold); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.layers-card h2 { flex-wrap: wrap; }
+.layers-card h2 .card-link { white-space: nowrap; }
+@media (min-width: 700px) {
+  .role-row { grid-template-columns: minmax(0, 1fr) auto 190px; }
+  .role-row select { grid-column: auto; }
+}

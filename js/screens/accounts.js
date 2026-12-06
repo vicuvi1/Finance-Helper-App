@@ -5,12 +5,14 @@ import { ctx, esc } from '../ctx.js';
 import * as M from '../model.js';
 import { FIAT, CRYPTO, formatQty, coinValue, convert } from '../fx.js';
 import { formatMoney, evalAmount, centsToPlain } from '../money.js';
-import { monthKey, addMonths, daysInMonth, monthLabel, todayISO } from '../dates.js';
+import { monthKey, addMonths, daysInMonth, monthLabel, todayISO, dayLabel } from '../dates.js';
 import { lineChart } from '../charts.js';
 import { cardHTML, CARD_THEMES, themeOf, readLogo, readCardPhoto, BANK_CARDS, designGroups } from '../cards.js';
 import * as Reconcile from './reconcile.js';
 import { moneySplit } from '../accountsplit.js';
 import { spendingIds } from '../forecast.js';
+import { moneyLayers, roleRows, setRoles, ROLES, SAFETY_MONTHS } from '../layers.js';
+import { monthsText } from '../emergency.js';
 
 export const BANKS = ['Cash', 'maib', 'Victoriabank', 'Moldindconbank', 'OTP Bank', 'MICB', 'FinComBank', 'Eximbank', 'Energbank', 'ProCredit Bank', 'Paynet', 'Revolut', 'Wise', 'Paysera', 'PayPal', 'Binance'];
 
@@ -125,6 +127,7 @@ export function view() {
     <div class="btns top-btns">${active.length > 1 ? `<button class="btn${reorder ? ' primary' : ''}" data-act="acc-reorder" aria-pressed="${reorder}">${reorder ? 'Done' : '⇄ Reorder'}</button>` : ''}<button class="btn primary" data-act="acc-new">+ Add account</button></div></header>
   ${reorder ? '' : Reconcile.dueLine()}
   ${heroHTML(state, vals, total, missing, byCur)}
+  ${reorder ? '' : layersHTML(state)}
   ${reorder ? '<p class="muted small reorder-hint">Drag the cards where you want them, or use the arrows. The order is the same everywhere (lists, record forms, your other devices).</p>' : ''}
   ${filter === 'cash' && !shown.length ? `
     <div class="card empty-card" style="text-align:center;padding:28px 16px;margin:12px 0 16px;">
@@ -173,6 +176,75 @@ function heroHTML(state, vals, total, missing, byCur) {
       <div class="ah-legend">${split.groups.map((g) => `<a class="ah-row" href="#acc-g-${g.id}"><span class="ah-dot ${GROUP_CLS[g.id]}"></span><span class="ah-name">${esc(g.name)}<small>${esc(g.hint)}</small></span><b class="${g.total < 0 ? 'expense' : ''}">${ctx.money(Math.round(g.total / 100) * 100)}</b><span class="ah-pct">${pct(g)}</span></a>`).join('')}</div>
     </div>
   </section>`;
+}
+
+// ---------- Your money by what it's for (js/layers.js) ----------
+
+const LAYER_HINT = { spending: 'to live on', safety: 'for bad days', goals: 'for what you want', invest: 'growing', business: 'the work\'s money' };
+const lei = (c) => Math.round(c / 100) * 100;
+
+function layersHTML(state) {
+  const L = moneyLayers(state, todayISO());
+  const pos = L.layers.reduce((a, l) => a + Math.max(0, l.amount), 0);
+  const shown = L.layers.filter((l) => l.accounts.length || l.id === 'safety' || l.id === 'goals');
+  const pct = (l) => (pos > 0 ? Math.max(0, l.amount) / pos : 0);
+  const note = (l) => {
+    if (l.id === 'spending') return L.needed > 0 ? `About ${ctx.money(lei(L.needed))} needed until ${esc(dayLabel(L.payday))}` : '';
+    if (l.id === 'safety') {
+      if (L.safetyMonths == null) return 'Log a month or two of spending to see how long it lasts';
+      if (L.safetyMonths <= 0) return `Nothing kept for bad days yet · ${SAFETY_MONTHS} months of spending is ${ctx.money(lei(L.safetyTarget))}`;
+      const m = monthsText(L.safetyMonths);
+      return `Covers ${m} month${m === '1.0' ? '' : 's'} of spending (target ${SAFETY_MONTHS})${L.safetyShort > 0 ? ` · ${ctx.money(lei(L.safetyShort))} to go` : ''}`;
+    }
+    if (l.id === 'goals') return L.goalsSetAside > 0 ? `Set aside for goals: ${ctx.money(lei(L.goalsSetAside))}` : 'Nothing set aside for goals yet';
+    return '';
+  };
+  const names = (l) => l.accounts.map((a) => esc(a.name)).join(', ') || 'No account yet';
+  return `<section class="card layers-card" data-testid="layers-card">
+    <h2>Your money by what it's for <button type="button" class="card-link" data-act="acc-roles">What is each account for?</button></h2>
+    <div class="ly-bar" role="img" aria-label="${esc(shown.map((l) => `${l.name} ${Math.round(pct(l) * 100)}%`).join(', '))}">${L.layers.filter((l) => pct(l) > 0).map((l) => `<i class="ly-${l.id}" style="width:${(pct(l) * 100).toFixed(2)}%" title="${esc(l.name)} ${Math.round(pct(l) * 100)}%"></i>`).join('')}</div>
+    <div class="ly-grid">${shown.map((l) => `<div class="ly-item" data-layer="${l.id}">
+      <span class="ah-dot ly-${l.id}"></span>
+      <div class="ly-t"><div class="ly-head"><b>${esc(l.name)}</b><span class="ly-amt${l.amount < 0 ? ' expense' : ''}">${ctx.money(lei(l.amount))}</span></div>
+      <small class="ly-acc">${esc(LAYER_HINT[l.id])} · ${names(l)}</small>${note(l) ? `<small class="ly-note">${note(l)}</small>` : ''}</div></div>`).join('')}</div>
+    <div class="ly-free">
+      <div><div class="label">Free to plan with</div><div class="ly-free-amt" data-testid="layers-free">${ctx.money(lei(L.free))}</div>
+      <p class="muted small">What's left after spending until your next income, your safety money and your goals.</p></div>
+      <details class="ly-why"><summary>Why?</summary>
+        <div class="ly-parts">${L.parts.map((p) => `<div class="ly-part${p.id === 'total' ? ' first' : ''}"><span>${esc(p.label)}${p.id === 'everyday' ? `<small>about ${ctx.money(lei(p.perDay))} a day × ${p.days} day${p.days === 1 ? '' : 's'}</small>` : ''}</span><b>${p.amount < 0 ? '− ' : ''}${ctx.money(lei(Math.abs(p.amount)))}</b></div>`).join('')}
+        <div class="ly-part total"><span>Free to plan with</span><b>${ctx.money(lei(L.free))}</b></div></div>
+        ${L.missing.length ? `<p class="muted small">Not counted (no exchange rate yet): ${L.missing.map(esc).join(', ')}.</p>` : ''}
+      </details>
+    </div>
+  </section>`;
+}
+
+function openRoles() {
+  const { state } = ctx;
+  const rows = roleRows(state, todayISO());
+  const roleName = (id) => ROLES.find((r) => r.id === id)?.name || id;
+  ctx.openSheet(`<h3>What is each account for? <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></h3>
+    <p class="muted small" style="margin-top:0">Give each account's money one job. Where you haven't chosen, the app guesses. This only changes how your money is grouped: Safe to spend keeps counting the accounts marked "Safe to spend counts it" (change those with Spending money → Change on Accounts).</p>
+    <p class="muted small role-legend">${ROLES.map((x) => `<b>${esc(x.name)}</b> ${esc(x.hint)}`).join(' · ')}</p>
+    <form id="roles-form" class="roles-list">
+      ${rows.map((r) => `<label class="role-row">
+        <span class="role-t"><b>${esc(r.name)}</b><small>${r.picked ? 'Your choice' : esc(r.why)}${r.safeToSpend ? ' · <span class="role-sts">Safe to spend counts it</span>' : ''}</small></span>
+        <span class="role-bal">${formatMoney(r.own, r.currency || state.settings.currency)}</span>
+        <select name="${esc(r.id)}" aria-label="What ${esc(r.name)} is for">
+          <option value="auto" ${r.picked ? '' : 'selected'}>Guess: ${esc(roleName(r.guess))}</option>
+          ${ROLES.map((x) => `<option value="${x.id}" ${r.picked && r.role === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}
+        </select></label>`).join('')}
+      <div class="btns"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit">Save</button></div>
+    </form>`, (sheet) => {
+    sheet.querySelector('#roles-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const picks = Object.fromEntries([...sheet.querySelectorAll('select')].map((s) => [s.name, s.value]));
+      const n = setRoles(ctx.state, picks);
+      if (n) ctx.commit();
+      ctx.closeSheet();
+      ctx.toast(n ? `Saved. Free to plan with: ${ctx.money(lei(moneyLayers(ctx.state, todayISO()).free))}.` : 'Nothing changed');
+    });
+  });
 }
 
 // All accounts, under their group's heading with its total (your card order inside each group).
@@ -513,6 +585,7 @@ export function onClick(act, el) {
     return true;
   }
   if (act === 'acc-open') { openAccount(el.dataset.id); return true; }
+  if (act === 'acc-roles') { openRoles(); return true; }
   if (act === 'acc-reorder') { ctx.ui.accReorder = !ctx.ui.accReorder; ctx.render(); return true; }
   if (act === 'acc-move') {
     const { id, dir } = el.dataset;
@@ -559,7 +632,7 @@ export function onClick(act, el) {
   return false;
 }
 
-export { editAccount, openAccount };
+export { editAccount, openAccount, openRoles };
 
 // Drag a card onto another to put it before (left half) or after (right half).
 if (typeof document !== 'undefined') {
