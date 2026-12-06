@@ -6,6 +6,10 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.181.0', items: [
+    'Plan no longer moves money to savings when that would take you under your floor. It used to say "move money from savings today" and "move money to savings on payday" at the same time; now savings on payday come only from what is above your floor.',
+    'A calmer forecast chart: when the money is under your floor it no longer turns the whole chart orange and red. The likely range is a light shade, and the floor zone is softer.',
+  ] },
   { v: '1.180.0', items: [
     'On payday the app asks "Did your pay arrive?" on Home. Tap "Yes, log it" and the income is added; "Different amount" lets you fix it first, "Later" asks again tomorrow.',
     'Control center (in the sidebar): your pay, bills, fees, taxes, accounts and the rules of your plan on one page, each marked "Set by you", "Guessed" or "Not set", with buttons to change them.',

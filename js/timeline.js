@@ -127,6 +127,8 @@ const r100 = (c) => Math.round(c / 100) * 100;
  * timeline(state, today, opts). Options (all optional):
  *   days | months   the horizon (months: to the end of the n-th month ahead)
  *   scenario        a "what if" plan (cleanScenario)
+ *   keep            your floor (bani; default settings.moneyFloor): a savings move takes only
+ *                   what is above it, whole hundreds of lei, so it never pushes you under it.
  *   save            move the savings plan out of spending money on each payday (saveRateOf: the
  *                   jar's %, at most what you really kept lately). Default: on when that rate
  *                   is above 0 and Pay yourself is off. With Pay
@@ -146,7 +148,7 @@ const r100 = (c) => Math.round(c / 100) * 100;
  * the likely range).
  * Events from a rule or invoice in another currency keep `orig: { amount, currency }`.
  */
-export function timeline(state, today, { days = 365, months = null, scenario = null, save = null, shift = null, incomeScale = 1 } = {}) {
+export function timeline(state, today, { days = 365, months = null, scenario = null, save = null, shift = null, incomeScale = 1, keep = null } = {}) {
   const key = monthKey(today);
   if (months != null) days = daysBetween(today, lastDay(addMonths(key, months)));
   days = Math.max(0, Math.min(MAX_DAYS, Math.round(days)));
@@ -292,6 +294,7 @@ export function timeline(state, today, { days = 365, months = null, scenario = n
     const d = Number(date.slice(8, 10));
     return Math.round((s.spend * d) / dim) - Math.round((s.spend * (d - 1)) / dim);
   };
+  const floorKeep = Math.max(0, Math.round(Number(keep ?? state.settings.moneyFloor) || 0));
   const points = [];
   const monthsOut = [];
   let v = start;
@@ -307,18 +310,25 @@ export function timeline(state, today, { days = 365, months = null, scenario = n
     if (d > 0) { const x = daily + extra(date); v -= x; all -= x; bv -= x; }
     for (; j < list.length && list[j].date <= date; j++) {
       const e = list[j];
+      // A savings move only takes what is above your floor: never "move to savings" and
+      // "move money back from savings" on the same plan.
+      if (e.kind === 'save') e.amount = -Math.min(-e.amount, Math.max(0, Math.floor((v - floorKeep) / 10000) * 10000));
       v += e.amount;
       all += e.all;
       if (e.kind === 'usual') usualSoFar += e.amount;
     }
-    for (; k < badList.length && badList[k].date <= date; k++) bv += badList[k].amount;
+    for (; k < badList.length && badList[k].date <= date; k++) {
+      const e = badList[k];
+      if (e.kind === 'save') e.amount = -Math.min(-e.amount, Math.max(0, Math.floor((bv - floorKeep) / 10000) * 10000));
+      bv += e.amount;
+    }
     const drift = Math.round(spread * Math.sqrt(d) + usualSoFar * 0.1);
     points.push({ date, value: v, low: v - drift, high: v + drift, total: all, bad: bv - Math.round(spread * Math.sqrt(d)) });
     if (v < low.value) low = { date, value: v };
     if (v < 0 && !belowZero) belowZero = date;
     if (date === lastDay(monthKey(date))) monthsOut.push({ key: monthKey(date), value: v, total: all, low: all - drift, high: all + drift });
   }
-  return { today, currency: base, start, other, daily, spread, usual, saveRate, end: v, events: list, points, low, months: monthsOut, belowZero };
+  return { today, currency: base, start, other, daily, spread, usual, saveRate, end: v, events: list.filter((e) => !(e.kind === 'save' && !e.amount)), points, low, months: monthsOut, belowZero };
 }
 
 // ---------- Pay cycles, the agenda and quick what-ifs (they read a timeline) ----------

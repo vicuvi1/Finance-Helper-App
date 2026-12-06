@@ -335,7 +335,8 @@ function plotLines(list, fmt, { W, H, top, bottom, label, axis, split, markers, 
       const down = s.under.map((u, i) => [X(i), Y(u)]).reverse();
       area = `<path class="lc-stack" d="M${f(xy[0][0])} ${f(xy[0][1])} ${segs.map(curve).join(' ')} L${f(down[0][0])} ${f(down[0][1])} ${monotone(down).map(curve).join(' ')} Z" style="fill:${s.color}"/>`;
     }
-    if (single && segs.length) {
+    // With a range band the band is the shading: no second fill under the line (they stacked into one wall of colour).
+    if (single && segs.length && !band) {
       gid = `lc${++lineId}`;
       const floor = f(Y(Math.max(0, lo))); // down to the zero line when the scale goes below zero
       area = `<path d="M${f(xy[0][0])} ${f(xy[0][1])} ${segs.map(curve).join(' ')} L${f(xy.at(-1)[0])} ${floor} L${f(xy[0][0])} ${floor} Z" fill="url(#${gid})"/>`;

@@ -158,6 +158,21 @@ test("this month's plan not moved yet leaves today", () => {
   assert.equal(now.amount, -800000);
 });
 
+test('a savings move takes only what is above your floor (never "save" and "move back" at once)', () => {
+  const s = saver();
+  // Payday 5 Dec: 12 000 − 3 days × 100 + 20 000 = 31 700 on the card; floor 25 000 leaves 6 700 → 6 700 moves (whole hundreds).
+  const t = timeline(s, TODAY, { days: 90, keep: 2500000 });
+  const first = t.events.find((e) => e.kind === 'save');
+  assert.deepEqual([first.date, first.amount], ['2026-12-05', -670000]);
+  assert.ok(t.points[3].value >= 2500000);
+  // Under the floor the whole time: no moves at all (and none left in the list).
+  const deep = timeline(s, TODAY, { days: 90, keep: 50000000 });
+  assert.equal(deep.events.filter((e) => e.kind === 'save').length, 0);
+  // The default is settings.moneyFloor.
+  s.settings.moneyFloor = 2500000;
+  assert.equal(timeline(s, TODAY, { days: 90 }).events.find((e) => e.kind === 'save').amount, -670000);
+});
+
 // ---------- cycles, answers, do now ----------
 
 test('pay cycles: payday to payday, per day after bills and savings', () => {

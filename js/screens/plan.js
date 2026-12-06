@@ -538,7 +538,7 @@ const whatIfs = () => (ctx.ui.planWhatIf ||= new Set());
 function planData(state, today) {
   const days = ctx.ui.fcDays || 90;
   const floor = floorAmount(state, today);
-  const raw = timeline(state, today, { days });
+  const raw = timeline(state, today, { days, keep: floor });
   const t = freshRange(raw, balanceAge(state, today)?.days, usualMiss(state, today));
   const cyc = cycles(t, { max: 6, floor });
   return { days, floor, t, cyc };

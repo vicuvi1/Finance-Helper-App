@@ -322,6 +322,8 @@ Rules that keep three agents from tripping over each other:
   `js/fees.js` (`settings.fees.fx` percent; `fxFee`/`withFee`/`feeCost`) used by timeline.js and plan.js `txFor` when a rule's
   currency isn't its account's. Home step `payday:<rule>:<date>` "Did your pay arrive?" (income due ≤7 days ago; rec-log /
   rec-log-edit; step `alt` buttons now take `data`).
+- 1.181.0: timeline option `keep` (default `settings.moneyFloor`; Plan passes `floorAmount`): a `save` event takes only what
+  is above it (whole 100 lei), zero moves are dropped from `events`. lineChart: no gradient area when a band is drawn.
 - Calculator: math in `js/calc.js` (pure, no eval), floating panel `js/screens/calc.js`
   (position, open state and tape in localStorage: device-only, never synced).
 - End-to-end: `npm run e2e` (`e2e/*.e2e.mjs`, Playwright; on Linux `xvfb-run -a npm run e2e`
