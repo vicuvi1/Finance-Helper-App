@@ -107,6 +107,7 @@ import { toCheckIn } from './logcheck.js';
 import { createHistory } from './history.js';
 import { mergeLocal } from './sync.js';
 import * as BillMatch from './billmatch.js';
+import * as FieldStamp from './fieldstamp.js';
 import { settingsBase, stampSettings } from './settingstamp.js';
 import { searchTx, searchSummary, SEARCH_HINT, savedFilters, saveFilter, removeFilter } from './search.js';
 import { chipsHTML, withoutTerm } from './searchchips.js';
@@ -133,8 +134,10 @@ const history = createHistory();
 // starts the undo history over (start, sync, unlock, restore) starts this over too.
 let settingsWas = null;
 const resetHistory = history.reset;
-history.reset = (s) => { resetHistory(s); settingsWas = settingsBase(s); };
-const stampChanged = () => { settingsWas = stampSettings(state, settingsWas); };
+// The same for each field of each record (js/fieldstamp.js): sync then merges field by field.
+let recordsWas = null;
+history.reset = (s) => { resetHistory(s); settingsWas = settingsBase(s); recordsWas = FieldStamp.recordsBase(s); };
+const stampChanged = () => { settingsWas = stampSettings(state, settingsWas); recordsWas = FieldStamp.stampRecords(state, recordsWas); };
 // Bills that came in while the app was closed (phone, bot): linked to their rule before the first look.
 if (!state._sealed && BillMatch.autoLink(state, todayISO()).length) saveSoon(state);
 history.reset(state);
