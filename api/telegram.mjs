@@ -1,10 +1,10 @@
 // POST /api/telegram
 //  - From Telegram (header X-Telegram-Bot-Api-Secret-Token): one update for the always-on bot
 //    (api/_tgbot.mjs). Always answers 200 once handled, so Telegram doesn't send it again.
-//  - From the app (Bearer session): {op:'status'} | {op:'on'} | {op:'off'}.
+//  - From the app (Bearer session): {op:'status'} | {op:'on'} | {op:'off'} | {op:'soon'} (send the heads-up now).
 import { timingSafeEqual } from 'node:crypto'
 import { bearer, config, readBody, requireSession, send } from './_lib.mjs'
-import { botConfig, botStatus, handleUpdate, setupBot, stopBot, webhookSecret } from './_tgbot.mjs'
+import { botConfig, botStatus, handleUpdate, setupBot, stopBot, webhookSecret, sendSoon } from './_tgbot.mjs'
 
 const same = (a, b) => {
   const x = Buffer.from(String(a || ''))
@@ -46,6 +46,10 @@ export default async function handler(req, res) {
       if (!st.configured) return send(res, 400, { error: st.why })
       await setupBot(cfg, bot, url)
       return send(res, 200, await botStatus(cfg, bot, url))
+    }
+    if (body?.op === 'soon') {
+      if (!bot.token || !bot.chat) return send(res, 400, { error: 'No bot token on the server' })
+      return send(res, 200, await sendSoon(cfg, bot))
     }
     if (body?.op === 'off') {
       if (!bot.token) return send(res, 400, { error: 'No bot token on the server' })

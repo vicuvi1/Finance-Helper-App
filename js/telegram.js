@@ -297,7 +297,7 @@ export function ratesText(state) {
 export const HELP = `Tap a block below to log it for today, or type: <code>coffee 35</code>, <code>taxi 45 maib</code>, <code>120+45 groceries</code>. Income starts with +: <code>+500 salary</code>. Another day: <code>coffee 35 yesterday</code>.
 
 🟢 /safe · 🚦 /limit · ✨ /recap · 🎯 /goals · 📊 /today · 📅 /month · 💰 /balance · 💵 /rates · 🧾 /last · ↩️ /undo
-🗓 /plan: the next 30 days · 📆 /week: the week ahead
+🔔 /soon: bills and pay coming · 🗓 /plan: the next 30 days · 📆 /week: the week ahead
 🛍️ <code>/afford 25000 march</code>: can you buy it then?
 🧱 /blocks: your buttons · <code>/addblock 🍕 Pizza 120</code> · <code>/delblock pizza</code>
 🧠 <code>/ask how was my week?</code>: your AI coach answers (its changes come as ✓ buttons)

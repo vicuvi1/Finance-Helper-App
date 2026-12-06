@@ -239,7 +239,7 @@ function confirmRestore(id) {
 // ---------- Always-on Telegram bot on your server (api/telegram.mjs) ----------
 
 const BOT_MSGS = [
-  ['morning', 'Morning (about 9:00)', 'Safe to spend today and what is due in the next 2 days.'],
+  ['morning', 'Morning (about 9:00)', 'Safe to spend today and the heads-up: bills coming soon and your pay the day before.'],
   ['evening', 'Evening (about 21:00)', 'Only if you logged nothing that day: a reminder to add it.'],
   ['weekly', 'Sunday morning', 'Your week: spent, kept, the biggest leak.'],
   ['monthly', 'On the 1st', 'Last month\'s recap.'],
@@ -259,8 +259,16 @@ async function loadBotStatus(op = 'status') {
   try { botSt = await cloud.api('/api/telegram', { op }); botSt.error = ''; }
   catch (e) { botSt = { ...(botSt || {}), error: e.message }; }
   botBusy = false; paintBotCard();
+  if (location.hash === '#telegram') ctx.render(); // the Telegram page shows this status too
   return botSt;
 }
+/** The always-on bot's last status (null until loaded); asks the server once when it isn't known yet. */
+export function serverBot() {
+  if (!botSt && !botBusy && cloud?.config.signedIn && !ctx.DEMO) setTimeout(() => loadBotStatus(), 0);
+  return botSt;
+}
+/** The heads-up, sent by the always-on bot right now (api/telegram.mjs op 'soon'). */
+export const sendSoonFromServer = () => cloud.api('/api/telegram', { op: 'soon' });
 function paintBotCard() {
   const el = document.getElementById('srv-bot-card');
   if (el) el.outerHTML = botCard();

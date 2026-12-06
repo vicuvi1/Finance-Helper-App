@@ -10,13 +10,16 @@ import { todayISO, dayLabel, monthLabel, monthKey, addMonths } from '../dates.js
 import * as Telegram from './telegram.js';
 import * as TgBlocks from './tgblocks.js';
 import { recapText } from '../recap.js';
+import { headsUp, headsUpText, headsPrefs, setHeads, whenWords, BILL_CHOICES, PAY_CHOICES } from '../headsup.js';
+import { serverBot, sendSoonFromServer } from '../standalone.js';
 
 let hubTab = 'sync'; // 'sync' | 'buttons' | 'commands' | 'settings'
 let consoleCmd = '/today';
 let consoleOutput = '';
 let consoleIsError = false;
 
-const BOTFATHER_COMMANDS = `today - Today's spending & budget summary
+const BOTFATHER_COMMANDS = `soon - Bills and pay coming soon
+today - Today's spending & budget summary
 month - Month-to-date breakdown & jars
 balance - Net worth & balances per account
 safe - Daily safe-to-spend allowance
@@ -34,6 +37,9 @@ export function simulateCommand(cmd, state) {
   const lower = trimmed.toLowerCase();
   const today = todayISO();
 
+  if (lower === '/soon' || lower === 'soon' || lower === '/coming') {
+    return headsUpText(state, today, { prefs: { ...headsPrefs(state), on: true } }) || '🔔 Nothing coming up soon.';
+  }
   if (lower === '/today' || lower === 'today' || lower === '📊 today') {
     return T.todayText(state, today);
   }
@@ -90,9 +96,16 @@ export function simulateCommand(cmd, state) {
   return `❓ Command or message not recognized.\nTry commands like <code>/today</code>, <code>/month</code>, <code>/balance</code>, <code>/safe</code>, <code>/goals</code>, or expense syntax like <code>coffee 35</code>, <code>+5000 salary</code>.`;
 }
 
+// Who is your bot: this computer's link, or the always-on bot on your server (Settings → Telegram).
+function botWho(status) {
+  const sv = ctx.DEMO ? null : serverBot();
+  if (status?.linked) return { on: true, broken: !!status.errorCode, name: status.botName, where: 'pc', user: status.userName };
+  if (sv?.on) return { on: true, broken: !!sv.lastError && Date.now() - (sv.lastErrorAt || 0) < 86400000, name: sv.bot, where: 'server' };
+  return { on: false };
+}
+
 function renderHeader(status) {
-  const isLinked = !!status?.linked;
-  const broken = isLinked && status.errorCode;
+  const who = botWho(status);
   return `
     <header class="top tg-hub-top">
       <div>
@@ -100,7 +113,7 @@ function renderHeader(status) {
         <div class="sub">Log money from your phone. The bot answers right away; this app picks it up.</div>
       </div>
       <div class="tg-hub-header-actions">
-        ${isLinked ? `<span class="set-badge ${broken ? 'expense' : 'income'}">● ${broken ? 'Not working' : `@${esc(status.botName)}`}</span>` : '<span class="set-badge">Not set up yet</span>'}
+        ${who.on ? `<span class="set-badge ${who.broken ? 'expense' : 'income'}" data-testid="tg-hub-badge">● ${who.broken ? 'Not working' : `@${esc(who.name || 'your bot')}`}</span>` : '<span class="set-badge" data-testid="tg-hub-badge">Not set up yet</span>'}
         <button type="button" class="btn primary" data-act="tg-load" title="Get what you sent from your phone">
           📥 Get messages now
         </button>
@@ -124,6 +137,7 @@ function renderTabs() {
 
 // Who answers your messages while this PC is off.
 function offlineLine(status) {
+  if (botWho(status).where === 'server') return { k: 'Your server', v: 'Answers day and night, PC on or off' };
   if (status?.server?.on) return { k: 'Your server', v: 'Answers right away, always on' };
   if (status?.relay?.on) return { k: 'Google script', v: 'Answers within a minute' };
   return { k: 'Waits for the PC', v: 'Telegram keeps messages for 24 h' };
@@ -140,7 +154,7 @@ const EXAMPLES = [
 
 function renderSyncTab(status) {
   const state = ctx.state;
-  const isLinked = !!status?.linked;
+  const who = botWho(status);
   const tgTx = state.tx.filter((t) => t.source === 'telegram' || (t.id && String(t.id).startsWith('tg-')));
   const recent = M.sortTx(tgTx).slice(0, 20);
 
@@ -153,9 +167,9 @@ function renderSyncTab(status) {
     <div class="tg-strip">
       <div class="tg-strip-cell">
         <span class="k">Your bot</span>
-        <b>${isLinked ? `@${esc(status.botName)}` : 'Not set up yet'}</b>
-        ${isLinked
-          ? `<small>${status.userName ? `Listens only to ${esc(status.userName)}` : 'Linked to your chat'}</small>`
+        <b>${who.on ? `@${esc(who.name || 'your bot')}` : 'Not set up yet'}</b>
+        ${who.on
+          ? `<small>${who.where === 'server' ? 'Always on, on your server' : who.user ? `Listens only to ${esc(who.user)}` : 'Linked to your chat'}</small>`
           : '<button type="button" class="card-link" data-act="tg-hub-tab" data-tab="settings">Set it up in 2 minutes →</button>'}
       </div>
       <div class="tg-strip-cell">
@@ -173,25 +187,7 @@ function renderSyncTab(status) {
     <div class="tg-grid-2">
       <section class="card tg-feed-card">
         <h2>Latest from your phone <span class="right">${tgTx.length ? `${tgTx.length} in total` : ''}</span></h2>
-        ${recent.length ? `
-          <div class="tg-recent-feed">
-            ${recent.map((t) => {
-              const c = M.category(state, t.category);
-              const a = M.account(state, t.account);
-              const sign = t.type === 'income' ? '+' : '−';
-              return `
-                <div class="tg-feed-item">
-                  <div class="tg-feed-icon" aria-hidden="true">${c?.emoji || (t.type === 'income' ? '💵' : '💸')}</div>
-                  <div class="t">
-                    <b>${esc(t.note || c?.name || 'Expense')}</b>
-                    <small class="muted">${esc(dayLabel(t.date))} · ${esc(c?.name || 'Category')} · ${esc(a?.name || 'Account')}</small>
-                  </div>
-                  <b class="amt ${t.type === 'income' ? 'income' : 'expense'}">${sign}${esc(formatMoney(t.amount, t.currency || cur))}</b>
-                </div>
-              `;
-            }).join('')}
-          </div>
-        ` : `
+        ${recent.length ? `<div class="tg-recent-feed">${feedHTML(state, recent, cur)}</div>` : `
           <div class="tg-empty-feed">
             <div class="tg-empty-bubble" aria-hidden="true"><span>coffee 35</span><span class="in">✓ Coffee · 35 MDL</span></div>
             <b>Nothing from your phone yet</b>
@@ -200,14 +196,70 @@ function renderSyncTab(status) {
         `}
       </section>
 
-      <section class="card tg-howto">
-        <h2>How to write to your bot</h2>
-        <ul class="tg-examples">
-          ${EXAMPLES.map(([code, text]) => `<li><code>${esc(code)}</code><span>${esc(text)}</span></li>`).join('')}
-        </ul>
-      </section>
+      <div class="tg-side">
+        ${headsCardHTML(state, who)}
+        <section class="card tg-howto">
+          <h2>How to write to your bot</h2>
+          <ul class="tg-examples">
+            ${EXAMPLES.map(([code, text]) => `<li><code>${esc(code)}</code><span>${esc(text)}</span></li>`).join('')}
+          </ul>
+        </section>
+      </div>
     </div>
   `;
+}
+
+// The feed, one small heading per day ("Today", "Fri, 4 Dec") with that day's total.
+function feedHTML(state, list, cur) {
+  const days = [];
+  for (const t of list) {
+    if (!days.length || days.at(-1).date !== t.date) days.push({ date: t.date, rows: [] });
+    days.at(-1).rows.push(t);
+  }
+  const today = todayISO();
+  return days.map((d) => {
+    const spent = d.rows.filter((t) => t.type === 'expense').reduce((a, t) => a + M.B(t), 0);
+    return `<div class="tg-feed-day"><span>${esc(d.date === today ? 'Today' : dayLabel(d.date))}</span>${spent ? `<b>−${esc(formatMoney(spent, cur))}</b>` : ''}</div>
+      ${d.rows.map((t) => {
+        const c = M.category(state, t.category);
+        const a = M.account(state, t.account);
+        const sign = t.type === 'income' ? '+' : '−';
+        return `<div class="tg-feed-item">
+          <div class="tg-feed-icon" aria-hidden="true">${c?.emoji || (t.type === 'income' ? '💵' : '💸')}</div>
+          <div class="t"><b>${esc(t.note || c?.name || 'Expense')}</b><small class="muted">${esc(c?.name || 'Category')} · ${esc(a?.name || 'Account')}</small></div>
+          <b class="amt ${t.type === 'income' ? 'income' : 'expense'}">${sign}${esc(formatMoney(t.amount, t.currency || cur))}</b>
+        </div>`;
+      }).join('')}`;
+  }).join('');
+}
+
+// "Coming up": what the bot warns you about (js/headsup.js), with how far ahead, and a test send.
+function headsCardHTML(state, who) {
+  const p = headsPrefs(state);
+  const today = todayISO();
+  const list = headsUp(state, today, { ...p, on: true });
+  const chip = (k, v, label) => `<button type="button" class="chip" data-act="tg-heads" data-k="${k}" data-v="${v}" aria-pressed="${p[k] === v}">${label}</button>`;
+  const row = (x) => {
+    const name = x.rule.note || (x.kind === 'pay' ? 'Income' : 'Bill');
+    const when = x.kind === 'pay' && x.days > 0 ? `arrives ${whenWords(x.days, x.on)}` : x.kind === 'bill' && x.days >= 0 ? `due ${whenWords(x.days, x.on)}` : whenWords(x.days, x.on);
+    return `<li class="tg-heads-row ${x.kind}${x.days <= 0 ? ' now' : ''}${x.short ? ' short' : ''}">
+      <span class="ico" aria-hidden="true">${x.kind === 'pay' ? '💵' : '🧾'}</span>
+      <span class="t"><b>${esc(name)}</b><small>${esc(when)}${x.account ? ` · ${x.kind === 'pay' ? 'into' : 'from'} ${esc(x.account.name)}` : ''}${x.short ? ` · ⚠️ ${esc(x.account.name)} has only ${esc(formatMoney(Math.max(0, x.short.have), x.currency))}` : ''}</small></span>
+      <b class="amt ${x.kind === 'pay' ? 'income' : 'expense'}">${x.kind === 'pay' ? '+' : '−'}${esc(formatMoney(x.amount, x.currency))}</b>
+    </li>`;
+  };
+  const how = who.where === 'server' ? 'Your bot sends this every morning at about 9:00, PC on or off.' : who.where === 'pc' ? 'Your bot sends this every morning from 9:00 while this app is open.' : 'Set up your bot and it sends this to your phone every morning.';
+  return `<section class="card tg-heads" data-testid="tg-heads">
+    <div class="tg-heads-h"><h2>Coming up</h2>
+      <label class="tg-heads-on"><input type="checkbox" data-act="tg-heads-on" ${p.on ? 'checked' : ''} data-testid="tg-heads-on"> Warn me</label></div>
+    <p class="muted small" style="margin:0 0 10px">${esc(how)}</p>
+    ${list.length ? `<ul class="tg-heads-list">${list.map(row).join('')}</ul>` : `<p class="tg-heads-empty muted small">Nothing in the next ${p.billDays} days. Bills and pay come from your repeating rules (Plan → Bills &amp; subscriptions, and Your pay).</p>`}
+    <div class="tg-heads-set${p.on ? '' : ' off'}">
+      <div><span class="muted small">Bills, ahead</span>${BILL_CHOICES.map((d) => chip('billDays', d, d === 7 ? 'A week' : `${d} day${d === 1 ? '' : 's'}`)).join('')}</div>
+      <div><span class="muted small">Pay, ahead</span>${PAY_CHOICES.map((d) => chip('payDays', d, d === 0 ? 'Same day' : `${d} day${d === 1 ? '' : 's'}`)).join('')}</div>
+    </div>
+    <div class="btns" style="margin-top:10px"><button type="button" class="btn sm" data-act="tg-heads-send" data-testid="tg-heads-send" ${who.on ? '' : 'disabled'}>📱 Send it to my phone now</button></div>
+  </section>`;
 }
 
 function renderButtonsTab() {
@@ -266,6 +318,7 @@ function renderCommandsTab() {
   }
 
   const chips = [
+    { label: '/soon', cmd: '/soon' },
     { label: '/today', cmd: '/today' },
     { label: '/month', cmd: '/month' },
     { label: '/balance', cmd: '/balance' },
@@ -315,6 +368,7 @@ function renderCommandsTab() {
         </p>
 
         <ul class="tg-examples tg-cmds">
+          <li><code>/soon</code><span>Bills coming in the next few days and your next pay</span></li>
           <li><code>/today</code><span>Today's spending, budget remainder &amp; recent records</span></li>
           <li><code>/month</code><span>Month-to-date breakdown, top categories &amp; jar status</span></li>
           <li><code>/balance</code><span>All accounts, liquid cash, cards &amp; safe balances</span></li>
@@ -371,6 +425,26 @@ export function onClick(act, el) {
   if (act === 'tg-hub-tab') {
     hubTab = el.dataset.tab;
     ctx.render();
+    return true;
+  }
+
+  if (act === 'tg-heads') {
+    setHeads(ctx.state, { [el.dataset.k]: Number(el.dataset.v) });
+    ctx.commit();
+    return true;
+  }
+  if (act === 'tg-heads-on') {
+    setHeads(ctx.state, { on: !!el.checked });
+    ctx.commit();
+    return true;
+  }
+  if (act === 'tg-heads-send') {
+    const who = botWho(Telegram.getStatus()?.status);
+    if (!who.on) { ctx.toast('Set up your bot first (Setup & reminders).'); return true; }
+    const p = who.where === 'pc'
+      ? Telegram.sendDirect(headsUpText(ctx.state, todayISO(), { prefs: { ...headsPrefs(ctx.state), on: true } }) || '🔔 Nothing coming up soon.')
+      : sendSoonFromServer();
+    Promise.resolve(p).then(() => ctx.toast('Sent to your Telegram ✓')).catch((e) => ctx.toast(`Not sent: ${e.message || e}`));
     return true;
   }
 

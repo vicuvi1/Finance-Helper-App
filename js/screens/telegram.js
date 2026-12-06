@@ -3,6 +3,7 @@
 // bills due) to your own bot. The desktop main process moves the messages
 // (electron/telegram.cjs); text parsing lives in js/telegram.js.
 
+import { headsUpText, headsPrefs } from '../headsup.js';
 import { ctx, esc } from '../ctx.js';
 import * as M from '../model.js';
 import * as T from '../telegram.js';
@@ -233,6 +234,7 @@ async function handle(updates) {
       else if (cmd === '/safe' || text === '🟢 Safe') { if (!late) send(T.safeDetailsText(state, todayISO()), keyboard()); }
       else if (cmd === '/recap') { if (!late) send(recapText(state, addMonths(monthKey(todayISO()), -1)), keyboard()); }
       else if (cmd === '/plan') { if (!late) send(planText(state, todayISO(), { html: true }), keyboard()); }
+      else if (cmd === '/soon' || cmd === '/coming') { if (!late) send(headsUpText(state, todayISO(), { prefs: { ...headsPrefs(state), on: true } }) || '🔔 Nothing coming up soon.', keyboard()); }
       else if (cmd === '/week') { if (!late) send(weekText(state, todayISO(), { html: true }), keyboard()); }
       else if (/^\/limit\b/.test(cmd)) {
         const arg = cmd.replace(/^\/limit\s*/, '').trim();
@@ -365,11 +367,12 @@ function tick() {
     ctx.persist();
     send(`⚠️ <b>${esc(tight.title)}</b>\n${esc(tight.body)}\n\n/plan: the next 30 days`);
   }
-  if (p.bills && hm >= '09:00' && m.tgLastBills !== today) {
+  // The heads-up (js/headsup.js): bills a few days ahead, your pay the day before, from 09:00.
+  if (p.bills !== false && headsPrefs(state).on && hm >= '09:00' && m.tgLastBills !== today) {
     m.tgLastBills = today;
     ctx.persist();
-    const text = T.billsText(state, today);
-    if (text) send(text);
+    const text = headsUpText(state, today);
+    if (text) send(text, keyboard());
   }
 }
 

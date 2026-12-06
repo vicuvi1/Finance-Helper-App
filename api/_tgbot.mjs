@@ -19,8 +19,6 @@ import { parseQuick } from '../js/quickadd.js'
 import { loggedText, todayText, balanceText, monthText, lastText, weeklyText, affordReply, parseAfford } from '../js/telegram.js'
 import { formatMoney } from '../js/money.js'
 import { safeLine, shortDay } from '../js/safespend.js'
-import { subscriptionTable } from '../js/subtable.js'
-import { dueItems, upcomingItems } from '../js/recurring.js'
 import { weeklyReview } from '../js/review.js'
 import { recapText } from '../js/recap.js'
 import { planText, weekText, tightAlert } from '../js/planbrief.js'
@@ -34,6 +32,7 @@ import { run } from './_lib.mjs'
 import { answer, isQuestion, splitRecords, readReminder } from '../js/botask.js'
 import { addUse, findSub, costPerUse } from '../js/subuse.js'
 import { askCoach, decideProposal } from './_tgcoach.mjs'
+import { headsUpText, headsPrefs } from '../js/headsup.js'
 
 export const MONEY_TZ = 'Europe/Chisinau'
 
@@ -79,7 +78,7 @@ export const HELP = [
   '',
   '<b>Your AI coach</b>: <code>/ask how was my week?</code> (changes come as ✓ buttons; nothing changes until you tap)',
   '',
-  '/plan (next 30 days) · /week · /today · /month · /balance · /last · /undo',
+  '/soon (bills and pay coming) · /plan (next 30 days) · /week · /today · /month · /balance · /last · /undo',
 ].join('\n')
 
 const LOCKED = '🔒 Your data is locked with a password: ask in the app.'
@@ -262,6 +261,7 @@ export async function handleUpdate(cfg, bot, update, { now = Date.now(), fetchIm
     if (cmd === 'today') await reply(todayText(s, today))
     else if (cmd === 'month') await reply(monthText(s, today))
     else if (cmd === 'plan') await reply(planText(s, today, { html: true }))
+    else if (cmd === 'soon' || cmd === 'coming') await reply(cur.sealed ? LOCKED : soonText(s, today))
     else if (cmd === 'week') await reply(weekText(s, today, { html: true }))
     else if (cmd === 'balance') await reply(balanceText(s))
     else if (cmd === 'last') await reply(lastText(s, 10))
@@ -364,6 +364,7 @@ export async function setupBot(cfg, bot, url, fetchImpl = fetch) {
     { command: 'today', description: 'Today and Safe to spend' },
     { command: 'month', description: 'This month so far' },
     { command: 'plan', description: 'The next 30 days' },
+    { command: 'soon', description: 'Bills and pay coming soon' },
     { command: 'balance', description: 'All my money' },
     { command: 'last', description: 'Last 10 records' },
     { command: 'undo', description: 'Remove the last record from the bot' },
@@ -396,23 +397,20 @@ export async function stopBot(bot, fetchImpl = fetch) {
 /** Which scheduled messages are on (settings.botMsgs, synced; all on unless turned off). */
 export const botMsgs = (state) => ({ morning: true, evening: true, weekly: true, monthly: true, ...(state?.settings?.botMsgs || {}) })
 
+/** /soon and the app's "Send to my phone": the heads-up, or a calm line when nothing is coming. */
+export function soonText(state, today) {
+  return headsUpText(state, today, { prefs: { ...headsPrefs(state), on: true } }) || `🔔 Nothing due in the next ${headsPrefs(state).billDays} days, and no pay expected by tomorrow.`
+}
+
 const money = (state, c, cur) => esc(formatMoney(Math.round(c / 100) * 100, cur || state.settings.currency, { reveal: true }))
 
 /** The morning message: Safe to spend, what is due in the next 2 days (subscriptions and bills). */
 export function morningText(state, today) {
   const lines = ['☀️ <b>Good morning</b>']
   if (state.tx.length) lines.push(safeLine(state, today, (c) => money(state, c)))
-  const subs = subscriptionTable(state, today).rows.filter((x) => x.status !== 'paused' && x.days != null && x.days <= 2)
-  const subIds = new Set(subs.map((x) => x.id))
-  for (const x of subs) {
-    const acc = state.settings.accounts.find((a) => a.id === x.rule.account)
-    const when = x.days < 0 ? `was due ${shortDay(x.next)}, not logged yet` : x.days === 0 ? 'due <b>today</b>' : x.days === 1 ? 'due tomorrow' : 'due in 2 days'
-    lines.push(`🧾 ${esc(x.name)} ${money(state, x.rule.amount, x.rule.currency)}: ${when}${acc ? ` from ${esc(acc.name)}` : ''}${x.low ? ` ⚠️ ${esc(acc.name)} has only ${money(state, Math.max(0, x.have), x.accCur)}` : ''}`)
-  }
-  for (const it of [...dueItems(state, today), ...upcomingItems(state, today, 2)]) {
-    if (it.rule.type !== 'expense' || subIds.has(it.rule.id)) continue
-    lines.push(`📅 ${esc(it.rule.note || 'Bill')} ${money(state, it.rule.amount, it.rule.currency)}: ${it.date < today ? 'overdue' : it.date === today ? 'due <b>today</b>' : `due ${shortDay(it.date)}`}`)
-  }
+  // What is coming (bills N days ahead, your pay the day before): js/headsup.js, the same list the app shows.
+  const heads = headsPrefs(state).on ? headsUpText(state, today) : null
+  if (heads) lines.push(heads.split('\n').slice(1).join('\n'))
   // A good day to change dollars: today's rate is higher than 75% of the last 90 days, and you hold some.
   const usd = state.settings.currency !== 'USD' ? rateAdvice(state, 'USD', today) : null
   const held = usd?.verdict === 'high' ? heldIn(state, 'USD', accountBalances(state)) : 0
@@ -437,6 +435,15 @@ export function eveningText(state, today) {
   return `🌙 Nothing logged today. Anything to add? Reply like <code>lunch 85</code> or <code>taxi 45 maib</code>.${st.logging >= 3 ? ` Keep your 🔥 ${st.logging}-day streak going.` : ' If you spent nothing, ignore me 🙂'}`
 }
 
+/** The app's "Send to my phone now" for the heads-up: reads the synced copy and sends /soon's answer. */
+export async function sendSoon(cfg, bot, { now = Date.now(), fetchImpl = fetch, tgFetch = fetchImpl } = {}) {
+  const cur = await readValue(cfg, fetchImpl)
+  if (!cur.value?.data) return { sent: 0, skipped: 'no data' }
+  const text = cur.sealed ? LOCKED : soonText(state(cur.value), moneyDay(now))
+  await tg(bot, 'sendMessage', { chat_id: bot.chat, text, parse_mode: 'HTML', disable_web_page_preview: true }, tgFetch)
+  return { sent: 1 }
+}
+
 /**
  * The scheduled messages (api/cron.mjs): morning = the morning message, plus the week on
  * Sundays and last month's recap on the 1st; evening = the nudge. Only while the
@@ -458,6 +465,7 @@ export async function runBotJob(cfg, job, { now = Date.now(), fetchImpl = fetch,
     const due = await takeDueReminders(cfg, today, fetchImpl).catch(() => [])
     if (due.length) texts.push(`⏰ <b>Reminder${due.length === 1 ? '' : 's'}</b>\n${due.map((r) => `• ${esc(r.text)}${r.due < today ? ` <i>(from ${esc(shortDay(r.due))})</i>` : ''}`).join('\n')}`)
     if (on.morning) texts.push(morningText(s, today))
+    else if (headsPrefs(s).on) texts.push(headsUpText(s, today)) // the heads-up comes even with the morning message off
     if (on.weekly && new Date(`${today}T12:00:00Z`).getUTCDay() === 0) texts.push(weeklyText(s, weeklyReview(s, today)))
     if (on.monthly && today.endsWith('-01')) texts.push(recapText(s, addMonths(monthKey(today), -1)))
     // The week ahead on Mondays; "money gets tight" once per low day (js/planbrief.js).

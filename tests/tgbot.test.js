@@ -238,12 +238,34 @@ test('scheduled messages: morning with what is due, evening only when nothing wa
   // Turned off in settings: nothing in the morning either.
   const st2 = structuredClone(desk.state);
   st2.settings.botMsgs = { morning: false, weekly: false, monthly: false, evening: false };
+  st2.settings.botHeads = { on: false }; // the heads-up has its own switch (js/headsup.js)
   st2.settings.updatedAt = Date.now() + 1000;
   Object.assign(desk.state, st2);
   desk.cloud.changed();
   await desk.cloud.sync();
   sent.length = 0;
   assert.equal((await cron('morning')).bot.sent, 0);
+});
+
+test('/soon lists what is coming; the heads-up still comes with the morning message off', async () => {
+  const cron = (job) => fetch(`${server.url}/api/cron?job=${job}`, { headers: { Authorization: `Bearer ${SETUP}` } }).then((r) => r.json());
+  sent.length = 0;
+  await post('/api/telegram', message('/soon'), hookHeaders());
+  assert.match(sent.find((x) => x.method === 'sendMessage').p.text, /Heads-up[\s\S]*Made-up Stream[\s\S]*due tomorrow/);
+  const desk = app();
+  await desk.cloud.signIn(PIN);
+  await desk.cloud.sync();
+  desk.state.settings.botMsgs = { morning: false, weekly: false, monthly: false, evening: false };
+  desk.state.settings.botHeads = { on: true, billDays: 3, payDays: 1 };
+  desk.state.settings.updatedAt = Date.now() + 1500; // under the next test's +2000, so its settings win the merge
+  desk.cloud.changed();
+  assert.equal((await desk.cloud.sync()).ok, true);
+  sent.length = 0;
+  const m = await cron('morning');
+  assert.equal(m.bot.sent, 1, JSON.stringify(m));
+  const text = sent.find((x) => x.method === 'sendMessage').p.text;
+  assert.match(text, /^🔔 <b>Heads-up<\/b>/);
+  assert.ok(!/Good morning/.test(text));
 });
 
 test('"used gym" counts a use; "used books 200" with no such subscription is saved as a purchase', async () => {

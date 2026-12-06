@@ -8482,3 +8482,29 @@ input.coach-pf-in[inputmode="decimal"] { width: 110px; }
 .cc-fee-chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .cc-fee-ex { margin: 0; font-weight: 600; }
 @media (max-width: 640px) { .cc-score { text-align: left; } .cc-grid { grid-template-columns: 1fr; } }
+
+/* Telegram page: feed by day, "Coming up" (heads-up) card (js/screens/telegram_hub.js) */
+.tg-grid-2 { align-items: start; }
+.tg-side { display: grid; gap: 18px; min-width: 0; }
+.tg-feed-day { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 4px 4px; font-size: 12px; color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--line); }
+.tg-feed-day:first-child { padding-top: 2px; }
+.tg-feed-day b { font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tg-heads-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.tg-heads-h h2 { margin: 0; }
+.tg-heads-on { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); cursor: pointer; }
+.tg-heads-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.tg-heads-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 9px 10px; border-radius: 12px; background: var(--surface-2); }
+.tg-heads-row.now { box-shadow: inset 3px 0 0 var(--gold); }
+.tg-heads-row.short { box-shadow: inset 3px 0 0 var(--warn); }
+.tg-heads-row .ico { font-size: 18px; text-align: center; }
+.tg-heads-row .t { display: flex; flex-direction: column; min-width: 0; }
+.tg-heads-row .t b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tg-heads-row .t small { color: var(--muted); font-size: 12px; }
+.tg-heads-row .amt { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tg-heads-empty { margin: 0; padding: 10px; border-radius: 12px; background: var(--surface-2); }
+.tg-heads-set { display: grid; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.tg-heads-set > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tg-heads-set > div > span { min-width: 38px; }
+.tg-heads-set.off { opacity: 0.5; }
+.tg-side > .card { margin: 0; }
+.tg-heads-set > div > span { min-width: 74px; }
