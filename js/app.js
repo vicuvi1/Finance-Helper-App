@@ -102,7 +102,8 @@ import { openBankImport, rowsFromFile, decodeText, openPasteStatement } from './
 import { guessMapping } from './bank.js';
 import { forecast, spendingIds, spentFrom } from './forecast.js';
 import { inWords } from './future.js';
-import { headingTiles, goalWords, incomeHint } from './homeheading.js';
+import { headingTiles, goalWords, incomeHint, sinceLastWeek, changeWords, headingSnap, logHeading, weekAhead } from './homeheading.js';
+import { openGoalSheet } from './screens/future.js';
 import { inboxItems } from './inbox.js';
 import { bindTilt, cardHTML } from './cards.js';
 import { FREQS, markDone, dueItems, upcomingItems } from './recurring.js';
@@ -1201,24 +1202,35 @@ const monthsShort = (n) => (n >= 10 ? String(Math.round(n)) : (Math.round(n * 10
 function headingStrip(today, h = state.tx.length ? headingTiles(state, today) : null) {
   if (!h?.known) return '';
   const c = (v) => money(Math.round(v / 100) * 100, { compact: true });
-  const tile = ({ id, k, fig, badge, tone = '', sub = '' }) => `<button type="button" class="hd-tile ${tone ? `hd-${tone}` : ''}" data-go="future" data-testid="${id}">
-      <span class="hd-k">${k}</span><span class="hd-fig">${fig}</span>${badge ? `<span class="hd-badge">${esc(badge)}</span>` : ''}${sub ? `<span class="hd-sub">${sub}</span>` : ''}</button>`;
+  // What moved since last week (this device's weekly snapshots, meta.homeHeadingLog).
+  const ch = sinceLastWeek(state.meta?.homeHeadingLog, h, today);
+  const chg = (kind, delta, f) => {
+    const w = changeWords(kind, delta, f);
+    return w ? `<span class="hd-chg ${delta > 0 ? 'up' : 'down'}" data-testid="hd-chg-${kind}">${esc(w)}</span>` : '';
+  };
+  const tile = ({ id, k, fig, badge, tone = '', sub = '', extra = '', act = '' }) => `<button type="button" class="hd-tile ${tone ? `hd-${tone}` : ''}" ${act ? `data-act="${act}"` : 'data-go="future"'} data-testid="${id}">
+      <span class="hd-k">${k}</span><span class="hd-fig">${fig}</span>${badge ? `<span class="hd-badge">${esc(badge)}</span>` : ''}${extra}${sub ? `<span class="hd-sub">${sub}</span>` : ''}</button>`;
   const m = h.milestone;
   const pace = `${h.perMonth >= 0 ? '+' : '−'}${c(Math.abs(h.perMonth))} a month`;
+  // A thin bar: from the last round number passed to the next one.
+  const bar = m && m.step > 0 ? `<span class="hd-prog" role="img" aria-label="${Math.round(m.progress * 100)}% of the way from ${esc(c(m.from))} to ${esc(c(m.amount))}" data-testid="hd-progress"><i style="width:${(m.progress * 100).toFixed(1)}%"></i></span>` : '';
   const tiles = [
     m ? tile({ id: 'hd-milestone', k: 'Next milestone', fig: c(m.amount), badge: m.words || 'not within 10 years', tone: m.words ? 'good' : 'muted',
+      extra: bar + chg('now', ch?.now, (v) => c(v)),
       sub: m.key ? `About ${esc(monthLabel(m.key, true))} at your pace (${esc(pace)})` : h.perMonth > 0 ? `At your pace (${esc(pace)})` : 'Keep a little each month to get there' }) : '',
     h.goal
       ? tile({ id: 'hd-goal', k: 'Your goal', fig: `${c(h.goal.amount)} <small>by ${esc(monthLabel(h.goal.date, true))}</small>`, badge: goalWords(h.goal),
-        tone: ['done', 'ahead', 'on'].includes(h.goal.status) ? 'good' : 'warn',
+        tone: ['done', 'ahead', 'on'].includes(h.goal.status) ? 'good' : 'warn', extra: chg('ahead', ch?.ahead),
         sub: h.goal.status === 'done' ? 'All your money is past it' : h.goal.perMonth > 0 ? `About ${esc(c(h.goal.perMonth))} more kept a month would make it` : h.goal.reach ? `There in ${esc(monthLabel(h.goal.reach))} at your pace` : '' })
-      : tile({ id: 'hd-goal', k: 'Your goal', fig: '<span class="hd-set">Set a goal</span>', tone: 'muted', sub: 'A target and a date, e.g. 2 million by 2030' }),
+      // No goal yet: the tile opens the goal sheet itself (the same one as Plan → This year).
+      : tile({ id: 'hd-goal', k: 'Your goal', fig: '<span class="hd-set">Set a goal</span>', tone: 'muted', sub: 'A target and a date, e.g. 2 million by 2030', act: 'hd-goal' }),
     h.freedom ? (() => {
       const f = h.freedom;
       const n = monthsShort(f.months);
       const r = f.reach;
       const badge = r?.reached ? `past ${f.target} months` : r?.months ? `${f.target} months ${inWords(r.months, { short: true })}` : r?.never ? 'not growing yet' : '';
-      return tile({ id: 'hd-freedom', k: 'Freedom', fig: `${n} <small>month${n === '1' ? '' : 's'}</small>`, badge, tone: r?.reached || f.months >= 6 ? 'good' : f.months < 3 ? 'warn' : '', sub: 'How long your money lasts without any income' });
+      return tile({ id: 'hd-freedom', k: 'Freedom', fig: `${n} <small>month${n === '1' ? '' : 's'}</small>`, badge, tone: r?.reached || f.months >= 6 ? 'good' : f.months < 3 ? 'warn' : '',
+        extra: chg('freedom', ch?.freedom), sub: 'How long your money lasts without any income' });
     })() : '',
   ].join('');
   let tight = '';
@@ -1233,12 +1245,13 @@ function headingStrip(today, h = state.tx.length ? headingTiles(state, today) : 
   </section>`;
 }
 
-// The next 7 days: bills and income from Plan with their dates (late ones first).
+// The next 7 days: bills and income from Plan with their dates (late ones first), client
+// invoices due or late, and the totals on top (js/homeheading.js weekAhead).
 function comingWeek(today) {
   if (!state.tx.length) return '';
   const rules = state.recurring || [];
-  const late = dueItems(state, today).map((x) => ({ ...x, late: true }));
-  const rows = [...late, ...upcomingItems(state, today, 7)];
+  const wk = weekAhead(state, today, 7);
+  const rows = wk.rows;
   const list = rows.slice(0, 5);
   const more = rows.length - list.length;
   const when = (x) => {
@@ -1248,14 +1261,19 @@ function comingWeek(today) {
   };
   const row = (x) => {
     const w = when(x);
-    const inc = x.rule.type === 'income';
-    const name = x.rule.note || catOf(x.rule.category).name;
-    return `<button type="button" class="cw-row${x.late ? ' late' : ''}" data-go="plan">
+    const inv = x.kind === 'invoice';
+    const inc = x.kind === 'income' || inv;
+    const name = inv ? x.name : x.name || catOf(x.rule.category).name;
+    const what = inv ? `Invoice ${x.invoice.number || ''}`.trim() : catOf(x.rule.category).name;
+    return `<button type="button" class="cw-row${x.late ? ' late' : ''}${inv ? ' inv' : ''}" data-go="${inv ? 'people' : 'plan'}">
       <span class="cw-d"><b>${w.d}</b><small>${esc(w.w)}</small></span>
-      <span class="cw-t"><b>${esc(name)}</b><small>${x.late ? `Due since ${esc(shortDay(x.date))}` : `${esc(catOf(x.rule.category).name)}${inc ? ' · coming in' : ''}`}</small></span>
-      <b class="cw-amt ${inc ? 'income' : ''}">${inc ? '+' : ''}${formatMoney(x.rule.amount, x.rule.currency)}</b></button>`;
+      <span class="cw-t"><b>${esc(name)}</b><small>${x.late ? `${esc(inv ? `${what} · ` : '')}Due since ${esc(shortDay(x.date))}` : `${esc(what)}${inc ? (inv ? ' · client pays' : ' · coming in') : ''}`}</small></span>
+      <b class="cw-amt ${inc ? 'income' : ''}">${inc ? '+' : ''}${formatMoney(x.amount, x.currency)}</b></button>`;
   };
-  const body = list.length ? `<div class="cw-list">${list.map(row).join('')}</div>${more > 0 ? `<button type="button" class="card-link cw-more" data-go="plan">${more} more in Plan →</button>` : ''}`
+  const whole100 = (v) => formatMoney(Math.round(v / 100) * 100, '');
+  const sums = [wk.bills ? `Bills <b>${whole100(wk.bills)}</b>` : '', wk.income ? `Income <b class="income">${whole100(wk.income)}</b>` : '', wk.invoices ? `Invoices <b class="income">${whole100(wk.invoices)}</b>` : ''].filter(Boolean);
+  const totals = sums.length ? `<p class="cw-sum" data-testid="cw-sum">${sums.join(' · ')}</p>` : '';
+  const body = list.length ? `${totals}<div class="cw-list">${list.map(row).join('')}</div>${more > 0 ? `<button type="button" class="card-link cw-more" data-go="plan">${more} more in Plan →</button>` : ''}`
     : rules.length ? '<p class="cw-empty">Nothing due in the next 7 days.</p>'
       : '<p class="cw-empty">Your bills and income will show here with their dates.</p><button type="button" class="btn sm" data-act="regular-open">Set up what\'s regular</button>';
   return `<section class="cw hm-card" aria-label="The next 7 days" data-testid="home-coming">
@@ -1271,13 +1289,58 @@ const homeMoreOpen = () => { try { return localStorage.getItem(HOME_MORE_KEY) ==
 document.addEventListener('toggle', (e) => {
   if (e.target?.id !== 'home-more') return;
   try { localStorage.setItem(HOME_MORE_KEY, e.target.open ? '1' : '0'); } catch { /* private mode */ }
+  if (e.target.open) noteHomeUse('more');
 }, true);
+
+// What you use on Home, counted on this device only (meta.homeUse, js/homecards.js): after
+// 3 weeks, "Do this next" offers to hide the cards you never opened. Never in the demo or locked.
+const homeUseOn = () => !DEMO && !state._sealed;
+function noteHomeUse(id) {
+  if (!homeUseOn()) return;
+  state.meta.homeUse = HomeCards.noteUse(state.meta.homeUse, id, todayISO());
+  saveSoon(state);
+}
+document.addEventListener('click', (e) => {
+  if (ui.tab !== 'home') return;
+  const sec = e.target.closest?.('#app [data-hu]');
+  if (sec && e.target.closest('button, a, summary, input, select, label, [data-act], [data-go]')) noteHomeUse(sec.dataset.hu);
+}, true);
+// Marks a Home section's first tag with data-hu="id", so taps inside it are counted.
+const huTag = (id, html) => (html && html.trim() ? html.replace(/^\s*<([a-z]+)/i, `<$1 data-hu="${id}"`) : '');
+function noteHomeSeen(ids, today) {
+  if (!homeUseOn() || !ids.length) return;
+  const r = HomeCards.noteSeen(state.meta.homeUse, ids, today);
+  if (r.changed) { state.meta.homeUse = r.use; saveSoon(state); }
+}
+// Once a week: the heading numbers, so the tiles can say what moved (meta.homeHeadingLog, this device).
+function logHeadingWeek(h, today) {
+  if (DEMO || state._sealed) return;
+  const next = logHeading(state.meta.homeHeadingLog, headingSnap(h, today));
+  if (next.length !== (state.meta.homeHeadingLog || []).length || next.some((x, i) => x !== state.meta.homeHeadingLog[i])) {
+    state.meta.homeHeadingLog = next;
+    saveSoon(state);
+  }
+}
+// Home's own taps: "Set a goal" opens the goal sheet; the "calmer Home" step opens the picker.
+function homeAct(act) {
+  if (act === 'hd-goal') { openGoalSheet(); return true; }
+  if (act === 'home-unused') {
+    state.meta.homeUse = { ...(state.meta.homeUse || {}), asked: todayISO() };
+    saveSoon(state);
+    ui.settingsTab = 'general';
+    location.hash = '#settings';
+    setTimeout(() => document.getElementById('home-pick')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 120);
+    return true;
+  }
+  return false;
+}
 
 function viewHome() {
   const today = todayISO();
   // On a phone: four swipe screens, one question each (js/screens/phonehome.js).
   if (PhoneHome.active() && state.tx.length) {
     const h = headingTiles(state, today);
+    logHeadingWeek(h, today);
     const m = h.known && h.milestone?.words ? `${money(h.milestone.amount, { compact: true })} ${h.milestone.words}` : null;
     return PhoneHome.view(today, { steps: stepsCard(today), quickAdd: MoneyB.topHTML(), coming: Plan.homeCard(), heading: headingStrip(today, h), ahead: m, hint: incomeHint(state, safeToSpend(state, today)) });
   }
@@ -1309,24 +1372,26 @@ function viewHome() {
   const payDue = on('pay') && state.tx.length > 0 && !!Pay.payStatus(state, today).due;
   // Everything else, as the owner picked it (Show on Home), folded under "More on Home".
   const labels = [];
-  const pick = (label, html) => (html && html.trim() ? (label && labels.push(label), html) : '');
+  // Each card is marked with its id (data-hu) so taps on it are counted (meta.homeUse, this device).
+  const seen = [];
+  const pick = (label, html, id = '') => (html && html.trim() ? (label && labels.push(label), id && seen.push(id), id ? huTag(id, html) : html) : '');
   const top = [
-    pick('', on('afford') ? Afford.homeRow() : ''),
-    pick('pay yourself', on('pay') && !payDue ? payCard(today) : ''),
-    pick('where your money goes', on('spending') ? Spending.spendingCard({ key: 'home', period: ui.spendPeriod }) : ''),
-    pick('your main goal', on('goal') && !(on('emergency') && isEmergencyGoal(M.mainGoal(state)) && Money3.emergencyCard()) ? Goals.homeCard({ featured: true }) : ''),
-    pick('emergency fund', on('emergency') ? Money3.emergencyCard() : ''),
-    pick('against last month', on('compare') ? monthComparison(today) : ''),
-    pick('favourites', on('favs') ? Money3.favsCard() || quickRow() : ''),
-    pick('cash count', on('cash') ? CashCount.card(today) : ''),
+    pick('', on('afford') ? Afford.homeRow() : '', 'afford'),
+    pick('pay yourself', on('pay') && !payDue ? payCard(today) : '', 'pay'),
+    pick('where your money goes', on('spending') ? Spending.spendingCard({ key: 'home', period: ui.spendPeriod }) : '', 'spending'),
+    pick('your main goal', on('goal') && !(on('emergency') && isEmergencyGoal(M.mainGoal(state)) && Money3.emergencyCard()) ? Goals.homeCard({ featured: true }) : '', 'goal'),
+    pick('emergency fund', on('emergency') ? Money3.emergencyCard() : '', 'emergency'),
+    pick('against last month', on('compare') ? monthComparison(today) : '', 'compare'),
+    pick('favourites', on('favs') ? Money3.favsCard() || quickRow() : '', 'favs'),
+    pick('cash count', on('cash') ? CashCount.card(today) : '', 'cash'),
   ].join('');
-  const main = pick('recent records', on('recent') && recent.length ? `<section class="card"><h2>Recent <button class="card-link right" data-go="log">Open log</button></h2><div class="list">${recent.map((t) => txRow(t, { showDate: true })).join('')}</div></section>` : '');
+  const main = pick('recent records', on('recent') && recent.length ? `<section class="card"><h2>Recent <button class="card-link right" data-go="log">Open log</button></h2><div class="list">${recent.map((t) => txRow(t, { showDate: true })).join('')}</div></section>` : '', 'recent');
   const side = [
-    pick('other goals', on('goals') ? Goals.otherGoalsCard() : ''),
-    pick('to confirm and coming up', on('plan') ? Plan.homeCard() : ''),
-    pick('net worth', on('networth') ? MoneyB2.netWorthCard(today) : ''),
-    pick('heads up', on('tips') && tips.length ? `<section class="card"><h2>Heads up <button class="card-link right" data-go="reports">Reports</button></h2>${tips.map(tipCard).join('')}</section>` : ''),
-    pick('jars', on('jars') ? jarsCard(key) : ''),
+    pick('other goals', on('goals') ? Goals.otherGoalsCard() : '', 'goals'),
+    pick('to confirm and coming up', on('plan') ? Plan.homeCard() : '', 'plan'),
+    pick('net worth', on('networth') ? MoneyB2.netWorthCard(today) : '', 'networth'),
+    pick('heads up', on('tips') && tips.length ? `<section class="card"><h2>Heads up <button class="card-link right" data-go="reports">Reports</button></h2>${tips.map(tipCard).join('')}</section>` : '', 'tips'),
+    pick('jars', on('jars') ? jarsCard(key) : '', 'jars'),
   ].join('');
   const what = labels.length > 4 ? `${labels.slice(0, 4).join(', ')} and ${labels.length - 4} more` : labels.join(', ');
   const fold = top || main || side ? `<details class="home-more" id="home-more" data-testid="home-more"${homeMoreOpen() ? ' open' : ''}>
@@ -1335,22 +1400,31 @@ function viewHome() {
     <div class="dash"><div class="dash-main">${main}</div><div class="dash-side">${side}</div></div>
   </details>` : '';
 
-  const coming = comingWeek(today);
-  const steps = stepsCard(today);
+  const coming = huTag('coming', comingWeek(today));
+  const steps = huTag('steps', stepsCard(today));
+  const h = state.tx.length ? headingTiles(state, today) : null;
+  if (h) logHeadingWeek(h, today);
+  const strip = on('strip') && sf ? homeStrip(s, key, sf) : '';
+  if (strip) seen.push('strip');
+  noteHomeSeen(seen, today);
+  // One quiet line instead of two banners: the example-data note (preview only) and Home's tip
+  // ("Got it" closes the tip; the example-data note stays in the preview).
+  const tip = Tips.tipFor('home');
+  const note = DEMO || tip ? `<p class="hm-note" data-testid="home-note">${DEMO ? '<span class="hm-demo" data-testid="home-demo"><b>Example data</b>: a made-up month, and what you add stays in this browser.</span>' : ''}${tip ? `<span class="tip-card hm-tip" data-tip="${esc(tip.id)}"><span aria-hidden="true">${tip.icon}</span> ${esc(tip.text)} <button type="button" class="linkish hm-tip-x" data-tip-x="${esc(tip.id)}" aria-label="Close this tip">Got it</button></span>` : ''}</p>` : '';
   // Home answers three questions first: can I spend today, how is my month, where am I heading.
   return `<header class="top home-top v-${v.tone}"><div><div class="eyebrow">${esc(monthLabel(key))} · ${hello}</div><h1>${esc(v.title)}</h1><div class="sub home-verdict">${esc(v.sub)}</div></div><div class="hm-side"><span class="sub">${dayLabel(today)}</span>${checkChip}</div></header>
+  ${note}
   ${Updates.updateBanner()}
-  ${DEMO ? '<div class="banner"><p>Live preview with <b>example data</b> (a made-up month). What you add here stays in this browser only.</p></div>' : ''}
   ${Telegram.alertBanner()}
   ${Reprice.banner()}
   ${welcome}
-  ${safeCard(today, { limit: !on('strip') })}
-  ${payDue ? payCard(today) : ''}
-  ${headingStrip(today)}
-  ${on('strip') && sf ? homeStrip(s, key, sf) : ''}
+  ${huTag('safe', safeCard(today, { limit: !on('strip') }))}
+  ${payDue ? huTag('pay', payCard(today)) : ''}
+  ${huTag('heading', headingStrip(today, h))}
+  ${huTag('strip', strip)}
   ${MoneyB2.reviewCard(today)}
   ${coming || steps ? `<div class="hm-grid${coming && steps ? '' : ' one'}">${coming}${steps}</div>` : ''}
-  <div class="hm-qa">${MoneyB.topHTML()}</div>
+  <div class="hm-qa" data-hu="quick">${MoneyB.topHTML()}</div>
   ${Coach.pinnedHome()}
   ${fold}
   <p class="home-pick-link"><button type="button" class="linkish" data-act="home-pick" data-testid="home-pick-open">Choose what Home shows</button>${window.matchMedia?.('(max-width: 600px)').matches ? ' · <button type="button" class="linkish" data-act="phone-home-new">The phone Home</button>' : ''}</p>`;
@@ -2149,7 +2223,7 @@ function render({ enter = false } = {}) {
   const group = SUB_TABS.find((g) => g.some((x) => x.tab === ui.tab));
   if (group) app.querySelector('header.top')?.insertAdjacentHTML('afterend', `<nav class="subtabs" aria-label="Sections">${group.map((x) => `<a href="#${x.tab}"${x.tab === ui.tab ? ' aria-current="page"' : ''}>${x.label}</a>`).join('')}</nav>`);
   // One dismissible tip under the title (js/tips.js; off with Settings -> Tips).
-  const tip = Tips.tipHTML(ui.tab);
+  const tip = ui.tab === 'home' ? '' : Tips.tipHTML(ui.tab); // Home folds its tip into one line (viewHome)
   if (tip) (app.querySelector('.subtabs') || app.querySelector('header.top'))?.insertAdjacentHTML('afterend', tip);
   if (enter) {
     shownCounts.clear();
@@ -4348,7 +4422,7 @@ const NAV_PARENT = { rates: 'accounts', clients: 'people', review: 'reports', lo
 const MOVED = { calendar: { to: 'plan', id: 'money-calendar' }, wishlist: { to: 'future', id: 'planned-buys' } };
 
 const SCREENS = {
-  home: { view: viewHome, onClick: (a, el) => Plan.onClick(a, el) || Afford.onClick(a) },
+  home: { view: viewHome, onClick: (a, el) => homeAct(a) || Plan.onClick(a, el) || Afford.onClick(a) },
   log: { view: viewLog },
   accounts: AccountsScreen,
   goals: Goals,

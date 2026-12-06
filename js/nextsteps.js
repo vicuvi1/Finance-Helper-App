@@ -25,6 +25,7 @@ import { roundDue, dueSteps } from './ai.js';
 import { paydayPlan, spikes, billChecks } from './coachplus.js';
 import { taxPlan } from './future.js';
 import { checkinDue as planCheckDue } from './monthcheck.js';
+import { unusedCards } from './homecards.js';
 
 const pctOf = (a, b) => (b > 0 ? Math.round((a / b) * 100) : 0);
 
@@ -262,6 +263,15 @@ export function nextSteps(state, today, { hidden = {}, max = 3, demo = false, co
   const lastSafe = Math.max(state.meta?.lastBackup || 0, state.meta?.lastAutoBackup || 0, state.meta?.lastSync || 0);
   if (!demo && state.tx.length >= 20 && Date.now() - lastSafe > 14 * 864e5) {
     add({ id: `backup:${today}`, level: 'warn', icon: '💾', title: 'Make a backup', text: 'Your data lives only on this device. One file, kept somewhere safe.', btn: 'Back up', act: 'export-json' });
+  }
+
+  // 12. Home shows cards you never used in 3 weeks (this device's meta.homeUse): offer to hide them.
+  const unused = demo ? [] : unusedCards(state, today);
+  if (unused.length) {
+    const names = unused.slice(0, 2).map((c) => c.label).join(' and ');
+    add({ id: `homeuse:${unused.map((c) => c.id).join(',')}`, level: 'nice', icon: '🧹', title: 'A calmer Home?',
+      text: `In 3 weeks you never opened ${names}${unused.length > 2 ? ` and ${unused.length - 2} more` : ''}. Hide what you don't use; it stays in its own screen.`,
+      btn: 'Choose what Home shows', act: 'home-unused' });
   }
 
   // Most important first: a late bill or a warning beats a nice-to-have.

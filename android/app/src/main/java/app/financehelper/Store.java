@@ -36,6 +36,9 @@ final class Store {
   String widgetAmount() { return p.getString("w_amount", ""); }
   String widgetNote() { return p.getString("w_note", ""); }
   void setWidget(String amount, String note) { p.edit().putString("w_amount", amount).putString("w_note", note).apply(); }
+  /** "🎯 Next: 500k MDL in about 4 months" from the server, or "". */
+  String widgetHeading() { return p.getString("w_heading", ""); }
+  void setWidgetHeading(String heading) { p.edit().putString("w_heading", heading).apply(); }
 
   /** Ask before saving a payment (a notification with Save / Change / Ignore); off = save by itself. */
   boolean askFirst() { return p.getBoolean("ask_first", true); }

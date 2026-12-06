@@ -17,6 +17,7 @@ import { safeLine, safeToSpend, shortDay, limitStatus } from './safespend.js';
 import { countsAsSpending, countsAsIncome, signed } from './catshare.js';
 import { linesOf } from './splits.js';
 import { affordCheck, affordText } from './lifeevents.js';
+import { headingLine } from './homeheading.js';
 
 export { parseAfford } from './lifeevents.js';
 
@@ -128,7 +129,9 @@ export function todayText(state, today) {
   const s = monthSummary(state, monthKey(today));
   const cur = state.settings.currency;
   const lines = list.slice(-8).map((t) => `${t.type === 'income' ? '+' : '−'}${formatMoney(t.amount, t.currency)} · ${esc(t.note || category(state, t.category)?.name || '')}`);
-  return `📊 <b>Today</b>: spent ${esc(formatMoney(out, cur))}${inc ? `, earned ${esc(formatMoney(inc, cur))}` : ''}\n${lines.join('\n') || 'Nothing logged yet.'}\n\nThis month: +${esc(formatMoney(s.income, cur))} / −${esc(formatMoney(s.expense, cur))}${state.tx.length ? `\n${safeLine(state, today, (c) => fm(state, c))}` : ''}`;
+  // Where you're heading, as Home says it (js/homeheading.js): "🎯 Next: 500k MDL in about 4 months".
+  const heading = headingLine(state, today, (c) => esc(formatMoney(c, cur, { compact: true })));
+  return `📊 <b>Today</b>: spent ${esc(formatMoney(out, cur))}${inc ? `, earned ${esc(formatMoney(inc, cur))}` : ''}\n${lines.join('\n') || 'Nothing logged yet.'}\n\nThis month: +${esc(formatMoney(s.income, cur))} / −${esc(formatMoney(s.expense, cur))}${state.tx.length ? `\n${safeLine(state, today, (c) => fm(state, c))}` : ''}${heading ? `\n${heading}` : ''}`;
 }
 
 // All your money, then each account in its own currency.

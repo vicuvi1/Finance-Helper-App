@@ -7,9 +7,10 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
+import android.view.View;
 import android.widget.RemoteViews;
 
-/** Home-screen widget: Safe to spend today, and ＋ to add an expense. */
+/** Home-screen widget: Safe to spend today, where you're heading ("🎯 Next: …"), and ＋ to add an expense. */
 public class SafeWidget extends AppWidgetProvider {
   @Override
   public void onUpdate(Context ctx, AppWidgetManager m, int[] ids) {
@@ -40,6 +41,9 @@ public class SafeWidget extends AppWidgetProvider {
       RemoteViews v = new RemoteViews(ctx.getPackageName(), R.layout.widget);
       String amount = s.widgetAmount();
       v.setTextViewText(R.id.w_amount, amount.isEmpty() ? "Open the app once" : amount);
+      String heading = s.widgetHeading();
+      v.setTextViewText(R.id.w_heading, heading);
+      v.setViewVisibility(R.id.w_heading, heading.isEmpty() ? View.GONE : View.VISIBLE);
       v.setTextViewText(R.id.w_note, s.widgetNote());
       v.setOnClickPendingIntent(R.id.w_root, open(ctx, "home", 10));
       v.setOnClickPendingIntent(R.id.w_add, open(ctx, "add-expense", 11));

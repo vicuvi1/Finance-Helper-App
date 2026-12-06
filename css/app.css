@@ -8275,4 +8275,31 @@ input.coach-pf-in[inputmode="decimal"] { width: 110px; }
   .coach-verdict-big { font-size: 19px; }
   .coach-pf.has-slide { grid-template-columns: auto 110px; }
   .coach-pf.has-slide .coach-pf-slide { grid-column: 1 / -1; }
+
+/* Home v3.1: the example-data note and Home's tip in one quiet line; the milestone tile's thin
+   bar; "since last week" under the tiles; the next 7 days' totals; a tighter hero on wide screens. */
+.hm-note { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: -4px 2px 14px; color: var(--muted); font-size: 13px; line-height: 1.45; }
+.hm-note:empty { display: none; }
+.hm-demo b { color: var(--gold); font-weight: 600; }
+.hm-demo::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 8px; border-radius: 50%; background: var(--gold); vertical-align: 2px; }
+.hm-note .tip-card { display: inline; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; font-size: inherit; animation: none; }
+.hm-note .hm-tip-x { margin-left: 6px; font-size: inherit; color: var(--gold); }
+@media (max-width: 720px) { .hm-note .hm-tip { display: none; } } /* no Space key on a phone */
+.hd-tile:has(.hd-prog) { grid-template-areas: "k badge" "fig fig" "prog prog" "sub sub"; }
+.hd-prog { grid-area: prog; display: block; height: 4px; border-radius: 99px; overflow: hidden; background: color-mix(in srgb, var(--text) 9%, transparent); }
+.hd-prog i { display: block; height: 100%; border-radius: inherit; background: var(--ht); }
+.hd-chg { grid-column: 1 / -1; font-size: 12px; font-weight: 600; color: var(--muted); }
+.hd-chg.up { color: var(--income); }
+.cw-sum { margin: -2px 2px 8px; color: var(--muted); font-size: 13px; }
+.cw-sum b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.cw-sum b.income { color: var(--income); }
+@media (min-width: 1280px) {
+  .safe-hero { padding: 22px 28px; gap: 20px 32px; }
+  .safe-hero:has(.sh-wallet) { grid-template-columns: minmax(0, 1fr) minmax(260px, 1fr) 204px; }
+  .sh-fig { margin: 6px 0 12px; }
+  .shw-stack { height: calc(128px + (var(--n) - 1) * 28px); }
+  .shw-card { top: calc((var(--n) - 1 - var(--i)) * 28px); }
+  .shw-card .bcard { zoom: 0.68; }
+  .sh-wallet { gap: 6px; }
+  .sh-wallet .rates-note { margin: 0; font-size: 11.5px; line-height: 1.35; text-align: center; }
 }
