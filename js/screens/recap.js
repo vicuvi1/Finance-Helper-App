@@ -5,6 +5,7 @@
 import { ctx, esc } from '../ctx.js';
 import { monthRecap } from '../recap.js';
 import { yearReview } from '../yearreview.js';
+import { planVsActual } from '../yearplan.js';
 import { todayISO } from '../dates.js';
 import { formatMoney } from '../money.js';
 import { addMonths, monthLabel } from '../dates.js';
@@ -168,7 +169,7 @@ function play(list, label) {
 
 // ---------- The year as a story (Reports → Year in review) ----------
 
-function yearSlides(y) {
+function yearSlides(y, pv = null) {
   const cur = ctx.state.settings.currency;
   const m = (c) => esc(formatMoney(Math.round(c / 100) * 100, cur));
   const big = (c) => `${esc(formatMoney(Math.round(Math.abs(c) / 100) * 100, ''))}<small>${esc(cur)}</small>`;
@@ -213,6 +214,23 @@ function yearSlides(y) {
   if (y.noSpendDays != null) tiles.push(`<div class="rc-tile"><span>No-spend days</span><b>${y.noSpendDays}</b><small>Days without everyday spending</small></div>`);
   if (y.goalsDone.length) tiles.push(`<div class="rc-tile good"><span>Goals reached</span><b>${y.goalsDone.length}</b><small>${esc(y.goalsDone.slice(0, 3).join(', '))}</small></div>`);
   out.push(`<div class="rc-high"><span class="rc-k">Highlights</span><div class="rc-tiles">${tiles.slice(0, 4).join('')}</div></div>`);
+  // Your plan vs what happened (js/yearplan.js planVsActual): only when a plan existed.
+  if (pv) {
+    const maxK = Math.max(Math.abs(pv.kept), Math.abs(pv.plannedKept ?? 0), 1);
+    const w = (v) => ((Math.max(0, v) / maxK) * 100).toFixed(1);
+    const sp = pv.surprise;
+    const planWord = pv.kind === 'budget' ? 'The plan: your category budgets, the rest as it was' : 'The plan: your pace in January';
+    out.push(`<div class="rc-money" data-testid="ry-plan">
+      <span class="rc-k">Your plan vs what happened</span>
+      ${pv.plannedKept != null ? `<h3 class="rc-h">${pv.kept >= pv.plannedKept ? `${m(pv.kept - pv.plannedKept)} more kept than planned` : `${m(pv.plannedKept - pv.kept)} less kept than planned`}</h3>
+      <p class="rc-sub">${esc(planWord)}</p>
+      <div class="rc-bars2">
+        <div><span>Planned</span><i style="--w:${w(pv.plannedKept)}%" class="in"></i><b>${m(pv.plannedKept)}</b></div>
+        <div><span>You kept</span><i style="--w:${w(pv.kept)}%" class="${pv.kept >= pv.plannedKept ? 'in' : 'out'}"></i><b>${m(pv.kept)}</b></div>
+      </div>` : ''}
+      ${sp ? `<p class="rc-note">The biggest surprise: ${esc(`${sp.emoji ? `${sp.emoji} ` : ''}${sp.name}`)}, ${m(sp.actual)} against about ${m(sp.expected)} expected (${sp.diff > 0 ? `${m(sp.diff)} more` : `${m(-sp.diff)} less`}).</p>` : ''}
+    </div>`);
+  }
   const nw = y.netWorth;
   out.push(`<div class="rc-next">
     <span class="rc-k">All your money</span>
@@ -229,5 +247,5 @@ export function openYearStory(year) {
   closeRecap();
   const y = yearReview(state, Number(year), todayISO());
   if (!y.records) { ctx.toast(`Nothing logged in ${year}.`); return; }
-  play(yearSlides(y), `Your ${year} in review`);
+  play(yearSlides(y, planVsActual(state, Number(year), todayISO())), `Your ${year} in review`);
 }
