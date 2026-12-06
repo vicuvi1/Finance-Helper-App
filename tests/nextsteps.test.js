@@ -16,6 +16,8 @@ function state() {
     { id: 'net', type: 'expense', amount: 15000, currency: 'MDL', account: 'card', category: 'home', note: 'Internet', every: 'month', start: '2026-09-14', lastDone: '2026-09-14' },
     { id: 'pay', type: 'income', amount: 2000000, currency: 'MDL', account: 'card', category: 'family', note: 'retainer', every: 'month', start: '2026-09-20', lastDone: '2026-10-01' },
   ];
+  // Balances compared with the bank this week (the weekly balance step has its own test).
+  s.settings.checkupLast = Object.fromEntries(s.settings.accounts.map((a) => [a.id, '2026-10-12']));
   return s;
 }
 
@@ -86,4 +88,31 @@ test('steps: an invitation to pay yourself when client money sits in a business 
   assert.match(step.text, /in Business/);
   s.meta.payHide = 1;
   assert.ok(!nextSteps(s, '2026-10-13', { max: 9 }).some((x) => x.id === 'pay:invite'));
+});
+
+test('steps: once a week, check your balances; Later hides it for today, opening it for the week', () => {
+  const s = state();
+  s.settings.checkupLast = {};
+  const step = nextSteps(s, '2026-10-13', { max: 9 }).find((x) => x.id.startsWith('balances:'));
+  assert.equal(step.id, 'balances:2026-10-12');
+  assert.equal(step.title, 'Check your balances (2 minutes)');
+  assert.equal(step.act, 'tocheck-open');
+  assert.deepEqual(step.data, { group: 'balances' });
+  assert.ok(!nextSteps(s, '2026-10-13', { max: 9, hidden: { [step.id]: '2026-10-13' } }).some((x) => x.id === step.id));
+  s.meta.balanceWeek = '2026-10-12';
+  assert.ok(!nextSteps(s, '2026-10-14', { max: 9 }).some((x) => x.id.startsWith('balances:')), 'done for this week');
+  assert.ok(nextSteps(s, '2026-10-19', { max: 9 }).some((x) => x.id === 'balances:2026-10-19'), 'back next week');
+  s.settings.checkupOn = false;
+  assert.ok(!nextSteps(s, '2026-10-19', { max: 9 }).some((x) => x.id.startsWith('balances:')));
+});
+
+test('steps: the To check inbox counts phone records and statement rows together', () => {
+  const s = state();
+  s.tx.push(tx('2026-10-12', 'expense', 4500, { id: 'ph-made-up', review: true, note: 'Made-up Cafe' }));
+  let step = nextSteps(s, '2026-10-13', { max: 9 }).find((x) => x.id.startsWith('tocheck:'));
+  assert.equal(step.title, '1 payment to check');
+  s.meta.stmtRows = [{ key: 'st-x', account: 'card', date: '2026-10-10', type: 'expense', amount: 777, currency: 'MDL', rate: 1, base: 777, note: 'Made-up shop', category: 'food' }];
+  step = nextSteps(s, '2026-10-13', { max: 9 }).find((x) => x.id.startsWith('tocheck:'));
+  assert.equal(step.id, 'tocheck:2');
+  assert.equal(step.title, '2 things to check');
 });

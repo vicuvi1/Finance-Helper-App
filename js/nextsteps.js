@@ -16,7 +16,7 @@ import { monthKey, addMonths, daysBetween, monthLabel, DOW_LONG, dowIndex } from
 import { formatMoney } from './money.js';
 import { smartSteps } from './smartwarn.js';
 import { monthToClose } from './closemonth.js';
-import { toCheck } from './tocheck.js';
+import { inboxItems, balancesDue, weekOf, minutesFor } from './inbox.js';
 import { nameGroups } from './shopnames.js';
 import { budgetAutoOn } from './budgetauto.js';
 import { isDue as checkinDue, checkinData } from './checkin.js';
@@ -120,9 +120,27 @@ export function nextSteps(state, today, { hidden = {}, max = 3, demo = false, co
       btn: 'Set it up', act: 'pay-setup' });
   }
 
-  // 2c. Payments that came in by themselves (phone): one look, right category and card?
-  const check = toCheck(state);
-  if (check.length) add({ id: `tocheck:${check.length}`, level: 'do', icon: '📲', title: `${check.length} payment${check.length === 1 ? '' : 's'} to check`, text: `Recorded by themselves from your phone${check[0].note ? ` (latest: ${check[0].note})` : ''}. Right category and card? One tap each.`, btn: 'Check', act: 'tocheck-open' });
+  // 2c. The "To check" inbox (js/inbox.js): records that came in by themselves, statement rows
+  // not in the app yet, possible duplicates. One look, one tap each. (Balances: 2g.)
+  const inbox = inboxItems(state, today).filter((x) => x.group !== 'balances');
+  if (inbox.length) {
+    const rec = inbox.filter((x) => x.kind === 'record');
+    const only = rec.length === inbox.length;
+    add({ id: `tocheck:${inbox.length}`, level: 'do', icon: '📲', title: only ? `${rec.length} payment${rec.length === 1 ? '' : 's'} to check` : `${inbox.length} thing${inbox.length === 1 ? '' : 's'} to check`,
+      text: only ? `Recorded by themselves${rec[0].title ? ` (latest: ${rec[0].title})` : ''}. Right category and card? One tap each.` : `Payments that came in by themselves, statement rows and possible duplicates, in one list. About ${minutesFor(inbox)} min.`,
+      btn: 'Check', act: 'tocheck-open' });
+  }
+
+  // 2g. Once a week: compare the balances with the bank (any account not compared for 7+ days).
+  // The id changes every week, so "Later" hides it for today only; opening it counts for the week
+  // (meta.balanceWeek, device-only). Off with the reality check's reminder (settings.checkupOn).
+  const wk = weekOf(today);
+  const bal = balancesDue(state, today);
+  if (bal.length && state.settings.checkupOn !== false && state.meta?.balanceWeek !== wk) {
+    add({ id: `balances:${wk}`, level: 'do', icon: '⚖️', title: 'Check your balances (2 minutes)',
+      text: `${bal.slice(0, 3).map((d) => d.account.name).join(', ')}${bal.length > 3 ? ` and ${bal.length - 3} more` : ''}: not compared with the bank for a week. One tap when it matches.`,
+      btn: 'Check', act: 'tocheck-open', data: { group: 'balances' } });
+  }
 
   // 2f. The same shop written several ways ("LINELLA SRL 123", "Linella"): one name each.
   const shops = nameGroups(state);
