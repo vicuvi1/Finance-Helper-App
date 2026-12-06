@@ -47,6 +47,7 @@ const SHELL = [
   './js/subtable.js',
   './js/sublogos.js',
   './js/accountsplit.js',
+  './js/layers.js',
   './js/sublogos-data.js',
   './js/datahealth.js',
   './js/smartwarn.js',
