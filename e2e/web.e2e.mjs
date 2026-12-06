@@ -288,6 +288,12 @@ test('Past & future: the line, a slider draws your change, links go deeper', asy
   await page.waitForSelector('[data-testid="jr-main"]');
   assert.match(await page.textContent('[data-testid="jr-main"]'), /If you go on like this/);
   assert.match(await page.textContent('[data-testid="jr-result"]'), /Move a slider/);
+  // While dragging (input events only), the green line and the result already follow.
+  await page.$eval('[data-testid="jr-income"]', (el) => { el.value = el.max; el.dispatchEvent(new Event('input', { bubbles: true })); });
+  await page.waitForFunction(() => /more than going on like this/.test(document.querySelector('[data-testid="jr-result"]').textContent));
+  assert.equal(await page.locator('[data-testid="jr-chart"] .ch-extra').count(), await page.locator('[data-testid="jr-chart"]').count()); // a chart once there are records
+  await page.$eval('[data-testid="jr-income"]', (el) => { el.value = '0'; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); });
+  await page.waitForFunction(() => /Move a slider/.test(document.querySelector('[data-testid="jr-result"]').textContent));
   await page.$eval('[data-testid="jr-spend"]', (el) => { el.value = el.min; el.dispatchEvent(new Event('change', { bubbles: true })); });
   await page.waitForSelector('[data-testid="jr-reset"]');
   assert.match(await page.textContent('[data-testid="jr-result"]'), /more than going on like this/);

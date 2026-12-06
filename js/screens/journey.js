@@ -46,8 +46,8 @@ function chartHTML(j) {
   const band = [...past.map(() => null), ...j.ahead.map((p, i) => (i && Number.isFinite(p.low) ? { low: p.low, high: p.high } : null))];
   const extra = j.changed ? [{ points: [...j.past.map((p) => p.value), ...j.changed.map((p) => p.value)], label: 'With your change', color: 'var(--income)', dash: false }] : null;
   const opts = { label: 'Past and future', split: past.length, band, extra, yAxis: true, axis: short };
-  return `<div class="jr-chart" data-testid="jr-chart">${lineChart(points, (v) => money(v), { ...opts, width: 1200, height: 280 })}</div>
-    <div class="jr-legend muted small"><span><i class="solid"></i>So far</span><span><i class="dash"></i>If you go on like this</span></div>`;
+  return `<div class="jr-live" data-jr-live="chart"><div class="jr-chart" data-testid="jr-chart">${lineChart(points, (v) => money(v), { ...opts, width: 1200, height: 280 })}</div>
+    <div class="jr-legend muted small"><span><i class="solid"></i>So far</span><span><i class="dash"></i>If you go on like this</span></div></div>`;
 }
 
 function slider(kind, label, min, max, step, value) {
@@ -63,7 +63,6 @@ function changeHTML(j, today) {
   const buyMax = Math.max(5000000, Math.ceil(Math.abs(j.now) / 100000) * 100000);
   const key = monthKey(today);
   const months = Array.from({ length: 12 }, (_, k) => k + 1).map((m) => `<option value="${m}"${m === c.buyIn ? ' selected' : ''}>${esc(monthLabel(addMonths(key, m)))}</option>`).join('');
-  const w = journeyWords(j, money);
   return `<section class="card jr-change" data-testid="jr-change">
     <div class="jr-h"><h2>Change it and see</h2>${isChanged(c) ? '<button type="button" class="card-link" data-act="jr-reset" data-testid="jr-reset">Back to as now</button>' : ''}</div>
     <div class="jr-sliders">
@@ -74,14 +73,19 @@ function changeHTML(j, today) {
         <label class="jr-in"><span>In</span><select data-jr="buyIn" aria-label="When">${months}</select></label>
       </div>
     </div>
-    <div class="jr-result ${j.endChanged == null ? 'off' : j.diff >= 0 ? 'up' : 'down'}" data-testid="jr-result">
+    ${resultHTML(j)}
+  </section>`;
+}
+
+function resultHTML(j) {
+  const w = journeyWords(j, money);
+  return `<div class="jr-result ${j.endChanged == null ? 'off' : j.diff >= 0 ? 'up' : 'down'}" data-testid="jr-result">
       ${j.endChanged == null
         ? '<span class="muted">Move a slider: a green line shows where you end up instead.</span>'
         : `<span><small>In ${esc(spanWords(j.years))}</small><b>${esc(money(j.endChanged))}</b></span>
            <span><small>Than going on like this</small><b class="${j.diff >= 0 ? 'income' : 'expense'}">${esc(signedMoney(j.diff))}</b></span>
            <p class="small">${esc(w.changed)}</p>`}
-    </div>
-  </section>`;
+    </div>`;
 }
 
 function yearHTML(j) {
@@ -153,12 +157,28 @@ export function onClick(act, el) {
   return false;
 }
 
-// While a slider moves: only its words change. Let go: the chart is drawn again.
+// While a slider moves, the line and the result follow it: only those two parts are
+// drawn again (once a frame), so the slider keeps its grip. Let go: the whole page.
+let frame = 0;
+function redrawLive() {
+  frame = 0;
+  if (typeof document === 'undefined') return;
+  const chart = document.querySelector('[data-jr-live="chart"]');
+  const result = document.querySelector('[data-testid="jr-result"]');
+  if (!chart && !result) return;
+  const j = journey(ctx.state, todayISO(), { change: jr.change, years: jr.years });
+  if (chart) chart.outerHTML = chartHTML(j);
+  if (result) result.outerHTML = resultHTML(j);
+}
+
 export function onInput(el) {
   const k = el.dataset?.jr;
   if (!k || k === 'buyIn') return false;
+  const v = Number(el.value) || 0;
   const out = document.querySelector(`[data-jr-out="${k}"]`);
-  if (out) out.textContent = sliderText(k, Number(el.value) || 0);
+  if (out) out.textContent = sliderText(k, v);
+  jr.change = { ...jr.change, [k]: v };
+  if (!frame) frame = (globalThis.requestAnimationFrame || ((f) => setTimeout(f, 16)))(redrawLive);
   return true;
 }
 

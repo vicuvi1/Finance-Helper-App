@@ -6,6 +6,9 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.184.0', items: [
+    'Past & future: the line now moves while you drag a slider (earn, spend, one big buy), with the result under it, so you see the effect as you go.',
+  ] },
   { v: '1.183.0', items: [
     'Heads-up from your bot: every morning it tells you what is coming, like "Rent 5 000 MDL: due in 3 days" and "Salary +1 200 USD: arrives tomorrow", and warns when the card paying a bill holds too little.',
     'Choose how far ahead on the Telegram page (Coming up): bills 1, 2, 3 days or a week before, your pay on the day or 1 to 3 days before. "Send it to my phone now" tries it. Ask any time with /soon.',

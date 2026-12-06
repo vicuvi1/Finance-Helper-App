@@ -327,7 +327,7 @@ Rules that keep three agents from tripping over each other:
 - 1.182.0: Past & future (#journey, first under Insights; You over time left the sidebar and is a Reports tab): `js/journey.js`
   (pure, tests/journey.test.js: `journey` = past month ends from `netWorthHistory` + the line ahead from `longCompare`
   + a change {income, spend, buy, buyIn} as a scenario, `journeyWords`, `sliderRange`), screen `js/screens/journey.js`
-  (+ css/journey.css): one sentence, one chart (solid past, dashed ahead, green change), sliders (re-render on `change`),
+  (+ css/journey.css): one sentence, one chart (solid past, dashed ahead, green change), sliders (while dragging, `onInput` redraws only the chart and the result once a frame; `change` re-renders the page),
   this year so far, links to Reports / You over time / Plan and to This year's parts. The change lives only in the page.
 - 1.183.0: Heads-up `js/headsup.js` (pure, tests/headsup.test.js): `headsUp`/`headsUpText`/`headsPrefs`/`setHeads`,
   `settings.botHeads = {on, billDays, payDays}` (synced). Used by the server morning job (`morningText`; alone when the
