@@ -1687,6 +1687,7 @@ export function stepLabel(name, input = {}) {
     case 'app_settings': return 'Reading your settings';
     case 'invoices_and_clients': return 'Reading your clients and invoices';
     case 'open_screen': return 'Adding a button to the right screen';
+    case 'highlight': case 'compare': case 'plan_line': return 'Drawing a card'; // js/coachlinks.js (not listed as a step)
     default: return name.startsWith('propose_') ? 'Preparing a change for you' : 'Working';
   }
 }

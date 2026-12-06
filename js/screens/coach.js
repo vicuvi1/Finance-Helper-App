@@ -23,6 +23,8 @@ import { lineChart } from '../charts.js';
 import * as P from '../coachplus.js';
 import { withAdviceReply } from '../coachbrain.js';
 import { expectCoach } from '../changestore.js';
+import * as CL from './coachlinks.js'; // Show me, Show on my plan, compare, notebook, point and ask
+import { chatTopic, searchChats, TOPICS } from '../coachtopics.js';
 
 const KEEP = 'fh-ai-chat';
 const C = { history: [], messages: [], proposals: [], asked: [], busy: false, error: '', draft: '', keys: null, server: null, loaded: false, provider: '',
@@ -241,6 +243,8 @@ function demoReply(body) {
       { type: 'tool_use', id: `demo-sr${demoStep++}`, name: 'suggest_replies', input: { replies: ['Show my settings', 'What looks regular?'] } },
     ] };
   }
+  const cl = CL.demoReply(demoQuestion(msgs), afterTool, body, usage); // "a car now or in June?": compare, Show on my plan, Show me
+  if (cl) return cl;
   if (afterTool && rounds === 1) {
     const prev = today().slice(0, 7);
     return { model: body.model, usage, stop_reason: 'tool_use', content: [
@@ -665,6 +669,18 @@ export function askHere(prompt, label) {
   ask(prompt, label);
 }
 
+/** "Ask the coach about this": a new chat beside the page with the question typed in (not sent) and a note for the coach. */
+export function prefill(text, note = '') {
+  if (!ready()) { ctx.toast('Turn on the AI coach first (Settings → AI coach)'); return; }
+  init(); load();
+  if (!C.busy) newChat();
+  C.dock = ctx.ui.tab !== 'coach';
+  C.draft = text;
+  if (note) C.pendingNote = [C.pendingNote, note].filter(Boolean).join(' ');
+  ctx.render();
+  setTimeout(() => { const t = document.getElementById('coach-input'); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); grow(t); } }, 0);
+}
+
 // ---------- The coach in Telegram (the desktop's own bot reader: /ask …) ----------
 /** Answers a question from Telegram in a chat of its own; returns {text, proposals}. */
 export async function askForTelegram(q) {
@@ -819,6 +835,7 @@ function catRecords(month, catId) {
   return ctx.state.tx.filter((t) => t.date?.startsWith(month) && t.category === catId && t.type !== 'transfer').sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 30).map((t) => t.id);
 }
 export function cardHTML(c0, key = '', opt = {}) {
+  if (c0?.kind === 'compare') return CL.compareCardHTML(c0, key, opt);
   const c = { ...c0, ...(C.cardOpt[key] || {}) };
   let d;
   try { d = AI.cardData(ctx.state, c, today()); } catch { return ''; }
@@ -1004,7 +1021,7 @@ function messageHTML(m, i, last) {
   const props = C.proposals.filter((x) => x.turn === i);
   const warn = m.unchecked?.length ? `<p class="coach-warn" data-testid="coach-unchecked">⚠ Not found in your records: ${m.unchecked.map(esc).join(', ')}. They may be suggestions or estimates: check before you act.</p>` : '';
   // open_screen: buttons to the place in the app the answer talks about (stay on older answers too).
-  const links = m.links?.length ? `<div class="coach-replies coach-links" data-testid="coach-links">${m.links.map((l) => `<button type="button" class="coach-reply" data-act="coach-open-screen" data-route="${esc(l.route)}">${esc(l.label)} →</button>`).join('')}</div>` : '';
+  const links = CL.linksHTML(m); // + Show me / Show on my plan (js/screens/coachlinks.js)
   const replies = last && !C.busy && m.replies?.length ? `<div class="coach-replies" data-testid="coach-replies">${m.replies.map((r) => `<button type="button" class="coach-reply" data-act="coach-reply" data-text="${esc(r)}">${esc(r)}</button>`).join('')}</div>` : '';
   const acts = `<div class="coach-acts${last ? ' last' : ''}">
       <button type="button" class="coach-act" data-act="coach-copy" data-i="${i}" title="Copy" aria-label="Copy">⧉</button>
@@ -1013,7 +1030,7 @@ function messageHTML(m, i, last) {
       <button type="button" class="coach-act${m.rate === -1 ? ' on' : ''}" data-act="coach-rate" data-i="${i}" data-v="-1" title="Not helpful" aria-label="Not helpful">👎</button>
       <button type="button" class="coach-act${m.pinned ? ' on' : ''}" data-act="coach-pin-msg" data-i="${i}" title="${m.pinned ? 'Unpin' : 'Pin to the top of this chat'}" aria-label="${m.pinned ? 'Unpin' : 'Pin'}">📌</button>
       <button type="button" class="coach-act" data-act="coach-tg" data-i="${i}" title="Send to Telegram" aria-label="Send to Telegram">✈</button>
-      <button type="button" class="coach-act" data-act="coach-doc" data-i="${i}" title="Read as a page · print or save as PDF" aria-label="Read as a page" data-testid="coach-doc">📄</button>
+      ${CL.notebookBtn(i)}<button type="button" class="coach-act" data-act="coach-doc" data-i="${i}" title="Read as a page · print or save as PDF" aria-label="Read as a page" data-testid="coach-doc">📄</button>
       ${m.used ? `<span class="coach-info" tabindex="0" aria-label="Details: time, tokens, cost, model" title="${esc(AI.usd(m.used.cost || 0))}${when ? ` · ${esc(when)}` : ''}">ⓘ<span class="coach-info-pop">${usedLine(m.used)}</span></span>` : ''}</div>`;
   // Drawing cards and buttons isn't work worth listing: only the looking-up steps show.
   const did = (m.steps || []).filter((x) => x !== 'Writing reply buttons' && x !== 'Drawing a card');
@@ -1453,45 +1470,37 @@ function chatIcon(c) {
   if ((c.messages || []).some((m) => m.cards?.length)) return '📊';
   return '💬';
 }
-function chatItem(c) {
+function chatItem(c, found = '') {
   const last = [...(c.messages || [])].reverse().find((m) => m.who === 'coach');
   const cost = c.cost ? (c.cost < 0.01 ? '< $0.01' : AI.usd(c.cost)) : '';
   return `<div class="coach-item${c.id === C.active ? ' on' : ''}${c.pinned ? ' pinned' : ''}" data-chat="${esc(c.id)}">
       <span class="coach-item-ic" aria-hidden="true">${chatIcon(c)}</span>
       <button type="button" class="coach-item-b" data-act="coach-open-chat" data-id="${esc(c.id)}" title="Double-click to rename">
         <span class="coach-item-top"><b>${c.unread ? '<i class="coach-unread" aria-label="New"></i>' : ''}${esc(c.title || 'Chat')}</b><small>${esc(c.at === today() ? '' : shortDate(c.at || today()))}</small></span>
-        <span class="coach-item-sub">${esc(plain(last?.text).slice(0, 70) || 'No answer yet')}</span>
+        <span class="coach-item-sub${found ? ' found' : ''}">${esc(found || plain(last?.text).slice(0, 70) || 'No answer yet')}</span>
         ${cost ? `<span class="coach-item-cost">${esc(cost)}</span>` : ''}</button>
       <span class="coach-item-tools"><button type="button" class="coach-item-pin" data-act="coach-pin-chat" data-id="${esc(c.id)}" aria-label="${c.pinned ? 'Unpin' : 'Pin'} this chat" title="${c.pinned ? 'Unpin' : 'Pin'}">${c.pinned ? '★' : '☆'}</button><button type="button" class="coach-item-x" data-act="coach-del-chat" data-id="${esc(c.id)}" aria-label="Delete this chat" title="Delete">✕</button></span></div>`;
 }
-const TOPICS = [
-  ['Spending', /spen[dt]|food|budget|limit|categor|shop|bill|grocer|leak|cost/],
-  ['Savings & goals', /sav(e|ing)|goal|plan|emergency|invest|buffer|debt|loan/],
-  ['Income & work', /income|salary|invoice|work|business|client|pay ?day/],
-];
-function topicOf(c) {
-  if (c.auto) return 'Reviews';
-  const text = `${c.title || ''} ${(c.messages || []).find((m) => m.who === 'you')?.text || ''}`.toLowerCase();
-  return TOPICS.find(([, re]) => re.test(text))?.[0] || 'Other';
-}
+// By topic: js/coachtopics.js (Trip, Car, Taxes, Budget, Income…, from your own words).
 const GROUP = 'fh-ai-list-group';
 const groupMode = () => { try { return localStorage.getItem(GROUP) || 'date'; } catch { return 'date'; } };
 
 function chatListHTML() {
   saveActive();
   const q = (C.search || '').trim().toLowerCase();
-  const hit = (c) => !q || (c.title || '').toLowerCase().includes(q) || (c.messages || []).some((m) => String(m.text || '').toLowerCase().includes(q));
-  const list = C.chats.filter(hit);
+  const found = searchChats(C.chats, q); // titles, your questions and the coach's answers
+  const list = found.map((x) => x.chat);
+  const snip = new Map(found.filter((x) => x.snippet).map((x) => [x.chat.id, x.snippet]));
   const groups = {};
   const byTopic = groupMode() === 'topic';
-  for (const c of list) (groups[c.pinned ? 'Pinned' : byTopic ? topicOf(c) : dayGroup(c.at || today())] ||= []).push(c);
-  const order = byTopic ? ['Pinned', ...TOPICS.map((x) => x[0]), 'Reviews', 'Other'] : ['Pinned', 'Today', 'Yesterday', 'Earlier'];
-  const items = order.filter((g) => groups[g]).map((g) => `<p class="coach-group">${g}</p>${groups[g].map(chatItem).join('')}`).join('');
+  for (const c of list) (groups[c.pinned ? 'Pinned' : byTopic ? chatTopic(c) : dayGroup(c.at || today())] ||= []).push(c);
+  const order = byTopic ? ['Pinned', ...TOPICS.map((x) => x[0])] : ['Pinned', 'Today', 'Yesterday', 'Earlier'];
+  const items = order.filter((g) => groups[g]).map((g) => `<p class="coach-group">${byTopic && g !== 'Pinned' ? `${TOPICS.find((x) => x[0] === g)?.[1] || ''} ` : ''}${g}<small> · ${groups[g].length}</small></p>${groups[g].map((c) => chatItem(c, snip.get(c.id))).join('')}`).join('');
   const m = AI.spendIn(ctx.state, today().slice(0, 7));
   const empty = q ? '<p class="muted small coach-noresult">No chat matches.</p>' : C.active || C.messages.length ? '' : '<p class="coach-group">Today</p><div class="coach-item on"><span class="coach-item-ic" aria-hidden="true">💬</span><span class="coach-item-b"><span class="coach-item-top"><b>New chat</b></span><span class="coach-item-sub">Ask anything</span></span></div>';
   return `<aside class="coach-chats${C.showList ? ' open' : ''}" aria-label="Your chats">
     <div class="coach-chats-top"><button type="button" class="btn primary coach-new" data-act="coach-new" data-testid="coach-new">＋ New chat</button><button type="button" class="icon-btn coach-fold" data-act="coach-fold" aria-label="Hide the chat list" title="Hide the list">«</button></div>
-    ${C.chats.length > 3 ? `<input type="search" class="coach-search" id="coach-search" placeholder="Search chats" value="${esc(C.search || '')}" aria-label="Search chats" data-testid="coach-search">` : ''}
+    ${C.chats.length > 3 ? `<input type="search" class="coach-search" id="coach-search" placeholder="Search chats and answers" value="${esc(C.search || '')}" aria-label="Search chats" data-testid="coach-search">` : ''}
     ${C.chats.length > 1 ? `<div class="coach-seg coach-groupby" role="group" aria-label="Group chats by"><button type="button" data-act="coach-group-by" data-v="date" class="${byTopic ? '' : 'on'}">By date</button><button type="button" data-act="coach-group-by" data-v="topic" class="${byTopic ? 'on' : ''}" data-testid="coach-by-topic">By topic</button></div>` : ''}
     <div class="coach-items">${items || empty}</div>
     <div class="coach-spendbox"><p class="coach-group" style="margin:0 0 4px">${esc(AI.PROVIDERS[prefs().provider].label)}</p>
@@ -1716,6 +1725,7 @@ function answer(qid, a) {
 }
 
 export function onClick(act, el) {
+  if (act.startsWith('cl-')) return CL.onClick(act, el, { message: (i) => C.messages[i], dock: (on) => { C.dock = on; }, split: (on) => setPrefs({ split: on }), prefill });
   if (!act.startsWith('coach-')) return false;
   if (act === 'coach-open') { C.dock = false; location.hash = '#coach'; return true; }
   if (act === 'coach-dock') { C.dock = true; ctx.render(); setTimeout(() => document.getElementById('coach-input')?.focus(), 0); return true; }
