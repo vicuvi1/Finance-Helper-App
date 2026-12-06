@@ -8,6 +8,7 @@ import { isEveryday } from './safespend.js';
 import { signed, isRefund } from './catshare.js';
 import { addMonths, daysInMonth, monthLabel, dowIndex, DOW_LONG } from './dates.js';
 import { formatMoney } from './money.js';
+import { checkMonth } from './monthcheck.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -96,6 +97,8 @@ export function recapText(state, key) {
   if (r.limit) lines.push(`🚦 Limit: ${f(r.everyday)} of ${f(r.limit)}${r.everyday > r.limit ? ' ⚠️' : ' ✅'}`);
   if (r.top.length) lines.push('', '<b>Where it went</b>', ...r.top.slice(0, 4).map((c) => `${c.emoji || '•'} ${e(c.name)}: ${f(c.amount)} (${Math.round(c.share * 100)}%)`));
   lines.push('', `🌿 ${r.noSpend} no-spend day${r.noSpend === 1 ? '' : 's'}${r.biggest ? ` · biggest: ${e(r.biggest.note)} ${f(r.biggest.amount)}` : ''}`);
+  const plan = checkMonth(state, key);
+  if (plan) lines.push('', `📐 Against the plan: ${e(plan.words)}`);
   lines.push('', `👉 ${e(r.tip.text)}`);
   return lines.join('\n');
 }
