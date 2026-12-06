@@ -16,16 +16,20 @@ import { nextSteps, verdict } from '../nextsteps.js';
 import { safeToSpend } from '../safespend.js';
 import { sound } from '../audio.js';
 import { todayISO, dayLabel, addMonths } from '../dates.js';
-import { formatMoney } from '../money.js';
+import { formatMoney, evalAmount, isMoneyHidden } from '../money.js';
 import { isEncrypted } from '../store.js';
 import { cloudEngine } from '../standalone.js';
 import { lineChart } from '../charts.js';
 import * as P from '../coachplus.js';
 import { withAdviceReply } from '../coachbrain.js';
 import { expectCoach } from '../changestore.js';
+import * as CI from '../coachimpact.js';
+import * as CE from '../coachedit.js';
+import { decisionParts, REWRITES, rewriteOf } from '../coachlook.js';
+import { affordCheck } from '../lifeevents.js';
 
 const KEEP = 'fh-ai-chat';
-const C = { history: [], messages: [], proposals: [], asked: [], busy: false, error: '', draft: '', keys: null, server: null, loaded: false, provider: '',
+const C = { editErr: {}, editOpen: new Set(), history: [], messages: [], proposals: [], asked: [], busy: false, error: '', draft: '', keys: null, server: null, loaded: false, provider: '',
   chats: [], active: '', title: '', cost: 0, showQs: false, showList: false, allQs: false, cardOpt: {}, focus: false, off: new Set(), qSkip: new Set(), qList: false };
 const FIELDS = ['history', 'messages', 'proposals', 'provider', 'title', 'cost'];
 const blank = () => ({ history: [], messages: [], proposals: [], provider: '', title: '', cost: 0 });
@@ -241,11 +245,15 @@ function demoReply(body) {
       { type: 'tool_use', id: `demo-sr${demoStep++}`, name: 'suggest_replies', input: { replies: ['Show my settings', 'What looks regular?'] } },
     ] };
   }
+  // A rewrite chip ("Shorter", "In Romanian"…): the same answer said another way.
+  const rw = demoRewrite(demoQuestion(msgs));
+  if (rw && !afterTool) return { model: body.model, usage, stop_reason: 'end_turn', content: [{ type: 'text', text: rw }] };
   if (afterTool && rounds === 1) {
     const prev = today().slice(0, 7);
     return { model: body.model, usage, stop_reason: 'tool_use', content: [
-      { type: 'text', text: '**Your spending is above what your income leaves room for, mostly food on weekends.**\n\n### The short version\n- Biggest leak: **food and eating out**\n  - most of it on weekends\n- Good news: your income is steady\n\n**This week:** cook at home 4 days and move money to savings on payday, *before* you spend anything.\n\nConfidence: fairly sure · from this month\'s records and the last 6 months' },
+      { type: 'text', text: '**Your spending is above what your income leaves room for, mostly food on weekends.**\n\nThe money itself is fine: your income is steady and the bills are covered. What eats the gap is the small everyday spending, and most of it lands on Saturdays and Sundays.\n\n### The short version\n- Biggest leak: **food and eating out**\n  - most of it on weekends\n- Good news: your income is steady\n\n**This week:** cook at home 4 days and move money to savings on payday, *before* you spend anything. A monthly limit below keeps the daily number honest: change the amount if it feels too tight.\n\nConfidence: fairly sure · from this month\'s records and the last 6 months' },
       ...demoCards(msgs, prev),
+      ...demoProposals(msgs),
       { type: 'tool_use', id: `demo-r${demoStep}`, name: 'suggest_replies', input: { replies: ['Make it a plan', 'Show the food records', 'Tell me more'] } },
     ] };
   }
@@ -265,6 +273,22 @@ function demoReply(body) {
     { type: 'tool_use', id: `demo-${demoStep}`, name: 'month_summary', input: { month: today().slice(0, 7) } },
     ...(t ? [{ type: 'tool_use', id: `demo-p${demoStep}`, name: 'propose_edit_record', input: { id: t.id, note: `${t.note || 'Payment'} (checked)`, reason: 'Example: a clearer note' } }] : []),
   ] };
+}
+
+// The preview's proposals: a planned buy with "Can I afford", else a monthly limit (example amounts).
+function demoProposals(msgs) {
+  const q = demoQuestion(msgs);
+  const use = (name, input) => ({ type: 'tool_use', id: `demo-q${demoStep}-${name}`, name, input });
+  if (/afford/i.test(q)) return [use('propose_planned_buy', { name: 'Laptop (example)', amount: 3000, month: addMonths(today().slice(0, 7), 1), reason: 'Example: plan it for next month so it doesn\'t hit one week' })];
+  if (/what if|came in|payday/i.test(q)) return [];
+  return [use('propose_spending_limit', { amount: 8000, reason: 'Example: a limit a little under your usual everyday spending' })];
+}
+function demoRewrite(q) {
+  const r = REWRITES.find((x) => String(q).includes(x.prompt));
+  if (!r || r.id === 'numbers') return null; // "More numbers" looks them up like a new question
+  if (r.id === 'romanian') return '**Cheltuielile tale depășesc ce îți permite venitul, mai ales mâncarea în weekend.**\n\nVenitul e stabil și facturile sunt acoperite. Săptămâna aceasta: gătește acasă 4 zile și pune bani deoparte în ziua de salariu.';
+  if (r.id === 'checklist') return '**Your week, as a checklist:**\n\n- ☐ Cook at home 4 days\n- ☐ Move money to savings on payday, first\n- ☐ Check the food category on Sunday';
+  return '**Spending is above what income leaves room for: food on weekends.**\n\nCook at home 4 days and save on payday first.';
 }
 
 // The scripted answer in the shape the picked provider sends.
@@ -885,13 +909,18 @@ export function cardHTML(c0, key = '', opt = {}) {
       ['Save for it', `${fm(Math.ceil(d.price / 4 / 100) * 100)} a week for 4 weeks`],
       ['Spread it', `${fm(Math.ceil(d.price / 3 / 100) * 100)} a month for 3 months`],
     ];
-    return `<div class="coach-card coach-afford tone-${esc(d.tone)}" data-testid="coach-card">${title(`Can you afford ${fm(d.price)}?`)}
+    let year = null;
+    try { year = affordCheck(ctx.state, today(), { amount: d.price }); } catch { year = null; }
+    const range = CE.sliderRange(c0.price || d.price);
+    const slide = opt.home ? '' : `<label class="coach-pf has-slide coach-afford-slide"><span>Try another price</span><input type="text" inputmode="decimal" class="coach-pf-in" value="${esc(String(Math.round(d.price) / 100))}" data-afford-in="${esc(key)}" aria-label="Price"><input type="range" class="coach-pf-slide" min="${range.step}" max="${Math.max(range.max, d.price)}" step="${range.step}" value="${Math.round(d.price)}" data-afford-slide="${esc(key)}" aria-label="Price: drag to try another" data-testid="coach-afford-slide"></label>`;
+    return `<div class="coach-card coach-afford tone-${esc(d.tone)}" data-testid="coach-card" data-afford="${esc(key)}">${title(`Can you afford ${fm(d.price)}?`)}${slide}<div data-afford-body>
       <p class="coach-afford-v">${d.tone === 'ok' ? '✅' : d.tone === 'warn' ? '🟡' : '⛔'} <b>${esc(d.verdict)}</b></p>
       <div class="coach-tiles"><div class="coach-tile"><span>Safe to spend a day now</span><b>${big(d.safeBefore, 'sb')}</b></div><div class="coach-tile"><span>After buying it</span><b class="${d.safeAfter < d.safeBefore ? 'expense' : ''}">${big(d.safeAfter, 'sa')}</b></div><div class="coach-tile"><span>Left at the month's end</span><b class="${d.endLeft < 0 ? 'expense' : ''}">${big(d.endLeft, 'el')}</b></div></div>
       ${d.goals.length ? `<p class="coach-card-sub">Goals move later</p><ul class="coach-afford-goals">${d.goals.map((g) => `<li>${esc(g.emoji)} ${esc(g.name)}: about <b>${g.weeks} week${g.weeks === 1 ? '' : 's'}</b> later</li>`).join('')}</ul>` : ''}
       ${d.overLimit ? `<p class="coach-warn">It goes ${esc(fm(d.overLimit))} over your spending limit.</p>` : ''}
       <p class="coach-card-sub">Three ways to pay</p><div class="coach-ways">${ways.map(([k, v]) => `<div class="coach-way"><b>${esc(k)}</b><span>${esc(v)}</span></div>`).join('')}</div>
-      ${src(d.when ? esc(d.when) : 'nothing is bought or saved')}</div>`;
+      ${year?.text ? `<p class="coach-afford-12" data-testid="coach-afford-12"><span>Next 12 months</span>${esc(year.text)}</p>` : ''}
+      ${src(d.when ? esc(d.when) : 'nothing is bought or saved')}</div></div>`;
   }
   if (c.kind === 'whatif') {
     // Sliders change the month's end right here; nothing is saved.
@@ -929,6 +958,28 @@ function wimInput(el) {
   const x = card.querySelector('[data-wim-x]');
   if (x) x.textContent = extra ? `+${fm(extra)}` : 'none';
   return true;
+}
+
+// The afford card's price: everything under the slider is worked out again by the app (no AI call).
+function affordInput(el) {
+  const key = el.dataset.affordSlide || el.dataset.affordIn;
+  const [i, k] = String(key).split('.').map(Number);
+  const c0 = C.messages[i]?.cards?.[k];
+  const card = el.closest('[data-afford]');
+  if (!c0 || !card) return;
+  const price = el.dataset.affordSlide ? Number(el.value) : evalAmount(el.value);
+  if (!(price > 0)) return;
+  C.cardOpt[key] = { ...(C.cardOpt[key] || {}), price };
+  const tmp = document.createElement('div');
+  tmp.innerHTML = cardHTML(c0, key);
+  const fresh = tmp.firstElementChild;
+  if (!fresh) return;
+  card.className = fresh.className;
+  card.querySelector('[data-afford-body]')?.replaceWith(fresh.querySelector('[data-afford-body]'));
+  const t = card.querySelector('.coach-card-t');
+  if (t) t.textContent = fresh.querySelector('.coach-card-t')?.textContent || '';
+  const other = card.querySelector(el.dataset.affordSlide ? '[data-afford-in]' : '[data-afford-slide]');
+  if (other && other !== document.activeElement) other.value = el.dataset.affordSlide ? String(price / 100) : String(price);
 }
 
 // What if you saved X a month: drag, and the finish month moves (nothing is saved).
@@ -999,7 +1050,10 @@ function messageHTML(m, i, last) {
   // "numbers" tiles sit under the first line (the verdict); other cards come after the answer.
   const nums = (m.cards || []).map((c, k) => (c.kind === 'numbers' ? cardHTML(c, `${i}.${k}`) : '')).join('');
   const cards = (m.cards || []).map((c, k) => (c.kind === 'numbers' ? '' : cardHTML(c, `${i}.${k}`))).join('');
-  const fold = foldHTML(m, nums);
+  // A long answer is a decision card: the verdict, the tiles, the cards, the buttons; the rest under "Why".
+  const dec = decisionParts(m.text);
+  const fold = dec ? `<div class="coach-verdict-big" data-testid="coach-verdict">${linkNumbers(mdLite(dec.verdict))}</div>${nums}` : '';
+  const why = dec ? `<details class="coach-why" data-testid="coach-why"><summary>Why</summary><div class="coach-why-b">${linkNumbers(mdLite(dec.rest))}</div></details>` : '';
   const long = !fold && m.text.length > 1100 && !m.open;
   const props = C.proposals.filter((x) => x.turn === i);
   const warn = m.unchecked?.length ? `<p class="coach-warn" data-testid="coach-unchecked">⚠ Not found in your records: ${m.unchecked.map(esc).join(', ')}. They may be suggestions or estimates: check before you act.</p>` : '';
@@ -1022,15 +1076,13 @@ function messageHTML(m, i, last) {
     <div class="coach-msg coach${long ? ' long' : ''}">${fold || (nums ? withNumbers(m.text, nums) : linkNumbers(mdLite(m.text)))}${long ? `<button type="button" class="coach-more" data-act="coach-open-msg" data-i="${i}">Show all</button>` : ''}</div>
     ${confHTML(m.confidence)}${warn}${autoHTML(m.auto)}${cards ? `<div class="coach-cards">${cards}</div>` : ''}
     ${props.length ? proposalsBlock(props, i) : ''}
-    ${links}${acts}${replies}</div></div>`;
+    ${links}${why}${acts}${last && !C.busy ? rewriteHTML(m) : ''}${replies}</div></div>`;
 }
 
-// Short answer first: a long answer that opens with one bold line shows that line; the rest folds.
-function foldHTML(m, nums = '') {
-  const t = String(m.text || '');
-  const cut = t.indexOf('\n\n');
-  if (t.length < 520 || cut < 0 || cut > 280 || !/^\s*\*\*/.test(t)) return '';
-  return `<div class="coach-verdict-l">${linkNumbers(mdLite(t.slice(0, cut)))}</div>${nums}<details class="coach-fold"><summary>Read all</summary>${linkNumbers(mdLite(t.slice(cut + 2)))}</details>`;
+// Under the newest answer: ask for it again another way (a normal question about the last answer).
+function rewriteHTML(m) {
+  if (String(m.text || '').length < 200) return '';
+  return `<div class="coach-rewrite" data-testid="coach-rewrite" aria-label="Say it another way">${REWRITES.map((r) => `<button type="button" class="coach-rw" data-act="coach-rewrite" data-id="${r.id}">${esc(r.label)}</button>`).join('')}</div>`;
 }
 // A short answer with number tiles: the first paragraph, the tiles, then the rest.
 function withNumbers(text, nums) {
@@ -1135,20 +1187,104 @@ function openBehind(v) {
 }
 
 function proposalHTML(p, tick = false) {
+  const err = C.editErr[p.id];
+  const body = `<b data-ptitle>${esc(p.title)}</b>${p.edited ? ' <span class="coach-p-edited">changed by you</span>' : ''}${recordOf(p)}<div data-plines>${p.lines.map(diffLine).join('')}</div>${p.reason ? `<p class="muted small">Why: ${esc(p.reason)}</p>` : ''}${impactHTML(p)}${editHTML(p, tick)}${err ? `<p class="coach-p-err" role="alert" data-testid="coach-p-err">${esc(err)}</p>` : ''}`;
   if (tick) {
     const on = !C.off.has(p.id);
-    return `<li class="coach-p coach-p-tick${on ? '' : ' off'}" data-testid="coach-proposal">
+    return `<li class="coach-p coach-p-tick${on ? '' : ' off'}" data-testid="coach-proposal" data-pid="${esc(p.id)}">
       <button type="button" class="coach-tick" role="checkbox" aria-checked="${on}" data-act="coach-tick" data-id="${esc(p.id)}" aria-label="${on ? 'Untick' : 'Tick'}: ${esc(p.title)}">${on ? '✓' : ''}</button>
-      <div class="coach-p-b"><b>${esc(p.title)}</b>${recordOf(p)}${p.lines.map(diffLine).join('')}${p.reason ? `<p class="muted small">Why: ${esc(p.reason)}</p>` : ''}${trustLink(p)}</div>
+      <div class="coach-p-b">${body}${trustLink(p)}</div>
     </li>`;
   }
-  return `<li class="coach-p" data-testid="coach-proposal">
-    <b>${esc(p.title)}</b>
-    ${recordOf(p)}
-    ${p.lines.map(diffLine).join('')}
-    ${p.reason ? `<p class="muted small">Why: ${esc(p.reason)}</p>` : ''}
-    <div class="btns"><button type="button" class="btn sm primary" data-act="coach-accept" data-id="${esc(p.id)}" data-testid="coach-accept">Accept</button><button type="button" class="btn sm" data-act="coach-reject" data-id="${esc(p.id)}">Reject</button>${trustLink(p)}</div>
+  return `<li class="coach-p" data-testid="coach-proposal" data-pid="${esc(p.id)}">
+    ${body}
+    <div class="btns"><button type="button" class="btn sm primary" data-act="coach-accept" data-id="${esc(p.id)}" data-testid="coach-accept" ${err ? 'disabled' : ''}>Accept${p.edited ? ' changed' : ''}</button><button type="button" class="btn sm" data-act="coach-reject" data-id="${esc(p.id)}">Reject</button>${trustLink(p)}</div>
   </li>`;
+}
+
+// ---------- Before → after on a proposal (js/coachimpact.js: the app's own numbers on a copy) ----------
+const impactMemo = CI.impactCache(80);
+const stamp = () => `${today()}|${ctx.state.tx.length}|${ctx.state.settings.updatedAt || 0}|${(ctx.state.recurring || []).length}|${(ctx.state.goals || []).length}|${ctx.state.tx.at(-1)?.updatedAt || 0}`;
+function impactRows(p) {
+  if (ctx.state._sealed || !p?.proposal) return [];
+  const k = stamp();
+  const before = impactMemo(`before|${k}`, () => CI.snapshot(ctx.state, today()));
+  const r = impactMemo(`${k}|${JSON.stringify(p.proposal)}`, () => CI.impactOf(ctx.state, p, today(), (s, x) => AI.applyProposal(s, x), { before }));
+  return r.ok ? r.rows : [];
+}
+function impactHTML(p) {
+  const parts = CI.impactParts(impactRows(p), { hidden: isMoneyHidden() });
+  if (!parts.length) return '';
+  return `<p class="coach-impact" data-testid="coach-impact" title="What it changes, worked out by the app on a copy of your data"><span class="coach-impact-l">If you accept</span>${parts.map((x) => `<span class="coach-imp ${x.good ? 'up' : 'down'}" data-imp="${x.id}">${esc(x.text)}</span>`).join('')}</p>`;
+}
+
+// ---------- Change a proposal before Accept (js/coachedit.js: re-checked like the AI's own) ----------
+const asUnits = (bani) => String(Math.round(Number(bani) || 0) / 100);
+function fieldHTML(p, f) {
+  const a = `data-pedit="${esc(p.id)}" data-key="${esc(f.key)}" data-type="${f.type}" aria-label="${esc(f.label)}"`;
+  let input;
+  if (f.type === 'amount' || f.type === 'signed') input = `<input type="text" inputmode="decimal" class="coach-pf-in" value="${esc(asUnits(f.value))}" ${a}>`;
+  else if (f.type === 'day') input = `<input type="number" min="1" max="31" step="1" class="coach-pf-in sm" value="${esc(f.value ?? '')}" ${a}>`;
+  else if (f.type === 'date') input = `<input type="date" class="coach-pf-in" value="${esc(f.value || '')}" ${a}>`;
+  else if (f.type === 'month') input = `<input type="month" class="coach-pf-in" value="${esc(f.value || '')}" ${a}>`;
+  else input = `<select class="coach-pf-in" ${a}>${(f.options || []).map((o) => `<option${o === f.value ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+  const slide = f.slider ? `<input type="range" class="coach-pf-slide" min="${f.slider.min}" max="${f.slider.max}" step="${f.slider.step}" value="${Math.round(f.value)}" data-pslide="${esc(p.id)}" data-key="${esc(f.key)}" data-type="${f.type}" aria-label="${esc(f.label)}: drag to try another amount" data-testid="coach-pslide">` : '';
+  return `<label class="coach-pf${f.slider ? ' has-slide' : ''}"><span>${esc(f.label)}</span>${input}${slide}</label>`;
+}
+function editHTML(p, tick) {
+  let fields = [];
+  try { fields = CE.editFields(ctx.state, p); } catch { fields = []; }
+  if (!fields.length) return '';
+  // In a bundle of fixes the fields wait behind "Change"; a single proposal shows them (sliders always).
+  const open = !tick || C.editOpen.has(p.id) || fields.some((f) => f.slider);
+  if (!open) return `<button type="button" class="linkish coach-p-change" data-act="coach-p-change" data-id="${esc(p.id)}">✎ Change</button>`;
+  return `<div class="coach-pfields" data-testid="coach-pfields">${fields.map((f) => fieldHTML(p, f)).join('')}</div>`;
+}
+const fieldValue = (el) => {
+  const t = el.dataset.type;
+  if (t === 'amount' || t === 'signed') return el.type === 'range' ? Number(el.value) : evalAmount(el.value);
+  if (t === 'day') return Number(el.value);
+  return el.value;
+};
+/** A field changed: re-check the proposal; the card (and its before → after) follows. */
+function editField(el, { live = false } = {}) {
+  const id = el.dataset.pedit || el.dataset.pslide;
+  const i = C.proposals.findIndex((x) => x.id === id);
+  if (i < 0) return;
+  const v = fieldValue(el);
+  if (v == null || (typeof v === 'number' && !Number.isFinite(v))) { C.editErr[id] = 'Type an amount, like 250 or 120+45'; repaintProposal(id, el); return; }
+  const r = CE.editProposal(ctx.state, C.proposals[i], el.dataset.key, v, AI.checkProposal, { rateOf: (cur) => ctx.suggestedRate?.(cur) || null, today: today() });
+  if (r.ok) { C.proposals[i] = r.entry; delete C.editErr[id]; } else C.editErr[id] = r.error[0].toUpperCase() + r.error.slice(1);
+  if (live) { paintDrag(id, el); return; }
+  keep();
+  repaintProposal(id, el);
+}
+// While dragging: only the number field, the title and the before → after change (no full redraw).
+function paintDrag(id, el) {
+  const li = el.closest('[data-pid]');
+  const p = C.proposals.find((x) => x.id === id);
+  if (!li || !p) return;
+  const box = li.querySelector(`[data-pedit][data-key="${el.dataset.key}"]`);
+  if (box) box.value = asUnits(el.value);
+  const t = li.querySelector('[data-ptitle]');
+  if (t) t.textContent = p.title;
+  const ls = li.querySelector('[data-plines]');
+  if (ls) ls.innerHTML = p.lines.map(diffLine).join('');
+  const old = li.querySelector('.coach-impact');
+  const html = impactHTML(p) || '<p class="coach-impact" hidden></p>';
+  if (old) old.outerHTML = html;
+  else li.querySelector('.coach-pfields')?.insertAdjacentHTML('beforebegin', html);
+}
+function repaintProposal(id, el) {
+  const li = document.querySelector(`[data-pid="${CSS.escape(id)}"]`);
+  const p = C.proposals.find((x) => x.id === id);
+  if (!li || !p) { ctx.render(); return; }
+  const key = el?.dataset.key;
+  const kind = el?.dataset.pslide ? 'pslide' : 'pedit';
+  const had = el && document.activeElement === el;
+  li.outerHTML = proposalHTML(p, li.classList.contains('coach-p-tick'));
+  // The cursor stays where you were (Tab to another card's field keeps that one).
+  if (had || !document.activeElement || document.activeElement === document.body) document.querySelector(`[data-pid="${CSS.escape(id)}"] [data-${kind}][data-key="${key}"]`)?.focus?.();
 }
 
 const num = (x) => Math.round(x || 0).toLocaleString('en').replace(/,/g, ' ');
@@ -1874,11 +2010,22 @@ export function onClick(act, el) {
   }
   if (act === 'coach-accept') {
     const p = C.proposals.find((x) => x.id === el.dataset.id);
-    if (!p) return true;
+    if (!p || C.editErr[p.id]) return true;
     const text = acceptTracked([p])[0] || '';
     keep();
     ctx.commit();
-    if (text) { cheer(); ctx.toast(text, 'Undo', ctx.undo); tellModel(`(Owner accepted: ${p.title}.)`); }
+    if (text) { cheer(); ctx.toast(text, 'Undo', ctx.undo); tellModel(`(Owner accepted${p.edited ? ' after changing it' : ''}: ${p.title}.)`); }
+    return true;
+  }
+  if (act === 'coach-rewrite') {
+    const r = rewriteOf(el.dataset.id);
+    if (r) ask(r.prompt, `↻ ${r.label}`);
+    return true;
+  }
+  if (act === 'coach-p-change') {
+    C.editOpen.add(el.dataset.id);
+    repaintProposal(el.dataset.id);
+    document.querySelector(`[data-pid="${CSS.escape(el.dataset.id)}"] [data-pedit]`)?.focus();
     return true;
   }
   if (act === 'coach-accept-all') {
@@ -1957,6 +2104,7 @@ export function onClick(act, el) {
 }
 
 export function onChange(el) {
+  if (el?.dataset?.pedit || el?.dataset?.pslide || el?.dataset?.affordIn || el?.dataset?.affordSlide) return true;
   const step = el?.dataset?.coachStep;
   if (step) {
     const [pid, sid] = step.split('|');
@@ -2054,6 +2202,18 @@ function typeOut(msg) {
   requestAnimationFrame(step);
 }
 
+// Sliders on proposals and afford cards: worked out again once per frame while you drag.
+let dragEl = null;
+function dragged(el) {
+  if (dragEl) { dragEl = el; return; }
+  dragEl = el;
+  requestAnimationFrame(() => {
+    const x = dragEl;
+    dragEl = null;
+    if (x.dataset.affordSlide) affordInput(x); else editField(x, { live: true });
+  });
+}
+
 let started = false;
 export function init() {
   if (started || typeof document === 'undefined') return;
@@ -2065,6 +2225,11 @@ export function init() {
     ask(document.getElementById('coach-input')?.value || '', '', { choose: true });
   });
   document.addEventListener('change', (e) => { if (e.target?.id === 'coach-file') { attachImage(e.target.files?.[0]); e.target.value = ''; } });
+  document.addEventListener('change', (e) => {
+    const el = e.target;
+    if (el?.dataset?.pedit || el?.dataset?.pslide) editField(el);
+    else if (el?.dataset?.affordIn) affordInput(el);
+  });
   document.addEventListener('paste', (e) => {
     if (e.target?.id !== 'coach-input') return;
     const f = [...(e.clipboardData?.files || [])].find((x) => /^image\//.test(x.type));
@@ -2138,6 +2303,7 @@ export function init() {
   });
   document.addEventListener('input', (e) => {
     if (e.target?.matches?.('[data-wim-cat], [data-wim-extra]')) { wimInput(e.target); return; }
+    if (e.target?.matches?.('[data-pslide], [data-afford-slide]')) { dragged(e.target); return; }
     if (e.target?.id === 'coach-input') {
       C.draft = e.target.value;
       grow(e.target);
