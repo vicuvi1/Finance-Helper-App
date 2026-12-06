@@ -643,3 +643,61 @@ test('the app\'s filler words never reach the owner, even when the AI copies the
   const r = await AI.runTurn({ state: sample(), today: TODAY, provider: 'claude', model: 'm', text: 'both real', send: async () => replies.shift() });
   assert.equal(r.text, 'Both records stay.');
 });
+
+test('the plan: timeline_at and plan_summary read the one forecast; a planned buy waits for Accept', async () => {
+  const { timelineAt, planText } = await import('../js/planbrief.js');
+  const s = sample();
+  s.recurring = [{ id: 'rent', type: 'expense', amount: 450000, currency: s.settings.currency, account: s.settings.accounts[0].id, category: 'other', note: 'made-up rent', every: 'month', start: '2026-12-20' }];
+  const at = AI.runReadTool(s, 'timeline_at', { date: '2026-12-20' }, TODAY);
+  const raw = timelineAt(s, TODAY, '2026-12-20');
+  assert.equal(at.spending_money, String(raw.spending / 100));
+  assert.equal(at.all_money, String(raw.total / 100));
+  assert.deepEqual(at.due_that_day, [{ what: 'made-up rent', amount: '-4500', kind: 'recurring' }]);
+  assert.equal(at.lowest_until_then.date, raw.lowest.date);
+  assert.match(AI.runReadTool(s, 'timeline_at', { date: '2026-01-01' }, TODAY).error, /past/);
+  assert.equal(AI.runReadTool(s, 'plan_summary', {}, TODAY).text, planText(s, TODAY));
+  assert.match(AI.runReadTool(s, 'plan_summary', { days: 500 }, TODAY).text, /Next 90 days/);
+  assert.equal(AI.stepLabel('timeline_at', { date: '2026-12-20' }), 'Looking ahead to 2026-12-20');
+
+  // Proposing changes nothing; Accept adds it to Plan → Planned the normal way.
+  assert.equal(AI.checkProposal(s, 'propose_planned_buy', { name: 'Car insurance', amount: 3500, month: '2026-11', reason: 'r' }, { today: TODAY }).ok, false, 'a month that is over');
+  assert.equal(AI.checkProposal(s, 'propose_planned_buy', { name: '', amount: 3500, month: '2027-03', reason: 'r' }).ok, false);
+  assert.equal(AI.checkProposal(s, 'propose_planned_buy', { name: 'X', amount: 0, month: '2027-03', reason: 'r' }).ok, false);
+  const p = AI.checkProposal(s, 'propose_planned_buy', { name: 'Car insurance', amount: 3500, month: '2027-03', reason: 'due every March' }, { today: TODAY });
+  assert.ok(p.ok, p.error);
+  assert.equal(p.title, 'Plan a buy: Car insurance, 3500 MDL in March 2027');
+  assert.equal(s.settings.planned?.length || 0, 0, 'nothing saved before Accept');
+  const now = Date.parse('2026-12-05T10:00:00Z');
+  assert.match(AI.applyProposal(s, p.proposal, now).text, /Planned buy added/);
+  const plan = s.settings.planned.at(-1);
+  assert.equal(plan.name, 'Car insurance');
+  assert.equal(plan.amount, 350000);
+  assert.equal(plan.month, '2027-03');
+  assert.equal(plan.from, '2026-12');
+  assert.equal(plan.keep, 'spending');
+  assert.equal(plan.updatedAt, now);
+  assert.equal(s.settings.updatedAt, now, 'synced like any plan');
+  assert.equal(plan.by, 'ai');
+  // It now shows in the forecast: on the 1st of March, spending money drops by it.
+  const mar = AI.runReadTool(s, 'timeline_at', { date: '2027-03-01' }, TODAY);
+  assert.ok(mar.due_that_day.some((e) => e.what === 'Car insurance' && e.amount === '-3500'), JSON.stringify(mar.due_that_day));
+});
+
+test('a planned buy in a turn is only a proposal (with today\'s month checked)', async () => {
+  const s = sample();
+  const before = JSON.stringify(s);
+  const replies = [
+    { stop_reason: 'tool_use', content: [
+      { type: 'tool_use', id: 'a', name: 'plan_summary', input: {} },
+      { type: 'tool_use', id: 'b', name: 'propose_planned_buy', input: { name: 'Made-up holiday', amount: 15000, month: '2027-07', reason: 'summer' } },
+      { type: 'tool_use', id: 'c', name: 'propose_planned_buy', input: { name: 'Too late', amount: 100, month: '2026-10', reason: 'x' } },
+    ] },
+    { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Tap Accept to plan it.' }] },
+  ];
+  const sent = [];
+  const r = await AI.runTurn({ state: s, today: TODAY, provider: 'claude', model: 'claude-opus-5-5', text: 'plan my holiday', send: async (b) => { sent.push(b); return replies.shift(); } });
+  assert.equal(r.proposals.length, 1);
+  assert.equal(r.proposals[0].proposal.plan.name, 'Made-up holiday');
+  assert.ok(sent[1].messages.at(-1).content.some((x) => x.tool_use_id === 'c' && x.is_error), 'the past month came back as an error');
+  assert.equal(JSON.stringify(s), before, 'nothing changed in the data');
+});
