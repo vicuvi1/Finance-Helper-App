@@ -180,6 +180,7 @@ const SHELL = [
   './js/future.js',
   './js/yearplan.js',
   './js/screens/future.js',
+  './js/screens/yearlife.js',
   './js/accent.js',
   './css/recordx.css',
   './js/ratedate.js',

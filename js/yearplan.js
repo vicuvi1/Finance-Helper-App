@@ -146,7 +146,7 @@ export function yearWords(y, f) {
  *   points: [{ year, value }] (0..10), starter: [{ year, value }] (0..10, half of what you keep invested from year 2),
  *   at: { 1, 5, 10 }, freedom: { cushion, monthly, months, target, reach: { months, key } | { reached } | { never } | null } }
  */
-export function longView(state, today, { ratePct = 5, years = 10, target = 12 } = {}) {
+export function longView(state, today, { ratePct = 6, years = 10, target = 12 } = {}) { // 6%: the same example rate as the Investing starter
   const now = M.totalBalance(state).total;
   const y1 = futureLine(state, today).end;
   const p = pace(state, today);

@@ -509,6 +509,9 @@ test('Plan has two tabs; old #calendar and #wishlist links land on their part', 
   await page.waitForFunction(() => location.hash === '#future' && document.getElementById('app').className.includes('view-future'));
   await page.waitForSelector('[data-testid="future"]');
   await page.waitForSelector('[data-testid="big-plans"]');
+  // This year's order: the 12-month line, Year so far, Your long view, Big plans, …, the investing starter last.
+  const order = await page.$$eval('[data-testid="future"], [data-testid="year-so-far"], [data-testid="long-view"], [data-testid="big-plans"], [data-testid="fu-invest"]', (els) => els.map((e) => e.dataset.testid));
+  assert.deepEqual(order, ['future', 'year-so-far', 'long-view', 'big-plans', 'fu-invest']);
   await page.fill('#wl-name', 'Made-up headphones');
   await page.fill('#wl-price', '1500');
   await page.click('[data-act="wl-add"]');
