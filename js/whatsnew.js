@@ -6,6 +6,10 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.171.0', items: [
+    'Charts keep normal-size text on a wide window: Future, the cash-flow forecast and net worth are drawn at the width they really have, instead of a small drawing stretched with huge labels. On a phone they show fewer month labels so nothing overlaps.',
+    'Confirm what\'s regular (Home step, or Plan → Looks regular → Confirm all): your monthly incomes and bills in one list with ticks. A salary or client that changes amounts is found too. Ticked ones become monthly payments, so Plan and Future count them on their day.',
+  ] },
   { v: '1.170.0', items: [
     'Plan forecast counts your usual income: with no regular income set up, it adds your last 3 months\' average on the day it usually arrives, so it no longer warns "money runs short" when you\'re fine. "Add regular income" under the chart makes the dates exact.',
   ] },
