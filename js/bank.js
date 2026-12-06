@@ -19,6 +19,7 @@ export const FIELDS = [
   { id: 'credit', label: 'Money in (credit)' },
   { id: 'desc', label: 'Description' },
   { id: 'currency', label: 'Currency' },
+  { id: 'balance', label: 'Balance after (optional)' },
 ];
 
 const norm = (s) => String(s ?? '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ');
@@ -30,6 +31,8 @@ const WORDS = {
   credit: /credit|кредит|incas|intrari|deposit|поступ|зачисл|приход/,
   desc: /descri|detal|destinat|explicat|beneficiar|merchant|description|details|narrat|назначен|описан|детал|comerciant|partener|contragent|контрагент/,
   currency: /^(valuta|currency|валюта|moneda)(?![a-zа-я])/,
+  // The running balance after each row: the last one is the statement's closing balance.
+  balance: /^(sold|balance|остаток|баланс)(?![a-zа-я])|sold (dupa|final|curent|disponibil)|running balance|balance after|остаток после/,
 };
 // Running balances look like amounts; never take them.
 const NOT_AMOUNT = /sold|balance|остаток|баланс|comision|fee|комисс/;
@@ -42,12 +45,12 @@ export function guessMapping(rows) {
     if (h.filter(Boolean).length < 2) continue;
     const used = new Set();
     const map = {};
-    for (const f of ['date', 'debit', 'credit', 'amount', 'currency', 'desc']) {
-      const i = h.findIndex((v, idx) => v && !used.has(idx) && WORDS[f].test(v) && !(f !== 'desc' && f !== 'date' && f !== 'currency' && NOT_AMOUNT.test(v)));
+    for (const f of ['date', 'debit', 'credit', 'amount', 'currency', 'desc', 'balance']) {
+      const i = h.findIndex((v, idx) => v && !used.has(idx) && WORDS[f].test(v) && !(f !== 'desc' && f !== 'date' && f !== 'currency' && f !== 'balance' && NOT_AMOUNT.test(v)));
       if (i >= 0) { map[f] = i; used.add(i); }
     }
     if (map.date == null || (map.amount == null && map.debit == null && map.credit == null)) continue;
-    const score = Object.keys(map).length;
+    const score = Object.keys(map).filter((k) => k !== 'balance').length;
     if (!best || score > best.score) best = { headerRow: r, map, score };
   }
   return best && { headerRow: best.headerRow, map: best.map };
@@ -58,6 +61,20 @@ export const signature = (rows, headerRow) => (rows[headerRow] || []).map(norm).
 
 const cleanDate = (v) => (typeof v === 'string' ? v.replace(/[ T]\d{1,2}:\d{2}(:\d{2})?.*$/, '').trim() : v);
 const cleanNote = (v) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, 140);
+
+/**
+ * The statement's closing balance: the running balance of the row on the last day. Banks list
+ * rows oldest first or newest first; the order of the dates says which row on that day is last.
+ * `list` = [{ date, balance }] in file order. Null when there is no balance column.
+ */
+export function closingBalance(list) {
+  if (!list?.length) return null;
+  const last = list.reduce((m, x) => (x.date > m ? x.date : m), list[0].date);
+  const newestFirst = list[0].date > list.at(-1).date;
+  const onDay = list.filter((x) => x.date === last);
+  const pick = newestFirst ? onDay[0] : onDay.at(-1);
+  return { date: pick.date, balance: pick.balance };
+}
 
 // Turns the statement into records for `account`. `flip` is for banks that
 // show money out as positive numbers in a single amount column.
@@ -83,10 +100,15 @@ export function parseStatement(rows, { headerRow, map }, state, { account, flip 
   let skipped = 0;
   const rowsDates = { from: null, to: null };
   let stamp = Date.now();
+  const balances = []; // { date, balance } in file order, for the closing balance
   for (let r = headerRow + 1; r < rows.length; r++) {
     const row = rows[r] || [];
     if (row.every((c) => !String(c ?? '').trim())) continue;
     const date = parseLooseDate(cleanDate(cell(row, map.date)));
+    if (date && map.balance != null && String(cell(row, map.balance) ?? '').trim()) {
+      const b = parseAmount(cell(row, map.balance));
+      if (Number.isFinite(b)) balances.push({ date, balance: b });
+    }
     let v = null;
     if (map.amount != null && String(cell(row, map.amount)).trim()) v = parseAmount(cell(row, map.amount)) * (flip ? -1 : 1);
     else {
@@ -126,5 +148,5 @@ export function parseStatement(rows, { headerRow, map }, state, { account, flip 
   const expense = out.filter((t) => t.type === 'expense').reduce((a, t) => a + t.base, 0);
   const months = [...new Set(out.map((t) => t.date.slice(0, 7)))].sort();
   const dates = rowsDates;
-  return { tx: out, exactIds, account: acc.id, from: dates.from, to: dates.to, duplicates, skipped, income, expense, months, likely: out.filter((t) => t._likely).length, unsure: out.filter((t) => !t._likely && (t._level === 'guess' || t._level === 'none')).length };
+  return { tx: out, exactIds, account: acc.id, closing: closingBalance(balances), from: dates.from, to: dates.to, duplicates, skipped, income, expense, months, likely: out.filter((t) => t._likely).length, unsure: out.filter((t) => !t._likely && (t._level === 'guess' || t._level === 'none')).length };
 }

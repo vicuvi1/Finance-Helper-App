@@ -176,3 +176,34 @@ export function reconDue(state, today, days = RECON_DUE_DAYS) {
   }
   return out;
 }
+
+/**
+ * A statement's closing balance against the app (js/bank.js closingBalance), right after the
+ * import: saves a reconciliation point for the statement's last day (once: importing the same
+ * statement again adds nothing) and finds what could explain a difference. Returns
+ * { point, diff, suspects, missing, added } — suspects = records that may be the cause
+ * (logged twice, or exactly the difference), missing = repeating items not logged by then.
+ */
+export function statementCheck(state, accountId, closing, { now = Date.now(), id } = {}) {
+  if (!closing || !/^\d{4}-\d{2}-\d{2}$/.test(closing.date || '') || !Number.isSafeInteger(closing.balance)) return null;
+  if (!state.settings.accounts.some((a) => a.id === accountId)) return null;
+  const same = (state.reconciliations || []).find((r) => r.account === accountId && r.date === closing.date && r.real === closing.balance);
+  const c = reconcileCheck(state, accountId, closing.balance, closing.date);
+  const point = same || addRecon(state, { account: accountId, date: closing.date, real: closing.balance, now, ...(id ? { id } : {}) });
+  if (!c.diff) return { point, diff: 0, suspects: [], missing: [], added: !same };
+  const k = findCauses(state, accountId, closing.date, c.diff);
+  const seen = new Set();
+  const suspects = [...k.exact, ...k.duplicates.map(([, b]) => b)].filter((t) => !seen.has(t.id) && seen.add(t.id));
+  return { point, diff: c.diff, suspects, missing: k.missing, added: !same };
+}
+
+/** "Matches the bank ✓" / "Off by 120 MDL: maybe these 2 records". `fmt` formats cents in the account's money. */
+export function statementText(r, fmt) {
+  if (!r) return '';
+  if (!r.diff) return 'Matches the bank ✓';
+  const off = `Off by ${fmt(Math.abs(r.diff))}`;
+  const n = r.suspects.length;
+  if (n) return `${off}: maybe ${n === 1 ? 'this record' : `these ${n} records`}`;
+  if (r.missing.length) return `${off}: maybe ${r.missing.length === 1 ? 'a repeating payment' : `${r.missing.length} repeating payments`} not logged`;
+  return `${off}: open Reconcile to find it`;
+}
