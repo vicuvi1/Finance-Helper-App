@@ -1,0 +1,68 @@
+/* Life events and "Can I afford it?" for the year ahead (js/screens/lifeevents.js).
+   Tokens only, so light, dark and the extra themes all work. Class prefix: lev-. */
+
+.lev-page { display: grid; gap: 16px; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); align-items: start; }
+@media (max-width: 1100px) { .lev-page { grid-template-columns: minmax(0, 1fr); } }
+
+.lev h2, .lev-aff h2 { margin: 0 0 4px; }
+.lev-h { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.lev-h p { margin: 0; }
+.lev-h .btn { flex: none; }
+
+.lev-effect { margin: 14px 0 4px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-2); font-size: .95rem; line-height: 1.45; }
+.lev-effect b { font-family: var(--display); font-weight: 500; font-size: 1.08em; }
+.lev-zero { display: block; margin-top: 4px; color: var(--expense); font-weight: 600; }
+
+.lev-list { display: grid; gap: 8px; margin-top: 12px; }
+.lev-ev { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--line); transition: opacity .2s; }
+.lev-ev.off { opacity: .55; }
+.lev-ev.off .lev-ev-nums { text-decoration: line-through; text-decoration-color: var(--faint); }
+.lev-ev-main { display: flex; flex-direction: column; min-width: 0; }
+.lev-ev-main b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lev-ev-main small { color: var(--muted); font-size: .8rem; }
+.lev-ev-nums { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: .88rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lev-ev .icon-btn { width: 32px; height: 32px; }
+
+/* The on/off switch */
+.lev-sw { position: relative; width: 38px; height: 22px; flex: none; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface-3); cursor: pointer; padding: 0; transition: background .2s, border-color .2s; }
+.lev-sw i { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); transition: transform .2s var(--ease-out), background .2s; }
+.lev-sw[aria-checked="true"] { background: var(--gold-soft); border-color: var(--gold); }
+.lev-sw[aria-checked="true"] i { transform: translateX(16px); background: var(--gold); }
+.lev-sw:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+.lev-empty { margin-top: 12px; padding: 14px; border: 1.5px dashed var(--line-strong); border-radius: var(--radius-sm); }
+.lev-empty p { margin: 0 0 10px; color: var(--muted); }
+.lev-kinds { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* Kind chooser in the add sheet */
+.lev-kind-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.lev-kind { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; gap: 0 10px; align-items: center; text-align: left; padding: 10px 12px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--surface-2); color: var(--text); font: inherit; cursor: pointer; }
+.lev-kind:hover, .lev-kind:focus-visible { border-color: var(--gold); outline: none; }
+.lev-kind span { grid-row: span 2; font-size: 1.4rem; }
+.lev-kind b { font-weight: 600; }
+.lev-kind small { color: var(--muted); font-size: .78rem; }
+
+/* Can I afford it? */
+.lev-aff-in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px 12px; margin-top: 8px; }
+.lev-aff-in .field { margin: 0; }
+.lev-aff-out { margin-top: 12px; }
+.lev-aff-verdict { margin: 0 0 12px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); font-weight: 600; line-height: 1.4; }
+.lev-aff-verdict.tone-ok { background: var(--income-soft); border-color: var(--income); }
+.lev-aff-verdict.tone-warn { background: var(--warn-soft); border-color: var(--warn); }
+.lev-aff-verdict.tone-bad { background: var(--expense-soft); border-color: var(--expense); }
+.lev-aff-rows { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.lev-aff-rows span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.lev-aff-rows small { color: var(--muted); font-size: .76rem; }
+.lev-aff-rows b { font-family: var(--display); font-size: 1.15rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lev-aff-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
+@media (max-width: 560px) {
+  .lev-h { flex-direction: column; }
+  .lev-ev { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .lev-ev-nums { grid-column: 2 / 3; grid-row: 2; align-items: flex-start; }
+  .lev-ev .icon-btn { grid-column: 3; grid-row: 1 / span 2; }
+  .lev-kind-grid { grid-template-columns: minmax(0, 1fr); }
+  .lev-aff-in { grid-template-columns: minmax(0, 1fr); }
+  .lev-aff-rows b { font-size: 1rem; }
+}
+@media (prefers-reduced-motion: reduce) { .lev-sw, .lev-sw i, .lev-ev { transition: none; } }

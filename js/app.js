@@ -77,6 +77,7 @@ import * as Taxes from './screens/taxes.js';
 import * as MoneyCalendar from './screens/calendar.js';
 import * as Wishlist from './screens/wishlist.js';
 import * as Afford from './screens/afford.js';
+import * as LifeEvents from './screens/lifeevents.js';
 import * as MoneyB from './screens/moneyb.js';
 import * as Changes from './changestore.js';
 import * as Recent from './screens/recent.js';
@@ -3762,6 +3763,7 @@ document.addEventListener('click', (e) => {
   if (RecordX.onClick(act, el)) return; // fields, tags, bulk "Set field" / "Add tag"
   if (Standalone.onClick(act, el)) return;
   if (Coach.onClick(act, el)) return;
+  if (LifeEvents.onClick(act, el)) return; // life events and "Can I afford it?" (lev-*), wherever they are shown
   if (SCREENS[ui.tab]?.onClick?.(act, el)) return;
   if (act === 'acc-open') AccountsScreen.openAccount(el.dataset.id);
   else if (act === 'person-open') PeopleScreen.openPerson(el.dataset.id);
@@ -4038,6 +4040,7 @@ document.addEventListener('input', (e) => {
     Sync.changed();
     return;
   }
+  if (!e.target.closest('.sheet') && LifeEvents.onInput(e.target)) return;
   if (!e.target.closest('.sheet') && SCREENS[ui.tab]?.onInput?.(e.target)) return;
   if (e.target.id === 'search') {
     ui.search = e.target.value;
@@ -4150,6 +4153,7 @@ const SCREENS = {
   calendar: MoneyCalendar,
   future: FutureScreen,
   wishlist: Wishlist,
+  lifeevents: { view: LifeEvents.view }, // #lifeevents: no menu link; its cards move into Plan → This year
   changes: ChangesScreen,
   reality: RealityScreen,
   rates: RatesScreen,

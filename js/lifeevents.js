@@ -187,6 +187,7 @@ const lowestOf = (points) => points.reduce((lo, p) => (p.value < lo.value ? p : 
  * Can I afford `amount` in `month` ('YYYY-MM', default this month)? On your money
  * line for the next 12 months, with your life events that are on.
  * → { ok, amount, month, far, lowestBefore, lowestAfter: {key, value}, belowZero: key|null,
+ *     alreadyBelow: key|null (the plan goes under zero even without it),
  *     goal: {name, emoji}|null, goalDelayWeeks, bestMonth: {key, lowest}, now (js/afford.js result for this month), text }
  * bestMonth: the earliest month in the next 12 that keeps the lowest point highest.
  */
@@ -208,7 +209,9 @@ export function affordCheck(state, today, { amount, month = null, events = lifeE
   const line = far ? pts : after(at);
   const lowestBefore = lowestOf(pts);
   const lowestAfter = lowestOf(line);
-  const belowZero = line.find((p) => p.value < 0)?.key || null;
+  // Under zero because of the purchase (from its month on); and the plan on its own.
+  const alreadyBelow = base.belowZero || null;
+  const belowZero = line.find((p, i) => i >= at && p.value < 0 && pts[i].value >= 0)?.key || null;
   let bestMonth = null;
   for (let k = 0; k <= 12; k++) {
     const lo = lowestOf(after(k));
@@ -218,8 +221,8 @@ export function affordCheck(state, today, { amount, month = null, events = lifeE
   const g = M.mainGoal(state);
   const real = g && g.target > 0 && (state.goals || []).some((x) => x.id === g.id && !x.doneAt && !x.archived);
   const goalDelayWeeks = real ? weeksLater(price, M.goalStatus(state, today, g)) : null;
-  const ok = !far && !belowZero && lowestAfter.value >= floor && !(now && now.tone === 'bad');
-  const r = { ok, amount: price, month: want, far, lowestBefore, lowestAfter, belowZero, floor, goal: real ? { name: g.name || 'your goal', emoji: g.emoji || '🎯' } : null, goalDelayWeeks, bestMonth, now, noPace: !p.months && !p.partial };
+  const ok = !far && !belowZero && !alreadyBelow && lowestAfter.value >= floor && !(now && now.tone === 'bad');
+  const r = { ok, amount: price, month: want, far, lowestBefore, lowestAfter, belowZero, alreadyBelow, floor, goal: real ? { name: g.name || 'your goal', emoji: g.emoji || '🎯' } : null, goalDelayWeeks, bestMonth, now, noPace: !p.months && !p.partial };
   r.text = affordText(r, state.settings?.currency || 'MDL');
   return r;
 }
@@ -234,6 +237,7 @@ export function affordText(r, cur = 'MDL') {
   const better = r.bestMonth && r.bestMonth.key > r.month && r.bestMonth.lowest >= Math.max(0, r.floor || 0) ? ` ${mon(r.bestMonth.key)} would work better.` : '';
   if (r.noPace) return 'Log at least one full month first, so I can see where your money is heading.';
   if (r.far) return `${mon(r.month)} is more than a year away, too far to see yet. Ask again closer to it.`;
+  if (r.alreadyBelow) return `Your plan already goes under zero in ${mon(r.alreadyBelow)}, even without this. Change your life events first.`;
   if (r.belowZero) return `Not in ${mon(r.month)}: your money would go under zero in ${mon(r.belowZero)}.${better}`;
   if (r.now && r.now.tone === 'bad') return `Not this month: the money would run short before the month ends.${better}`;
   if (r.lowestAfter.value < (r.floor || 0)) return `Tight in ${mon(r.month)}: your money would drop to ${f(r.lowestAfter.value)} in ${mon(r.lowestAfter.key)}, under the ${f(r.floor)} you keep aside.${better}`;

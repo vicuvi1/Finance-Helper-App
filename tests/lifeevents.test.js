@@ -165,7 +165,15 @@ test('affordCheck: your life events change the answer', () => {
   assert.equal(L.affordCheck(s, TODAY, { amount: 1000000, month: '2027-02', events: [] }).ok, true);
   const r = L.affordCheck(s, TODAY, { amount: 1000000, month: '2027-02', events: [loss] });
   assert.equal(r.ok, false);
-  assert.ok(r.belowZero);
+  // The plan goes under zero in February even without the purchase: the answer says so, not "because of it".
+  assert.equal(r.alreadyBelow, '2027-02');
+  assert.equal(r.belowZero, null);
+  assert.match(r.text, /^Your plan already goes under zero in February 2027, even without this\./);
+  // A smaller loss: fine on its own, under zero only with the purchase.
+  const small = ev({ kind: 'jobloss', from: '2027-01', monthly: -600000 }); // −1 000 a month
+  const r2 = L.affordCheck(s, TODAY, { amount: 2500000, month: '2027-02', events: [small] });
+  assert.equal(r2.alreadyBelow, null);
+  assert.equal(r2.belowZero, '2027-02'); // 25 000 − 2 × 1 000 − 25 000
 });
 
 test('affordCheck: this month uses the month check from js/afford.js too', () => {
