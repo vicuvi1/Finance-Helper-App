@@ -8,7 +8,7 @@
 // (tests/subtable.test.js); js/screens/subtable.js draws it.
 
 import { addDays, daysBetween, daysInMonth } from './dates.js';
-import { dueItems, perMonth, occurrences, recId } from './recurring.js';
+import { dueItems, perMonth, occurrences, recId, paidIds } from './recurring.js';
 import { validLogo } from './sublogos.js';
 import { convert } from './fx.js';
 import { parentKeyOf, subsOf } from './cattree.js';
@@ -87,7 +87,7 @@ export function subscriptionTable(state, today) {
 export function subscriptionCalendar(state, key) {
   const from = `${key}-01`;
   const to = `${key}-${String(daysInMonth(key)).padStart(2, '0')}`;
-  const have = new Set((state.tx || []).map((t) => t.id));
+  const have = paidIds(state);
   const days = {};
   let total = 0;
   let count = 0;

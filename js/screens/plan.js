@@ -23,7 +23,7 @@ import * as Budgets from './budgetkinds.js';
 import * as Tips from '../tips.js';
 import { calendarCard } from './calendar.js';
 import { floorOf } from '../moneycal.js';
-import { planVerdict } from '../planverdict.js';
+import { planVerdict, balanceAge, usualMiss, freshRange } from '../planverdict.js';
 
 const initial = (name) => esc((String(name).match(/\p{L}|\p{N}/u) || ['•'])[0].toUpperCase());
 const catOf = (id) => M.category(ctx.state, id) || { name: 'Other', emoji: '•' };
@@ -524,7 +524,8 @@ function calendarTab(state, today, due, up, sugg) {
 // Cash-Flow Forecast Tab
 function forecastCard({ events = true } = {}) {
   const days = ctx.ui.fcDays || 60;
-  const f = forecast(ctx.state, todayISO(), { days });
+  // Old balances (not matched with the bank for a week or more): a wider likely range (js/planverdict.js).
+  const f = freshRange(forecast(ctx.state, todayISO(), { days }), balanceAge(ctx.state, todayISO())?.days, usualMiss(ctx.state, todayISO()));
   const lei = (c) => Math.round(c / 100) * 100;
   const chip = (n) => `<button class="chip" aria-pressed="${days === n}" data-act="fc-days" data-n="${n}">${n} days</button>`;
   const short = f.low.value < 0;
@@ -547,7 +548,7 @@ function forecastCard({ events = true } = {}) {
     ${next.length ? `<div class="fc-events">${next.map((e) => `<div class="kv"><span>${esc(shortDay(e.date))} · ${esc(e.label)}${e.late ? ' <span class="pill pill-out">late</span>' : ''}</span><b class="${e.amount > 0 ? 'income' : ''}">${ctx.money(lei(e.amount), { sign: true })}</b></div>`).join('')}</div>` : ''}
     ${f.usual ? `<p class="fc-note small">No regular income is set up, so this counts your usual income: about <b>${ctx.money(lei(f.usual.amount))}</b> a month around day ${f.usual.day} (your last ${f.usual.months === 1 ? 'month' : `${f.usual.months} months`}). Add it as a repeating income for exact dates.
       <button class="btn sm" data-act="regular-open">Confirm regular income</button></p>` : ''}
-    <p class="muted small" style="margin-bottom:0">Cards and cash only (not savings or crypto). Counts your recurring bills and income, unpaid invoices, planned big expenses, and about ${ctx.money(lei(f.daily))} a day of everyday spending (your last 90 days). The likely range widens the further ahead it looks, because everyday spending changes from day to day.</p>
+    <p class="muted small" style="margin-bottom:0">Cards and cash only (not savings or crypto). Counts your recurring bills and income, unpaid invoices, planned big expenses, and about ${ctx.money(lei(f.daily))} a day of everyday spending (your last 90 days). The likely range widens the further ahead it looks, because everyday spending changes from day to day${f.fresh ? ', and a little more because your balances weren\'t compared with the bank lately' : ''}.</p>
   </section>`;
 }
 
@@ -753,8 +754,9 @@ function verdictLine(state, today) {
   const savings = M.accountValues(state)
     .filter((x) => !x.account.archived && (x.account.savings || x.account.kind === 'savings') && x.inBase > 0)
     .reduce((a, x) => a + x.inBase, 0);
-  const v = planVerdict(forecast(state, today, { days: 90 }), { floor: floorOf(state), savings, currency: base() });
-  return v ? `<p class="plan-verdict tone-${v.tone}" data-testid="plan-verdict">${esc(v.text)}</p>` : '';
+  const age = balanceAge(state, today);
+  const v = planVerdict(forecast(state, today, { days: 90 }), { floor: floorOf(state), savings, currency: base(), checked: age?.days });
+  return v ? `<p class="plan-verdict tone-${v.tone}" data-testid="plan-verdict">${esc(v.text)}${v.sub ? ` <span class="muted small" data-testid="plan-fresh">· ${esc(v.sub)}</span>` : ''}</p>` : '';
 }
 
 // Coming up: what is due, the next 30 days, and where your money goes from here.

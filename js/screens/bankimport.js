@@ -16,6 +16,20 @@ import * as RateGaps from './rategaps.js';
 import { bankMatch, confirmMatched } from '../bankmatch.js';
 import { parkStatement } from '../inbox.js';
 import * as ToCheck from './tocheck.js';
+import { statementCheck, statementText } from '../reconcile.js';
+import * as Reconcile from './reconcile.js';
+
+// After the statement's rows are in the app: its closing balance against the app's
+// (js/reconcile.js statementCheck). The toast says "Matches the bank ✓" or what may be off.
+function closingCheck(st, res) {
+  if (!res?.closing) return null;
+  const acc = st.settings.accounts.find((a) => a.id === res.account);
+  const r = statementCheck(st, res.account, res.closing);
+  return r ? { ...r, text: statementText(r, (c) => formatMoney(c, acc?.currency || st.settings.currency)) } : null;
+}
+const reconToast = (msg, rc, account) => (rc && rc.diff
+  ? ctx.toast(`${msg} ${rc.text}.`, 'See', () => Reconcile.open(account, { date: rc.point.date }))
+  : ctx.toast(rc ? `${msg} ${rc.text}` : msg));
 
 // Bank CSVs are often not UTF-8 (Windows Cyrillic or Central European).
 export function decodeText(buf) {
@@ -218,9 +232,10 @@ export function openBankImport(rows, { fileName = '' } = {}) {
       }
       if (e.target.closest('#bk-check')) {
         const n = confirmMatched(ctx.state, match().matched, todayISO());
+        const rc = closingCheck(ctx.state, res);
         ctx.commit();
         ctx.closeSheet();
-        ctx.toast(`Everything matches the statement ✓${n ? ` (${n} from your phone checked)` : ''}`);
+        reconToast(`Everything matches the statement ✓${n ? ` (${n} from your phone checked)` : ''}.`, rc, res.account);
         return;
       }
       // One by one in the To check inbox instead (js/inbox.js): each row waits there until it is
@@ -245,11 +260,13 @@ export function openBankImport(rows, { fileName = '' } = {}) {
       const matchedNow = match().matched;
       st.tx.push(...picked);
       const checkedPhone = confirmMatched(st, matchedNow, todayISO());
+      // The statement's rows are in the app now (imported or already there): compare the closing balance.
+      const rc = closingCheck(st, res);
       ctx.commit();
       ctx.closeSheet();
       if (res.months.length) ctx.ui.month = res.months.at(-1);
       location.hash = '#log';
-      ctx.toast(`Imported ${picked.length} record${picked.length === 1 ? '' : 's'} from the statement${matchedNow.length ? `; ${matchedNow.length} already in the app matched${checkedPhone ? ` (${checkedPhone} from your phone checked)` : ''}` : ''}.`);
+      reconToast(`Imported ${picked.length} record${picked.length === 1 ? '' : 's'} from the statement${matchedNow.length ? `; ${matchedNow.length} already in the app matched${checkedPhone ? ` (${checkedPhone} from your phone checked)` : ''}` : ''}.`, rc, res.account);
     });
   });
 }

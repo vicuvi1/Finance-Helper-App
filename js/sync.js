@@ -1,6 +1,7 @@
 // Merging two copies of your data (this device and the copy in Google
 // Drive). Every record carries updatedAt; for each record the newest copy
-// wins. Deletions are remembered (state.deleted), so a record deleted on one
+// wins, or, when both copies carry per-field times (`_f`, js/fieldstamp.js),
+// each field's newest value wins. Deletions are remembered (state.deleted), so a record deleted on one
 // device is not brought back by another. Device-only things (PIN, rates,
 // theme, log view, backups info) never travel.
 
@@ -8,6 +9,7 @@ import { normalizeState, SCHEMA_VERSION } from './model.js';
 import { mergeRules } from './learn.js';
 import { settleArchive, buried } from './archive.js';
 import { mergeForecastLog } from './monthcheck.js';
+import { fieldMergeable, mergeFields } from './fieldstamp.js';
 import { LOCAL_SETTINGS, BY_ID, BY_KEY_TIME, LATER_DAY, plainKeys, mergePlain, mergeKeyTimes } from './settingstamp.js';
 
 export { LOCAL_SETTINGS };
@@ -57,6 +59,9 @@ function mergeList(a = [], b = [], deleted, preferB) {
   for (const x of b || []) {
     if (!x || buried(x, deleted)) continue;
     const mine = byId.get(x.id);
+    // Both copies carry per-field times (js/fieldstamp.js): field by field, so an edit made on
+    // one device never wipes a different field edited on the other.
+    if (fieldMergeable(mine, x)) { if (JSON.stringify(mine) !== JSON.stringify(x)) byId.set(x.id, mergeFields(mine, x)); continue; }
     // Same time on both sides but different content (two devices in the same
     // millisecond): the same pick on both devices, so they end up equal.
     if (!mine || (x.updatedAt || 0) > (mine.updatedAt || 0) || ((x.updatedAt || 0) === (mine.updatedAt || 0) && (preferB ?? JSON.stringify(x) > JSON.stringify(mine)))) byId.set(x.id, x);

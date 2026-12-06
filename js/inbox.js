@@ -14,6 +14,8 @@
 //   data        the data doctor (js/doctor.js): numbers that can't be right (unknown account,
 //               currency other than the account's, moves between currencies without what arrived,
 //               counted 1:1, far-future dates) with one-tap fixes, and stale exchange rates.
+//   links       a bill that may be a monthly rule's date, two records that are one move between
+//               your accounts, a monthly payment that got dearer (js/linkcheck.js).
 //   balances    accounts whose balance wasn't compared with the bank for 7+ days (reconcile
 //               points and the reality check's `settings.checkupLast`): "Matches" or "Check".
 // Every action is a normal edit (the app's commit gives Undo, Change history and sync), except
@@ -21,20 +23,23 @@
 
 import { accountBalances, activeAccounts, removeTx, touch, uid, category as catOf, account as accOf } from './model.js';
 import { addDays, daysBetween, dowIndex } from './dates.js';
-import { lastRecon } from './reconcile.js';
+import { lastRecon, addRecon, appBalanceOn } from './reconcile.js';
 import { findDuplicates, markNotDuplicate, removeDuplicates, dupeContext, isCaptured } from './dupes.js';
 import { applyCheckup } from './checkup.js';
 import { moveToAccount } from './bulk.js';
 import { rateToBase } from './fx.js';
 import { doctorIssues, fixAction, applyFix, rateItem, suggestAccount, KIND_TITLE as DOCTOR_TITLE } from './doctor.js';
 import { rateFromText } from './ratedate.js';
+import { lastChecked, noBankCheck } from './lastcheck.js';
+import { finishAccount, newCheckId } from './reality.js';
+import { linkItems, applyLinkAction } from './linkcheck.js';
 
 export const BALANCE_DAYS = 7;
 export const GUESS_DAYS = 30;
 export const DUPE_DAYS = 60;
 export const MAX_ROWS = 400;
-export const GROUPS = ['records', 'statement', 'duplicates', 'data', 'balances'];
-export const GROUP_LABEL = { records: 'Came in by themselves', statement: 'From your statement, not in the app yet', duplicates: 'Maybe logged twice', data: 'Numbers to fix', balances: 'Balances to compare with the bank' };
+export const GROUPS = ['records', 'statement', 'duplicates', 'data', 'links', 'balances'];
+export const GROUP_LABEL = { records: 'Came in by themselves', statement: 'From your statement, not in the app yet', duplicates: 'Maybe logged twice', data: 'Numbers to fix', links: 'Link and tidy', balances: 'Balances to compare with the bank' };
 
 const AUTO_ID = /^(ph|qa|tg)-/;
 
@@ -58,12 +63,8 @@ export function arrivedRecords(state, today) {
 
 const touches = (t, id) => t.account === id || t.from === id || t.to === id;
 
-/** The last day this account's balance was compared with the bank ('' = never). */
-export function lastChecked(state, accountId) {
-  const r = lastRecon(state, accountId)?.date || '';
-  const c = state.settings.checkupLast?.[accountId] || '';
-  return r > c ? r : c;
-}
+// The last day an account was compared with the bank: one answer for the whole app (js/lastcheck.js).
+export { lastChecked };
 
 /**
  * Accounts not compared with the bank for `days` or more. Never checked: due once its first
@@ -73,7 +74,7 @@ export function lastChecked(state, accountId) {
 export function balancesDue(state, today, days = BALANCE_DAYS) {
   const out = [];
   for (const a of activeAccounts(state)) {
-    if (a.kind === 'crypto' || (a.holdings || []).length) continue;
+    if (noBankCheck(a)) continue;
     const last = lastChecked(state, a.id);
     if (last) {
       const age = daysBetween(last, today);
@@ -223,6 +224,8 @@ export function inboxItems(state, today, { statementRows } = {}) {
       ...(d.kind === 'noaccount' ? { suggest: suggestAccount(state, t) } : {}),
       actions: [...(fix ? [A(fix.id, fix.label, { primary: true, text: true })] : []), A('edit', 'Edit')] });
   }
+  // Link and tidy (js/linkcheck.js): a bill that may be a rule's date, two records that are one move, a price rise.
+  out.push(...linkItems(state, today));
 
   const bal = accountBalances(state, today);
   for (const d of balancesDue(state, today)) {
@@ -238,9 +241,9 @@ export function inboxItems(state, today, { statementRows } = {}) {
     || (p.x.group === 'balances' ? p.i - q.i : (q.x.date || '').localeCompare(p.x.date || '') || p.i - q.i)).map((o) => o.x);
 }
 
-/** How many wait in each group: { records, statement, duplicates, data, balances, total }. */
+/** How many wait in each group: { records, statement, duplicates, data, links, balances, total }. */
 export function inboxCounts(items) {
-  const c = { records: 0, statement: 0, duplicates: 0, data: 0, balances: 0, total: items.length };
+  const c = { records: 0, statement: 0, duplicates: 0, data: 0, links: 0, balances: 0, total: items.length };
   for (const x of items) c[x.group]++;
   return c;
 }
@@ -305,8 +308,15 @@ export function applyAction(state, item, action, { today, now = Date.now(), patc
     return no;
   }
   if (item.kind === 'doctor') return applyFix(state, item.txId, item.issue, action, { patch, now });
+  if (item.kind === 'bill' || item.kind === 'move' || item.kind === 'rise') return applyLinkAction(state, item, action, { now, id });
   if (item.kind === 'balance') {
-    if (action === 'matches') { applyCheckup(state, item.accountId, null, today, { now }); return { ok: true, text: `${item.title} matches the bank ✓` }; }
+    if (action === 'matches') {
+      // One check, saved everywhere: the reality check's history (accuracy and drift count it) and
+      // a reconciliation point with the app's balance (diff 0), so every "last checked" agrees.
+      finishAccount(state, item.accountId, null, today, { checkId: newCheckId(), now });
+      addRecon(state, { account: item.accountId, date: today, real: appBalanceOn(state, item.accountId, today), now, ...(id ? { id } : {}) });
+      return { ok: true, text: `${item.title} matches the bank ✓` };
+    }
     return no;
   }
   return no;

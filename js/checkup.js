@@ -17,6 +17,7 @@
 
 import { accountBalances, activeAccounts, uid } from './model.js';
 import { addDays, daysBetween, daysInMonth, monthKey, weekday } from './dates.js';
+import { lastChecked } from './lastcheck.js';
 
 export const CHECKUP_NOTE = 'Monthly check-up';
 export const EVERY = ['week', '2weeks', 'month'];
@@ -94,7 +95,8 @@ export function accountDue(c, accountId, last, today) {
 export function checkupAccounts(state, today) {
   const c = checkupConfig(state);
   return activeAccounts(state).map((a) => {
-    const last = c.last[a.id] || '';
+    // The last time it was compared with the bank in any way (a reconciliation counts too).
+    const last = lastChecked(state, a.id);
     return { account: a, last, ...(today ? accountDue(c, a.id, last, today) : {}) };
   });
 }
