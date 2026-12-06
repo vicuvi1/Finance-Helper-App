@@ -51,6 +51,7 @@ function getCommands(ctx) {
     { id: 'clients', icon: '💼', title: 'Clients & Invoices', desc: 'Client tracking, hours, and invoicing', run: () => ctx.go('clients') },
     { id: 'reports', icon: '📊', title: 'Reports & Year in Review', shortcut: '7', desc: 'Spending breakdown and tax summary', run: () => ctx.go('reports') },
     { id: 'sankey', icon: '🌊', title: 'Cash Flow Flowchart (Sankey)', desc: 'Visual distribution of income into jars and spending', run: () => ctx.go('reports') },
+    ...(ctx.askCoach ? [{ id: 'coach', icon: '✦', title: 'Ask the coach', desc: 'Type a question here, or open the AI coach next to this page', run: () => ctx.askCoach('') }] : []),
     { id: 'settings', icon: '⚙️', title: 'Settings', shortcut: 'S', desc: 'Themes, sync, backups, and bot settings', run: () => ctx.go('settings') },
     { id: 'export-xlsx', icon: '📥', title: 'Export to Excel', desc: 'Download current data as .xlsx workbook', run: () => ctx.exportExcel() },
     { id: 'export-json', icon: '💾', title: 'Backup JSON', desc: 'Download full encrypted device backup', run: () => ctx.backupJSON() },
@@ -98,7 +99,12 @@ function evaluateInput(query, ctx) {
     }
   }
 
-  // 3. Command Matches
+  // 3. A question: ask the coach (⌘K, type, Enter), from any page.
+  if (ctx.askCoach && q.length >= 8 && (/\?$/.test(q) || q.split(/\s+/).length >= 3)) {
+    items.push({ id: 'ask-coach', icon: '✦', title: `Ask the coach: ${q.length > 60 ? `${q.slice(0, 58)}…` : q}`, desc: 'The answer opens next to this page', run: () => ctx.askCoach(q) });
+  }
+
+  // 4. Command Matches
   const allCmds = getCommands(ctx);
   const matched = q
     ? allCmds.filter((c) => c.title.toLowerCase().includes(q.toLowerCase()) || c.desc.toLowerCase().includes(q.toLowerCase()))

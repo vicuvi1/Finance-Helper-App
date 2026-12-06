@@ -230,7 +230,7 @@ function demoReply(body) {
   if (afterTool && rounds === 1) {
     const prev = today().slice(0, 7);
     return { model: body.model, usage, stop_reason: 'tool_use', content: [
-      { type: 'text', text: '### The short version\nYour spending is **above** what your income leaves room for.\n- Biggest leak: **food and eating out**\n  - most of it on weekends\n- Good news: your income is steady\n\n**This week:** cook at home 4 days and move money to savings on payday, *before* you spend anything.\n\nConfidence: fairly sure · from this month\'s records and the last 6 months' },
+      { type: 'text', text: '**Your spending is above what your income leaves room for, mostly food on weekends.**\n\n### The short version\n- Biggest leak: **food and eating out**\n  - most of it on weekends\n- Good news: your income is steady\n\n**This week:** cook at home 4 days and move money to savings on payday, *before* you spend anything.\n\nConfidence: fairly sure · from this month\'s records and the last 6 months' },
       ...demoCards(msgs, prev),
       { type: 'tool_use', id: `demo-r${demoStep}`, name: 'suggest_replies', input: { replies: ['Make it a plan', 'Show the food records', 'Tell me more'] } },
     ] };
@@ -270,7 +270,7 @@ function demoCards(msgs, prev) {
   if (/afford/i.test(q)) return [card({ kind: 'afford', price: 3000 })];
   if (/what if/i.test(q)) return [card({ kind: 'whatif' })];
   if (/came in|payday/i.test(q)) return [card({ kind: 'payday' })];
-  return [card({ kind: 'categories', month: prev }), card({ kind: 'trend', months: 6 })];
+  return [card({ kind: 'numbers', metrics: ['spent_month', 'savings_rate', 'runway'] }), card({ kind: 'categories', month: prev }), card({ kind: 'trend', months: 6 })];
 }
 
 // The preview writes its scripted words a few at a time, like a real streamed answer.
@@ -324,9 +324,19 @@ function paintLive() {
   }
   scrollChat();
 }
+// Seconds and the step number next to the thinking line.
+function liveMeta() {
+  const s = Math.max(0, Math.round((Date.now() - (C.live?.t0 || Date.now())) / 1000));
+  const n = C.live?.steps?.length || 0;
+  return `${s} s${n ? ` · step ${n}` : ''}`;
+}
+function tickLive() {
+  if (!C.busy) { clearInterval(C.tick); return; }
+  for (const e of document.querySelectorAll('.coach-thinking-s')) e.textContent = liveMeta();
+}
 function liveHTML() {
   const st = C.live?.steps || [];
-  return `<div class="coach-row"><span class="coach-ava thinking" aria-hidden="true">✦</span><div class="coach-turn">${(C.live?.text ? st : st.slice(0, -1)).length ? `<ul class="coach-steps-live">${(C.live?.text ? st : st.slice(0, -1)).map((x) => `<li class="done">${esc(x)}</li>`).join('')}</ul>` : ''}${C.live?.text ? `<div class="coach-msg coach">${mdLite(C.live.text)}</div>` : `<div class="coach-thinking" role="status"><span class="coach-thinking-t">${esc(st.length ? `${st.at(-1)}…` : 'Thinking…')}</span></div>`}</div></div>`;
+  return `<div class="coach-row"><span class="coach-ava thinking" aria-hidden="true">✦</span><div class="coach-turn">${(C.live?.text ? st : st.slice(0, -1)).length ? `<ul class="coach-steps-live">${(C.live?.text ? st : st.slice(0, -1)).map((x) => `<li class="done">${esc(x)}</li>`).join('')}</ul>` : ''}${C.live?.text ? `<div class="coach-msg coach">${mdLite(C.live.text)}</div>` : `<div class="coach-thinking" role="status"><span class="coach-thinking-t">${esc(st.length ? `${st.at(-1)}…` : 'Thinking…')}</span><span class="coach-thinking-s">${liveMeta()}</span></div>`}</div></div>`;
 }
 
 async function ask(text, label = '', opt = {}) {
@@ -371,7 +381,9 @@ async function ask(text, label = '', opt = {}) {
   view_.atEnd = true;
   if (!C.title) C.title = (label || q).slice(0, 60);
   C.busy = true;
-  C.live = { steps: [], text: '' };
+  C.live = { steps: [], text: '', t0: Date.now() };
+  clearInterval(C.tick);
+  C.tick = setInterval(tickLive, 1000);
   C.error = '';
   C.draft = '';
   ctx.render();
@@ -406,6 +418,7 @@ async function ask(text, label = '', opt = {}) {
   }
   C.busy = false;
   C.live = null;
+  clearInterval(C.tick);
   keep();
   ctx.render();
   scrollChat();
@@ -547,13 +560,14 @@ export function dockHTML(tab) {
   init();
   load();
   if (!C.dock) return `<button type="button" class="coach-dock" data-act="coach-dock" aria-label="Ask the coach about this page" title="Ask the coach about this page" data-testid="coach-dock">✦</button>`;
-  const msgs = C.messages.slice(-6);
+  const msgs = prefs().split ? C.messages.slice(-30) : C.messages.slice(-6);
   const off = C.messages.length - msgs.length;
   const body = msgs.length || C.busy
     ? `${msgs.map((m, j) => messageHTML(m, off + j, off + j === C.messages.length - 1)).join('')}${C.busy ? `<div id="coach-live">${liveHTML()}</div>` : ''}`
     : `<p class="muted small coach-drawer-empty">Ask about what you see here, for example: <button type="button" class="linkish" data-act="coach-starter" data-text="${esc(HINTS[tab] || 'Explain what I see on this page.')}">"${esc(HINTS[tab] || 'Explain what I see on this page.')}"</button></p>`;
-  return `<aside class="coach-drawer" data-testid="coach-drawer" aria-label="AI coach">
-    <header class="coach-drawer-h"><span class="coach-ava" aria-hidden="true">✦</span><span class="coach-drawer-t"><b>Coach</b><small>knows you are on ${esc(pageName(tab))}</small></span><button type="button" class="icon-btn" data-act="coach-open" aria-label="Open the full chat" title="Open the full chat">⤢</button><button type="button" class="icon-btn" data-act="coach-dock-x" aria-label="Close" title="Close (Esc)">✕</button></header>
+  return `<aside class="coach-drawer${prefs().split ? ' split' : ''}" data-testid="coach-drawer" aria-label="AI coach"${lookAttr()} style="--coach-w:${drawerW()}px">
+    <header class="coach-drawer-h"><span class="coach-ava" aria-hidden="true">✦</span><span class="coach-drawer-t"><b>Coach</b><small>knows you are on ${esc(pageName(tab))}</small></span><button type="button" class="icon-btn${prefs().split ? ' on' : ''}" data-act="coach-split" aria-pressed="${!!prefs().split}" aria-label="Side by side with the page" title="${prefs().split ? 'Float over the page' : 'Side by side with the page'}" data-testid="coach-split">◫</button><button type="button" class="icon-btn" data-act="coach-open" aria-label="Open the full chat" title="Open the full chat">⤢</button><button type="button" class="icon-btn" data-act="coach-dock-x" aria-label="Close" title="Close (Esc)">✕</button></header>
+    <div class="coach-drawer-grip" data-coach-grip title="Drag to make it wider or narrower" aria-hidden="true"></div>
     <div class="coach-log" id="coach-log" aria-live="polite"><div class="coach-inner">${body}</div></div>
     <div class="coach-compose">
       ${C.error ? `<p class="coach-err" role="alert">${esc(C.error)}</p>` : ''}${chooseHTML()}${imgChipHTML()}
@@ -561,13 +575,67 @@ export function dockHTML(tab) {
     </div>
   </aside>`;
 }
+// The coach's own look (light or dark, whatever the app uses), and the drawer's width: this device only.
+function lookAttr() { const l = prefs().look; return l === 'light' || l === 'dark' ? ` data-ctheme="${l}"` : ''; }
+function drawerW() { try { return Math.max(340, Math.min(900, Number(localStorage.getItem('fh-ai-drawer-w')) || 420)); } catch { return 420; } }
+function setDrawerW(w) { try { localStorage.setItem('fh-ai-drawer-w', String(Math.round(w))); } catch { /* private window */ } }
+
+// ---------- One answer as a page you can read, print or save as PDF ----------
+function docHTML(m, print = false) {
+  const when = m.at ? new Date(m.at).toLocaleString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+  const nums = (m.cards || []).map((c, k) => (c.kind === 'numbers' ? cardHTML(c, `doc.${k}`) : '')).join('');
+  const cards = (m.cards || []).map((c, k) => (c.kind === 'numbers' ? '' : cardHTML(c, `doc.${k}`))).join('');
+  return `<article class="coach-doc-page${print ? ' print' : ''}">
+    <p class="coach-doc-kicker">Finance Helper · AI coach${when ? ` · ${esc(when)}` : ''}</p>
+    <h1>${esc(C.title || 'Coach')}</h1>
+    <div class="coach-doc-body">${nums ? withNumbers(m.text, nums) : mdLite(m.text)}</div>
+    ${confHTML(m.confidence)}
+    ${cards ? `<div class="coach-cards">${cards}</div>` : ''}
+  </article>`;
+}
+function openDoc(i) {
+  const m = C.messages[i];
+  if (!m || m.who !== 'coach') return;
+  document.querySelector('.coach-doc')?.remove();
+  const el = document.createElement('div');
+  el.className = 'coach-doc';
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-modal', 'true');
+  el.setAttribute('aria-label', 'The answer as a page');
+  el.innerHTML = `<div class="coach-doc-bar"><b>${esc(C.title || 'Coach')}</b><span class="coach-tools-sp"></span>
+      <button type="button" class="btn sm" data-doc="copy">Copy</button><button type="button" class="btn sm primary" data-doc="print" data-testid="coach-doc-print">Print or save as PDF</button><button type="button" class="icon-btn" data-doc="x" aria-label="Close (Esc)" title="Close (Esc)">✕</button></div>
+    <div class="coach-doc-scroll">${docHTML(m)}</div>`;
+  const close = () => { el.remove(); document.removeEventListener('keydown', esc1, true); };
+  const esc1 = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  document.addEventListener('keydown', esc1, true);
+  el.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-doc]');
+    if (!b) return;
+    if (b.dataset.doc === 'x') close();
+    if (b.dataset.doc === 'copy') { try { await navigator.clipboard.writeText(m.text); ctx.toast('Copied'); } catch { ctx.toast('Copying is blocked here: select the text and copy it.'); } }
+    if (b.dataset.doc === 'print') {
+      const root = document.getElementById('print-root');
+      if (!root) return;
+      root.innerHTML = docHTML(m, true);
+      document.body.classList.add('printing');
+      const done = () => { document.body.classList.remove('printing'); root.innerHTML = ''; window.removeEventListener('afterprint', done); };
+      window.addEventListener('afterprint', done);
+      if (ctx.DEMO) { setTimeout(done, 4000); ctx.toast('This is how it prints. In the app, choose "Save as PDF" in the print window.'); return; }
+      ctx.toast('In the print window choose "Save as PDF".');
+      setTimeout(() => window.print(), 80);
+    }
+  });
+  document.body.appendChild(el);
+  el.querySelector('[data-doc="x"]').focus();
+}
+
 const WHY = {
   safe: ['Why is Safe to spend what it is?', 'Explain my "Safe to spend today" step by step, from wealth_snapshot: which money counts as spending money, the bills kept back until payday, this month\'s savings still to move, the days left, and whether my spending limit decides it. Under 120 words, plain words, the biggest factor first. End with suggest_replies.'],
   kept: ['How did I get to what I kept this month?', 'Explain what I kept this month (income minus spending, the personal side): show the month card, then in under 120 words what raised it and what pulled it down most, against last month. End with suggest_replies.'],
   spent: ['Where did this month\'s spending go?', 'Explain where my spending went this month: show the categories card, then in under 100 words the 2 biggest drivers and one thing to cut. End with suggest_replies.'],
 };
 /** Opens the coach beside this page with a question already asked (Why?, Home steps). */
-function askHere(prompt, label) {
+export function askHere(prompt, label) {
   if (!ready()) { location.hash = '#coach'; return; }
   C.dock = ctx.ui.tab !== 'coach';
   newChat();
@@ -746,6 +814,13 @@ export function cardHTML(c0, key = '', opt = {}) {
   const title = (t) => `<p class="coach-card-h"><span class="coach-card-ic" aria-hidden="true">${ICON[c.kind] || '✦'}</span><span class="coach-card-t">${esc(c.title && !C.cardOpt[key] ? c.title : t)}</span>${nav}${span}${pin}</p>`;
   const big = (v, ck) => `<i class="coach-num" data-count="${Math.round(v)}" data-ck="${esc(`${key}:${ck}:${v}`)}">${esc(fm(v))}</i>`;
   const src = (t) => `<p class="coach-card-src">From your records${t ? ` · ${t}` : ''}</p>`;
+  if (c.kind === 'numbers') {
+    // The 2-3 figures that prove the first line, big, right under it.
+    const val = (r) => (r.value == null ? '—' : r.kind === 'pct' ? `${Math.round(r.value * 100)}%` : r.kind === 'months' ? `${Math.round(r.value * 10) / 10} mo` : big(r.value, r.id));
+    const rows = d.rows.filter((r) => r.value != null);
+    if (!rows.length) return '';
+    return `<div class="coach-numbers" data-testid="coach-numbers">${rows.map((r) => `<div class="coach-number"><span>${esc(r.label)}</span><b class="${r.kind === 'money' && r.value < 0 ? 'expense' : ''}">${val(r)}</b></div>`).join('')}</div>`;
+  }
   if (c.kind === 'month') {
     // Income and Spent open their records right here.
     const tile = (lbl, v, cls = '', open = '') => (open ? `<button type="button" class="coach-tile" data-act="coach-expand" data-k="${esc(`${key}:${open}`)}" aria-expanded="${C.expand === `${key}:${open}`}"><span>${lbl} ›</span><b class="${cls}">${v}</b></button>` : `<div class="coach-tile"><span>${lbl}</span><b class="${cls}">${v}</b></div>`);
@@ -898,9 +973,11 @@ function messageHTML(m, i, last) {
     const lastYou = !C.busy && C.messages.slice(i + 1).every((x) => x.who !== 'you');
     return `<div class="coach-you-row" id="coach-m-${i}">${lastYou ? `<button type="button" class="coach-edit" data-act="coach-edit" data-i="${i}" aria-label="Edit your question" title="Edit and ask again">✎</button>` : ''}<div class="coach-msg you"${when ? ` title="${esc(when)}"` : ''}><p>${esc(m.text)}</p></div></div>`;
   }
-  const fold = foldHTML(m);
+  // "numbers" tiles sit under the first line (the verdict); other cards come after the answer.
+  const nums = (m.cards || []).map((c, k) => (c.kind === 'numbers' ? cardHTML(c, `${i}.${k}`) : '')).join('');
+  const cards = (m.cards || []).map((c, k) => (c.kind === 'numbers' ? '' : cardHTML(c, `${i}.${k}`))).join('');
+  const fold = foldHTML(m, nums);
   const long = !fold && m.text.length > 1100 && !m.open;
-  const cards = (m.cards || []).map((c, k) => cardHTML(c, `${i}.${k}`)).join('');
   const props = C.proposals.filter((x) => x.turn === i);
   const warn = m.unchecked?.length ? `<p class="coach-warn" data-testid="coach-unchecked">⚠ Not found in your records: ${m.unchecked.map(esc).join(', ')}. They may be suggestions or estimates: check before you act.</p>` : '';
   const replies = last && !C.busy && m.replies?.length ? `<div class="coach-replies" data-testid="coach-replies">${m.replies.map((r) => `<button type="button" class="coach-reply" data-act="coach-reply" data-text="${esc(r)}">${esc(r)}</button>`).join('')}</div>` : '';
@@ -911,23 +988,35 @@ function messageHTML(m, i, last) {
       <button type="button" class="coach-act${m.rate === -1 ? ' on' : ''}" data-act="coach-rate" data-i="${i}" data-v="-1" title="Not helpful" aria-label="Not helpful">👎</button>
       <button type="button" class="coach-act${m.pinned ? ' on' : ''}" data-act="coach-pin-msg" data-i="${i}" title="${m.pinned ? 'Unpin' : 'Pin to the top of this chat'}" aria-label="${m.pinned ? 'Unpin' : 'Pin'}">📌</button>
       <button type="button" class="coach-act" data-act="coach-tg" data-i="${i}" title="Send to Telegram" aria-label="Send to Telegram">✈</button>
+      <button type="button" class="coach-act" data-act="coach-doc" data-i="${i}" title="Read as a page · print or save as PDF" aria-label="Read as a page" data-testid="coach-doc">📄</button>
       ${m.used ? `<span class="coach-info" tabindex="0" aria-label="Details: time, tokens, cost, model" title="${esc(AI.usd(m.used.cost || 0))}${when ? ` · ${esc(when)}` : ''}">ⓘ<span class="coach-info-pop">${usedLine(m.used)}</span></span>` : ''}</div>`;
   // Drawing cards and buttons isn't work worth listing: only the looking-up steps show.
   const did = (m.steps || []).filter((x) => x !== 'Writing reply buttons' && x !== 'Drawing a card');
   const steps = did.length ? `<details class="coach-did"><summary>${did.length} step${did.length === 1 ? '' : 's'}: ${esc(did.slice(0, 3).join(' · '))}${did.length > 3 ? '…' : ''}</summary><ul>${did.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>` : '';
   return `<div class="coach-row" id="coach-m-${i}"><span class="coach-ava${m.mood ? ` mood-${m.mood}` : ''}" aria-hidden="true" title="${{ good: 'Good news', warn: 'Worth a look', bad: 'Over your limit' }[m.mood] || ''}">✦</span><div class="coach-turn${m.fresh ? ' fresh' : ''}"${m.at ? ` data-at="${m.at}"` : ''}>${steps}
-    <div class="coach-msg coach${long ? ' long' : ''}">${linkNumbers(fold || mdLite(m.text))}${long ? `<button type="button" class="coach-more" data-act="coach-open-msg" data-i="${i}">Show all</button>` : ''}</div>
+    <div class="coach-msg coach${long ? ' long' : ''}">${fold || (nums ? withNumbers(m.text, nums) : linkNumbers(mdLite(m.text)))}${long ? `<button type="button" class="coach-more" data-act="coach-open-msg" data-i="${i}">Show all</button>` : ''}</div>
     ${confHTML(m.confidence)}${warn}${autoHTML(m.auto)}${cards ? `<div class="coach-cards">${cards}</div>` : ''}
     ${props.length ? proposalsBlock(props, i) : ''}
     ${acts}${replies}</div></div>`;
 }
 
 // Short answer first: a long answer that opens with one bold line shows that line; the rest folds.
-function foldHTML(m) {
+function foldHTML(m, nums = '') {
   const t = String(m.text || '');
   const cut = t.indexOf('\n\n');
   if (t.length < 520 || cut < 0 || cut > 280 || !/^\s*\*\*/.test(t)) return '';
-  return `${mdLite(t.slice(0, cut))}<details class="coach-fold"><summary>Read all</summary>${mdLite(t.slice(cut + 2))}</details>`;
+  return `<div class="coach-verdict-l">${linkNumbers(mdLite(t.slice(0, cut)))}</div>${nums}<details class="coach-fold"><summary>Read all</summary>${linkNumbers(mdLite(t.slice(cut + 2)))}</details>`;
+}
+// A short answer with number tiles: the first paragraph, the tiles, then the rest.
+function withNumbers(text, nums) {
+  const t = String(text || '');
+  // After the bold verdict when there is one, else after the first paragraph.
+  const bold = t.search(/(^|\n\n)\s*\*\*/);
+  const from = bold > 0 ? bold + 2 : 0;
+  const cut = t.indexOf('\n\n', from);
+  if (bold > 0 && cut > 0) return `${linkNumbers(mdLite(t.slice(0, bold)))}<div class="coach-verdict-l">${linkNumbers(mdLite(t.slice(from, cut)))}</div>${nums}${linkNumbers(mdLite(t.slice(cut + 2)))}`;
+  if (cut < 0) return `<div class="coach-verdict-l">${linkNumbers(mdLite(t))}</div>${nums}`;
+  return `<div class="coach-verdict-l">${linkNumbers(mdLite(t.slice(0, cut)))}</div>${nums}${linkNumbers(mdLite(t.slice(cut + 2)))}`;
 }
 
 function questionsNow() {
@@ -1164,6 +1253,7 @@ export function setupCard(opt = {}) {
     <label class="field coach-budget"><span>Monthly AI budget in US$ (empty = no budget)</span><input type="number" min="0" step="0.5" inputmode="decimal" data-coach="budget" value="${p.budget || ''}" placeholder="e.g. 3" aria-label="Monthly AI budget in US dollars" data-testid="coach-budget"></label>
     <p class="muted small">At 80% Auto switches to the cheapest model; past it, the coach asks before each question and stops reviewing by itself.${p.budget ? ` This month: <b>${esc(AI.usd(AI.spendIn(ctx.state, today().slice(0, 7)).usd))}</b> of ${esc(AI.usd(p.budget))}.` : ''}</p>
     <div class="coach-now"><span>Memory: <b>${AI.coachNotes(ctx.state).length} fact${AI.coachNotes(ctx.state).length === 1 ? '' : 's'}</b></span><button type="button" class="btn sm" data-act="coach-memory" data-testid="coach-memory-btn">See and edit…</button></div>
+    <div class="coach-now"><span>Coach look</span><span class="coach-seg">${[['same', 'Like the app'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<button type="button" data-act="coach-look" data-v="${v}" class="${(prefs().look || 'same') === v ? 'on' : ''}" data-testid="coach-look-${v}">${l}</button>`).join('')}</span></div>
     <div class="coach-trustset" data-testid="coach-trust"><b>Trusted fixes</b><p class="muted small">These kinds of fix are done without asking (you can always Undo). Deleting, adding and moving money always ask.</p>
       ${P.TRUST_KINDS.map((k) => `<label class="coach-trust-row"><input type="checkbox" data-act="coach-untrust" data-kind="${k.id}" ${(prefs().trust || {})[k.id] ? 'checked' : ''}><span><b>${esc(k.label)}</b><small>${esc(k.sub)}</small></span></label>`).join('')}</div>
     ${spendTable()}
@@ -1461,7 +1551,7 @@ function view() {
     ? `${C.showQs && qs.length ? `<div class="coach-sec">${questionsHTML(qs, ready)}</div>` : ''}${C.messages.map((m, i) => messageHTML(m, i, i === C.messages.length - 1)).join('')}${C.busy ? `<div id="coach-live">${liveHTML()}</div>` : ''}${proposals}`
     : welcomeHTML(ready, qs) + proposals;
   const side = inChat && !ctxHidden() ? ctxHTML(qs) : '';
-  return `<div class="coach-app${foldedList() ? ' folded' : ''}${C.focus ? ' focus' : ''}${side ? ' has-ctx' : ''}">
+  return `<div class="coach-app${foldedList() ? ' folded' : ''}${C.focus ? ' focus' : ''}${side ? ' has-ctx' : ''}"${lookAttr()}>
     ${chatListHTML()}
     <section class="coach-main" data-testid="coach-chat">
       <header class="coach-bar">
@@ -1782,6 +1872,9 @@ export function onClick(act, el) {
   if (act === 'coach-answer') { if (!C.qList && el.closest('.coach-quiz')) C.qDone = (C.qDone || 0) + 1; answer(el.dataset.q, el.dataset.a); return true; }
   if (act === 'coach-qskip') { C.qSkip.add(el.dataset.q); ctx.render(); return true; }
   if (act === 'coach-qmode') { C.qList = !C.qList; ctx.render(); return true; }
+  if (act === 'coach-doc') { openDoc(Number(el.dataset.i)); return true; }
+  if (act === 'coach-look') { setPrefs({ look: el.dataset.v }); ctx.render(); for (const b of el.parentElement.children) b.classList.toggle('on', b === el); return true; }
+  if (act === 'coach-split') { setPrefs({ split: !prefs().split }); ctx.render(); return true; }
   if (act === 'coach-tick') { const id = el.dataset.id; if (C.off.has(id)) C.off.delete(id); else C.off.add(id); ctx.render(); return true; }
   if (act === 'coach-trust') {
     const k = el.dataset.kind;
@@ -1941,6 +2034,20 @@ export function init() {
     const f = [...(e.clipboardData?.files || [])].find((x) => /^image\//.test(x.type));
     if (f) { e.preventDefault(); attachImage(f); }
   });
+  // The drawer's left edge: drag to make it wider (kept on this device).
+  document.documentElement.style.setProperty('--coach-split-w', `${drawerW() + 24}px`);
+  document.addEventListener('pointerdown', (e) => {
+    if (!e.target?.matches?.('[data-coach-grip]')) return;
+    const dr = e.target.closest('.coach-drawer');
+    if (!dr) return;
+    e.preventDefault();
+    let w = drawerW();
+    const move = (ev) => { w = Math.max(340, Math.min(900, window.innerWidth - ev.clientX - 12)); dr.style.setProperty('--coach-w', `${w}px`); document.documentElement.style.setProperty('--coach-split-w', `${w + 24}px`); };
+    const up = () => { setDrawerW(w); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); document.body.classList.remove('coach-resizing'); };
+    document.body.classList.add('coach-resizing');
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  });
   document.addEventListener('dragover', (e) => { if (e.target?.closest?.('.coach-main, .coach-drawer') && [...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); });
   document.addEventListener('drop', (e) => {
     if (!e.target?.closest?.('.coach-main, .coach-drawer')) return;
@@ -1964,6 +2071,13 @@ export function init() {
     if (!typing && !e.metaKey && !e.ctrlKey && !e.altKey && document.querySelector('.coach-app') && !document.querySelector('.sheet')) {
       if (e.key === 'f' || e.key === 'F') { e.preventDefault(); C.focus = !C.focus; ctx.render(); return; }
       if (e.key === 'Escape' && C.focus) { C.focus = false; ctx.render(); return; }
+      // A accepts the newest waiting fix (or the bundle), R turns it down.
+      if (/^[aArR]$/.test(e.key)) {
+        const blocks = [...document.querySelectorAll('.coach-pblock')];
+        const box = blocks.at(-1);
+        const b = box && (/^[aA]$/.test(e.key) ? box.querySelector('[data-act="coach-accept-all"], [data-act="coach-accept"]') : box.querySelector('[data-act="coach-reject-all"], [data-act="coach-reject"]'));
+        if (b && !b.disabled) { e.preventDefault(); b.click(); return; }
+      }
       const quiz = document.querySelector('.coach-quiz');
       if (quiz && /^[1-4sS]$/.test(e.key)) {
         const b = /^[sS]$/.test(e.key) ? quiz.querySelector('[data-act="coach-qskip"]') : quiz.querySelectorAll('[data-act="coach-answer"]')[Number(e.key) - 1];
@@ -1971,7 +2085,9 @@ export function init() {
       }
     }
     const rs = [...document.querySelectorAll('.coach-reply')];
-    if (e.target?.id === 'coach-input' && e.key === 'ArrowUp' && !e.target.value && rs.length) { e.preventDefault(); rs[0].focus(); return; }
+    // ↑ in an empty box: edit your last question. ↓: the reply buttons.
+    if (e.target?.id === 'coach-input' && e.key === 'ArrowUp' && !e.target.value) { const ed = document.querySelector('.coach-edit'); if (ed) { e.preventDefault(); ed.click(); return; } }
+    if (e.target?.id === 'coach-input' && (e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.target.value && rs.length) { e.preventDefault(); rs[0].focus(); return; }
     if (e.target?.classList?.contains('coach-reply')) {
       const i = rs.indexOf(e.target);
       if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); (rs[i + 1] || document.getElementById('coach-input'))?.focus(); }

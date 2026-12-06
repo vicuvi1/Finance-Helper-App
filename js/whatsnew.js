@@ -6,6 +6,14 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.166.0', items: [
+    'Answers look like a card: a short first line, then up to three number tiles (spent this month, savings rate, runway…) right under it, then the details.',
+    'Side by side: on a wide screen (1600px and up) the ◫ button keeps the coach open next to the page you are on. Drag its edge to make it wider or narrower.',
+    'While the coach thinks you see how long it has been and which step it is on.',
+    '📄 under an answer opens it as a clean page: copy it, print it or save it as a PDF.',
+    'Coach look (coach Settings): Like the app, Light or Dark, just for the coach.',
+    'Keys: A accepts and R rejects the newest fix, ↑ in an empty box edits your last question, and Ctrl/⌘ K → "Ask the coach" asks from anywhere.',
+  ] },
   { v: '1.165.0', items: [
     'Fix it all in one tap: when the coach finds several fixes, they come as one card ("3 fixes") with a tick on each. Untick what you don\'t want and tap Accept once.',
     'Trusted fixes: tap "Always do this kind" on a fix (or tick them in the coach\'s Settings) and that kind (categories, note spelling, memory) is done without asking, with Undo. Deleting, adding and moving money always ask.',

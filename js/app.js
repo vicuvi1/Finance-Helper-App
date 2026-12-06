@@ -3633,6 +3633,7 @@ document.addEventListener('click', (e) => {
       openPalette({
         state,
         go: (tab) => { location.hash = `#${tab}`; },
+        askCoach: (q) => { if (q) Coach.askHere(q, ''); else Coach.onClick(ui.tab === 'coach' ? 'coach-new' : 'coach-dock', document.body); },
         openNew: (draft = {}) => openTxSheet(draft),
         openCalc: () => Calc.toggle(),
         lock: () => { if (Security.hasLock()) Security.lock(); },
@@ -3982,6 +3983,7 @@ document.addEventListener('keydown', (e) => {
     else openPalette({
       state,
       go: (tab) => { location.hash = `#${tab}`; },
+      askCoach: (q) => { if (q) Coach.askHere(q, ''); else Coach.onClick(ui.tab === 'coach' ? 'coach-new' : 'coach-dock', document.body); },
       openNew: (draft = {}) => openTxSheet(draft),
       openCalc: () => Calc.toggle(),
       lock: () => { if (Security.hasLock()) Security.lock(); },

@@ -7656,3 +7656,45 @@ body:has(.coach-app) .buddy { display: none; }
 .coach-bundle .coach-list { gap: 4px; }
 .coach-bundle .coach-p-tick { padding: 10px 12px; border-radius: 12px; }
 .coach-bundle .coach-p-tick:hover { background: var(--surface-2); }
+
+/* ===== The coach's own look (Settings → AI coach → Coach look): the app's dark and light tokens, scoped (generated from the :root blocks) ===== */
+.coach-app[data-ctheme="dark"], .coach-drawer[data-ctheme="dark"] { color-scheme: dark; --bg: #0b0d12; --n1: #6f8fd8; --n2: #a08be0; --n3: #d0719a; --n4: #57a7c4; --n5: #b7925a; --n6: #7b8496; --surface: #11141b; --surface-2: #151922; --surface-3: #1c212b; --line: #1d222c; --line-strong: #2a303c; --text: #eceef2; --muted: #8b93a3; --faint: #626a7a; --gold: #e3b95f; --gold-soft: rgb(227 185 95 / 12%); --btn-bg: #e3b95f; --btn-ink: #17130a; --income: #3ccf91; --income-soft: rgb(60 207 145 / 12%); --expense: #ff7a7a; --expense-soft: rgb(255 122 122 / 12%); --warn: #f2a64a; --warn-soft: rgb(242 166 74 / 12%); --info: #8fb3ff; --info-soft: rgb(143 179 255 / 12%); --chart-bar: #5f7196; --c1: #3987e5; --c2: #d95926; --c3: #199e70; --c4: #c98500; --c5: #d55181; --c6: #008300; --c7: #9085e9; --c8: #e66767; --backdrop: rgb(3 5 8 / 64%); --shadow-pop: 0 18px 50px rgb(0 0 0 / 45%); --spot: rgb(227 185 95 / 7%); --ambient: rgb(227 185 95 / 4%); --side-bg: #0f1218; --shadow-card: 0 1px 0 rgb(255 255 255 / 3%) inset, 0 10px 30px -18px rgb(0 0 0 / 70%); --font: "Geist", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; --display: "Fraunces", Georgia, "Times New Roman", serif; --mono: "Geist Mono", ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace; --radius: 16px; --radius-sm: 10px; --ease-out: cubic-bezier(0.16, 1, 0.3, 1); background: var(--surface); color: var(--text); }
+.coach-app[data-ctheme="light"], .coach-drawer[data-ctheme="light"] { color-scheme: light; --bg: #f3f4f7; --n1: #3f63b8; --n2: #6f58c0; --n3: #b04876; --n4: #2c7f9e; --n5: #8c6a30; --n6: #5f6878; --surface: #ffffff; --surface-2: #f5f6f9; --surface-3: #eceef3; --line: #e3e6ec; --line-strong: #cbd1db; --text: #0e131b; --muted: #5c6576; --faint: #9aa2b1; --gold: #8a6a22; --gold-soft: rgb(176 136 52 / 12%); --btn-bg: #d6b46a; --btn-ink: #17130a; --income: #0f8a5f; --income-soft: rgb(15 138 95 / 10%); --expense: #c8424a; --expense-soft: rgb(200 66 74 / 9%); --warn: #b0640c; --warn-soft: rgb(242 166 74 / 16%); --info: #2f5bd3; --info-soft: rgb(47 91 211 / 9%); --chart-bar: #9aa6bd; --c1: #2a78d6; --c2: #eb6834; --c3: #1baf7a; --c4: #eda100; --c5: #e87ba4; --c6: #008300; --c7: #6250d6; --c8: #e34948; --backdrop: rgb(14 19 27 / 40%); --shadow-pop: 0 18px 50px rgb(14 19 27 / 18%); --spot: rgb(176 136 52 / 9%); --ambient: rgb(214 180 106 / 10%); --side-bg: var(--surface); --shadow-card: 0 1px 2px rgb(14 19 27 / 4%), 0 10px 30px -20px rgb(14 19 27 / 25%); --font: "Geist", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; --display: "Fraunces", Georgia, "Times New Roman", serif; --mono: "Geist Mono", ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace; --radius: 16px; --radius-sm: 10px; --ease-out: cubic-bezier(0.16, 1, 0.3, 1); background: var(--surface); color: var(--text); }
+
+/* ===== Coach 1.166.0: answers as cards, a page view, side by side, timer ===== */
+.coach-verdict-l { font-size: 17px; line-height: 1.5; }
+.coach-verdict-l p { margin: 0; }
+.coach-numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 12px 0 14px; }
+.coach-number { padding: 12px 14px; border-radius: 14px; background: var(--surface-2); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.coach-number span { font-size: 12px; color: var(--muted); line-height: 1.3; }
+.coach-number b { font-family: var(--display); font-weight: 500; font-size: 22px; line-height: 1.15; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.coach-number b.expense { color: var(--expense); }
+.coach-number .coach-num { font-style: normal; }
+.coach-thinking { display: flex; align-items: baseline; gap: 10px; }
+.coach-thinking-s { font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
+/* One answer as a page */
+.coach-doc { position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(6px); animation: coach-in .2s ease-out; }
+.coach-doc-bar { display: flex; align-items: center; gap: 8px; padding: 12px 18px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.coach-doc-bar b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.coach-doc-scroll { flex: 1; overflow-y: auto; padding: 40px 20px 80px; }
+.coach-doc-page { max-width: 720px; margin: 0 auto; padding: 48px 56px; border-radius: 18px; background: var(--surface); box-shadow: var(--shadow-card, 0 10px 40px -20px rgb(0 0 0 / 40%)); font-size: 16px; line-height: 1.7; }
+.coach-doc-page h1 { font-family: var(--display); font-weight: 500; font-size: 34px; line-height: 1.15; margin: 4px 0 22px; }
+.coach-doc-kicker { margin: 0; font-size: 12px; color: var(--muted); letter-spacing: .02em; }
+.coach-doc-body h3 { font-size: 18px; margin: 22px 0 8px; }
+.coach-doc-page .coach-cards { margin-top: 24px; }
+.coach-doc-page .coach-card-pin, .coach-doc-page .coach-card-nav, .coach-doc-page .coach-seg { display: none; }
+.coach-doc-page.print { box-shadow: none; padding: 24px 8px; max-width: none; background: #fff; color: #111; --text: #111; --muted: #555; --faint: #777; --surface: #fff; --surface-2: #f3f1ec; --line: #ddd; --gold: #8a6a22; }
+@media (max-width: 700px) { .coach-doc-page { padding: 28px 20px; } .coach-doc-page h1 { font-size: 26px; } }
+/* Side by side: the drawer is a column next to the page, which makes room for it */
+.coach-drawer { width: var(--coach-w, 420px); max-width: calc(100vw - 24px); }
+.coach-drawer-grip { position: absolute; left: 0; top: 0; bottom: 0; width: 8px; cursor: ew-resize; z-index: 2; }
+.coach-drawer-grip:hover, body.coach-resizing .coach-drawer-grip { background: linear-gradient(90deg, color-mix(in srgb, var(--gold) 45%, transparent), transparent); }
+body.coach-resizing { cursor: ew-resize; user-select: none; }
+.coach-drawer-h .icon-btn.on { color: var(--gold); background: var(--gold-soft); }
+@media (max-width: 1599px) { [data-testid="coach-split"] { display: none; } }
+@media (min-width: 1600px) {
+  .coach-drawer.split { top: 0; right: 0; bottom: 0; border-radius: 0; border-left: 1px solid var(--line); box-shadow: none; }
+  body:has(.coach-drawer.split) .app { margin-right: var(--coach-split-w, 444px); transition: margin-right .2s ease; }
+  body:has(.coach-drawer.split) .coach-dock { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .coach-doc { animation: none; } }

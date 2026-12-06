@@ -236,6 +236,7 @@ Rules that keep three agents from tripping over each other:
   server `/api/ai` op `stream`, web `cloud.apiStream`; others plain), `snapshotOf`/`changeOf`/`revertChange`
   (today's changes bar, localStorage `fh-ai-changes`), `tgHTML`/`proposalButtons`/`botModel` (Telegram /ask:
   server `api/_tgcoach.mjs`, proposals in `sys_bot_ai`, callbacks `aiy:`/`ain:`; desktop `Coach.askForTelegram`).
+  Since 1.166.0: show_card kind `numbers` (`METRICS`/`metricValues` in ai.js, tiles under the verdict via `withNumbers`); split view (`meta.ai.split`, ≥1600px, width `fh-ai-drawer-w`); doc view `openDoc` (print via #print-root); `meta.ai.look` sets `data-ctheme` on the coach only; keys A/R/↑; palette "Ask the coach" (`ctx.askCoach`).
   Since 1.165.0 (coachplus.js): several proposals in one answer are one bundle with ticks (`proposalsBlock`, `C.off`);
   trusted fixes (`TRUST_KINDS`/`trustKind`/`splitTrusted`, `meta.ai.trust`): kinds the OWNER ticked (category, note,
   remember; never delete/add/money) are applied after the answer through `acceptTracked` with Undo; this is the

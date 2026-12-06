@@ -229,6 +229,7 @@ How you answer (the app shows your words in a chat):
 - When an answer must be longer than about 80 words, its FIRST line is the whole answer in one **bold** sentence, then a blank line, then the details (the app folds them under "Read all").
 - A photo of a receipt or a bill: read the shop, the date and the total (and the lines when they belong to different categories), then call propose_add_record once per category (amounts as printed, the receipt's date, the shop as the note). Say what you could not read.
 - "Can I afford X?": show_card kind "afford" with the price. "What if I spent less on…": show_card kind "whatif". Money just came in (a salary): show_card kind "payday", then propose_move_money for the savings part.
+- Answers look like a card: the bold first line is the verdict, then (when numbers matter) show_card kind "numbers" with the 2-3 figures that prove it, then the details. Don't repeat those figures in the text.
 - Don't write tables of numbers in text: call show_card and the app draws them from the records (tiles, bars, a trend line, a list of records). Mention only the 1-3 numbers that matter in your words.
 - ALWAYS answer in words. Cards, buttons and proposals go WITH your words, never instead of them: the owner asked a question and wants your answer and your opinion, not just a chart. Write the words first, in the same turn as the tools.
 - When your answer states numbers, facts or advice, its LAST line is how sure you are: "Confidence: sure" (straight from the records), "Confidence: fairly sure" (worked out, a few months only, or an estimate) or "Confidence: guessing" (little data, or about the future), then a few words why. The app shows it as a small mark. Skip it for small talk.
@@ -307,8 +308,8 @@ export const TOOLS = [
     schema: obj({ id: str('The note id'), reason: REASON }, ['id', 'reason']) },
   { name: 'propose_plan', kind: 'propose', description: 'Propose a plan with 2-8 concrete steps, each with an optional due day. The app keeps it, shows checkboxes and you follow up on due steps.',
     schema: obj({ title: str('Short title, e.g. "Emergency money into a deposit"'), steps: { type: 'array', items: obj({ text: str('One concrete step'), due: str('YYYY-MM-DD, optional') }, ['text']), description: 'The steps in order' }, reason: REASON }, ['title', 'steps', 'reason']) },
-  { name: 'show_card', kind: 'show', description: 'Show a card the app draws from the records under your message (never type these numbers yourself). kind: "month" = income/spent/kept/savings tiles for `month`; "categories" = spending by category bars for `month`; "trend" = income and spending over the last `months` months (3-24); "records" = a list of records matching `text`/`category`/`from`/`to`; "goals" = goals and progress; "plan" = their open plans; "afford" = can they afford `price` on `date` (yes/no, Safe to spend before and after, goal delays, ways to pay); "whatif" = this month to its end with sliders (spend less per category, more income); "payday" = how to split the money that just came in.',
-    schema: obj({ kind: str('month, categories, trend, records, goals, plan, afford, whatif or payday', { enum: ['month', 'categories', 'trend', 'records', 'goals', 'plan', 'afford', 'whatif', 'payday'] }), price: num('The price (afford)'), date: str('YYYY-MM-DD, when they would buy it (afford)'), month: str('YYYY-MM (month, categories)'), months: num('How many months (trend)'), text: str('Words in the note (records)'), category: str('Category name (records)'), from: str('YYYY-MM-DD (records)'), to: str('YYYY-MM-DD (records)'), title: str('A short title for the card, optional') }, ['kind']) },
+  { name: 'show_card', kind: 'show', description: 'Show a card the app draws from the records under your message (never type these numbers yourself). kind: "month" = income/spent/kept/savings tiles for `month`; "categories" = spending by category bars for `month`; "trend" = income and spending over the last `months` months (3-24); "records" = a list of records matching `text`/`category`/`from`/`to`; "goals" = goals and progress; "plan" = their open plans; "afford" = can they afford `price` on `date` (yes/no, Safe to spend before and after, goal delays, ways to pay); "whatif" = this month to its end with sliders (spend less per category, more income); "payday" = how to split the money that just came in; "numbers" = up to 3 key figures as big tiles right under your first line (`metrics`: any of all_money, safe_today, spent_month, income_month, kept_month, savings_rate, work_income_month, avg_income, avg_spent, avg_work_income, runway, emergency_target).',
+    schema: obj({ kind: str('month, categories, trend, records, goals, plan, afford, whatif, payday or numbers', { enum: ['month', 'categories', 'trend', 'records', 'goals', 'plan', 'afford', 'whatif', 'payday', 'numbers'] }), metrics: { type: 'array', items: { type: 'string', enum: ['all_money', 'safe_today', 'spent_month', 'income_month', 'kept_month', 'savings_rate', 'work_income_month', 'avg_income', 'avg_spent', 'avg_work_income', 'runway', 'emergency_target'] }, description: 'Up to 3 figures (numbers)' }, price: num('The price (afford)'), date: str('YYYY-MM-DD, when they would buy it (afford)'), month: str('YYYY-MM (month, categories)'), months: num('How many months (trend)'), text: str('Words in the note (records)'), category: str('Category name (records)'), from: str('YYYY-MM-DD (records)'), to: str('YYYY-MM-DD (records)'), title: str('A short title for the card, optional') }, ['kind']) },
   { name: 'suggest_replies', kind: 'show', description: 'Buttons under your message the owner can tap instead of typing: 2-4 short replies (max 40 characters each). Call it at the end of every reply.',
     schema: obj({ replies: { type: 'array', items: { type: 'string' }, description: '2-4 short replies' } }, ['replies']) },
   { name: 'ask_about_record', kind: 'ask', description: 'Ask the owner a question about one record you are unsure of ("Was this real?", "What was this?"). It shows on their coach screen with quick answers.',
@@ -981,7 +982,7 @@ export function stepLabel(name, input = {}) {
 
 /** A card the AI asked for, cleaned. The numbers are drawn from the records when shown. */
 export function cardSpec(input = {}) {
-  const kinds = ['month', 'categories', 'trend', 'records', 'goals', 'plan', 'afford', 'whatif', 'payday'];
+  const kinds = ['month', 'categories', 'trend', 'records', 'goals', 'plan', 'afford', 'whatif', 'payday', 'numbers'];
   if (!kinds.includes(input?.kind)) return null;
   const c = { kind: input.kind };
   if (input.kind === 'afford') {
@@ -995,12 +996,48 @@ export function cardSpec(input = {}) {
   for (const k of ['text', 'category']) if (input[k]) c[k] = clip(input[k], 60);
   for (const k of ['from', 'to']) if (isDay(input[k])) c[k] = input[k];
   if (input.title) c.title = clip(input.title, 60);
+  if (input.kind === 'numbers') {
+    const ids = (Array.isArray(input.metrics) ? input.metrics : []).filter((x) => METRICS[x]);
+    if (!ids.length) return null;
+    c.metrics = [...new Set(ids)].slice(0, 3);
+  }
   return c;
+}
+
+/**
+ * The figures a "numbers" card can show (the AI names them, the app works them out):
+ * [label, value(state, today), kind] with kind 'money' (bani), 'pct' (0-1) or 'months'.
+ */
+const last3 = (state, today) => [1, 2, 3].map((i) => M.personalMonth(state, addMonths(monthKey(today), -i))).filter((p) => p.personalIncome || p.personalSpent);
+const avgOf = (list, f) => (list.length ? Math.round(list.reduce((a, p) => a + f(p), 0) / list.length) : null);
+export const METRICS = {
+  all_money: ['All your money', (st) => M.totalBalance(st).total, 'money'],
+  safe_today: ['Safe to spend today', (st, t) => Math.max(0, safeToSpend(st, t)?.leftToday ?? 0), 'money'],
+  spent_month: ['Spent this month', (st, t) => M.personalMonth(st, monthKey(t)).personalSpent, 'money'],
+  income_month: ['Income this month', (st, t) => M.personalMonth(st, monthKey(t)).personalIncome, 'money'],
+  kept_month: ['Kept this month', (st, t) => M.personalMonth(st, monthKey(t)).kept, 'money'],
+  savings_rate: ['Savings rate', (st, t) => M.personalMonth(st, monthKey(t)).rate, 'pct'],
+  work_income_month: ['Work income this month', (st, t) => M.personalMonth(st, monthKey(t)).workIncome, 'money'],
+  avg_income: ['Income a month (last 3)', (st, t) => avgOf(last3(st, t), (p) => p.personalIncome), 'money'],
+  avg_spent: ['Spent a month (last 3)', (st, t) => avgOf(last3(st, t), (p) => p.personalSpent), 'money'],
+  avg_work_income: ['Work income a month (last 3)', (st, t) => avgOf(last3(st, t), (p) => p.workIncome), 'money'],
+  runway: ['Months your money covers', (st, t) => { const sp = avgOf(last3(st, t), (p) => p.personalSpent); return sp > 0 ? M.totalBalance(st).total / sp : null; }, 'months'],
+  emergency_target: ['Emergency fund target', (st, t) => M.emergencyTarget(st, t), 'money'],
+};
+/** One "numbers" card: [{ id, label, value, kind }] (value null when it can't be worked out). */
+export function metricValues(state, ids, today) {
+  return (ids || []).filter((id) => METRICS[id]).map((id) => {
+    const [label, f, kind] = METRICS[id];
+    let value = null;
+    try { value = f(state, today); } catch { value = null; }
+    return { id, label, value: Number.isFinite(value) ? value : null, kind };
+  });
 }
 
 /** The numbers behind a card (bani), from the app's own functions. */
 export function cardData(state, c, today) {
   const key = c.month || monthKey(today);
+  if (c.kind === 'numbers') return { rows: metricValues(state, c.metrics, today) };
   if (c.kind === 'month') {
     const s = M.monthSummary(state, key);
     return { month: key, income: s.income, spent: s.expense, kept: s.net, rate: s.savingsRate };
