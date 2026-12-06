@@ -50,6 +50,7 @@ import * as CashCount from './screens/cashcount.js';
 import * as Repeating from './screens/repeating.js';
 import * as Checkup from './screens/checkup.js';
 import * as RealityScreen from './screens/reality.js';
+import * as ControlScreen from './screens/control.js';
 import * as Shortcuts from './shortcuts.js';
 import * as Bulk from './bulk.js';
 import { backupBefore, likelyDuplicate } from './dupes.js';
@@ -1197,7 +1198,7 @@ function stepsCard(today) {
     <div class="steps-list">${steps.map((x, i) => `<article class="step lvl-${x.level}" style="--i:${i}">
       <span class="step-ic" aria-hidden="true">${esc(x.icon)}</span>
       <div class="step-t"><b>${esc(x.title)}</b><p>${esc(x.text)}</p></div>
-      <div class="step-btns"><button type="button" class="btn sm ${x.level === 'nice' ? '' : 'primary'}" ${attrs(x)}>${esc(x.btn)}</button>${x.alt ? `<button type="button" class="btn sm" data-act="${esc(x.alt.act)}">${esc(x.alt.btn)}</button>` : ''}<button type="button" class="step-later" data-act="step-later" data-id="${esc(x.id)}">Later</button></div>
+      <div class="step-btns"><button type="button" class="btn sm ${x.level === 'nice' ? '' : 'primary'}" ${attrs(x)}>${esc(x.btn)}</button>${x.alt ? `<button type="button" class="btn sm" ${attrs(x.alt)}>${esc(x.alt.btn)}</button>` : ''}<button type="button" class="step-later" data-act="step-later" data-id="${esc(x.id)}">Later</button></div>
     </article>`).join('')}</div>
   </section>`;
 }
@@ -4459,6 +4460,7 @@ const SCREENS = {
   tocheck: ToCheck,
   changes: ChangesScreen,
   reality: RealityScreen,
+  control: ControlScreen,
   rates: RatesScreen,
   telegram: TelegramHub,
   bot: TelegramHub,

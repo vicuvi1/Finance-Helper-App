@@ -8,6 +8,7 @@ import * as R from '../recurring.js';
 import { todayISO, dayLabel, daysBetween, addDays, monthKey, monthLabel, daysInMonth } from '../dates.js';
 import { evalAmount, formatMoney, centsToPlain } from '../money.js';
 import { convert } from '../fx.js';
+import { fxFee, withFee } from '../fees.js';
 import { forecast } from '../forecast.js';
 import { bigEvents, timeline, cycles, agenda, QUICK, quickScenario, isPayday } from '../timeline.js';
 import { FLOOR_CHIPS, floorPick, floorAmount, applyFloor } from '../planmath.js';
@@ -1052,7 +1053,8 @@ function txFor(rule, date, id) {
   }
   const e = R.effective(rule, date);
   const amt = e && e.changed ? e.amount : rule.amount;
-  const conv = convert(amt, rule.currency, accCur, ctx.state.rates);
+  const raw = convert(amt, rule.currency, accCur, ctx.state.rates);
+  const conv = raw == null ? null : withFee(raw, fxFee(ctx.state), rule.type === 'income'); // the bank's conversion fee (js/fees.js)
   const rate = accCur === base() ? 1 : ctx.suggestedRate(accCur);
   if (conv == null || !rate) return null;
   const tx = R.makeTx({ ...rule, amount: conv, currency: accCur, overrides: undefined }, date, { id, rate });

@@ -8455,3 +8455,30 @@ input.coach-pf-in[inputmode="decimal"] { width: 110px; }
 .ps2-sum-top b { font-family: var(--display); font-size: 20px; }
 .ps2-next { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .ps2-chip { font-size: 12px; padding: 4px 8px; border-radius: 99px; background: var(--surface); border: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+
+/* Control center (#control, js/screens/control.js) */
+.cc-score { min-width: 170px; text-align: right; }
+.cc-bar { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; margin-top: 6px; }
+.cc-bar span { display: block; height: 100%; background: var(--gold); border-radius: inherit; }
+.cc-legend { display: flex; gap: 14px; flex-wrap: wrap; margin: -6px 0 14px; }
+.cc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.cc-card { background: var(--surface); border-radius: 16px; padding: 16px 18px; box-shadow: 0 1px 2px rgb(0 0 0 / 8%); display: flex; flex-direction: column; gap: 8px; border-top: 3px solid transparent; }
+.cc-card.st-missing { border-top-color: var(--expense); }
+.cc-card.st-guess { border-top-color: var(--warn); }
+.cc-card.st-set { border-top-color: var(--income); }
+.cc-head { display: flex; align-items: center; gap: 8px; }
+.cc-head h2 { font-size: 16px; margin: 0; flex: 1; }
+.cc-ico { font-size: 18px; }
+.cc-st { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.cc-st i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.st-set .cc-st i, .cc-st.st-set i { background: var(--income); }
+.st-guess .cc-st i, .cc-st.st-guess i { background: var(--warn); }
+.st-missing .cc-st i, .cc-st.st-missing i { background: var(--expense); }
+.cc-sum { margin: 0; font-weight: 600; }
+.cc-lines { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; display: grid; gap: 3px; }
+.cc-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; padding-top: 6px; }
+.cc-fee { display: grid; gap: 12px; }
+.cc-fee h2 { margin: 0; }
+.cc-fee-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.cc-fee-ex { margin: 0; font-weight: 600; }
+@media (max-width: 640px) { .cc-score { text-align: left; } .cc-grid { grid-template-columns: 1fr; } }

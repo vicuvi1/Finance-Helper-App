@@ -8,6 +8,7 @@ import * as R from '../recurring.js';
 import { payRows, payPlanFrom, nextPaydays, EVERY, PRESETS, presetRows, payPreview } from '../payplan.js';
 import { usualIncome, spendingIds } from '../forecast.js';
 import { convert } from '../fx.js';
+import { fxFee, withFee } from '../fees.js';
 import { evalAmount, formatMoney, centsToPlain } from '../money.js';
 import { todayISO, dayLabel } from '../dates.js';
 
@@ -41,7 +42,16 @@ export function openPaySheet() {
     const v = toBase(c, r.currency);
     return v == null ? `No ${r.currency} rate yet` : `≈ ${formatMoney(Math.round(v / 100) * 100, base())}`;
   };
-  const landNote = (r) => (r.currency !== accCur(r.account) ? `Arrives in ${accounts.find((a) => a.id === r.account)?.name || 'the account'} as ${accCur(r.account)}, converted on the day.` : '');
+  const landNote = (r) => {
+    const to = accCur(r.account);
+    if (r.currency === to) return '';
+    const name = accounts.find((a) => a.id === r.account)?.name || 'the account';
+    const fee = fxFee(state);
+    const c = evalAmount(r.amountText);
+    const v = fee && c > 0 ? convert(c, r.currency, to, state.rates) : null;
+    const after = v == null ? '' : ` After your ${Math.round(fee * 10000) / 100}% conversion fee: ≈ ${formatMoney(Math.round(withFee(v, fee, true) / 100) * 100, to)}.`;
+    return `Arrives in ${name} as ${to}, converted on the day.${after}`;
+  };
   const summaryHTML = () => {
     const p = payPreview(parsed(), today, toBase, 4);
     if (!p.next.length) return '<p class="muted small" style="margin:0">Type an amount to see your next paydays.</p>';

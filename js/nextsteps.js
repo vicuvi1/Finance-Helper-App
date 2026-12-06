@@ -12,7 +12,7 @@ import { spendingIds, spentFrom } from './forecast.js';
 import { dueItems, upcomingItems, regularCandidates } from './recurring.js';
 import { invoiceStatus, invoiceTotal } from './invoices.js';
 import { rateAdvice, heldIn } from './fxsmart.js';
-import { monthKey, addMonths, daysBetween, monthLabel, DOW_LONG, dowIndex } from './dates.js';
+import { monthKey, addMonths, addDays, daysBetween, monthLabel, DOW_LONG, dowIndex } from './dates.js';
 import { formatMoney } from './money.js';
 import { smartSteps } from './smartwarn.js';
 import { monthToClose } from './closemonth.js';
@@ -101,6 +101,19 @@ export function nextSteps(state, today, { hidden = {}, max = 3, demo = false, co
     add(pay.short
       ? { id: `pay:${key}`, level: 'bad', icon: '💼', title: 'Salary day, but the buffer is short', text: `It holds ${fmt(Math.max(0, pay.bufferBalance))}, the salary is ${fmt(pay.amount)}.`, btn: 'Change salary', act: 'pay-setup' }
       : { id: `pay:${key}`, level: 'do', icon: '💼', title: `Pay yourself ${fmt(pay.amount)}`, text: `This month's salary, from your buffer. It still covers ${Math.max(0, Math.floor(pay.runway * 10) / 10)} months.`, btn: 'Pay now', act: 'pay-now' });
+  }
+
+  // 1b. Payday: "Did your pay arrive?" Yes logs it (rec-log, in the account's currency, after the
+  // conversion fee), "Different amount" opens the record first, Later asks again tomorrow.
+  const paid = dueItems(state, today).filter((x) => x.rule.type === 'income' && x.on >= addDays(today, -7));
+  paid.sort((a, b) => Number(Boolean(b.rule.pay)) - Number(Boolean(a.rule.pay)) || a.on.localeCompare(b.on));
+  for (const { rule, date, on, amount } of paid.slice(0, 2)) {
+    const acc = state.settings.accounts.find((a) => a.id === rule.account);
+    const what = `${formatMoney(amount ?? rule.amount, rule.currency)}${acc ? ` into ${acc.name}` : ''}`;
+    add({ id: `payday:${rule.id}:${date}`, level: 'do', icon: '💵', title: rule.pay ? 'Did your pay arrive?' : `Did ${rule.note || 'this income'} arrive?`,
+      text: `${rule.note && rule.pay ? `${rule.note}: ` : ''}${what}, ${on === today ? 'due today' : `due ${shortDay(on)}`}.`,
+      btn: 'Yes, log it', act: 'rec-log', data: { id: rule.id, date },
+      alt: { btn: 'Different amount', act: 'rec-log-edit', data: { id: rule.id, date } } });
   }
 
   // 2. Bills due today and tomorrow. Late ones (not marked paid) are on Home's "To confirm" card

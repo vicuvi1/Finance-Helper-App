@@ -6,6 +6,11 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.180.0', items: [
+    'On payday the app asks "Did your pay arrive?" on Home. Tap "Yes, log it" and the income is added; "Different amount" lets you fix it first, "Later" asks again tomorrow.',
+    'Control center (in the sidebar): your pay, bills, fees, taxes, accounts and the rules of your plan on one page, each marked "Set by you", "Guessed" or "Not set", with buttons to change them.',
+    'Currency conversion fee: set what your bank keeps when it changes USD into MDL (Control center → Fees). The plan and your logged pay count what really arrives after the fee.',
+  ] },
   { v: '1.179.0', items: [
     'Your pay is easier to set: each payday is a card with a big amount box and MDL / USD / EUR buttons, so you can enter your salary in the currency you are paid in. It shows what that is in MDL as you type.',
     'Quick start buttons: once a month, twice a month (the 1st and the 15th) or every 2 weeks. A live summary shows about how much you get a month and your next paydays.',

@@ -116,3 +116,19 @@ test('steps: the To check inbox counts phone records and statement rows together
   assert.equal(step.id, 'tocheck:2');
   assert.equal(step.title, '2 things to check');
 });
+
+test('payday: "Did your pay arrive?" with Yes and Different amount, Later until tomorrow', () => {
+  const s = state();
+  s.recurring.push({ id: 'sal', type: 'income', pay: true, amount: 120000, currency: 'USD', account: 'card', category: 'family', note: 'Salary', every: 'custom', unit: 'month', dom: 15, start: '2026-09-15', lastDone: '2026-09-15' });
+  const st = nextSteps(s, '2026-10-15').find((x) => x.id === 'payday:sal:2026-10-15');
+  assert.ok(st);
+  assert.equal(st.title, 'Did your pay arrive?');
+  assert.match(st.text, /^Salary: 1\s200\sUSD into Card, due today\.$/);
+  assert.equal(st.act, 'rec-log');
+  assert.deepEqual(st.data, { id: 'sal', date: '2026-10-15' });
+  assert.equal(st.alt.act, 'rec-log-edit');
+  // Not yet: hidden for today only.
+  assert.ok(!nextSteps(s, '2026-10-15', { hidden: { 'payday:sal:2026-10-15': '2026-10-15' } }).some((x) => x.id.startsWith('payday:sal')));
+  // A week late it stops asking.
+  assert.ok(!nextSteps(s, '2026-10-23').some((x) => x.id === 'payday:sal:2026-10-15'));
+});

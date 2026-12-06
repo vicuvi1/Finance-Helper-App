@@ -317,6 +317,11 @@ Rules that keep three agents from tripping over each other:
 - 1.179.0: Your pay sheet v2 (`openPaySheet`, classes `ps2-*`, keeps `.ps-row`/`data-f`): per-row currency chips
   (independent of the account), live `≈ MDL`, presets `PRESETS`/`presetRows`, summary `payPreview` (payplan.js, tested).
   plan.js `txFor`: a rule in another currency than its account is logged in the account's currency with `orig`.
+- 1.180.0: Control center `#control` (sidebar under Overview): cards from `js/control.js` (pure, `controlCards`/`controlScore`,
+  tests/control.test.js), screen `js/screens/control.js` (acts `cc-go` with data-tab/plantab, `cc-fee` sheet). Conversion fee
+  `js/fees.js` (`settings.fees.fx` percent; `fxFee`/`withFee`/`feeCost`) used by timeline.js and plan.js `txFor` when a rule's
+  currency isn't its account's. Home step `payday:<rule>:<date>` "Did your pay arrive?" (income due ≤7 days ago; rec-log /
+  rec-log-edit; step `alt` buttons now take `data`).
 - Calculator: math in `js/calc.js` (pure, no eval), floating panel `js/screens/calc.js`
   (position, open state and tape in localStorage: device-only, never synced).
 - End-to-end: `npm run e2e` (`e2e/*.e2e.mjs`, Playwright; on Linux `xvfb-run -a npm run e2e`
