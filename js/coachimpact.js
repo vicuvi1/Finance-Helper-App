@@ -112,6 +112,8 @@ export function shortMoney(bani) {
   if (a >= 1e3) return `${sign}${Math.round(a / 100) / 10}k`;
   return `${sign}${a}`;
 }
+// A day's money stays exact: "1 715 → 1 640/day".
+const whole = (bani) => { const v = Math.round((bani || 0) / 100); return `${v < 0 ? '−' : ''}${Math.abs(v).toLocaleString('en').replace(/,/g, ' ')}`; };
 const signed = (bani) => `${bani > 0 ? '+' : ''}${shortMoney(bani)}`;
 const monthShort = (key) => {
   const [y, m] = String(key).split('-').map(Number);
@@ -123,9 +125,11 @@ const dayShort = (iso) => `${Number(iso.slice(8, 10))} ${monthShort(iso.slice(0,
  * Chips for the proposal card: [{ id, text, good }].
  * "Safe to spend 0 → 412/day", "lowest point +8k (3 Feb)", "in 12 months −30k", "goal 2 months sooner".
  */
-export function impactParts(rows) {
+export function impactParts(rows, { hidden = false } = {}) {
   return (rows || []).map((r) => {
-    if (r.id === 'safe') return { id: r.id, good: r.good, text: `Safe to spend ${shortMoney(r.before)} → ${shortMoney(r.after)}/day` };
+    // Amounts hidden (privacy): which way it moves, no figures.
+    if (hidden && r.id !== 'goal') return { id: r.id, good: r.good, text: `${{ safe: 'Safe to spend', low: 'lowest point', in12: 'in 12 months', free: 'free to plan with' }[r.id]} ${r.delta > 0 ? '↑' : '↓'}` };
+    if (r.id === 'safe') return { id: r.id, good: r.good, text: `Safe to spend ${whole(r.before)} → ${whole(r.after)}/day` };
     if (r.id === 'low') return { id: r.id, good: r.good, text: `lowest point ${signed(r.delta)}${r.date ? ` (${dayShort(r.date)})` : ''}` };
     if (r.id === 'in12') return { id: r.id, good: r.good, text: `in 12 months ${signed(r.delta)}` };
     if (r.id === 'free') return { id: r.id, good: r.good, text: `free to plan with ${signed(r.delta)}` };
@@ -140,7 +144,7 @@ export function impactParts(rows) {
 }
 
 /** One line: "Safe to spend 0 → 412/day · lowest point +8k · goal 2 months sooner" ('' when nothing changes). */
-export const impactText = (rows) => impactParts(rows).map((x) => x.text).join(' · ');
+export const impactText = (rows, opt) => impactParts(rows, opt).map((x) => x.text).join(' · ');
 
 /** A small cache for the screen: the same proposal on the same data is worked out once. */
 export function impactCache(limit = 60) {

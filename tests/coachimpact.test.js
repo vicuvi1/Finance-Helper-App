@@ -89,6 +89,7 @@ test('compare and words: unchanged numbers are left out, a new goal date says wh
   assert.equal(I.impactText(rows), 'Safe to spend 0 → 412/day · lowest point +8k (4 Jan) · goal by Jun 2027');
   const later = I.compareSnapshots({ ...b, goal: { name: 'Car', key: '2027-06' } }, { ...b, goal: { name: 'Car', key: '2027-08' } });
   assert.equal(I.impactText(later), 'goal 2 months later');
+  assert.equal(I.impactText(rows, { hidden: true }), 'Safe to spend ↑ · lowest point ↑ · goal by Jun 2027', 'amounts hidden: no figures');
 });
 
 test('short money and the cache', () => {

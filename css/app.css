@@ -8118,3 +8118,46 @@ html[data-vt="right"]::view-transition-old(page) { animation-name: vt-page-out-r
   .yl-check-t th, .yl-check-t td { padding: 6px 3px; font-size: .8rem; }
   .yl-check-t th[scope="row"] { white-space: normal; font-size: .8rem; }
 }
+
+/* ---------- Coach answers as decisions (verdict, Why, rewrite chips) and proposals with before → after,
+   fields you can change and sliders (js/screens/coach.js, js/coachimpact.js, js/coachedit.js) ---------- */
+.coach-verdict-big { font-family: var(--display); font-size: 22px; line-height: 1.3; letter-spacing: -.01em; color: var(--text); }
+.coach-verdict-big p { margin: 0; }
+.coach-verdict-big strong { font-weight: inherit; }
+.coach-why { margin-top: 10px; border-radius: var(--radius-sm); background: var(--surface-2); }
+.coach-why > summary { cursor: pointer; list-style: none; padding: 9px 14px; font-size: 13px; color: var(--gold); font-weight: 500; }
+.coach-why > summary::-webkit-details-marker { display: none; }
+.coach-why > summary::after { content: ' \25B8'; }
+.coach-why[open] > summary::after { content: ' \25BE'; }
+.coach-why > summary:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: var(--radius-sm); }
+.coach-why-b { padding: 0 14px 12px; font-size: 14px; line-height: 1.55; color: var(--text); }
+.coach-why-b > :first-child { margin-top: 0; }
+.coach-rewrite { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.coach-rw { font: inherit; font-size: 12px; padding: 4px 11px; border-radius: 999px; border: 1px solid var(--line-strong); background: transparent; color: var(--muted); cursor: pointer; transition: color .15s, border-color .15s, background .15s; }
+.coach-rw:hover { color: var(--text); border-color: var(--gold); background: var(--gold-soft); }
+.coach-rw:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.coach-impact { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 2px; font-size: 12px; }
+.coach-impact-l { color: var(--muted); margin-right: 2px; }
+.coach-imp { padding: 3px 9px; border-radius: 999px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.coach-imp.up { background: var(--income-soft); color: var(--income); }
+.coach-imp.down { background: var(--expense-soft); color: var(--expense); }
+.coach-pfields { display: flex; flex-wrap: wrap; gap: 8px 10px; margin-top: 10px; }
+.coach-pf { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--muted); min-width: 0; }
+.coach-pf.has-slide { flex: 1 1 100%; display: grid; grid-template-columns: auto 110px 1fr; align-items: center; gap: 4px 10px; }
+.coach-pf-in { font: inherit; font-size: 13px; color: var(--text); background: var(--surface); border: 1px solid var(--line-strong); border-radius: 8px; padding: 6px 8px; min-width: 0; max-width: 200px; font-variant-numeric: tabular-nums; }
+.coach-pf .coach-pf-in { height: 34px; min-height: 0; padding: 4px 9px; font-size: 14px; }
+.coach-pf-in.sm { width: 64px; }
+input.coach-pf-in[inputmode="decimal"] { width: 110px; }
+.coach-pf-in:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold-soft); }
+.coach-pf-slide { width: 100%; accent-color: var(--gold); }
+.coach-p-err { margin: 6px 0 0; font-size: 12px; color: var(--expense); }
+.coach-p-edited { font-size: 11px; color: var(--gold); margin-left: 4px; }
+.coach-p-change { display: inline-block; margin-top: 6px; font-size: 12px; }
+.coach-afford-slide { margin: 8px 0 4px; }
+.coach-afford-12 { margin: 10px 0 2px; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--surface-2); font-size: 13px; line-height: 1.45; }
+.coach-afford-12 span { display: block; font-size: 11px; color: var(--muted); margin-bottom: 2px; }
+@media (max-width: 560px) {
+  .coach-verdict-big { font-size: 19px; }
+  .coach-pf.has-slide { grid-template-columns: auto 110px; }
+  .coach-pf.has-slide .coach-pf-slide { grid-column: 1 / -1; }
+}

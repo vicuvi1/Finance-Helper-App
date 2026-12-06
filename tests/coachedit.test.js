@@ -113,6 +113,8 @@ test('decision card: long answers split into verdict and why; short ones stay', 
   const p = L.decisionParts(plain);
   assert.equal(p.verdict, 'Spending is up 1.5 times on weekends.');
   assert.match(p.rest, /^More words/);
+  const pre = L.decisionParts(`Let me look at your month first.\n\n${long}`);
+  assert.equal(pre.verdict, 'You can afford it, but not this week.', 'the "let me look" line is no verdict');
   assert.equal(L.decisionParts(`### Heading\n\n${'x '.repeat(300)}`), null, 'a heading is no verdict');
 });
 

@@ -1,13 +1,14 @@
-// How a coach answer is laid out (pure, tested: tests/coachlook.test.js).
+// How a coach answer is laid out (pure, tested in tests/coachedit.test.js).
 //
 // A long answer becomes a decision card: the first sentence as a big verdict, the number
 // tiles and cards the AI asked for, the buttons, and the rest folded under "Why ▸".
 // Short replies stay plain text. Under each answer: rewrite chips (Shorter, Simpler, …)
 // that ask again about the previous answer as a normal turn.
 
-export const DECISION_MIN = 420; // characters: shorter answers stay as they are
+export const DECISION_MIN = 360; // characters: shorter answers stay as they are
 
-const stripBold = (s) => String(s).replace(/^\s*\*\*(.+?)\*\*\s*$/s, '$1').trim();
+const PREAMBLE = /^(let me|let's|i'll|i will|i'm going to|i am going to|one moment|first,? (let me|i'll)|looking|checking)\b/i;
+const stripBold =(s) => String(s).replace(/^\s*\*\*(.+?)\*\*\s*$/s, '$1').trim();
 
 /** The first sentence of a paragraph (not cut at "1.5" or "e.g."): { head, tail }. */
 export function firstSentence(par) {
@@ -23,8 +24,14 @@ export function firstSentence(par) {
  * first sentence; a heading or list as the opening is not a verdict.
  */
 export function decisionParts(text, { min = DECISION_MIN } = {}) {
-  const t = String(text || '').trim();
+  let t = String(text || '').trim();
   if (t.length < min) return null;
+  // "Let me look at your month first." before the real answer is no verdict: it goes.
+  for (let n = 0; n < 2; n++) {
+    const c = t.indexOf('\n\n');
+    if (c < 0 || c > 160 || !PREAMBLE.test(t.slice(0, c))) break;
+    t = t.slice(c + 2).trim();
+  }
   const cut = t.indexOf('\n\n');
   const first = (cut < 0 ? t : t.slice(0, cut)).trim();
   const after = cut < 0 ? '' : t.slice(cut + 2).trim();
