@@ -329,6 +329,12 @@ Rules that keep three agents from tripping over each other:
   + a change {income, spend, buy, buyIn} as a scenario, `journeyWords`, `sliderRange`), screen `js/screens/journey.js`
   (+ css/journey.css): one sentence, one chart (solid past, dashed ahead, green change), sliders (re-render on `change`),
   this year so far, links to Reports / You over time / Plan and to This year's parts. The change lives only in the page.
+- 1.183.0: Heads-up `js/headsup.js` (pure, tests/headsup.test.js): `headsUp`/`headsUpText`/`headsPrefs`/`setHeads`,
+  `settings.botHeads = {on, billDays, payDays}` (synced). Used by the server morning job (`morningText`; alone when the
+  morning message is off), `/soon` (server `soonText`, desktop handler, hub console), api/telegram op `soon` (`sendSoon`),
+  desktop tick (replaces billsText), `phoneAlerts`. Hub (js/screens/telegram_hub.js): `botWho` (desktop link or the
+  always-on bot via standalone `serverBot()`), "Coming up" card `headsCardHTML` (acts `tg-heads`, `tg-heads-on`,
+  `tg-heads-send`), feed grouped by day.
 - Calculator: math in `js/calc.js` (pure, no eval), floating panel `js/screens/calc.js`
   (position, open state and tape in localStorage: device-only, never synced).
 - End-to-end: `npm run e2e` (`e2e/*.e2e.mjs`, Playwright; on Linux `xvfb-run -a npm run e2e`

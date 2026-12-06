@@ -6,6 +6,12 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.183.0', items: [
+    'Heads-up from your bot: every morning it tells you what is coming, like "Rent 5 000 MDL: due in 3 days" and "Salary +1 200 USD: arrives tomorrow", and warns when the card paying a bill holds too little.',
+    'Choose how far ahead on the Telegram page (Coming up): bills 1, 2, 3 days or a week before, your pay on the day or 1 to 3 days before. "Send it to my phone now" tries it. Ask any time with /soon.',
+    'The Telegram page knows your always-on bot: it no longer says "Not set up yet" when the bot on your server is working. What came from your phone is grouped by day with each day\'s total.',
+    'Phone alerts (Android app) use the same heads-up, so your pay and bills a few days ahead show there too.',
+  ] },
   { v: '1.182.0', items: [
     'New page "Past & future" in the sidebar (under Insights): how you did so far, where you are heading if you go on like this, and three sliders (earn, spend, one big buy) to see what a change would do. One chart: solid is the past, dashed is ahead, green is your change.',
     'You over time is now a tab under Reports, so the sidebar stays the same size. Trying a change on the new page changes no record.',
