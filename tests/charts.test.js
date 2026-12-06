@@ -286,3 +286,31 @@ test('the hover card stays inside the chart, also for the last point and long te
 });
 
 
+
+test('multiLineChart: auto scale starts near a line far above zero, a target line, stacked areas, year ticks', () => {
+  const axisVals = (html) => [...html.matchAll(/class="lc-axis"[^>]*>([^<]+)</g)].map((m) => Number(m[1]));
+  const high = multiLineChart([{ name: 'A', color: 'var(--gold)', points: days([1000, 1020, 1050, 1100]) }], money, { axis: String, zero: 'auto' });
+  assert.ok(Math.min(...axisVals(high)) >= 900, 'the scale does not start at 0');
+  const plain = multiLineChart([{ name: 'A', color: 'var(--gold)', points: days([1000, 1020, 1050, 1100]) }], money, { axis: String });
+  assert.equal(Math.min(...axisVals(plain)), 0);
+  const near = multiLineChart([{ name: 'A', color: 'var(--gold)', points: days([100, 400, 900]) }], money, { axis: String, zero: 'auto' });
+  assert.equal(Math.min(...axisVals(near)), 0, 'keeps 0 when the line comes near it');
+
+  const goal = multiLineChart([{ name: 'A', color: 'var(--gold)', points: days([10, 20, 30]) }], money, { target: { value: 40, label: 'Goal 40' }, markers: [{ i: 2, label: 'Goal month', kind: 'goal' }] });
+  assert.match(goal, /class="lc-target"/);
+  assert.match(goal, />Goal 40</);
+  assert.match(goal, /lc-m-goal/);
+
+  const st = multiLineChart([
+    { name: 'Safety', color: 'var(--c1)', points: days([100, 100, 100]) },
+    { name: 'Spending', color: 'var(--income)', points: days([50, 60, 70]) },
+  ], money, { stack: true });
+  assert.equal(count(st, /class="lc-stack"/g), 2);
+  assert.match(st, /aria-label="[^"]*Safety 100 MDL · Spending 70 MDL"/); // each layer's own value
+  assert.match(st, /class="pc-name"[^>]*>All<\/text><text class="pc-value"[^>]*>170 MDL</);
+
+  const pts = Array.from({ length: 37 }, (_, i) => ({ label: `m${i}`, value: i, tick: i % 12 === 1 ? `Y${i}` : i % 3 === 1 ? `q${i}` : '', major: i % 12 === 1 }));
+  const ticks = multiLineChart([{ name: 'A', color: 'var(--gold)', points: pts }], money);
+  const xs = [...ticks.matchAll(/class="lc-x"[^>]*>([^<]+)</g)].map((m) => m[1]);
+  assert.ok(xs.length >= 2 && xs.every((t) => /^[Yq]\d+$/.test(t)), xs.join());
+});
