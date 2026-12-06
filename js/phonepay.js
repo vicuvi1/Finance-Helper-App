@@ -9,6 +9,8 @@
 import { parseQuick } from './quickadd.js';
 import { canonicalFor } from './shopnames.js';
 import { activeAccounts } from './model.js';
+import { samePayment, dupeContext } from './dupes.js';
+import { daysBetween } from './dates.js';
 
 const CURS = { MDL: 'MDL', LEI: 'MDL', LEU: 'MDL', L: 'MDL', USD: 'USD', $: 'USD', EUR: 'EUR', '€': 'EUR', RON: 'RON', RUB: 'RUB', UAH: 'UAH', GBP: 'GBP', '£': 'GBP' };
 const CUR = '(MDL|LEI|LEU|USD|EUR|RON|RUB|UAH|GBP|\\$|€|£)';
@@ -118,6 +120,18 @@ export function accountFor(state, p) {
   return state.settings?.capture?.account || null;
 }
 
+/** A record of the last 3 days the new one looks like (js/dupes.js samePayment), or null. */
+export function twinOf(state, tx, days = 3) {
+  const opts = dupeContext(state);
+  let best = null;
+  for (const t of state.tx || []) {
+    if (!t.date || t.id === tx.id || Math.abs(daysBetween(t.date, tx.date)) > days) continue;
+    if (!samePayment(tx, t, opts)) continue;
+    if (!best || (t.createdAt || 0) > (best.createdAt || 0)) best = t;
+  }
+  return best;
+}
+
 const hash = (s) => { let h = 2166136261; for (const ch of String(s)) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
 
 /** One id per payment: the same payment sent twice within the same 2 minutes is one record. */
@@ -155,7 +169,12 @@ export function paymentRecord(state, input, { now = Date.now(), today, dayOf }) 
   const r = parseQuick(state, text, { today: day, accountId, note: what, ...(catOk ? { catOverride: input.category } : {}) });
   if (!r.ok) return { ok: false, why: r.missing || 'Could not read it.', p };
   // Confirmed on the phone: no "to check" needed.
-  return { ok: true, p, tx: { id, createdAt: now, updatedAt: now, ...r.tx, note: what, source: 'phone', ...(shop ? { shop } : {}), ...(confirmed ? { confirmedAt: now } : { review: true }) } };
+  const tx = { id, createdAt: now, updatedAt: now, ...r.tx, note: what, source: 'phone', ...(shop ? { shop } : {}), ...(confirmed ? { confirmedAt: now } : { review: true }) };
+  // Already logged by you or the bank in the last 3 days (the one duplicate rule, js/dupes.js)?
+  // Kept, never dropped: flagged so To check asks "logged twice?".
+  const twin = twinOf(state, tx);
+  if (twin) tx.maybeDupe = twin.id;
+  return { ok: true, p, tx };
 }
 
 /**

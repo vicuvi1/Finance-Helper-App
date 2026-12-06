@@ -14,6 +14,7 @@
 import { accountBalances, removeTx, uid } from './model.js';
 import { addDays, daysBetween } from './dates.js';
 import { dueItems } from './recurring.js';
+import { samePayment } from './dupes.js';
 
 export const RECON_DUE_DAYS = 31;
 export const ADJUST_NOTE = 'Reconciliation adjustment';
@@ -61,9 +62,10 @@ export function addRecon(state, { account, date, real, id = `rc-${uid()}`, now =
 const norm = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
 
 // Pairs of records on this account that look like the same thing logged
-// twice: same type, same amount, at most a day apart, and the same note
-// (or one of them without a note). Records a recurring rule or a split
-// made on purpose (different rule dates, parts of one receipt) are not paired.
+// twice. Income and spending follow the one duplicate rule (js/dupes.js
+// samePayment: "Keep both" records, split parts and corrections are never
+// paired); moves pair on the same amount a day apart with the same note
+// (or one of them without a note).
 export function likelyDuplicates(list, id) {
   const pairs = [];
   const sorted = [...list].sort(byDate);
@@ -73,7 +75,12 @@ export function likelyDuplicates(list, id) {
       const b = sorted[j];
       if (daysBetween(a.date, b.date) > 1) break;
       if (a.type !== b.type || effectOn(a, id) !== effectOn(b, id) || !effectOn(a, id)) continue;
-      if (a.splitOf && a.splitOf === b.splitOf) continue;
+      if (a.type !== 'transfer') {
+        // Income and spending: the one duplicate rule (js/dupes.js samePayment).
+        if (samePayment(a, b)) pairs.push([a, b]);
+        continue;
+      }
+      if (a.notDupe || b.notDupe) continue;
       const na = norm(a.note);
       const nb = norm(b.note);
       if (na && nb && na !== nb) continue;
