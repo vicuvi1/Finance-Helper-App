@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { defaultState } from '../js/model.js';
+import { dailySpend } from '../js/forecast.js';
 import { pace, futureLine, compareScenarios, clientShare, grow, investPlan, taxPlan } from '../js/future.js';
 
 const TODAY = '2026-11-15';
@@ -23,23 +24,30 @@ test('pace: the last 3 months, kept a month', () => {
   assert.deepEqual(pace(state(), TODAY), { income: 2000000, spent: 1500000, kept: 500000, months: 3 });
 });
 
-test('the future line goes up by what you keep a month', () => {
+test('the future line follows the forecast: income on its day, everyday spending every day', () => {
+  // Since 1.172 the line is no longer start + "kept a month" × n (a straight line): it is the
+  // same day-by-day forecast as Plan (js/timeline.js). Here: no income rule, so the usual
+  // income (20 000 around the 1st) counts every month, November's tomorrow (not in yet), and
+  // everyday spending is dailySpend's flat average.
   const s = state();
   const f = futureLine(s, TODAY);
+  const daily = dailySpend(s, TODAY);
   assert.equal(f.start, 2500000); // 10 000 + 3 × 5 000
   assert.equal(f.points.length, 13);
   assert.equal(f.points[1].key, '2026-12');
-  assert.equal(f.points[1].value, 3000000);
-  assert.equal(f.end, 2500000 + 12 * 500000);
+  assert.equal(f.points[1].value, 2500000 + 2 * 2000000 - 46 * daily); // Nov 16 → Dec 31
+  assert.equal(f.end, 2500000 + 13 * 2000000 - 380 * daily); // to Nov 30, 2027
   assert.equal(f.belowZero, null);
+  assert.ok(f.points[12].low < f.points[12].value && f.points[12].high > f.points[12].value);
 });
 
 test('a scenario: spend more from month 3, a one-off buy in month 2', () => {
   const s = state();
-  const f = futureLine(s, TODAY, { spend: 700000, from: 3, oneOff: [{ month: 2, amount: 4000000, label: 'Car repair' }] });
-  // month 1: +5 000; month 2: +5 000 − 40 000; from month 3: −2 000 a month
-  assert.equal(f.points[1].value, 3000000);
-  assert.equal(f.points[2].value, -500000);
+  const base = futureLine(s, TODAY);
+  const f = futureLine(s, TODAY, { spend: 700000, from: 3, oneOff: [{ month: 2, amount: 6000000, label: 'Car repair' }] });
+  assert.equal(f.points[1].value, base.points[1].value); // nothing changes in month 1
+  assert.equal(f.points[2].value, base.points[2].value - 6000000); // the buy in January
+  assert.equal(f.points[12].value, base.points[12].value - 6000000 - 10 * 700000);
   assert.equal(f.belowZero, '2027-01');
   assert.equal(f.lowest.value, f.points[12].value);
   const c = compareScenarios(s, TODAY, [{ name: 'Earn more', income: 300000 }, { spend: 700000 }]);

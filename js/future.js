@@ -1,7 +1,9 @@
 // Looking ahead (pure, tested in tests/future.test.js). Plan → Future shows it.
-//   futureLine   all your money month by month for the next 12 months, at the pace
-//                of the last 3 months (income − spending), with optional changes
-//                (a scenario): earn more/less, spend more/less, one-off buys.
+//   futureLine   all your money month by month for the next 12 months, from the same
+//                forecast as Plan (js/timeline.js: real bill and income dates, usual
+//                income, planned buys), with optional changes (a scenario): earn
+//                more/less, spend more/less, one-off buys.
+//   pace         the last 3 months' income, spending and kept (the "At your pace" line).
 //   compareScenarios  the base line and up to two scenarios side by side.
 //   clientShare  how much of your work income comes from one client (last 12 months),
 //                and what a second client would need to bring to make it safer.
@@ -15,6 +17,7 @@ import * as M from './model.js';
 import { addMonths, monthKey, daysBetween, daysInMonth } from './dates.js';
 import { countsAsIncome } from './catshare.js';
 import { taxYear } from './tax.js';
+import { timeline, cleanScenario } from './timeline.js';
 
 const avg = (xs) => (xs.length ? Math.round(xs.reduce((a, x) => a + x, 0) / xs.length) : 0);
 
@@ -36,47 +39,33 @@ export function pace(state, today) {
   return { income, spent, kept: income - spent, months: months.length };
 }
 
-const cleanScenario = (s = {}) => ({
-  name: String(s.name || '').slice(0, 40),
-  income: Math.round(Number(s.income) || 0), // + or − a month
-  spend: Math.round(Number(s.spend) || 0), // + or − a month
-  from: Math.max(1, Math.min(12, Math.round(Number(s.from) || 1))), // the change starts in month n (1 = next month)
-  oneOff: (Array.isArray(s.oneOff) ? s.oneOff : []).slice(0, 6)
-    .map((o) => ({ month: Math.max(1, Math.min(12, Math.round(Number(o.month) || 1))), amount: Math.round(Number(o.amount) || 0), label: String(o.label || '').slice(0, 40) }))
-    .filter((o) => o.amount),
-});
-
 /**
- * All your money at the end of each of the next `months` months.
- * { start, perMonth, points: [{ key, value }], end, lowest: { key, value }, belowZero: key | null }
+ * All your money at the end of each of the next `months` months, from the one forecast
+ * (timeline.js): bills and incomes on their real dates, your usual income, planned buys,
+ * everyday spending, and the scenario's changes. Same numbers as Plan's cash-flow forecast.
+ * { start, perMonth, points: [{ key, value, low, high }], end, lowest: { key, value },
+ *   belowZero: key | null, events, scenario }
  */
-export function futureLine(state, today, scenario = {}, { months = 12, basePace = null } = {}) {
+export function futureLine(state, today, scenario = {}, { months = 12 } = {}) {
   const s = cleanScenario(scenario);
-  const p = basePace || pace(state, today);
-  const start = M.totalBalance(state).total;
   const key = monthKey(today);
-  const points = [{ key, value: start }];
-  let v = start;
-  let lowest = { key, value: start };
-  let belowZero = null;
-  for (let i = 1; i <= months; i++) {
-    const k = addMonths(key, i);
-    const on = i >= s.from;
-    v += p.kept + (on ? s.income - s.spend : 0);
-    for (const o of s.oneOff) if (o.month === i) v -= o.amount;
-    points.push({ key: k, value: v });
-    if (v < lowest.value) lowest = { key: k, value: v };
-    if (v < 0 && !belowZero) belowZero = k;
-  }
-  return { name: s.name, start, perMonth: p.kept + s.income - s.spend, points, end: v, lowest, belowZero, scenario: s };
+  const t = timeline(state, today, { months, scenario: s });
+  const start = t.start + t.other;
+  const points = [{ key, value: start, low: start, high: start },
+    ...t.months.filter((m) => m.key > key).slice(0, months).map((m) => ({ key: m.key, value: m.total, low: m.low, high: m.high }))];
+  let lowest = points[0];
+  for (const p of points) if (p.value < lowest.value) lowest = p;
+  const belowZero = points.find((p) => p.value < 0)?.key || null;
+  const end = points.at(-1).value;
+  return { name: s.name, start, perMonth: Math.round((end - start) / Math.max(1, points.length - 1)), points, end, lowest: { key: lowest.key, value: lowest.value }, belowZero, events: t.events, scenario: s };
 }
 
 /** The base line and each scenario, with the difference at the end. */
 export function compareScenarios(state, today, scenarios = [], opts = {}) {
   const basePace = pace(state, today);
-  const base = futureLine(state, today, { name: 'As now' }, { ...opts, basePace });
+  const base = futureLine(state, today, { name: 'As now' }, opts);
   const rest = scenarios.slice(0, 2).map((s, i) => {
-    const line = futureLine(state, today, { name: s?.name || `Plan ${String.fromCharCode(65 + i)}`, ...s }, { ...opts, basePace });
+    const line = futureLine(state, today, { name: s?.name || `Plan ${String.fromCharCode(65 + i)}`, ...s }, opts);
     return { ...line, vsBase: line.end - base.end };
   });
   return { pace: basePace, base, scenarios: rest };

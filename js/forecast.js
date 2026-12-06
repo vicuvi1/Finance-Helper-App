@@ -2,11 +2,9 @@
 // crypto) day by day for the next weeks, from recurring bills and income,
 // unpaid invoices and your usual day-to-day spending. Pure and tested.
 
-import { accountBalances, isBillCategory, isWorkCost, payOn, knownRates, B } from './model.js';
-import { dueItems, upcomingItems } from './recurring.js';
-import { invoiceStatus, invoiceTotal } from './invoices.js';
-import { addDays, daysBetween, monthKey, addMonths, daysInMonth } from './dates.js';
-import { convert } from './fx.js';
+import { isBillCategory, isWorkCost, payOn, B } from './model.js';
+import { addDays, daysBetween, monthKey, addMonths } from './dates.js';
+import { timeline } from './timeline.js';
 import { countsAsSpending, countsAsIncome, signed } from './catshare.js';
 import { linesOf } from './splits.js';
 
@@ -84,58 +82,12 @@ export function usualIncome(state, today) {
   return amount > 0 ? { amount, day, months: months.length, gotThisMonth: got } : null;
 }
 
-const onDay = (k, day) => `${k}-${String(Math.min(day, daysInMonth(k))).padStart(2, '0')}`;
-
+// The next `days` days of spending money. The numbers come from the one
+// forecast engine (timeline.js), so Plan and Future always agree.
 export function forecast(state, today, { days = 60 } = {}) {
-  const base = state.settings.currency;
-  // The same rates as Safe to spend and the account totals (live, else the newest known ones),
-  // so a dollar card doesn't count as 0 here on a device whose rate download failed.
-  const rates = knownRates(state);
-  const toBase = (c, cur) => (cur === base ? c : convert(c, cur, base, rates));
-  const bal = accountBalances(state);
-  const spend = spendingIds(state, today);
-  const start = state.settings.accounts.filter((a) => spend.has(a.id)).reduce((a, acc) => a + (toBase(bal[acc.id] || 0, acc.currency) || 0), 0);
-  const end = addDays(today, days);
-  const events = [];
-  for (const { rule, date } of [...dueItems(state, today), ...upcomingItems(state, today, days)]) {
-    const v = toBase(rule.amount, rule.currency);
-    if (v == null) continue;
-    events.push({ date: date < today ? today : date, amount: rule.type === 'income' ? v : -v, label: rule.note || 'Recurring', kind: 'recurring', late: date < today });
-  }
-  for (const inv of state.invoices || []) {
-    const st = invoiceStatus(inv, today);
-    if (st !== 'sent' && st !== 'overdue') continue;
-    const v = toBase(invoiceTotal(inv), inv.currency);
-    if (v == null) continue;
-    const date = st === 'overdue' ? addDays(today, 7) : inv.due || addDays(today, 14);
-    if (date <= end) events.push({ date, amount: v, label: `Invoice ${inv.number}`, kind: 'invoice', late: st === 'overdue' });
-  }
-  const usual = usualIncome(state, today);
-  if (usual) {
-    // This month: only what hasn't come in yet (most of it already arrived = nothing).
-    const key = monthKey(today);
-    const left = usual.gotThisMonth >= usual.amount * 0.7 ? 0 : usual.amount - usual.gotThisMonth;
-    if (left > 0) {
-      const d = onDay(key, usual.day);
-      events.push({ date: d > today ? d : addDays(today, 1), amount: left, label: 'Usual income (estimate)', kind: 'usual', late: false });
-    }
-    for (let n = 1; onDay(addMonths(key, n), usual.day) <= end; n++) {
-      events.push({ date: onDay(addMonths(key, n), usual.day), amount: usual.amount, label: 'Usual income (estimate)', kind: 'usual', late: false });
-    }
-  }
-  events.sort((a, b) => a.date.localeCompare(b.date));
-  const daily = dailySpend(state, today);
-  const points = [];
-  let v = start;
-  let low = { date: today, value: start };
-  for (let d = 0; d <= days; d++) {
-    const date = addDays(today, d);
-    if (d > 0) v -= daily;
-    for (const e of events) if (e.date === date) v += e.amount;
-    points.push({ date, value: v });
-    if (v < low.value) low = { date, value: v };
-  }
+  const t = timeline(state, today, { days });
+  const events = t.events.filter((e) => e.amount); // a planned buy kept in savings doesn't touch spending money
   const income = events.filter((e) => e.amount > 0).reduce((a, e) => a + e.amount, 0);
   const bills = events.filter((e) => e.amount < 0).reduce((a, e) => a - e.amount, 0);
-  return { start, end: v, low, daily, events, points, income, bills, days, usual };
+  return { start: t.start, end: t.end, low: t.low, daily: t.daily, events, points: t.points, income, bills, days, usual: t.usual, belowZero: t.belowZero };
 }

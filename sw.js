@@ -37,6 +37,7 @@ const SHELL = [
   './js/bank.js',
   './js/invoices.js',
   './js/forecast.js',
+  './js/timeline.js',
   './js/safespend.js',
   './js/payyourself.js',
   './js/nextsteps.js',
