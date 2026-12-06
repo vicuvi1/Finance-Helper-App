@@ -6,6 +6,15 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.173.0', items: [
+    'The AI coach sees all your app: monthly payments and incomes with their days, what looks regular, invoices, account roles and your money settings (never your PIN or keys). It can suggest any change you could make by hand, like income on the 1st and 15th, and nothing changes until you tap Accept. A button under its answer opens the right screen.',
+    'A smarter coach: before each answer it reads a dated summary of your money and what is missing (e.g. no income set up), follows a short checklist for your kind of question, shows guesses as a range labelled estimate, and tries again if it ever says it can\'t see something.',
+    'This year: 1 / 3 / 10 years, a chart that no longer starts at 0, "1 million in about …" milestones, a money goal on the line (ahead or behind by N months), Total or By what it\'s for, and one-tap plans (a car, a bigger flat, salary +20%, spend 10% less, a trip).',
+    'Year so far: one big month no longer flattens the others, a Kept view, and a yearly target (keep 70% or a spending cap) instead of a red "over last year". From the 1st to the 7th: last month, plan vs what happened.',
+    'To check, Numbers to fix: records on a deleted account, the wrong currency, moves between currencies without what arrived, dates far ahead and old exchange rates, each with one-tap fixes. Moving a record to another account and EUR statement rows are now converted to the account\'s currency.',
+    'Bills you log by hand, phone, bot or statement are linked to their monthly payment, so they count once. A statement\'s closing balance checks the account by itself, one "last checked with the bank" date for every balance check, "update to the new price", and two records that were one move become one transfer.',
+    'One rule for doubles across phone, bot, statement and typed records ("Keep both" sticks), sync keeps edits made to different fields on two devices, and Plan says how old your balances are.',
+  ] },
   { v: '1.172.1', items: [
     'Big amounts read as millions: 1,01M MDL instead of 1011k MDL on charts and short totals.',
   ] },

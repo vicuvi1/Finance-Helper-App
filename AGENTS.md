@@ -284,6 +284,18 @@ Rules that keep three agents from tripping over each other:
   business, invest, what's needed until the next income, the safety target and goals' set-aside). To check is one inbox
   (`js/inbox.js`, #tocheck; weekly `balances:<Monday>` step). Bot/coach plan texts: `js/planbrief.js` (/plan, /week, Monday
   brief, `tightAlert` once per id, coach `timeline_at`/`plan_summary`/`propose_planned_buy`, `afford_check`).
+- 1.173.0: coach access: READ `recurring_rules`/`regular_candidates`/`app_settings` (never secrets)/`invoices_and_clients`,
+  PROPOSE `propose_recurring` (days [1,15] = two rules, `ruleFrom`), `propose_edit_recurring`/`propose_delete_recurring`/
+  `propose_confirm_regular`, `propose_setting` (whitelist), `propose_life_event`, `propose_invoice`; SHOW `open_screen` with
+  `APP_MAP` routes. `js/coachbrain.js` (pure): `coachBrief`/`knownGaps` in the context, `classify` + playbooks in the question,
+  `retryNote` (one retry on "I can't see"), `withAdviceReply`. This year: `milestones`, spans 1/3/10y (`meta.futureSpan`),
+  By what it's for (`meta.futureMode`), plan chips, `settings.wealthGoal`. Year so far: `barScale`, Kept toggle,
+  `settings.yearTarget` + `targetVerdict`; `js/monthcheck.js` (forecast kept monthly in `settings.forecastLog`, step `plancheck:`).
+  Reliability: `js/doctor.js` (To check "Numbers to fix"), `samePayment` (dupes.js, the one duplicate rule; capture flags
+  `maybeDupe`), `moveToAccount` (bulk.js, converts currency), `rateOnDay` nearest earlier day, `tx.rateDate`;
+  `js/billmatch.js` (bills linked to rules: `tx.recurring`+`recurDate`, `recurring.paidIds`), statement `closingBalance` →
+  `reconcile.statementCheck`, `js/lastcheck.js` (one last-checked date), `js/movepairs.js`, `js/linkcheck.js` (To check
+  "Link and tidy"), `planverdict` `balanceAge`/`freshRange`, field-by-field sync `js/fieldstamp.js` (`_f` on tx/recurring).
 - Calculator: math in `js/calc.js` (pure, no eval), floating panel `js/screens/calc.js`
   (position, open state and tape in localStorage: device-only, never synced).
 - End-to-end: `npm run e2e` (`e2e/*.e2e.mjs`, Playwright; on Linux `xvfb-run -a npm run e2e`
