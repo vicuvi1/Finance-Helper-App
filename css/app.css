@@ -8404,3 +8404,31 @@ input.coach-pf-in[inputmode="decimal"] { width: 110px; }
   .pay-sheet .ps-row .ps-del { grid-column: 2; grid-row: auto; justify-self: end; margin-top: 0; }
   .pay-sheet .ps-row .ps-acc { grid-column: span 2; }
 }
+
+/* Plan → "Set up your plan" (js/plansetup.js): five answers the forecast depends on. */
+.plan-setup { margin: 10px 0 0; border-left: 3px solid var(--gold); }
+.plan-setup.complete { border-left-color: var(--income); }
+.plan-setup .pset-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.plan-setup .pset-head b { font-size: 16px; }
+.plan-setup .pset-intro { margin: 4px 0 0; max-width: 70ch; }
+.plan-setup .pset-bar { height: 6px; border-radius: 99px; background: var(--surface-2); margin: 10px 0 2px; overflow: hidden; }
+.plan-setup .pset-bar span { display: block; height: 100%; background: var(--gold); border-radius: inherit; }
+.plan-setup .pset-steps { list-style: none; margin: 8px 0 0; padding: 0; }
+.plan-setup .pset-step { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 12px 0; border-top: 1px solid var(--line); }
+.plan-setup .pset-step:first-child { border-top: 0; }
+.plan-setup .pset-n { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 600; background: var(--surface-2); color: var(--muted); }
+.plan-setup .pset-step.next .pset-n { background: var(--gold); color: var(--bg); }
+.plan-setup .pset-step.done .pset-n { background: var(--income-soft, var(--surface-2)); color: var(--income); }
+.plan-setup .pset-t { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.plan-setup .pset-now { font-size: 14px; }
+.plan-setup .pset-step:not(.done) .pset-now { color: var(--text); }
+.plan-setup .pset-acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.plan-setup .plan-floor { margin: 6px 0 0; }
+.plan-setup .link-btn { background: none; border: 0; padding: 0; color: var(--gold); cursor: pointer; font: inherit; text-decoration: underline dotted; text-underline-offset: 3px; }
+.plan-fc-more { margin-top: 8px; }
+.plan-fc-more > summary { cursor: pointer; color: var(--muted); font-size: 13px; padding: 4px 0; }
+.plan-fc-more > summary:hover { color: var(--text); }
+@media (max-width: 700px) {
+  .plan-setup .pset-step { grid-template-columns: 26px minmax(0, 1fr); }
+  .plan-setup .pset-acts { grid-column: 2; justify-content: flex-start; }
+}

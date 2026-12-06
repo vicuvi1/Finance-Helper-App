@@ -6,6 +6,10 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.177.0', items: [
+    'Set up your plan: Plan now starts with five plain questions (are your balances right, which money you live from, when you get paid, how much goes to savings on payday, how much you always want to keep). Each shows what the app uses now and has one button to change it. Once all five are set it folds into a small "Your plan settings" bar you can open any time.',
+    'A calmer Plan page: one message on top instead of the same warning four times, "Set your pay" in one place only, and the what-ifs and explanations folded under the chart.',
+  ] },
   { v: '1.176.0', items: [
     'Your pay: on Plan, say when you get paid and how much. Add a row for each payday (the 1st and the 15th can have different amounts, the last day of the month, every 2 weeks, or just once), and Plan, the calendar and Safe to spend count exactly that.',
     '"Only count income I enter": the forecast stops guessing your income from your log and no longer suggests incomes, so only what you typed counts.',

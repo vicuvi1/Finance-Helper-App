@@ -13,6 +13,7 @@ import { bigEvents, timeline, cycles, agenda, QUICK, quickScenario, isPayday } f
 import { FLOOR_CHIPS, floorPick, floorAmount, applyFloor } from '../planmath.js';
 import { accuracy, pastLine } from '../monthcheck.js';
 import { payParts, nextPaydays } from '../payplan.js';
+import { planSetup, confirmSetup } from '../plansetup.js';
 import * as Pay from './paysheet.js';
 import { lineChart } from '../charts.js';
 import { findSubscriptions, recurringFrom } from '../subs.js';
@@ -551,29 +552,53 @@ function answersHTML(d, today) {
     <span class="pa-k">${esc(x.title)}</span><b class="pa-v">${ctx.money(lei(x.value))}</b>${x.sub ? `<span class="pa-s">${esc(x.sub)}</span>` : ''}</div>`).join('')}</div>`;
 }
 
-// Your pay: when and how much you get paid (typed by you, js/payplan.js), one line on top.
-function payCardHTML(d, today) {
-  const st = ctx.state;
-  const parts = payParts(st, today);
-  const next = nextPaydays(st, today, 3);
+// "Set up your plan": the five answers the forecast depends on (js/plansetup.js), each with what
+// the app uses now and one button to change it. Open until all five are set; then one small bar.
+function setupCardHTML(d, today) {
+  const s = planSetup(ctx.state, today, { fmt: (c) => ctx.money(lei(c)) });
+  if (!s.total) return '';
+  const open = ctx.ui.planSetupOpen ?? !s.complete;
+  const next = s.steps.find((x) => !x.done)?.id;
+  const head = s.complete
+    ? `<div class="pset-head"><div><b>Your plan settings</b> <span class="muted small">All ${s.total} set. Change any of them here.</span></div><button class="btn sm" data-act="plan-setup-toggle" data-testid="plan-setup-toggle">${open ? 'Hide' : 'Show'}</button></div>`
+    : `<div class="pset-head"><div><b>Set up your plan</b> <span class="muted small">${s.done} of ${s.total} done</span>
+        <p class="muted small pset-intro">The plan is only as good as these five answers. Until they're set, the numbers below are partly guesses. You can change any of them later here.</p></div>
+        <button class="btn sm" data-act="plan-setup-toggle" data-testid="plan-setup-toggle">${open ? 'Hide' : 'Show'}</button></div>
+      <div class="pset-bar" aria-hidden="true"><span style="width:${Math.round((s.done / s.total) * 100)}%"></span></div>`;
+  if (!open) return `<section class="card plan-setup${s.complete ? ' complete' : ''}" data-testid="plan-setup">${head}</section>`;
+  const parts = payParts(ctx.state, today);
   const amt = (p) => formatMoney(p.amount, p.currency || base(), { compact: p.amount >= 100000000 });
-  let line;
-  if (parts.length) {
-    const txt = parts.slice(0, 4).map((p) => `<b>${esc(amt(p))}</b> ${esc(p.when)}`).join(', ');
-    line = `You get paid ${txt}${parts.length > 4 ? ` and ${parts.length - 4} more` : ''}.`;
-  } else if (d.t.usual) {
-    line = `No paydays entered: guessing about <b>${esc(ctx.money(lei(d.t.usual.amount)))}</b> a month around the ${d.t.usual.days ? `${d.t.usual.days[0]} and ${d.t.usual.days[1]}` : d.t.usual.day}.`;
-  } else {
-    line = st.settings.incomeManual ? 'No income entered: the forecast counts no pay. Add your paydays.' : 'No paydays entered yet.';
-  }
-  const nextLine = next.length ? `<span class="muted small">Next: ${next.map((x) => `<button type="button" class="link-btn" data-act="pay-one" data-rule="${esc(x.rule)}" data-slot="${esc(x.slot)}" title="Change this payday only">${esc(shortDay(x.date))} ${esc(amt(x))}</button>`).join(' · ')}</span>` : '';
-  return `<section class="card plan-pay" data-testid="plan-pay"><div class="pp-main"><span class="pp-k">Your pay</span><span class="pp-line">${line}</span>${nextLine}</div>
-    <button class="btn ${parts.length ? '' : 'primary'}" data-act="pay-open" data-testid="plan-pay-open">${parts.length ? 'Change' : 'Set your pay'}</button></section>`;
+  const acts = (x) => {
+    const b = (label, attrs, primary = false) => `<button class="btn sm${primary ? ' primary' : ''}" ${attrs}>${label}</button>`;
+    const main = x.id === next;
+    switch (x.id) {
+      case 'balances': return b(x.done ? 'Compare again' : 'Compare now', 'data-act="tocheck-open" data-group="balances"', main);
+      case 'spend': return `${x.done ? '' : b('Looks right', 'data-act="plan-setup-ok" data-id="spend"', main)}${b(x.done ? 'Change' : 'Choose', 'data-act="spend-setup"')}`;
+      case 'pay': return b(parts.length ? 'Change' : 'Set your pay', 'data-act="pay-open" data-testid="plan-pay-open"', main);
+      case 'savings': return ctx.state.settings.pay?.on ? '' : `${x.done ? '' : b('Looks right', 'data-act="plan-setup-ok" data-id="savings"', main)}${b('Change', 'data-act="jars-pct"')}`;
+      default: return '';
+    }
+  };
+  const extra = (x) => {
+    if (x.id === 'floor') return floorChipsHTML(d);
+    if (x.id === 'pay') {
+      const np = nextPaydays(ctx.state, today, 3);
+      return np.length ? `<span class="muted small">Next: ${np.map((y) => `<button type="button" class="link-btn" data-act="pay-one" data-rule="${esc(y.rule)}" data-slot="${esc(y.slot)}" title="Change this payday only">${esc(shortDay(y.date))} ${esc(amt(y))}</button>`).join(' · ')}</span>` : '';
+    }
+    return '';
+  };
+  return `<section class="card plan-setup${s.complete ? ' complete' : ''}" data-testid="plan-setup">${head}
+    <ol class="pset-steps">${s.steps.map((x) => `<li class="pset-step${x.done ? ' done' : ''}${x.id === next ? ' next' : ''}" data-testid="${x.id === 'pay' ? 'plan-pay' : `plan-setup-${x.id}`}">
+      <span class="pset-n" aria-label="${x.done ? 'Done' : `Step ${x.n}`}">${x.done ? '✓' : x.n}</span>
+      <div class="pset-t"><b>${esc(x.title)}</b><span class="pset-now">${esc(x.now)}</span><span class="muted small">${esc(x.why)}</span>${extra(x)}</div>
+      <div class="pset-acts">${acts(x)}</div>
+    </li>`).join('')}</ol>
+  </section>`;
 }
 
-// "Do now": up to 3 decisions with one button each.
+// "Do now": up to 3 decisions with one button each ("Set your pay" lives in the setup card).
 function doNowHTML(d, today) {
-  const list = doNow(d.t, { floor: d.floor, today, cycles: d.cyc, fmt: (c) => ctx.money(lei(c)) });
+  const list = doNow(d.t, { floor: d.floor, today, cycles: d.cyc, fmt: (c) => ctx.money(lei(c)) }).filter((x) => x.act !== 'regular');
   if (!list.length) return '';
   const btn = (x) => (x.act === 'regular' ? '<button class="btn sm primary" data-act="pay-open">Set your pay</button>'
     : x.act === 'move' ? `<button class="btn sm" data-act="plan-move" data-amount="${x.amount || 0}">Move money</button>`
@@ -640,23 +665,22 @@ function forecastCard(d, today) {
   });
   return `<section class="card plan-fc" data-testid="plan-forecast">${head}
     <div class="seg two plan-mode" role="group" aria-label="Which money"><button type="button" data-act="plan-mode" data-m="spend" aria-pressed="${mode === 'spend'}">Spending money</button><button type="button" data-act="plan-mode" data-m="all" aria-pressed="${mode === 'all'}">All money</button></div>
-    ${short ? `<p class="fc-warn">Money runs short around <b>${esc(dayLabel(t.belowZero || t.low.date))}</b>. Move some from savings before then, or plan smaller spending.</p>` : ''}
     <div class="plan-chart">${chart}</div>
     <div class="plan-fc-foot">
       <span class="muted small">In ${days} days: <b>${ctx.money(val(endP))}</b>${mode === 'spend' && endP.high > endP.low ? ` (likely ${esc(compactM(endP.low))} to ${esc(compactM(endP.high))})` : ''}</span>
       ${acc ? `<span class="pill plan-acc" data-testid="plan-accuracy" title="${esc(`Over the last ${acc.months} month${acc.months === 1 ? '' : 's'}: the forecast against where you really ended`)}">Forecast was ${acc.pct}% right</span>` : ''}
     </div>
+    <details class="plan-fc-more" data-testid="plan-fc-more"${ctx.ui.planFcMore || whatIfs().size ? ' open' : ''}><summary data-act="plan-fc-more">What if… and how this is worked out</summary>
     <div class="chips plan-whatif" role="group" aria-label="What if"><span class="muted small">What if:</span>${QUICK.map((q) => `<button class="chip" data-act="plan-whatif" data-id="${q.id}" aria-pressed="${whatIfs().has(q.id)}" data-testid="plan-whatif-${q.id}">${esc(q.label)}</button>`).join('')}</div>
-    ${floorChipsHTML(d)}
-    ${t.usual ? `<p class="fc-note small">No regular income is set up, so this guesses your usual income: about <b>${ctx.money(lei(t.usual.amount))}</b> a month ${t.usual.days ? `in two parts, around the ${t.usual.days[0]} and ${t.usual.days[1]}` : `around day ${t.usual.day}`}. Hollow dots are guesses. <button class="btn sm" data-act="pay-open">Set your pay</button></p>` : ''}
-    <p class="muted small" style="margin-bottom:0">${mode === 'spend' ? `Cards and cash you live from. ${t.saveRate > 0 ? `On each payday ${Math.round(t.saveRate * 100)}% moves to savings, as you usually do. ` : ''}` : 'Everything you have, savings and crypto included. '}About ${ctx.money(lei(t.daily))} a day of everyday spending (your last 90 days). The dotted line is a bad case: estimated income 30% smaller and a week late.${t.fresh ? ' The range is wider because your balances weren\'t compared with the bank lately.' : ''}</p>
+    <p class="muted small" style="margin-bottom:0">${t.usual ? `Your pay isn't entered, so this guesses about ${ctx.money(lei(t.usual.amount))} a month ${t.usual.days ? `around the ${t.usual.days[0]} and ${t.usual.days[1]}` : `around day ${t.usual.day}`}; hollow dots are guesses. ` : ''}${mode === 'spend' ? `Cards and cash you live from. ${t.saveRate > 0 ? `On each payday ${Math.round(t.saveRate * 100)}% moves to savings, as you usually do. ` : ''}` : 'Everything you have, savings and crypto included. '}About ${ctx.money(lei(t.daily))} a day of everyday spending (your last 90 days). The dotted line is a bad case: estimated income 30% smaller and a week late.${t.fresh ? ' The range is wider because your balances weren\'t compared with the bank lately.' : ''}</p>
+    </details>
   </section>`;
 }
 
 // Safety floor from chips (writes settings.moneyFloor too, so every screen agrees).
 function floorChipsHTML(d) {
   const pick = floorPick(ctx.state);
-  return `<div class="chips plan-floor" role="group" aria-label="Safety floor" data-testid="plan-floor"><span class="muted small">Safety floor:</span>${FLOOR_CHIPS.map((c) => `<button class="chip" data-act="plan-floor" data-k="${c.id}" aria-pressed="${pick.kind === c.id}">${esc(c.label)}${c.id === pick.kind && d.floor ? ` · ${esc(compactM(d.floor))}` : ''}</button>`).join('')}</div>`;
+  return `<div class="chips plan-floor" role="group" aria-label="Safety floor" data-testid="plan-floor">${FLOOR_CHIPS.map((c) => `<button class="chip" data-act="plan-floor" data-k="${c.id}" aria-pressed="${pick.kind === c.id}">${esc(c.label)}${c.id === pick.kind && d.floor ? ` · ${esc(compactM(d.floor))}` : ''}</button>`).join('')}</div>`;
 }
 
 // Payday to payday: one card per pay cycle.
@@ -925,7 +949,9 @@ function comingTab(state, today, due, up, sugg) {
         <span class="t"><b>${esc(x.tx.note)}</b><span>${x.months} of the last 4 months · ${formatMoney(x.tx.amount, x.tx.currency || base())}</span></span>
         <button class="btn sm" data-act="rec-from" data-id="${esc(x.tx.id)}">Make recurring</button></div>`).join('')}</div>
     </section>` : ''}`;
-  return `${verdictLine(state, today)}${payCardHTML(d, today)}${answersHTML(d, today)}${doNowHTML(d, today)}<div class="plan-coming">
+  // One message on top: Do now when there is something to do, else the verdict line.
+  const urgent = doNow(d.t, { floor: d.floor, today, cycles: d.cyc }).some((x) => x.act === 'move');
+  return `${urgent ? '' : verdictLine(state, today)}${setupCardHTML(d, today)}${doNowHTML(d, today)}${answersHTML(d, today)}<div class="plan-coming">
     <div class="plan-coming-main">${forecastCard(d, today)}${agendaHTML(d)}</div>
     <div class="plan-coming-side">${side}</div>
   </div>${calendarCard({ small: true })}`;
@@ -1361,6 +1387,17 @@ export function onClick(act, el) {
   if (act === 'plan-agenda-all') { ctx.ui.planAgendaAll = true; ctx.render(); return true; }
   if (act === 'plan-whatif') { const w = whatIfs(); if (w.has(el.dataset.id)) w.delete(el.dataset.id); else w.add(el.dataset.id); ctx.render(); return true; }
   if (act === 'plan-floor') { floorSheetOrSet(el.dataset.k); return true; }
+  if (act === 'plan-fc-more') { ctx.ui.planFcMore = !el.parentElement.open; return true; }
+  if (act === 'plan-setup-toggle') {
+    const s = planSetup(ctx.state, todayISO());
+    ctx.ui.planSetupOpen = !(ctx.ui.planSetupOpen ?? !s.complete);
+    ctx.render();
+    return true;
+  }
+  if (act === 'plan-setup-ok') {
+    if (confirmSetup(ctx.state, el.dataset.id, todayISO())) { ctx.commit(); ctx.toast(el.dataset.id === 'spend' ? 'Saved: the plan counts these accounts.' : 'Saved: the savings move stays as it is.'); }
+    return true;
+  }
   if (act === 'plan-open-repeating') { ctx.ui.planTab = 'repeating'; location.hash = '#plan'; ctx.render?.(); return true; }
   if (act === 'plan-open-repeating') { ctx.ui.planTab = 'repeating'; if (location.hash === '#plan') ctx.render(); else location.hash = '#plan'; return true; }
   if (act === 'rec-new') { editRule(); return true; }
