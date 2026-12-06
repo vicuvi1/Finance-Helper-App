@@ -348,3 +348,83 @@ test('milestone badges: "in X" pills above the rings, staggered when close, only
   assert.doesNotMatch(narrow, /class="lc-badge-t"[^>]*>1\.9k/);
   assert.doesNotMatch(wide + narrow, /NaN|undefined/);
 });
+
+// lineChart extras (yAxis, today, floor, lowest, extra, bad, estimate/save markers). Made-up numbers.
+const xDays = (n, start = 1) => Array.from({ length: n }, (_, i) => {
+  const d = new Date(Date.UTC(2026, 11, start + i)).toISOString().slice(0, 10);
+  return { label: d.slice(5), date: d, value: 2000000 - i * 40000 + (i >= 20 ? 1500000 : 0) };
+});
+const xFmt = (v, o) => (o?.compact ? `${Math.round(v / 100000)}k` : `${Math.round(v / 100)} MDL`);
+const norm = (s) => s.replace(/lc\d+/g, 'lcN');
+const tickLabels = (html) => [...html.matchAll(/class="lc-axis ch-tick"[^>]*>([^<]+)</g)].map((m) => m[1]);
+
+test('lineChart without the new options draws no new elements, and empty options change nothing', () => {
+  const pts = xDays(30);
+  const opts = { label: 'Extras old', band: pts.map((p) => ({ low: p.value - 1000, high: p.value + 1000 })), split: 0, markers: [{ i: 3, label: 'Salary', kind: 'income' }] };
+  const plain = lineChart(pts, xFmt, opts);
+  assert.doesNotMatch(plain, /ch-(tick|today|floor|low|extra|bad|legend|chip)|lc-m-(estimate|save)/);
+  assert.ok(plain.endsWith('</svg>'));
+  const empty = lineChart(pts, xFmt, { ...opts, yAxis: false, today: null, floor: null, lowest: false, extra: [], bad: null });
+  assert.equal(norm(empty), norm(plain));
+});
+
+test('lineChart yAxis puts compact amount ticks on the grid', () => {
+  const ticks = tickLabels(lineChart(xDays(30), xFmt, { label: 'Extras ticks', yAxis: true }));
+  assert.ok(ticks.length >= 3 && ticks.length <= 5, ticks.join());
+  assert.ok(ticks.every((t) => /^\d+k$/.test(t)), ticks.join());
+  assert.ok(ticks.includes('0k'));
+});
+
+test('lineChart today, floor and lowest point', () => {
+  const html = lineChart(xDays(30), xFmt, { label: 'Extras floor', today: '2026-12-06', floor: { value: 1200000 }, lowest: true, lowestNote: '2 days before payday' });
+  assert.match(html, /class="ch-today-line"/);
+  assert.match(html, /class="ch-today-t"[^>]*>Today</);
+  assert.match(html, /class="ch-floor"/);
+  assert.match(html, /class="ch-floor-zone"/);
+  assert.match(html, /class="ch-floor-t"[^>]*>Floor 12k</);
+  // lowest is 20 Dec (index 19): 2 000 000 − 19 × 40 000 = 1 240 000
+  assert.match(html, /class="ch-low-t"[^>]*>12400 MDL · 20 Dec · 2 days before payday</);
+  assert.match(html, /class="ch-low" data-i="19"/);
+  // the pill stays inside the chart
+  const [, x, w] = html.match(/class="ch-low-bg" x="([\d.]+)" y="[\d.]+" width="(\d+)"/);
+  const W = Number(html.match(/viewBox="0 0 (\d+)/)[1]);
+  assert.ok(Number(x) >= 2 && Number(x) + Number(w) <= W - 2);
+  assert.match(lineChart(xDays(30), xFmt, { label: 'Extras floor2', floor: { value: 1200000, label: 'Keep 12k' } }), />Keep 12k</);
+  // no dates: Today at the first point; a date after all the points: no Today line
+  assert.match(lineChart([{ label: 'a', value: 1 }, { label: 'b', value: 2 }], xFmt, { label: 'Extras t2', today: '2026-12-06' }), /class="ch-today-line" x1="4.0"/);
+  assert.doesNotMatch(lineChart(xDays(5), xFmt, { label: 'Extras t3', today: '2027-05-01' }), /ch-today/);
+});
+
+test('lineChart extra lines and the bad case: drawn, in the scale, in the legend and the hover card', () => {
+  const pts = xDays(30);
+  const html = lineChart(pts, xFmt, {
+    label: 'Extras lines',
+    yAxis: true,
+    extra: [
+      { points: pts.map((p) => p.value + 6000000), label: 'If I skip the trip', color: 'var(--income)', dash: true },
+      { points: pts.map((p) => ({ value: p.value - 100000 })), label: 'Last forecast', faint: true },
+    ],
+    bad: pts.map((p) => p.value - 300000),
+  });
+  assert.equal((html.match(/class="ch-extra/g) || []).length, 2);
+  assert.match(html, /class="ch-extra ch-faint"/);
+  assert.match(html, /class="ch-bad"/);
+  assert.match(html, /stroke-dasharray:1\.5 3\.5/);
+  assert.match(html, /<\/svg><div class="ch-legend">.*If I skip the trip.*Last forecast.*Bad case.*<\/div>$/);
+  assert.match(html, /class="pc-name"[^>]*>If I skip the trip</);
+  assert.match(html, /aria-label="1 Dec 2026: 20000 MDL · If I skip the trip 80000 MDL · Last forecast 19000 MDL · Bad case 17000 MDL"/);
+  // the extra line is in the scale: a tick at or above 80k
+  assert.ok(tickLabels(html).some((t) => parseInt(t, 10) >= 80), tickLabels(html).join());
+  assert.doesNotMatch(html, /NaN|Infinity|undefined/);
+  // points carrying `bad`
+  assert.match(lineChart(pts.map((p) => ({ ...p, bad: p.value - 200000 })), xFmt, { label: 'Extras bad' }), /class="ch-bad"/);
+});
+
+test('lineChart estimate and save markers next to a confirmed income', () => {
+  const html = lineChart(xDays(30), xFmt, { label: 'Extras marks', markers: [
+    { i: 2, label: 'Salary', kind: 'income' }, { i: 10, label: 'Salary (expected)', kind: 'estimate' }, { i: 15, label: 'To savings', kind: 'save' },
+  ] });
+  assert.match(html, /class="lc-marker"[^>]*style="fill:var\(--income\)"><title>Salary</);
+  assert.match(html, /class="lc-marker lc-m-estimate"[^>]*style="fill:var\(--surface\);stroke:var\(--income\)"/);
+  assert.match(html, /class="lc-marker lc-m-save"><title>To savings<\/title>.*class="lc-save-arrow"/);
+});
