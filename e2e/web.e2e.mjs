@@ -796,20 +796,23 @@ test('AI coach: off until turned on; asks, proposes a change that waits for Acce
   await page.goto(`${server.url}#log`);
   await page.waitForSelector('#app header.top');
   // Two made-up records the same day, same amount: the coach asks if both are real.
-  for (const _ of [1, 2]) {
+  for (const n of [1, 2]) {
     await page.keyboard.press('n');
     await page.waitForSelector('#tx-amount');
     await page.fill('#tx-amount', '777');
     await page.fill('#tx-note', 'e2e made-up shop');
     await page.click('.sheet button[type=submit]');
+    // The second one looks like the first: the sheet asks before adding it.
+    if (n === 2) { await page.waitForSelector('[data-testid="dupe-warn"]'); await page.click('[data-testid="dupe-keep"]'); }
     await page.waitForFunction(() => !document.querySelector('#tx-amount'));
   }
-  // Date them 3 days back (the coach waits 2 days before asking).
+  // Date them 3 days back (the coach waits 2 days before asking), and forget the "Keep both"
+  // (as if the second one came from another device), so the coach still has a pair to ask about.
   await page.evaluate(() => {
     const k = 'finance-helper.state';
     const s = JSON.parse(globalThis.__fhStore.getItem(k));
     const d = new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10);
-    for (const t of s.tx) if (t.note === 'e2e made-up shop') t.date = d;
+    for (const t of s.tx) if (t.note === 'e2e made-up shop') { t.date = d; delete t.notDupe; }
     globalThis.__fhStore.setItem(k, JSON.stringify(s));
   });
   await page.reload();

@@ -48,7 +48,7 @@ import * as Checkup from './screens/checkup.js';
 import * as RealityScreen from './screens/reality.js';
 import * as Shortcuts from './shortcuts.js';
 import * as Bulk from './bulk.js';
-import { backupBefore } from './dupes.js';
+import { backupBefore, likelyDuplicate } from './dupes.js';
 import * as Plan from './screens/plan.js';
 import * as Clients from './screens/clients.js';
 import * as Rules from './screens/rules.js';
@@ -1720,6 +1720,7 @@ function viewLog() {
         ${isArchived(state) ? `<button type="button" class="lq-chip" data-act="log-archived" aria-pressed="${!!ui.archived}" data-testid="include-archived">${ui.archived ? '✓ ' : ''}Include archived years</button>` : ''}
       </div>`;
   return `<header class="top"><div><h1>Log</h1><div class="sub">${q ? 'Searching all months' : `Today is ${DOW_LONG[dowIndex(t0)]}, ${Number(t0.slice(8, 10))} ${MONTHS[Number(t0.slice(5, 7)) - 1]}`}</div></div></header>
+  ${MoneyB.quickAddHTML({ compact: true })}
   ${q ? '' : logBar(s)}
   ${q || !ui.logMonths ? '' : monthNav({ picker: true })}
   ${q ? '' : freeDayStrip()}
@@ -2293,6 +2294,9 @@ function openTxSheet(existing = null, preset = {}) {
   // A short form: the extras (split, who, lent, repeat, "doesn't count", your own fields) fold under "More".
   let moreOpen = null;
   let catsAll = false;
+  // A possible duplicate found on Add (js/dupes.js likelyDuplicate): shown in the sheet until you choose.
+  let dupeTwin = null;
+  let dupeOk = false;
   // Subcategory: picked by you (or confirmed), else a guess from the note.
   let subTouched = !!existing?.sub;
   let subGuess = null;
@@ -2376,6 +2380,30 @@ function openTxSheet(existing = null, preset = {}) {
       ${addingSub ? `<span class="cat-new"><input id="new-sub" type="text" placeholder="New subcategory" aria-label="New subcategory name"><button type="button" class="btn primary" data-act="sub-create">Add</button></span>` : `<button type="button" class="sub-chip sub-add" data-act="sub-new">+ New</button>`}</div>` : '';
     return `<div class="sub-row">${guessLine}${list}</div>`;
   };
+  // The category the note usually gets (your rules, the shop's history, the word lists):
+  // a chip you can accept when it isn't the one picked (a new record, or one still in Other).
+  const catGuessRow = () => {
+    if (draft.type === 'transfer' || RecordX.hidesCategory(draft) || !draft.note.trim()) return '';
+    if (existing && !T.isOther(draft.category)) return '';
+    const g = M.suggestCategory(state, draft.note, catType());
+    if (!g) return '';
+    const c = catOf(g);
+    const name = `${c.emoji ? `${esc(c.emoji)} ` : ''}${esc(c.name)}`;
+    if (g === draft.category) {
+      // Picked by itself but its chip is folded under "More…": say which one.
+      const hidden = !catsAll && categoryOrder(catType()).findIndex((x) => x.id === g) >= 8;
+      return hidden && !catTouched ? `<div class="guess-line cat-guess" data-testid="cat-guess-info"><span class="guess-q">From the note: <b>${name}</b></span></div>` : '';
+    }
+    return `<div class="guess-line cat-guess" data-testid="cat-guess"><span class="guess-q">Usually <b>${name}</b> for “${esc(draft.note.trim().slice(0, 40))}”</span>
+      <button type="button" class="guess-yes" data-act="cat-guess-yes" data-cat="${esc(g)}" data-testid="cat-guess-yes">✓ Use it</button></div>`;
+  };
+  const dupeHTML = () => {
+    const t = dupeTwin;
+    if (!t) return '';
+    const when = t.date === todayISO() ? 'today' : t.date === addDays(todayISO(), -1) ? 'yesterday' : dayLabel(t.date);
+    return `<div class="dupe-warn" role="alert" data-testid="dupe-warn"><p><b>Already logged?</b> ${esc(formatMoney(t.amount, t.currency))}${t.note ? ` · “${esc(t.note)}”` : ''} · ${esc(when)}${M.account(state, t.account) ? ` · ${esc(M.account(state, t.account).name)}` : ''}</p>
+      <div class="dupe-btns"><button type="button" class="btn sm" data-act="dupe-keep" data-testid="dupe-keep">Keep both</button><button type="button" class="btn sm primary" data-act="dupe-same" data-testid="dupe-same">It's the same, don't add</button></div></div>`;
+  };
   const paintSrc = (sheet) => {
     const wrap = sheet.querySelector('#src-row-wrap');
     if (wrap) wrap.innerHTML = srcShown() ? IncomeSources.pickerHTML(state, { selected: draft.incomeSource, adding: addingSrc }) : '';
@@ -2388,6 +2416,8 @@ function openTxSheet(existing = null, preset = {}) {
   const paintSub = (sheet) => {
     const wrap = sheet.querySelector('#sub-row-wrap');
     if (wrap) wrap.innerHTML = subRow();
+    const gw = sheet.querySelector('#cat-guess-wrap');
+    if (gw) gw.innerHTML = catGuessRow();
     for (const b of sheet.querySelectorAll('.cat[data-cat]')) b.setAttribute('aria-pressed', String(b.dataset.cat === draft.category));
     const box = sheet.querySelector('#new-sub');
     if (box) {
@@ -2419,6 +2449,7 @@ function openTxSheet(existing = null, preset = {}) {
       ${isT || RecordX.hidesCategory(draft) ? '' : `<div class="cats" role="group" aria-label="Category">${categoryOrder(catType()).map((c, i) => `<button type="button" class="cat${!catsAll && i >= 8 && draft.category !== c.id ? ' cat-extra' : ''}" data-cat="${esc(c.id)}" aria-pressed="${draft.category === c.id}">${catChipIcon(c)}<span>${esc(c.name)}</span></button>`).join('')}
         ${!catsAll && categoryOrder(catType()).length > 8 ? `<button type="button" class="cat cat-more" data-act="cats-all" data-testid="cats-all">More…</button>` : ''}
         ${addingCat ? `<span class="cat-new"><input id="new-cat" type="text" placeholder="New category" aria-label="New category name"><button type="button" class="btn primary" data-act="cat-create">Add</button></span>` : '<button type="button" class="cat cat-add" data-act="cat-new">+ New</button>'}</div>
+        <div id="cat-guess-wrap">${catGuessRow()}</div>
         <div id="sub-row-wrap">${subRow()}</div>
         <div id="src-row-wrap">${srcShown() ? IncomeSources.pickerHTML(state, { selected: draft.incomeSource, adding: addingSrc }) : ''}</div>`}
       <div class="row2">
@@ -2444,6 +2475,7 @@ function openTxSheet(existing = null, preset = {}) {
       ${existing ? Taxes.sheetRow(existing.id) : ''}
       </details>`;
       })()}
+      <div id="dupe-slot">${dupeHTML()}</div>
       <div class="btns">
         ${existing ? '<button type="button" class="btn danger" data-act="tx-delete">Delete</button>' : ''}
         ${existing && draft.type === 'income' && !existing.loan && !draft.refund ? '<button type="button" class="btn" data-act="tx-split">Divide into jars</button>' : ''}
@@ -2644,6 +2676,17 @@ function openTxSheet(existing = null, preset = {}) {
         if (!(er > 0)) return fail(sheet, `Enter the rate: 1 ${entryCur} = ? ${cur}`, '#tx-erate');
         entry = M.entryAmounts(amount, entryCur, cur, er, { loan: !!(draft.personName.trim() && draft.loan) });
       }
+      // Looks like one already logged (same amount, a day apart, a similar note): ask, never block silently.
+      if (!existing && !draft.fromRule && !dupeOk) {
+        dupeTwin = likelyDuplicate(state, { type: draft.type, amount: entry.amount, currency: cur, date: draft.date, note: draft.note, account: draft.account });
+        if (dupeTwin) {
+          const slot = sheet.querySelector('#dupe-slot');
+          if (slot) slot.innerHTML = dupeHTML();
+          slot?.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' });
+          slot?.querySelector('[data-act="dupe-keep"]')?.focus({ preventScroll: true });
+          return;
+        }
+      }
       const personId = M.ensurePerson(state, draft.personName, now);
       tx = {
         ...common,
@@ -2661,6 +2704,7 @@ function openTxSheet(existing = null, preset = {}) {
         ...(draft.type === 'income' && draft.notIncome && !draft.refund && !draft.loan ? { notIncome: true } : {}),
         ...(draft.type === 'income' && !draft.refund && !(personId && draft.loan) && draft.incomeSource && IS.sourceById(state, draft.incomeSource) ? { incomeSource: draft.incomeSource } : {}),
         ...(draft.type === 'expense' && draft.notSpending && !draft.loan ? { notSpending: true } : {}),
+        ...(dupeOk && dupeTwin ? { notDupe: true } : {}),
       };
     }
     // Logged from a recurring item on the Plan screen.
@@ -2763,6 +2807,30 @@ function openTxSheet(existing = null, preset = {}) {
         } else if (r.error === 'exists') toast(`"${r.source.name}" is archived. Bring it back in Settings → Income sources.`);
         else toast('Give the source a name');
         paintSrc(sheet);
+        return;
+      }
+      const useGuess = e.target.closest('[data-act="cat-guess-yes"]');
+      if (useGuess) {
+        readInputs(sheet);
+        draft.category = useGuess.dataset.cat;
+        catTouched = true;
+        if (draft.sub && T.subById(state, draft.sub)?.parent !== draft.category) { draft.sub = null; subTouched = false; }
+        reguess();
+        followCategory(sheet);
+        paint(sheet, false);
+        return;
+      }
+      if (e.target.closest('[data-act="dupe-keep"]')) {
+        dupeOk = true;
+        readInputs(sheet);
+        saveDraft(sheet);
+        return;
+      }
+      if (e.target.closest('[data-act="dupe-same"]')) {
+        const twin = dupeTwin;
+        closeSheet();
+        if (twin) { ui.flashId = twin.id; render(); }
+        toast('Not added: it is already in your log');
         return;
       }
       if (e.target.closest('[data-act="cats-all"]')) {

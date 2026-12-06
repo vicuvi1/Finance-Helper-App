@@ -64,6 +64,30 @@ export function findDuplicates(state) {
   return groups.sort((a, b) => (a.records[0].date < b.records[0].date ? 1 : a.records[0].date > b.records[0].date ? -1 : 0));
 }
 
+// At entry time: the record already logged that the new one looks like, or null.
+// Same type and amount (same currency), at most a day apart, and either similar
+// notes (both written) or, when a note is missing, the same account on the same
+// day. Records you marked "not a duplicate" and split parts are skipped. The
+// newest match comes first. Nothing is blocked here: the screen asks.
+export function likelyDuplicate(state, rec, { ignoreId = null } = {}) {
+  if (!rec || rec.type === 'transfer' || !(rec.amount > 0) || !rec.date) return null;
+  const day = dayNo(rec.date);
+  const note = clean(rec.note);
+  let best = null;
+  for (const t of state.tx || []) {
+    if (t.id === ignoreId || t.id === rec.id || t.type !== rec.type || t.amount !== rec.amount) continue;
+    if ((t.currency || '') !== (rec.currency || t.currency || '')) continue;
+    if (t.notDupe || t.splitOf || isCorrection(t) || isPointsReward(t)) continue;
+    const gap = Math.abs(dayNo(t.date) - day);
+    if (gap > 1) continue;
+    const other = clean(t.note);
+    const same = note && other ? similarNote(note, other) : (t.account === rec.account && gap === 0);
+    if (!same) continue;
+    if (!best || (t.createdAt || 0) > (best.createdAt || 0)) best = t;
+  }
+  return best;
+}
+
 // Removes every record of the picked groups except the one kept, in one go.
 // `picks` is [{ keep: id, ids: [ids of the group] }]. Returns the removed records.
 export function removeDuplicates(state, picks, now = Date.now()) {
