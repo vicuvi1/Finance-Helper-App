@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { lineChart, sankeyChart, bindSankeyHover } from '../js/charts.js';
+import { lineChart, multiLineChart, noteChartWidth, sankeyChart, bindSankeyHover } from '../js/charts.js';
 
 test('history charts distinguish rebuilt segments and expose exact dates to keyboard users', () => {
   const html = lineChart([
@@ -151,5 +151,138 @@ test('reports screen handles deficit cleanly without negative savings percentage
   assert.match(viewHtml, /You spent <b class="expense">600 MDL<\/b> more than came in/);
 });
 
+// ---- Line charts that read like a plan: band, split (forecast), markers, hover card ----
+const money = (v) => `${v} MDL`;
+const days = (vals) => vals.map((value, i) => ({ label: `${i + 1} Dec`, date: `2026-12-${String(i + 1).padStart(2, '0')}`, value }));
+const count = (html, re) => (html.match(re) || []).length;
+
+test('lineChart without options still draws: line, gradient, last value, hover per point, data-fit', () => {
+  const html = lineChart(days([100, 200, 150, 300]), money);
+  assert.match(html, /<svg class="chart line-chart" /);
+  assert.match(html, /data-fit="Savings over time"/);
+  assert.match(html, /linearGradient/);
+  assert.match(html, /class="lc-last"[^>]*>300 MDL</);
+  assert.equal(count(html, /class="chart-point" tabindex="0"/g), 4);
+  assert.equal(count(html, /class="point-card"/g), 4);
+  assert.doesNotMatch(html, /stroke-dasharray|lc-band|lc-marker|lc-today|point-tip/);
+  assert.doesNotMatch(html, /NaN|Infinity|undefined/);
+});
+
+test('the measured width is used and data-fit keeps the label as the key', () => {
+  noteChartWidth('Fit me', 900);
+  const html = lineChart(days([1, 2, 3]), money, { label: 'Fit me' });
+  assert.match(html, /viewBox="0 0 900 /);
+  assert.match(html, /data-fit="Fit me"/);
+  const multi = multiLineChart([{ name: 'A', color: 'var(--gold)', points: days([1, 2]) }], money, { label: 'Fit me' });
+  assert.match(multi, /viewBox="0 0 900 /);
+  assert.match(multi, /data-fit="Fit me"/);
+});
+
+test('band draws a soft range behind the line, widens the scale and shows "likely" in the card', () => {
+  const band = [null, { low: 150, high: 260 }, { low: 100, high: 2000 }, { low: 250, high: 380 }];
+  const html = lineChart(days([100, 200, 150, 300]), money, { band });
+  assert.equal(count(html, /<path class="lc-band" d="M[^"]+Z"/g), 1);
+  assert.match(html, /Likely 100 MDL – 2000 MDL/);
+  assert.match(html, /aria-label="3 Dec 2026: 150 MDL · likely 100 MDL – 2000 MDL"/);
+  // the scale reaches the band's high (2000), not only the line's 300
+  const withAxis = lineChart(days([100, 200, 150, 300]), money, { band, axis: (v) => `${v}` });
+  assert.match(withAxis, /class="lc-axis"[^>]*>2000</);
+  // a band of one point only draws nothing
+  assert.doesNotMatch(lineChart(days([1, 2, 3]), money, { band: [null, { low: 1, high: 2 }, null] }), /lc-band/);
+});
+
+test('split: solid up to today, dashed after it, a Today tick; split 0 is all forecast', () => {
+  const html = lineChart(days([100, 200, 150, 300, 250]), money, { split: 2 });
+  const lines = html.match(/<path class="lc-line[^"]*"[^>]*>/g);
+  assert.equal(lines.length, 2);
+  assert.doesNotMatch(lines[0], /dasharray/);
+  assert.match(lines[1], /lc-fc/);
+  assert.match(lines[1], /stroke-dasharray:5 4/);
+  assert.match(html, /class="lc-today"[^>]*>Today</);
+  assert.match(html, /class="lc-future"/);
+  assert.match(html, /aria-label="4 Dec 2026: 300 MDL · Estimated"/);
+  assert.match(html, /aria-label="2 Dec 2026: 200 MDL"/);
+
+  const all = lineChart(days([1, 2, 3]), money, { split: 0 });
+  assert.equal(count(all, /<path class="lc-line[^"]*"/g), 1);
+  assert.match(all, /lc-fc[^>]*stroke-dasharray:5 4/);
+  assert.doesNotMatch(all, /lc-today|lc-future/);
+  // points marked snap: false are still dashed without a split
+  const est = lineChart([{ label: 'a', value: 1, snap: false }, { label: 'b', value: 2 }, { label: 'c', value: 3 }], money);
+  assert.equal(count(est, /stroke-dasharray:5 4/g), 1);
+});
+
+test('markers: a dot per point coloured by kind, same point merged, at most 8 drawn, labels in the card', () => {
+  const pts = days(Array.from({ length: 20 }, (_, i) => 1000 + i * 10));
+  const markers = [
+    { i: 2, label: 'Salary', kind: 'income' },
+    { i: 5, label: 'Rent', kind: 'bill' },
+    { i: 5, label: 'Internet', kind: 'bill' },
+    { i: 7, label: 'New phone', kind: 'buy' },
+    { i: 99, label: 'Out of range', kind: 'bill' },
+    ...Array.from({ length: 10 }, (_, k) => ({ i: 9 + k, label: `Trip ${k}`, kind: 'event' })),
+  ];
+  const html = lineChart(pts, money, { markers, color: 'var(--income)' });
+  const dots = html.match(/<circle class="lc-marker"[^>]*>/g);
+  assert.equal(dots.length, 8);
+  assert.match(html, /<title>Rent · Internet<\/title>/);
+  assert.match(html, /class="lc-marker"[^>]*fill:var\(--expense\)/);
+  assert.match(html, /<title>Salary<\/title>/);
+  assert.doesNotMatch(html, /Out of range/);
+  // the merged point's card lists both, and the screen-reader text too
+  assert.match(html, /aria-label="6 Dec 2026: 1050 MDL · Rent · Internet"/);
+  assert.match(html, /class="pc-note"[^>]*>Rent</);
+  // a marker that is not drawn (more than 8) still shows in its hover card
+  assert.match(html, /class="pc-note"[^>]*>Trip 9</);
+});
+
+test('multiLineChart: per-series band, split dashes every plain line, markers on the first line, a row per series', () => {
+  const series = [
+    { name: 'As now', color: 'var(--gold)', points: days([10, 20, 30, 40]), band: [null, null, { low: 25, high: 35 }, { low: 30, high: 55 }] },
+    { name: 'Plan A', color: 'var(--income)', points: days([10, 25, 45, 70]), dash: true },
+  ];
+  const html = multiLineChart(series, money, { split: 1, markers: [{ i: 3, label: 'Car paid off', kind: 'event' }], axis: String });
+  assert.match(html, /class="chart line-chart multi-line"/);
+  assert.equal(count(html, /class="lc-band"/g), 1);
+  assert.match(html, /class="lc-today"/);
+  assert.equal(count(html, /stroke-dasharray:6 5/g), 1); // Plan A stays one dashed line
+  assert.equal(count(html, /lc-fc[^>]*stroke-dasharray:5 4/g), 1); // As now after today
+  assert.equal(count(html, /class="lc-marker"/g), 1);
+  assert.match(html, /class="pc-name"[^>]*>As now<\/text><text class="pc-value"[^>]*>40 MDL</);
+  assert.match(html, /aria-label="4 Dec 2026: As now 40 MDL \(likely 30 MDL – 55 MDL\) · Plan A 70 MDL · Car paid off"/);
+  // the old call shape still works
+  const old = multiLineChart([{ name: 'A', color: 'var(--gold)', points: days([5, 6, 7]) }], money, { label: 'Your money' });
+  assert.match(old, /data-fit="Your money"/);
+  assert.doesNotMatch(old, /stroke-dasharray|lc-today|NaN/);
+  assert.equal(multiLineChart([], money), '');
+});
+
+test('zero line when the values cross zero; nothing breaks with one point or all-equal values', () => {
+  const neg = lineChart(days([500, -300, 200]), money, { axis: String });
+  assert.equal(count(neg, /class="lc-zero"/g), 1);
+  assert.doesNotMatch(lineChart(days([5, 6]), money), /lc-zero/);
+
+  for (const html of [
+    lineChart(days([700]), money, { split: 0, band: [{ low: 600, high: 800 }], markers: [{ i: 0, label: 'Only', kind: 'income' }] }),
+    lineChart(days([0, 0, 0]), money, { split: 1 }),
+    lineChart(days([42, 42, 42, 42]), money, { axis: String }),
+    multiLineChart([{ name: 'A', color: 'var(--gold)', points: days([3]) }], money, { split: 0 }),
+    multiLineChart([{ name: 'A', color: 'var(--gold)', points: days([9, 9]) }, { name: 'B', color: 'var(--income)', points: days([9, 9]) }], money),
+  ]) {
+    assert.match(html, /<svg class="chart line-chart/);
+    assert.match(html, /class="chart-point"/);
+    assert.doesNotMatch(html, /NaN|Infinity|undefined/);
+  }
+});
+
+test('the hover card stays inside the chart, also for the last point and long text', () => {
+  noteChartWidth('Narrow', 300);
+  const html = lineChart(days([1, 2, 3, 4, 5]), (v) => `${v} MDL and a very long tail of text`, { label: 'Narrow', markers: [{ i: 4, label: 'Something with a long name here', kind: 'bill' }] });
+  for (const m of html.matchAll(/<rect class="pc-bg" x="([\d.-]+)" y="[\d.]+" width="([\d.]+)"/g)) {
+    const x = Number(m[1]);
+    const w = Number(m[2]);
+    assert.ok(x >= 0 && x + w <= 300, `card at ${x}+${w} is outside 300`);
+  }
+});
 
 

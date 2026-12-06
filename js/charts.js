@@ -100,95 +100,206 @@ function fitSize(key, width, height) {
 }
 const niceDate = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d || '') ? `${Number(d.slice(8))} ${monthLabel(d.slice(0, 7), true)}` : d);
 
-// A value over time (e.g. savings at the end of each month): a smooth line
-// over a soft gradient, light gridlines, and a guide with the exact figure
-// under the mouse (or keyboard focus). Estimated stretches are dashed.
-export function lineChart(points, fmt, { color = 'var(--gold)', label = 'Savings over time', width = 620, height = 170, axis = null } = {}) {
-  // width/height: a wider drawing for a full-width card; axis(v): short amounts on the grid lines.
-  const [W, H] = fitSize(label, width, height);
-  const top = 26;
-  const bottom = 22;
-  const plotH = H - top - bottom;
-  if (!points.length) return '';
-  const id = `lc${++lineId}`;
-  const f = (n) => n.toFixed(1);
-  const vals = points.map((p) => p.value);
-  const max = Math.max(1, ...vals);
-  const min = Math.min(0, ...vals);
-  const span = max - min || 1;
-  const step = points.length > 1 ? (W - 8) / (points.length - 1) : W;
-  const base = top + plotH;
-  const xy = points.map((p, i) => [points.length === 1 ? W / 2 : 4 + i * step, base - ((p.value - min) / span) * plotH]);
-  const segs = monotone(xy);
-  const curve = (sg) => `C${f(sg[1][0])} ${f(sg[1][1])} ${f(sg[2][0])} ${f(sg[2][1])} ${f(sg[3][0])} ${f(sg[3][1])}`;
-  const area = segs.length
-    ? `M${f(xy[0][0])} ${f(xy[0][1])} ${segs.map(curve).join(' ')} L${f(xy.at(-1)[0])} ${base} L${f(xy[0][0])} ${base} Z`
-    : '';
-  const grid = [0, 0.5, 1].map((r) => `<line class="lc-grid" x1="0" x2="${W}" y1="${f(top + plotH * r)}" y2="${f(top + plotH * r)}"/>`).join('')
-    + (axis ? [0, 0.5, 1].map((r) => `<text class="lc-axis" x="2" y="${f(top + plotH * r - 4)}">${escapeText(axis(max - span * r))}</text>`).join('') : '')
-    + (min < 0 && max > 0 ? `<line class="lc-zero" x1="0" x2="${W}" y1="${f(base - ((0 - min) / span) * plotH)}" y2="${f(base - ((0 - min) / span) * plotH)}"/>` : '');
-  const [lx, ly] = xy.at(-1);
-  const every = Math.ceil(points.length / Math.max(2, Math.min(6, Math.floor(W / 95)))); // a label per ~95 px
-  const labels = points.map((p, i) => ((i % every === 0 && points.length - 1 - i >= every / 2) || i === points.length - 1
-    ? `<text x="${f(xy[i][0])}" y="${H - 5}" text-anchor="${points.length === 1 ? 'middle' : i === 0 ? 'start' : i === points.length - 1 ? 'end' : 'middle'}">${escapeText(p.label)}</text>` : '')).join('');
-  const segments = segs.map((sg, i) => `<path d="M${f(sg[0][0])} ${f(sg[0][1])} ${curve(sg)}" style="fill:none;stroke:${color};stroke-width:2.25;stroke-linecap:round;${points[i].snap === false || points[i + 1].snap === false ? 'stroke-dasharray:5 4;' : ''}"/>`).join('');
-  const dots = points.map((p, i) => {
-    const tip = escapeText(`${niceDate(p.date) || p.label}: ${fmt(p.value)}${p.snap === false ? ' · Estimated' : p.snap === true ? ' · Actual balance' : ''}`);
-    const [x, y] = xy[i];
-    const left = i < points.length / 2;
-    const tx = Math.min(W - 4, Math.max(4, left ? x + 10 : x - 10));
-    return `<g class="chart-point" tabindex="0" aria-label="${tip}"><rect x="${f(Math.max(0, x - step / 2))}" y="0" width="${f(Math.min(step, W))}" height="${base}" fill="transparent"><title>${tip}</title></rect><line class="point-guide" x1="${f(x)}" x2="${f(x)}" y1="${top - 6}" y2="${base}"/><circle class="point-mark" cx="${f(x)}" cy="${f(y)}" r="5" style="fill:${color}"/><text class="point-tip" x="${f(tx)}" y="${top - 10}" text-anchor="${left ? 'start' : 'end'}">${tip}</text></g>`;
+// Round grid values (1, 2, 2.5 or 5 times a power of ten) from min to max; the
+// chart's scale runs from the first to the last, so 0 sits on a grid line.
+function niceTicks(min, max, count) {
+  const raw = (max - min) / count || 1;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const norm = raw / mag;
+  const step = (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10) * mag;
+  const lo = Math.floor(min / step + 1e-9) * step;
+  const hi = Math.ceil(max / step - 1e-9) * step;
+  const out = [];
+  for (let v = lo; v <= hi + step / 2; v += step) out.push(Math.abs(v) < step / 1e6 ? 0 : v);
+  return out.length > 1 ? out : [lo, lo + step];
+}
+const okBand = (b) => b && Number.isFinite(b.low) && Number.isFinite(b.high);
+const KIND_COLOR = { income: 'var(--income)', bill: 'var(--expense)', event: 'var(--muted)' };
+const KIND_ORDER = ['bill', 'income', 'buy', 'event'];
+const MAX_MARKERS = 8;
+// Markers on the same point become one (all labels kept); at most 8 are drawn,
+// the ones with the most labels first. Every label still shows in the hover card.
+function groupMarkers(markers, n) {
+  const byPoint = new Map();
+  for (const m of Array.isArray(markers) ? markers : []) {
+    const i = Number(m?.i);
+    if (!Number.isInteger(i) || i < 0 || i >= n || !m.label) continue;
+    if (!byPoint.has(i)) byPoint.set(i, []);
+    byPoint.get(i).push({ label: String(m.label), kind: KIND_ORDER.includes(m.kind) ? m.kind : 'event' });
+  }
+  const drawn = [...byPoint.entries()]
+    .sort((a, b) => b[1].length - a[1].length || a[0] - b[0])
+    .slice(0, MAX_MARKERS)
+    .sort((a, b) => a[0] - b[0])
+    .map(([i, list]) => ({ i, list, kind: KIND_ORDER.find((k) => list.some((x) => x.kind === k)) }));
+  return { byPoint, drawn };
+}
+// The hover card: a small rounded box near the top of the plot, beside the guide
+// line (flips to the other side near the right edge), never outside the chart.
+// rows: { t: 'date' | 'value' | 'note' | 'series', text, name, value, color }
+function hoverCard(x, W, rows, f) {
+  const lineH = 16;
+  const padX = 10;
+  const est = (s, px) => String(s).length * px;
+  const w = Math.min(W - 4, Math.max(...rows.map((r) => (r.t === 'series'
+    ? 14 + est(r.name, 6.1) + 12 + est(r.value, 7)
+    : (r.color ? 12 : 0) + est(r.text, r.t === 'value' ? 7.4 : r.t === 'date' ? 6 : 6.1)))) + padX * 2);
+  const h = rows.length * lineH + 12;
+  let cx = x + 12;
+  if (cx + w > W - 2) cx = x - 12 - w;
+  cx = Math.max(2, Math.min(W - 2 - w, cx));
+  const body = rows.map((r, k) => {
+    const y = 6 + 15 + k * lineH;
+    const tx = cx + padX;
+    if (r.t === 'series') {
+      return `<circle cx="${f(tx + 4)}" cy="${f(y - 4)}" r="4" style="fill:${r.color}"/><text class="pc-name" x="${f(tx + 14)}" y="${f(y)}">${escapeText(r.name)}</text><text class="pc-value" x="${f(cx + w - padX)}" y="${f(y)}" text-anchor="end">${escapeText(r.value)}</text>`;
+    }
+    const dot = r.color ? `<circle cx="${f(tx + 3)}" cy="${f(y - 4)}" r="3" style="fill:${r.color}"/>` : '';
+    return `${dot}<text class="pc-${r.t}" x="${f(tx + (r.color ? 12 : 0))}" y="${f(y)}">${escapeText(r.text)}</text>`;
   }).join('');
-  return `<svg class="chart line-chart" viewBox="0 0 ${W} ${H}" data-fit="${escapeText(label)}" role="group" aria-label="${escapeText(label)}">
-    <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${color};stop-opacity:.3"/><stop offset="1" style="stop-color:${color};stop-opacity:0"/></linearGradient></defs>
-    ${grid}
-    ${area ? `<path d="${area}" fill="url(#${id})"/>` : ''}
-    ${segments}
-    <circle cx="${f(lx)}" cy="${f(ly)}" r="9" class="lc-halo" style="fill:${color}"/>
-    <circle cx="${f(lx)}" cy="${f(ly)}" r="4.5" style="fill:${color}"/>
-    <text class="lc-last" x="${f(Math.min(lx, W - 4))}" y="${f(Math.max(14, ly - 14))}" text-anchor="${points.length === 1 ? 'middle' : 'end'}">${escapeText(fmt(points.at(-1).value))}</text>
-    ${labels}${dots}</svg>`;
+  return `<g class="point-card"><rect class="pc-bg" x="${f(cx)}" y="4" width="${f(w)}" height="${f(h)}" rx="9"/>${body}</g>`;
+}
+
+// One drawing for lineChart and multiLineChart: round grid, optional range band,
+// solid actual line then dashed forecast (after `split`), a Today tick, event
+// markers and a hover card per point (mouse or keyboard focus).
+function plotLines(list, fmt, { W, H, top, bottom, label, axis, split, markers, single }) {
+  const f = (v) => v.toFixed(1);
+  const n = list[0].points.length;
+  const plotH = H - top - bottom;
+  const base = top + plotH;
+  const vals = list.flatMap((s) => [
+    ...s.points.map((p) => p.value),
+    ...(Array.isArray(s.band) ? s.band.filter(okBand).flatMap((b) => [b.low, b.high]) : []),
+  ]).filter(Number.isFinite);
+  const ticks = niceTicks(Math.min(0, ...vals), Math.max(1, ...vals), plotH < 130 ? 3 : 4);
+  const lo = ticks[0];
+  const span = ticks.at(-1) - lo || 1;
+  const step = n > 1 ? (W - 8) / (n - 1) : W;
+  const X = (i) => (n === 1 ? W / 2 : 4 + i * step);
+  const Y = (v) => base - (((Number.isFinite(v) ? v : 0) - lo) / span) * plotH;
+  const sp = Number.isInteger(split) && split >= 0 ? Math.min(split, n - 1) : null;
+  const curve = (sg) => `C${f(sg[1][0])} ${f(sg[1][1])} ${f(sg[2][0])} ${f(sg[2][1])} ${f(sg[3][0])} ${f(sg[3][1])}`;
+
+  const future = sp !== null && sp > 0 && sp < n - 1
+    ? `<rect class="lc-future" x="${f(X(sp))}" y="${top - 4}" width="${f(W - X(sp))}" height="${f(plotH + 4)}"/>` : '';
+  const grid = ticks.map((v) => `<line class="lc-grid" x1="0" x2="${W}" y1="${f(Y(v))}" y2="${f(Y(v))}"/>`).join('')
+    + (axis ? ticks.map((v) => `<text class="lc-axis" x="2" y="${f(Y(v) - 4)}">${escapeText(axis(v))}</text>`).join('') : '')
+    + (lo < 0 ? `<line class="lc-zero" x1="0" x2="${W}" y1="${f(Y(0))}" y2="${f(Y(0))}"/>` : '');
+  const today = future
+    ? `<line class="lc-today-line" x1="${f(X(sp))}" x2="${f(X(sp))}" y1="${top - 4}" y2="${f(base)}"/><text class="lc-today" x="${f(X(sp))}" y="${top - 8}" text-anchor="middle">Today</text>` : '';
+
+  let gid = '';
+  const drawn = list.map((s) => {
+    const xy = s.points.map((p, i) => [X(i), Y(p.value)]);
+    const segs = monotone(xy);
+    // Range band: runs of points that have { low, high }, the upper edge left to right, the lower back.
+    let band = '';
+    if (Array.isArray(s.band)) {
+      let run = [];
+      const flush = () => {
+        if (run.length > 1) {
+          const up = run.map((i) => [X(i), Y(s.band[i].high)]);
+          const down = run.map((i) => [X(i), Y(s.band[i].low)]).reverse();
+          band += `<path class="lc-band" d="M${f(up[0][0])} ${f(up[0][1])} ${monotone(up).map(curve).join(' ')} L${f(down[0][0])} ${f(down[0][1])} ${monotone(down).map(curve).join(' ')} Z" style="fill:${s.color}"/>`;
+        }
+        run = [];
+      };
+      s.points.forEach((_, i) => (okBand(s.band[i]) ? run.push(i) : flush()));
+      flush();
+    }
+    // Solid where it happened, dashed where it is a forecast or an estimate.
+    const dashedAt = (i) => (sp !== null && i >= sp) || s.points[i].snap === false || s.points[i + 1].snap === false;
+    const dash = s.dash ? '6 5' : '5 4';
+    const width = single ? 2.25 : s.dash ? 2 : 2.5;
+    const runs = [];
+    segs.forEach((sg, i) => {
+      const d = Boolean(s.dash) || dashedAt(i);
+      if (runs.length && runs.at(-1).d === d) runs.at(-1).segs.push(sg);
+      else runs.push({ d, segs: [sg] });
+    });
+    const lines = runs.map((r) => `<path class="lc-line${r.d && !s.dash ? ' lc-fc' : ''}" d="M${f(r.segs[0][0][0])} ${f(r.segs[0][0][1])} ${r.segs.map(curve).join(' ')}" style="fill:none;stroke:${s.color};stroke-width:${width};stroke-linecap:round;${r.d ? `stroke-dasharray:${dash};` : ''}"/>`).join('');
+    let area = '';
+    if (single && segs.length) {
+      gid = `lc${++lineId}`;
+      const floor = f(Y(Math.max(0, lo))); // down to the zero line when the scale goes below zero
+      area = `<path d="M${f(xy[0][0])} ${f(xy[0][1])} ${segs.map(curve).join(' ')} L${f(xy.at(-1)[0])} ${floor} L${f(xy[0][0])} ${floor} Z" fill="url(#${gid})"/>`;
+    }
+    const [lx, ly] = xy.at(-1);
+    const end = single
+      ? `<circle cx="${f(lx)}" cy="${f(ly)}" r="9" class="lc-halo" style="fill:${s.color}"/><circle cx="${f(lx)}" cy="${f(ly)}" r="4.5" style="fill:${s.color}"/>`
+        + `<text class="lc-last" x="${f(Math.min(lx, W - 4))}" y="${f(Math.max(14, ly - 14))}" text-anchor="${n === 1 ? 'middle' : 'end'}">${escapeText(fmt(s.points.at(-1).value))}</text>`
+      : `<circle cx="${f(lx)}" cy="${f(ly)}" r="4" style="fill:${s.color}"/>`;
+    return { band, area, lines, end };
+  });
+
+  const mk = groupMarkers(markers, n);
+  const lead = list[0];
+  const kindColor = (k) => KIND_COLOR[k] || lead.color;
+  const marks = mk.drawn.map((m) => `<circle class="lc-marker" cx="${f(X(m.i))}" cy="${f(Y(lead.points[m.i].value))}" r="4" style="fill:${kindColor(m.kind)}"><title>${escapeText(m.list.map((x) => x.label).join(' · '))}</title></circle>`).join('');
+
+  const every = Math.ceil(n / Math.max(2, Math.min(6, Math.floor(W / 95)))); // a label per ~95 px
+  const labels = lead.points.map((p, i) => ((i % every === 0 && n - 1 - i >= every / 2) || i === n - 1
+    ? `<text class="lc-x" x="${f(X(i))}" y="${H - 5}" text-anchor="${n === 1 ? 'middle' : i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}">${escapeText(p.label)}</text>` : '')).join('');
+
+  const range = (b) => `likely ${fmt(Math.min(b.low, b.high))} – ${fmt(Math.max(b.low, b.high))}`;
+  const hovers = lead.points.map((p, i) => {
+    const x = X(i);
+    const when = niceDate(p.date) || p.label;
+    const notes = (mk.byPoint.get(i) || []).map((m) => ({ t: 'note', text: m.label, color: kindColor(m.kind) }));
+    const est = sp !== null && i > sp ? ' · Estimated' : '';
+    let rows;
+    let tip;
+    if (single) {
+      const snap = p.snap === false ? ' · Estimated' : p.snap === true ? ' · Actual balance' : est;
+      const b = okBand(lead.band?.[i]) ? lead.band[i] : null;
+      rows = [{ t: 'date', text: `${when}${snap}` }, { t: 'value', text: fmt(p.value) }];
+      if (b) rows.push({ t: 'note', text: `L${range(b).slice(1)}` });
+      tip = `${when}: ${fmt(p.value)}${snap}${b ? ` · ${range(b)}` : ''}`;
+    } else {
+      const here = list.filter((s) => s.points[i] && Number.isFinite(s.points[i].value));
+      rows = [{ t: 'date', text: `${when}${est}` }];
+      for (const s of here) {
+        rows.push({ t: 'series', name: s.name, value: fmt(s.points[i].value), color: s.color });
+        if (okBand(s.band?.[i])) rows.push({ t: 'note', text: range(s.band[i]), color: 'transparent' });
+      }
+      tip = `${when}: ${here.map((s) => `${s.name} ${fmt(s.points[i].value)}${okBand(s.band?.[i]) ? ` (${range(s.band[i])})` : ''}`).join(' · ')}`;
+    }
+    rows.push(...notes);
+    if (notes.length) tip += ` · ${notes.map((m) => m.text).join(' · ')}`;
+    const pts = (single ? [lead] : list).filter((s) => s.points[i] && Number.isFinite(s.points[i].value))
+      .map((s) => `<circle class="point-mark" cx="${f(x)}" cy="${f(Y(s.points[i].value))}" r="${single ? 5 : 4.5}" style="fill:${s.color}"/>`).join('');
+    return `<g class="chart-point" tabindex="0" aria-label="${escapeText(tip)}"><rect class="point-hit" x="${f(Math.max(0, x - step / 2))}" y="0" width="${f(Math.min(step, W))}" height="${f(base)}" fill="transparent"/><line class="point-guide" x1="${f(x)}" x2="${f(x)}" y1="${top - 4}" y2="${f(base)}"/>${pts}${hoverCard(x, W, rows, f)}</g>`;
+  }).join('');
+
+  const defs = gid ? `<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${lead.color};stop-opacity:.3"/><stop offset="1" style="stop-color:${lead.color};stop-opacity:0"/></linearGradient></defs>` : '';
+  return `<svg class="chart line-chart${single ? '' : ' multi-line'}" viewBox="0 0 ${W} ${H}" data-fit="${escapeText(label)}" role="group" aria-label="${escapeText(label)}">${defs}${future}${grid}${today}`
+    + `${drawn.map((d) => d.band).join('')}${drawn.map((d) => d.area).join('')}${drawn.map((d) => d.lines).join('')}${marks}${drawn.map((d) => d.end).join('')}${labels}${hovers}</svg>`;
+}
+
+// A value over time (e.g. savings at the end of each month): a smooth line over a
+// soft gradient, round gridlines, and a hover card with the exact figure.
+// Options (all optional):
+//   label   name for screen readers, and the key the drawing width is measured by
+//   color   line colour (a CSS variable); width/height the drawing size; axis(v) short grid amounts
+//   band    [{ low, high }] per point (or null): a soft "likely" range behind the line
+//   split   index of the last actual point: dashed after it (0 = all forecast), a "Today" tick
+//           there; points with snap === false are dashed too
+//   markers [{ i, label, kind }] kind income | bill | buy | event: a dot on the line at point i
+export function lineChart(points, fmt, { color = 'var(--gold)', label = 'Savings over time', width = 620, height = 170, axis = null, band = null, split = null, markers = null } = {}) {
+  if (!points?.length) return '';
+  const [W, H] = fitSize(label, width, height);
+  return plotLines([{ name: '', color, points, band }], fmt, { W, H, top: 26, bottom: 22, label, axis, split, markers, single: true });
 }
 
 // Several lines over the same months (Plan → Future: as now and up to two plans).
-// series: [{ name, color, points: [{ label, value }], dash }], all the same length.
-// Smooth (monotone), a zero line when it crosses zero, hover a month for every value.
-export function multiLineChart(series, fmt, { width = 760, height = 220, label = 'Lines over time', axis = null } = {}) {
-  const list = series.filter((x) => x.points?.length);
+// series: [{ name, color, points: [{ label, value, date? }], dash, band? }], all the same length.
+// Same options as lineChart (label, width, height, axis, split, markers; markers sit on the first line).
+export function multiLineChart(series, fmt, { width = 760, height = 220, label = 'Lines over time', axis = null, split = null, markers = null } = {}) {
+  const list = (series || []).filter((x) => x.points?.length);
   if (!list.length) return '';
   const [W, H] = fitSize(label, width, height);
-  const top = 18;
-  const bottom = 22;
-  const plotH = H - top - bottom;
-  const f = (n) => n.toFixed(1);
-  const all = list.flatMap((x) => x.points.map((p) => p.value));
-  const max = Math.max(1, ...all);
-  const min = Math.min(0, ...all);
-  const span = max - min || 1;
-  const n = list[0].points.length;
-  const step = n > 1 ? (W - 8) / (n - 1) : W;
-  const X = (i) => (n === 1 ? W / 2 : 4 + i * step);
-  const Y = (v) => top + plotH - ((v - min) / span) * plotH;
-  const curve = (sg) => `C${f(sg[1][0])} ${f(sg[1][1])} ${f(sg[2][0])} ${f(sg[2][1])} ${f(sg[3][0])} ${f(sg[3][1])}`;
-  const grid = [0, 0.5, 1].map((r) => `<line class="lc-grid" x1="0" x2="${W}" y1="${f(top + plotH * r)}" y2="${f(top + plotH * r)}"/>`).join('')
-    + (axis ? [0, 0.5, 1].map((r) => `<text class="lc-axis" x="2" y="${f(top + plotH * r - 4)}">${escapeText(axis(max - span * r))}</text>`).join('') : '')
-    + (min < 0 && max > 0 ? `<line class="lc-zero" x1="0" x2="${W}" y1="${f(Y(0))}" y2="${f(Y(0))}"/>` : '');
-  const lines = list.map((x) => {
-    const xy = x.points.map((p, i) => [X(i), Y(p.value)]);
-    const d = xy.length > 1 ? `M${f(xy[0][0])} ${f(xy[0][1])} ${monotone(xy).map(curve).join(' ')}` : '';
-    const [lx, ly] = xy.at(-1);
-    return `<path d="${d}" style="fill:none;stroke:${x.color};stroke-width:${x.dash ? 2 : 2.5};stroke-linecap:round;${x.dash ? 'stroke-dasharray:6 5;' : ''}"/><circle cx="${f(lx)}" cy="${f(ly)}" r="4" style="fill:${x.color}"/>`;
-  }).join('');
-  const every = Math.ceil(n / Math.max(2, Math.min(6, Math.floor(W / 95))));
-  const labels = list[0].points.map((p, i) => ((i % every === 0 && n - 1 - i >= every / 2) || i === n - 1
-    ? `<text x="${f(X(i))}" y="${H - 5}" text-anchor="${i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}">${escapeText(p.label)}</text>` : '')).join('');
-  const hovers = list[0].points.map((p, i) => {
-    const tip = escapeText(`${p.label}: ${list.map((x) => `${x.name} ${fmt(x.points[i].value)}`).join(' · ')}`);
-    const left = i < n / 2;
-    const tx = Math.min(W - 4, Math.max(4, left ? X(i) + 10 : X(i) - 10));
-    return `<g class="chart-point" tabindex="0" aria-label="${tip}"><rect x="${f(Math.max(0, X(i) - step / 2))}" y="0" width="${f(Math.min(step, W))}" height="${top + plotH}" fill="transparent"><title>${tip}</title></rect><line class="point-guide" x1="${f(X(i))}" x2="${f(X(i))}" y1="${top - 6}" y2="${top + plotH}"/>${list.map((x) => `<circle class="point-mark" cx="${f(X(i))}" cy="${f(Y(x.points[i].value))}" r="4.5" style="fill:${x.color}"/>`).join('')}<text class="point-tip" x="${f(tx)}" y="${top - 6}" text-anchor="${left ? 'start' : 'end'}">${tip}</text></g>`;
-  }).join('');
-  return `<svg class="chart line-chart multi-line" viewBox="0 0 ${W} ${H}" data-fit="${escapeText(label)}" role="group" aria-label="${escapeText(label)}">${grid}${lines}${labels}${hovers}</svg>`;
+  return plotLines(list, fmt, { W, H, top: 22, bottom: 22, label, axis, split, markers, single: false });
 }
 
 // Interactive Cash Flow Sankey Diagram.
