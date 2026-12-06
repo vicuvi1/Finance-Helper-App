@@ -1,53 +1,149 @@
-// The "To check" sheet: payments recorded by themselves, one row each with category and card,
-// ✓ to keep, 🗑 to delete. Logic: js/tocheck.js.
+// "To check" (#tocheck): the one inbox for everything waiting for your eye: records that came in
+// by themselves (phone, quick tile, bot), statement rows not in the app yet, possible duplicates
+// and balances not compared with the bank for a week. One tap each; every tap is a normal edit
+// (Undo, Change history, sync). Logic: js/inbox.js. `open()` is what every "To check" button
+// calls (Home step, check-in, palette).
 
 import { ctx, esc } from '../ctx.js';
 import * as M from '../model.js';
 import { formatMoney } from '../money.js';
-import { dayLabel } from '../dates.js';
-import { toCheck, approve, approveAll } from '../tocheck.js';
+import { dayLabel, todayISO } from '../dates.js';
+import { inboxItems, inboxCounts, applyAction, approveArrived, minutesFor, weekOf, GROUPS, GROUP_LABEL } from '../inbox.js';
+import * as Reconcile from './reconcile.js';
 
-export function open() {
-  const { state } = ctx;
-  const list = toCheck(state);
-  if (!list.length) { ctx.toast('Nothing to check: all done ✓'); if (document.querySelector('.sheet')) ctx.closeSheet(); return; }
-  const cats = (type) => state.settings.categories.filter((c) => !c.archived && (c.type || 'expense') === (type === 'income' ? 'income' : 'expense'));
-  const accs = M.activeAccounts(state);
-  const row = (t) => `<div class="tc-row" data-testid="tc-row" data-id="${esc(t.id)}">
-    <div class="tc-top"><b>${esc(t.note || 'Payment')}</b><b class="${t.type === 'income' ? 'income' : ''}">${t.type === 'income' ? '+' : '−'}${esc(formatMoney(t.amount, t.currency))}</b></div>
-    <div class="muted small">${esc(dayLabel(t.date))}</div>
-    <div class="tc-edit">
-      <select data-tc="category" aria-label="Category">${cats(t.type).map((c) => `<option value="${esc(c.id)}" ${c.id === t.category ? 'selected' : ''}>${esc(`${c.emoji || ''} ${c.name}`.trim())}</option>`).join('')}</select>
-      <select data-tc="account" aria-label="Card">${accs.filter((a) => (a.currency || state.settings.currency) === t.currency || a.id === t.account).map((a) => `<option value="${esc(a.id)}" ${a.id === t.account ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select>
-      <button type="button" class="btn primary sm" data-tc-act="ok" data-testid="tc-ok">✓</button>
-      <button type="button" class="icon-btn" data-tc-act="delete" aria-label="Delete" title="Delete">🗑️</button>
-    </div></div>`;
-  if (document.querySelector('.sheet')) ctx.closeSheet();
-  ctx.openSheet(`<h3>${list.length} payment${list.length === 1 ? '' : 's'} to check <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></h3>
-    <p class="muted" style="margin-top:0">Recorded by themselves from your phone. They already count; check the category and card once. What you pick here is what the next payment at the same shop gets.</p>
-    <div class="tc-list">${list.map(row).join('')}</div>
-    <div class="btns"><button type="button" class="btn" data-close>Later</button><button type="button" class="btn primary" data-tc-act="all" data-testid="tc-all">All look right ✓</button></div>`, (sheet) => {
-    sheet.addEventListener('click', (e) => {
-      const b = e.target.closest('[data-tc-act]');
-      if (!b) return;
-      if (b.dataset.tcAct === 'all') {
-        const n = approveAll(ctx.state);
-        ctx.commit();
-        ctx.closeSheet();
-        ctx.toast(`${n} checked ✓`);
-        return;
-      }
-      const rowEl = b.closest('.tc-row');
-      const id = rowEl?.dataset.id;
-      if (!id) return;
-      if (b.dataset.tcAct === 'ok') {
-        approve(ctx.state, id, { category: rowEl.querySelector('[data-tc="category"]').value, account: rowEl.querySelector('[data-tc="account"]').value });
-        ctx.commit();
-      } else if (b.dataset.tcAct === 'delete') {
-        const t = ctx.state.tx.find((x) => x.id === id);
-        if (t) { ctx.state.tx = ctx.state.tx.filter((x) => x.id !== id); ctx.state.deleted = { ...(ctx.state.deleted || {}), [id]: Date.now() }; ctx.commit(); ctx.toast('Deleted'); }
-      }
-      open();
-    });
-  });
+const g = { focus: null };
+const BULK_FROM = 3; // "Mark all as right" once this many records wait
+
+/** Opens the inbox; `group` ('records' | 'statement' | 'duplicates' | 'balances') scrolls to it. */
+export function open(opts = {}) {
+  const group = typeof opts === 'string' ? opts : opts?.group;
+  g.focus = GROUPS.includes(group) ? group : null;
+  const st = ctx.state;
+  // The weekly balance check is "done" for this week once you open it (Home stops asking).
+  if (g.focus === 'balances' && st && !st._sealed) { st.meta.balanceWeek = weekOf(todayISO()); ctx.persist({ quiet: true }); }
+  if (typeof location === 'undefined') return;
+  if (location.hash === '#tocheck') { if (document.querySelector('.sheet')) ctx.closeSheet(); ctx.render(); } else location.hash = '#tocheck';
+}
+
+const amountHTML = (x) => `<b class="ib-amt money ${x.amount > 0 && x.kind !== 'balance' ? 'income' : ''}">${esc(x.kind === 'balance' ? formatMoney(x.amount, x.currency) : formatMoney(x.amount, x.currency, { sign: x.amount > 0 }))}</b>`;
+
+function catSelect(st, type, value, attr) {
+  const cats = st.settings.categories.filter((c) => !c.archived && (c.type || 'expense') === (type === 'income' ? 'income' : 'expense'));
+  return `<select ${attr} aria-label="Category">${cats.map((c) => `<option value="${esc(c.id)}" ${c.id === value ? 'selected' : ''}>${esc(`${c.emoji || ''} ${c.name}`.trim())}</option>`).join('')}</select>`;
+}
+
+const btns = (x) => x.actions.map((a) => {
+  if (a.id === 'delete') return `<button type="button" class="icon-btn" data-act="ib" data-id="${esc(x.id)}" data-a="delete" aria-label="Delete" title="Delete">🗑️</button>`;
+  const test = x.kind === 'record' && a.id === 'ok' ? ' data-testid="tc-ok"' : ` data-testid="ib-${a.id}"`;
+  return `<button type="button" class="btn sm${a.primary ? ' primary' : ''}" data-act="ib" data-id="${esc(x.id)}" data-a="${esc(a.id)}"${test}>${esc(a.label)}</button>`;
+}).join('');
+
+function rowHTML(st, x) {
+  const top = `<div class="tc-top"><b class="ib-title">${esc(x.title)}</b>${amountHTML(x)}</div>`;
+  if (x.kind === 'record') {
+    const t = st.tx.find((r) => r.id === x.txId);
+    const accs = M.activeAccounts(st).filter((a) => (a.currency || st.settings.currency) === t.currency || a.id === t.account);
+    return `<div class="tc-row ib-row" data-testid="tc-row" data-id="${esc(x.id)}">${top}
+      <div class="muted small">${esc(dayLabel(x.date))} · ${esc(x.detail)}</div>
+      <div class="tc-edit">${t.type === 'transfer' ? '' : `${catSelect(st, t.type, t.category, 'data-ib="category"')}<select data-ib="account" aria-label="Card">${accs.map((a) => `<option value="${esc(a.id)}" ${a.id === t.account ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select>`}
+      <span class="ib-btns">${btns(x)}</span></div></div>`;
+  }
+  if (x.kind === 'statement') {
+    return `<div class="tc-row ib-row" data-testid="ib-row" data-id="${esc(x.id)}">${top}
+      <div class="muted small">${esc(dayLabel(x.date))} · ${esc(x.detail)}</div>
+      ${x.match ? `<div class="ib-why small">Probably already logged: "${esc(x.match.note || 'no note')}" on ${esc(dayLabel(x.match.date))}${x.match.account ? ` · ${esc(x.match.account)}` : ''}</div>` : ''}
+      <div class="tc-edit">${catSelect(st, x.type, x.category, 'data-ib="category"')}<span class="ib-btns">${btns(x)}</span></div></div>`;
+  }
+  if (x.kind === 'duplicate') {
+    return `<div class="tc-row ib-row" data-testid="ib-row" data-id="${esc(x.id)}">${top}
+      <ul class="ib-recs">${x.records.map((t) => `<li><span class="muted">${esc(dayLabel(t.date))}</span> <span>${esc(t.note || 'no note')}</span>${t.id === x.keep ? ' <span class="ib-keep small">kept</span>' : ''}</li>`).join('')}</ul>
+      <div class="muted small">${esc(x.detail)}</div>
+      <div class="tc-edit"><span class="ib-btns">${btns(x)}</span></div></div>`;
+  }
+  return `<div class="tc-row ib-row" data-testid="ib-row" data-id="${esc(x.id)}">${top}
+    <div class="muted small">What the app has now. Same in your bank app or wallet? · ${esc(x.detail)}</div>
+    <div class="tc-edit"><span class="ib-btns">${btns(x)}</span></div></div>`;
+}
+
+const statementTools = (lead) => `<div class="ib-stmt-tools">${lead ? `<p class="muted small">${lead}</p>` : ''}<div class="btns"><button type="button" class="btn" data-act="import-bank" data-testid="ib-import">Import a statement (CSV, Excel, PDF)</button><button type="button" class="btn" data-act="paste-bank">Paste statement text</button></div></div>`;
+
+export function view() {
+  const st = ctx.state;
+  if (st._sealed) return '<header class="top"><div><h1>To check</h1></div></header><section class="card"><p>Unlock your data first.</p></section>';
+  const today = todayISO();
+  const items = inboxItems(st, today);
+  const c = inboxCounts(items);
+  const sub = items.length ? `${c.total} thing${c.total === 1 ? '' : 's'} waiting · about ${minutesFor(items)} min` : 'Nothing waiting · your records match';
+  if (g.focus && typeof document !== 'undefined') {
+    const id = `ib-${g.focus}`;
+    g.focus = null;
+    setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 60);
+  }
+  const head = `<header class="top"><div><h1>To check</h1><div class="sub">${sub}</div></div>
+    <div class="top-actions"><button type="button" class="btn" data-act="import-bank">Import a statement</button></div></header>`;
+  if (!items.length) {
+    return `${head}<section class="card ib-empty" data-testid="ib-empty"><div class="empty"><b>All checked ✓</b>Payments from your phone, the bot and your statements land here, with duplicates and balances to compare once a week.</div>
+      ${statementTools('Got a statement from the bank? Bring it in: rows already in the app are matched by themselves, the rest wait here.')}</section>`;
+  }
+  const groups = GROUPS.filter((k) => c[k]).map((k) => {
+    const list = items.filter((x) => x.group === k);
+    const bulk = k === 'records' && list.length >= BULK_FROM ? `<button type="button" class="btn sm" data-act="ib-all" data-testid="tc-all">Mark all ${list.length} as right</button>` : '';
+    const lead = {
+      records: 'They already count everywhere. Right category and card? What you pick is what the next payment at the same shop gets.',
+      statement: 'On the statement, not in the app. Add it, or say which record it already is.',
+      duplicates: 'Same amount, a day apart, a similar note. Keep both if they really happened twice.',
+      balances: 'Open your bank app and compare. If it differs, the next window explains it or fixes it with one adjustment.',
+    }[k];
+    return `<section class="card ib-group" id="ib-${k}" data-testid="ib-${k}">
+      <div class="ib-head"><h2>${esc(GROUP_LABEL[k])} <span class="ib-n">${list.length}</span></h2>${bulk}</div>
+      <p class="muted small ib-lead">${lead}</p>
+      <div class="tc-list">${list.map((x) => rowHTML(st, x)).join('')}</div></section>`;
+  }).join('');
+  return `${head}<div class="ib-groups">${groups}</div>
+    ${c.statement ? '' : `<section class="card ib-stmt">${statementTools('Statement rows that aren\'t in the app yet show up here after an import: choose "Check them in To check".')}</section>`}`;
+}
+
+function done(res, undoable = true) {
+  if (!res.ok) return;
+  if (res.deviceOnly) { ctx.persist({ quiet: true }); ctx.render(); } else ctx.commit();
+  if (undoable && !res.deviceOnly) ctx.toast(res.text, 'Undo', () => ctx.undo?.());
+  else ctx.toast(res.text);
+}
+
+export function onClick(act, el) {
+  if (act === 'ib-all') {
+    const n = approveArrived(ctx.state, todayISO());
+    if (n) { ctx.commit(); ctx.toast(`${n} checked ✓`, 'Undo', () => ctx.undo?.()); }
+    return true;
+  }
+  if (act !== 'ib') return false;
+  const st = ctx.state;
+  const today = todayISO();
+  const item = inboxItems(st, today).find((x) => x.id === el.dataset.id);
+  if (!item) { ctx.render(); return true; }
+  const a = el.dataset.a;
+  const row = el.closest('.ib-row');
+  if (item.kind === 'balance') st.meta.balanceWeek = weekOf(today);
+  if (a === 'edit') { ctx.openTxSheet(st.tx.find((t) => t.id === item.txId)); return true; }
+  if (a === 'check') { Reconcile.open(item.accountId); return true; }
+  const patch = {};
+  const cat = row?.querySelector('[data-ib="category"]')?.value;
+  const acc = row?.querySelector('[data-ib="account"]')?.value;
+  if (cat) patch.category = cat;
+  if (acc) patch.account = acc;
+  if (item.kind === 'statement' && a === 'add' && cat === item.category) delete patch.category; // untouched: keep "a guess"
+  const res = applyAction(st, item, a, { today, patch });
+  if (a === 'skip' && res.ok) {
+    const key = item.key;
+    ctx.persist({ quiet: true });
+    ctx.render();
+    ctx.toast(res.text, 'Undo', () => { const s = ctx.state.meta.stmtSkip || {}; delete s[key]; ctx.persist({ quiet: true }); ctx.render(); });
+    return true;
+  }
+  done(res);
+  return true;
+}
+
+export function onChange(el) {
+  return !!el?.dataset?.ib;
 }

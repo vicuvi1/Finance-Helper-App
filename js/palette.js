@@ -46,6 +46,7 @@ function getCommands(ctx) {
     { id: 'accounts', icon: '💳', title: 'Accounts & Net Worth', shortcut: '2', desc: 'Cards, cash, balances and crypto', run: () => ctx.go('accounts') },
     { id: 'goals', icon: '🎯', title: 'Goals', shortcut: '3', desc: 'Savings targets and progress', run: () => ctx.go('goals') },
     { id: 'log', icon: '📋', title: 'Log', shortcut: '4', desc: 'All transactions, spreadsheet & table', run: () => ctx.go('log') },
+    { id: 'tocheck', icon: '✅', title: 'To check', desc: 'Phone and bot records, statement rows, duplicates, balances', run: () => ctx.go('tocheck') },
     { id: 'plan', icon: '✨', title: 'Plan & Subscriptions', shortcut: '5', desc: 'Subscriptions, AI tools, What-If simulator, and bills', run: () => ctx.go('plan') },
     { id: 'people', icon: '👥', title: 'People & Loans', shortcut: '6', desc: 'Track loans, debts, IOUs & contacts', run: () => ctx.go('people') },
     { id: 'clients', icon: '💼', title: 'Clients & Invoices', desc: 'Client tracking, hours, and invoicing', run: () => ctx.go('clients') },

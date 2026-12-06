@@ -3771,7 +3771,7 @@ document.addEventListener('click', (e) => {
   else if (act === 'pay-setup') openPaySheet();
   else if (act === 'limit-setup') openLimitSheet();
   else if (act === 'spend-setup') openSpendSheet();
-  else if (act === 'tocheck-open') ToCheck.open();
+  else if (act === 'tocheck-open') ToCheck.open(el.dataset);
   else if (act === 'phone-home-classic') { PhoneHome.setClassic(true); render(); toast('Classic Home on this phone', 'Undo', () => { PhoneHome.setClassic(false); render(); }); }
   else if (act === 'phone-home-new') { PhoneHome.setClassic(false); render(); }
   else if (act === 'checkin-open') CheckIn.open();
@@ -4147,6 +4147,7 @@ const SCREENS = {
   taxes: Taxes,
   tags: TagsReport,
   receipts: ReceiptsScreen,
+  tocheck: ToCheck,
   calendar: MoneyCalendar,
   future: FutureScreen,
   wishlist: Wishlist,

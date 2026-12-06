@@ -7870,3 +7870,27 @@ html[data-vt="right"]::view-transition-old(page) { animation-name: vt-page-out-r
 @media (min-width: 1900px) {
   .coach-app .coach-inner, .coach-app .coach-compose > * { max-width: 1120px; }
 }
+
+/* To check inbox (#tocheck, js/screens/tocheck.js): one card per group, one row per thing. */
+.ib-groups { display: grid; gap: 14px; }
+.ib-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.ib-head h2 { margin: 0; display: flex; align-items: center; gap: 8px; }
+.ib-n { font: 600 12px/1 var(--font); color: var(--gold); background: var(--gold-soft); border-radius: 999px; padding: 4px 8px; }
+.ib-lead { margin: 6px 0 12px; }
+.ib-row .tc-top { align-items: baseline; }
+.ib-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ib-amt { flex: none; font-variant-numeric: tabular-nums; }
+.ib-btns { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-left: auto; }
+.ib-why { margin-top: 6px; color: var(--info); }
+.ib-recs { list-style: none; margin: 6px 0 4px; padding: 0; display: grid; gap: 2px; font-size: 13px; }
+.ib-recs li { display: flex; gap: 8px; align-items: baseline; }
+.ib-keep { color: var(--income); background: var(--income-soft); border-radius: 999px; padding: 1px 7px; }
+.ib-stmt-tools .btns { flex-wrap: wrap; }
+.ib-stmt { margin-top: 14px; }
+@media (min-width: 900px) {
+  .ib-row .tc-edit select { flex: 0 1 220px; }
+}
+@media (max-width: 560px) {
+  .ib-btns { margin-left: 0; width: 100%; }
+  .ib-btns .btn { flex: 1 1 auto; }
+}

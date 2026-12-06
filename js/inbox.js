@@ -180,7 +180,7 @@ export function inboxItems(state, today, { statementRows } = {}) {
     const keep = g.records.find((t) => t.id === g.keep) || g.records[0];
     out.push({ id: `dup:${g.id}`, kind: 'duplicate', group: 'duplicates', date: last.date, ids: g.records.map((t) => t.id), keep: keep.id,
       title: keep.note || catName(state, keep.category),
-      detail: `${g.records.length} records with the same amount: ${[...new Set(g.records.map((t) => t.date))].join(', ')} · ${accName(state, keep.account)}`,
+      detail: `${g.records.length} records, same amount · ${accName(state, keep.account)}`,
       amount: signed(keep), currency: keep.currency, records: g.records,
       actions: [A('keep', 'Keep both'), A('merge', g.records.length > 2 ? `Keep one, remove ${g.records.length - 1}` : 'Merge into one', { primary: true })] });
   }
