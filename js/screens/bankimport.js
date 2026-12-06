@@ -14,6 +14,8 @@ import { dayLabel, monthLabel, todayISO } from '../dates.js';
 import { fillRate, fillKnownRates, skipNoRate } from '../importer.js';
 import * as RateGaps from './rategaps.js';
 import { bankMatch, confirmMatched } from '../bankmatch.js';
+import { parkStatement } from '../inbox.js';
+import * as ToCheck from './tocheck.js';
 
 // Bank CSVs are often not UTF-8 (Windows Cyrillic or Central European).
 export function decodeText(buf) {
@@ -166,7 +168,7 @@ export function openBankImport(rows, { fileName = '' } = {}) {
       ${cfg.map.amount != null ? `<label class="field check"><input type="checkbox" id="bk-flip" ${cfg.flip ? 'checked' : ''}><span>Money out shows as positive numbers</span></label>` : ''}
     </details>
     <div id="bk-preview">${preview()}</div>
-    <div class="btns" style="margin-top:12px"><button class="btn" type="button" data-close>Cancel</button><button class="btn primary" type="button" id="bk-go" ${chosen().length && !RateGaps.gapsOf(chosen()).length ? '' : 'disabled'}>Import ${chosen().length || ''}</button></div>`;
+    <div class="btns" style="margin-top:12px"><button class="btn" type="button" data-close>Cancel</button>${res?.tx.length ? `<button class="btn" type="button" id="bk-inbox" data-testid="bk-inbox" title="Each row waits in To check: Add, Already logged, or Skip" ${RateGaps.gapsOf(res.tx).length ? 'disabled' : ''}>Check them in To check</button>` : ''}<button class="btn primary" type="button" id="bk-go" ${chosen().length && !RateGaps.gapsOf(chosen()).length ? '' : 'disabled'}>Import ${chosen().length || ''}</button></div>`;
 
   ctx.openSheet('', (sheet) => {
     const paint = () => {
@@ -219,6 +221,20 @@ export function openBankImport(rows, { fileName = '' } = {}) {
         ctx.commit();
         ctx.closeSheet();
         ctx.toast(`Everything matches the statement ✓${n ? ` (${n} from your phone checked)` : ''}`);
+        return;
+      }
+      // One by one in the To check inbox instead (js/inbox.js): each row waits there until it is
+      // added, matched with a record, or skipped. Exact copies are marked checked now, as on import.
+      if (e.target.closest('#bk-inbox') && res?.tx.length && !RateGaps.gapsOf(res.tx).length) {
+        const st = ctx.state;
+        st.settings.bankPresets = { ...(st.settings.bankPresets || {}), [signature(rows, cfg.headerRow)]: { map: cfg.map, flip: cfg.flip, account: cfg.account } };
+        st.settings.updatedAt = Date.now();
+        const n = parkStatement(st, res.tx.map(({ _likely, _level, ...t }, i) => ({ ...t, category: catPick.get(rowKey(t, i)) || t.category })), { file: fileName });
+        const checked = confirmMatched(st, res.exactIds || [], todayISO());
+        ctx.commit();
+        ctx.closeSheet();
+        ToCheck.open({ group: 'statement' });
+        ctx.toast(`${n} row${n === 1 ? '' : 's'} to check${res.exactIds?.length ? `; ${res.exactIds.length} already in the app matched${checked ? ` (${checked} from your phone checked)` : ''}` : ''}.`);
         return;
       }
       const picked = chosen().map(({ _k, ...t }) => t);
