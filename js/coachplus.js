@@ -256,12 +256,13 @@ const LISTS = [
   ['tx', (s) => s.tx],
   ['goals', (s) => s.goals],
   ['recurring', (s) => s.recurring],
+  ['invoices', (s) => s.invoices],
   ['categories', (s) => s.settings.categories],
   ['accounts', (s) => s.settings.accounts],
 ];
 const clone = (x) => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
 /** What a change can touch, copied before it is applied. */
-export const snapshotOf = (state) => clone({ tx: state.tx, goals: state.goals || [], recurring: state.recurring || [], settings: state.settings });
+export const snapshotOf = (state) => clone({ tx: state.tx, goals: state.goals || [], recurring: state.recurring || [], invoices: state.invoices || [], settings: state.settings });
 /** What changed between the copy and now: records added, changed or removed, settings changed. */
 export function changeOf(before, state) {
   const out = { lists: {}, settings: {} };
@@ -296,12 +297,12 @@ export function revertChange(state, ch, now = Date.now()) {
   for (const [k, get] of LISTS) {
     const c = ch.lists?.[k];
     if (!c) continue;
-    if (!get(state)) { if (k === 'goals') state.goals = []; if (k === 'recurring') state.recurring = []; }
+    if (!get(state)) { if (k === 'goals') state.goals = []; if (k === 'recurring') state.recurring = []; if (k === 'invoices') state.invoices = []; }
     const list = get(state);
     for (const id of c.added) {
       const i = list.findIndex((x) => x.id === id);
       if (i >= 0) list.splice(i, 1);
-      if (k === 'tx' || k === 'goals' || k === 'recurring') state.deleted = { ...(state.deleted || {}), [id]: now };
+      if (k === 'tx' || k === 'goals' || k === 'recurring' || k === 'invoices') state.deleted = { ...(state.deleted || {}), [id]: now };
     }
     for (const old of [...c.changed, ...c.removed]) {
       const i = list.findIndex((x) => x.id === old.id);

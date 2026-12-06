@@ -20,7 +20,12 @@ import { evalAmount } from './money.js';
 import { affordCard, whatIfMonth, paydayPlan, splitConfidence } from './coachplus.js';
 import { planText, timelineAt } from './planbrief.js';
 import { addPlan } from './planned.js';
-import { affordCheck as affordAhead, lifeEvents } from './lifeevents.js';
+import { affordCheck as affordAhead, lifeEvents, addEvent, kindDefaults, KINDS as LIFE_KINDS } from './lifeevents.js';
+import * as R from './recurring.js';
+import { ROLES, roleOf, ownRole, setRoles } from './layers.js';
+import { spendingIds } from './forecast.js';
+import { newInvoice, invoiceStatus, invoiceTotal } from './invoices.js';
+import { daysInMonth } from './dates.js';
 
 // The models you can pick, with what each is good at for money work and its price per
 // million tokens in US dollars (input / output / cache read / cache write). Claude prices
@@ -227,6 +232,11 @@ Don't make the owner confirm things you can decide yourself:
 
 You can look at everything, but you can NOT change anything yourself. To change data you call a propose_ tool: that only shows the owner a proposal with Accept / Reject. Never say a change is done; say it is waiting for their OK. Propose only what they asked for or what clearly fixes a mistake, one proposal per change, each with a short reason.
 
+You see ALL of the app and can propose ANY change the owner can make by hand. Never say you lack access, can't see a setting or have no tool for it, and never say "look for it in Plan or Settings":
+- Read first: recurring_rules (income days, salary, bills), regular_candidates, app_settings (accounts and roles, categories, jars and the savings plan, spending money, Pay yourself, limit, salary watch, goals, life events), invoices_and_clients, find_records and the rest.
+- Then propose: propose_recurring / propose_edit_recurring / propose_delete_recurring / propose_confirm_regular (income days and bills: twice a month = days [1, 15]), propose_setting, propose_life_event, propose_invoice, propose_goal, propose_budget, propose_planned_buy…
+- Name the exact place from the app map below ("Plan → Next 90 days → Bills & subscriptions → All repeating") and call open_screen with its route, so a button takes them there. Only what no tool covers (the PIN, encryption, AI keys, the bot token, an account's currency) is done by hand there.
+
 How you answer (the app shows your words in a chat):
 - SHORT by default: at most about 120 words, the most important thing first. Long only when they ask for a plan, a report or "more".
 - When an answer must be longer than about 80 words, its FIRST line is the whole answer in one **bold** sentence, then a blank line, then the details (the app folds them under "Read all").
@@ -241,7 +251,10 @@ How you answer (the app shows your words in a chat):
 - When they tell you a lasting fact or preference (what a category means, a goal, "keep the AI subscriptions"), call propose_remember so you don't ask again. Don't ask what the memory below already answers.
 - When they answer a question about a record, propose the fix right away (edit, recategorize, delete).
 - For a plan with steps (a savings plan, a catch-up plan), call propose_plan: the app keeps it and follows up. Check their plans below and ask about steps that are due.
-- Amounts like "1 250 ${cur}".`;
+- Amounts like "1 250 ${cur}".
+
+The app map (route: where: what is there):
+${appMapText()}`;
 }
 
 /** What the coach remembers and the plans it follows (both synced, owner-confirmed). */
@@ -273,6 +286,80 @@ const obj = (properties, required = []) => ({ type: 'object', properties, requir
 const str = (description, extra = {}) => ({ type: 'string', description, ...extra });
 const num = (description) => ({ type: 'number', description });
 const REASON = str('Why, in one short sentence the owner will read.');
+
+// How often a repeating rule can be (js/recurring.js FREQS without "custom", which only the sheet edits).
+const EVERY = ['month', 'week', '2weeks', '3months', 'year', 'once'];
+// The settings propose_setting may change: the same ones the owner changes on Settings, Accounts and
+// Categories, each through the helper those screens use. Never the PIN, encryption, keys, sync or the bot.
+export const SETTINGS = [
+  ['account_role', 'an account\'s role (value: spending, safety, goal, invest, business, or auto = the app guesses)'],
+  ['account_name', 'rename an account (account, value)'],
+  ['account_savings', 'mark an account as savings or not (account, value true/false)'],
+  ['account_archived', 'archive an account or bring it back (account, value true/false)'],
+  ['spend_from', 'which accounts Safe to spend counts (accounts; empty = the app guesses)'],
+  ['savings_account', 'where "Move to savings" sends money (account)'],
+  ['jar_pct', 'a smart-split jar\'s percent of income (amount 0-100; the savings jar is the monthly savings plan)'],
+  ['pay_yourself', 'Pay yourself (on; buffer, to, amount = salary a month, day 1-28, auto)'],
+  ['salary_watch', 'the expected salary and its pay day, so Home says when it is late (amount, day 1-31, value = currency, to = account; amount 0 = off)'],
+  ['spending_limit', 'the monthly everyday spending limit (amount, 0 = off)'],
+  ['category_name', 'rename a category (category, value)'],
+  ['category_bill', 'whether a category counts as bills (category, value true/false)'],
+  ['category_budget', 'a category\'s monthly budget (category, amount, 0 = none)'],
+  ['category_archived', 'hide a category or bring it back (category, value true/false)'],
+  ['small_purchase', 'what counts as a small purchase (amount)'],
+];
+const SETTING_IDS = SETTINGS.map(([id]) => id);
+const SETTING_HELP = SETTINGS.map(([id, h]) => `"${id}" = ${h}`).join('; ');
+
+// Every screen and where each setting lives, for the instructions and open_screen.
+// [route, where (as the owner sees it), what you do there]. "settings/<x>" opens that Settings section,
+// "plan/<x>" that tab of Plan → Next 90 days.
+export const APP_MAP = [
+  ['home', 'Home', 'Safe to spend today, the month verdict, "Do this next", Pay yourself card'],
+  ['log', 'Log', 'every record: Sheet, Table, Calendar, List; search; add, edit, bulk edit; import a bank statement (More)'],
+  ['tocheck', 'To check', 'one inbox: phone records, balances to confirm, duplicates'],
+  ['accounts', 'Cards & accounts', 'balances; tap a card → Edit: name, currency (converts the balance: only by hand), savings, archive, starting balance; "What is each account for?" (roles); Free to plan with'],
+  ['rates', 'Cards & accounts → Rates & converter', 'exchange rates, converter, a good day to convert'],
+  ['goals', 'Goals', 'savings goals: add, edit, link an account, money set aside'],
+  ['plan', 'Plan → Next 90 days → Coming up', 'the forecast, what is due, the money calendar, "Looks regular → Confirm all" (regular income and bills into rules)'],
+  ['plan/repeating', 'Plan → Next 90 days → Bills & subscriptions → All repeating', 'every repeating income and bill: income days, salary, rent, subscriptions; add, edit, pause, delete'],
+  ['plan/subtable', 'Plan → Next 90 days → Bills & subscriptions → Subscriptions', 'subscriptions table, what they cost a year'],
+  ['plan/yearly', 'Plan → Next 90 days → Bills & subscriptions → Keep or cancel', 'which subscriptions to keep'],
+  ['plan/budgets', 'Plan → Next 90 days → Budgets', 'a monthly budget per category'],
+  ['future', 'Plan → This year', 'the Future line, year so far, your long view, life events + Can I afford it?, Big plans (planned buys, wishlist), investing starter'],
+  ['people', 'People & loans', 'who owes whom, debts, IOUs'],
+  ['clients', 'People & loans → Clients & invoices', 'clients, invoices (draft, sent, paid), what each client brings'],
+  ['reports', 'Reports', 'any period, income and spending by category'],
+  ['review', 'Reports → Year in review', 'the year in numbers'],
+  ['longview', 'Reports → You over time', 'net worth over time and what moved it'],
+  ['taxes', 'Reports → Taxes', 'tax profile, income for taxes, what is due'],
+  ['tags', 'Reports → Tags', 'spending by tag'],
+  ['receipts', 'Reports → Receipts', 'receipt photos'],
+  ['changes', 'Change history', 'every change, with Put back'],
+  ['telegram', 'Telegram bot', 'the bot, its buttons and commands'],
+  ['coach', 'AI coach', 'this chat, memory, plans'],
+  ['settings/spending', 'Settings → Spending', 'spending money (accounts Safe to spend counts), the spending limit, Salary (expected amount and pay day), accounts, checkups, cash count'],
+  ['settings/saving', 'Settings → Saving', 'smart split jars (the savings jar % = the monthly savings plan), Pay yourself (buffer, salary, pay day), goals, emergency fund'],
+  ['settings/categories', 'Settings → Categories & rules', 'categories (name, emoji, jar, counts as bills), subcategories, fields, tags, auto-rules, budget warnings'],
+  ['settings/sources', 'Settings → Income sources', 'your own tags for where income comes from (Job 1, a client)'],
+  ['settings/general', 'Settings → General', 'look, theme, accent, Home cards, keyboard shortcuts'],
+  ['settings/extras', 'Settings → Extras', 'your hour\'s worth, backgrounds, wallpapers, sounds, music'],
+  ['settings/data', 'Settings → Data & backups', 'import, export, Excel, backups, sync'],
+  ['settings/health', 'Settings → Data & health', 'space used, sync, devices'],
+  ['settings/connect', 'Settings → Telegram & Binance', 'the bot token, Binance balances'],
+  ['settings/coach', 'Settings → AI coach', 'AI provider, key, model, budget, trusted fixes'],
+  ['settings/security', 'Settings → Security', 'PIN, encryption, hide amounts'],
+  ['settings/about', 'Settings → About & updates', 'version, updates, erase'],
+];
+const ROUTES = new Map(APP_MAP.map(([r, where]) => [r, where]));
+/** Where a route goes: { hash, settingsTab?, planTab?, where } or null for a route not on the map. */
+export function screenRoute(route) {
+  const r = String(route || '').trim().replace(/^#/, '').toLowerCase();
+  if (!ROUTES.has(r)) return null;
+  const [tab, sub] = r.split('/');
+  return { route: r, hash: `#${tab}`, where: ROUTES.get(r), ...(tab === 'settings' && sub ? { settingsTab: sub } : {}), ...(tab === 'plan' && sub ? { planTab: sub } : {}) };
+}
+const appMapText = () => APP_MAP.map(([r, where, what]) => `- ${r}: ${where}: ${what}`).join('\n');
 
 export const TOOLS = [
   { name: 'find_records', kind: 'read', description: 'Search the records. All filters are optional. Returns up to `limit` records (newest first) and the total count and sum of all matches.',
@@ -320,6 +407,31 @@ export const TOOLS = [
     schema: obj({ days: num('How many days ahead, 7-90 (default 30)') }) },
   { name: 'propose_planned_buy', kind: 'propose', description: 'Propose a planned big expense (Plan → Planned) in a future month: the app spreads it over the months until then and Safe to spend keeps that share back. Nothing is saved until the owner taps Accept.',
     schema: obj({ name: str('Short name, e.g. "Car insurance"'), amount: num('Amount in the main currency'), month: str('YYYY-MM, this month or later'), keep: str('Where the money waits: spending (held back from Safe to spend, the default) or savings (they move it themselves)', { enum: ['spending', 'savings'] }), reason: REASON }, ['name', 'amount', 'month', 'reason']) },
+  // Everything else the owner can do by hand (js/recurring.js, js/layers.js, settings, life events, invoices).
+  { name: 'recurring_rules', kind: 'read', description: 'Every repeating income and bill (the app\'s rules: salary days, rent, subscriptions, a client\'s monthly pay): id, name, amount, currency, account, category, how often, the day of the month, the next date, paused. Income days live here. Use the ids in propose_edit_recurring / propose_delete_recurring.',
+    schema: obj({}) },
+  { name: 'regular_candidates', kind: 'read', description: 'What looks regular in the log but is not a rule yet (the same as Plan → Looks regular): income or bills seen in at least 3 of the last 4 months, with the usual amount and day. Turn them into rules with propose_confirm_regular.',
+    schema: obj({}) },
+  { name: 'app_settings', kind: 'read', description: 'The app\'s settings that matter for money: accounts (role, savings, archived, counted by Safe to spend), categories (bill, budget, jar), the smart split jars and savings plan, spending money, Pay yourself, the spending limit, salary watch, goals, life events, planned buys, debts, tax and the rest. Read this before saying a setting does not exist.',
+    schema: obj({}) },
+  { name: 'invoices_and_clients', kind: 'read', description: 'Clients (from People → Clients & invoices) and their invoices: number, client, date, due, status (draft, sent, overdue, paid), total.',
+    schema: obj({}) },
+  { name: 'propose_recurring', kind: 'propose', description: 'Propose a NEW repeating income or bill (Plan → All repeating). Twice a month (e.g. the 1st and the 15th): give both days in `days`, the app makes one monthly rule per day, each with `amount`. Nothing is saved until the owner taps Accept.',
+    schema: obj({ type: str('income or expense', { enum: ['income', 'expense'] }), name: str('Short name, e.g. "Salary" or "Rent"'), amount: num('Amount each time, in the account currency'), days: { type: 'array', items: { type: 'number' }, description: 'Day(s) of the month, 1-31 (up to 4), for monthly, quarterly and yearly rules' }, every: str('How often (default month)', { enum: EVERY }), start: str('YYYY-MM-DD, the first date (default: the next such day from today)'), end: str('YYYY-MM-DD, optional last date'), account: str('Account name (default: the usual one)'), category: str('Category name'), auto: { type: 'boolean', description: 'Log it by itself on the day (fixed amounts only). Default false: it waits in To confirm.' }, reason: REASON }, ['type', 'name', 'amount', 'category', 'reason']) },
+  { name: 'propose_edit_recurring', kind: 'propose', description: 'Propose changing one repeating rule by its id from recurring_rules (only the fields you give change).',
+    schema: obj({ id: str('The rule id'), name: str('New name'), amount: num('New amount'), day: num('New day of the month, 1-31'), every: str('How often', { enum: EVERY }), start: str('YYYY-MM-DD, new first date'), end: str('YYYY-MM-DD, or "none" to remove the end'), account: str('New account name'), category: str('New category name'), paused: { type: 'boolean', description: 'Pause (true) or resume (false)' }, auto: { type: 'boolean', description: 'Log it by itself on the day' }, reason: REASON }, ['id', 'reason']) },
+  { name: 'propose_delete_recurring', kind: 'propose', description: 'Propose deleting one repeating rule (records already logged stay).',
+    schema: obj({ id: str('The rule id'), reason: REASON }, ['id', 'reason']) },
+  { name: 'propose_confirm_regular', kind: 'propose', description: 'Propose turning things from regular_candidates into monthly rules (exactly what Plan → Looks regular → Confirm does). Give their keys; `amount` only to change the usual amount.',
+    schema: obj({ items: { type: 'array', items: obj({ key: str('The candidate key'), amount: num('Usual amount, optional') }, ['key']), description: 'The candidates to confirm' }, reason: REASON }, ['items', 'reason']) },
+  { name: 'propose_setting', kind: 'propose', description: `Propose changing one setting the owner can change by hand. setting: ${SETTING_HELP}`,
+    schema: obj({ setting: str('Which setting', { enum: SETTING_IDS }), account: str('Account name (account_*)'), category: str('Category name (category_*)'), jar: str('Jar name (jar_pct; default the savings jar)'), value: str('The new value: a name, a role, "true"/"false", a currency code'), amount: num('An amount or a percent'), day: num('A day of the month'), accounts: { type: 'array', items: { type: 'string' }, description: 'Account names (spend_from; empty = let the app guess)' }, buffer: str('Pay yourself: the buffer account name'), to: str('Pay yourself / salary watch: the account name'), on: { type: 'boolean', description: 'Turn on (true) or off (false)' }, auto: { type: 'boolean', description: 'Pay yourself: pay it automatically on pay day' }, reason: REASON }, ['setting', 'reason']) },
+  { name: 'propose_life_event', kind: 'propose', description: 'Propose a life event on Plan → This year (a move, a trip, a car, a new client, a raise, income that stops, a baby, study, a big buy): the Future line and Can I afford it? then count it.',
+    schema: obj({ kind: str('The kind', { enum: LIFE_KINDS.map((k) => k.id) }), name: str('Short name, e.g. "Trip to Italy"'), from: str('YYYY-MM, the month the monthly change starts'), monthly: num('Change a month from `from`: + more money (a raise, a client), − less (rent up, car costs)'), one_off: num('Once: + a cost you pay, − money that comes in'), one_off_month: str('YYYY-MM of the one-off (default `from`)'), reason: REASON }, ['kind', 'reason']) },
+  { name: 'propose_invoice', kind: 'propose', description: 'Propose a new draft invoice to a client (People → Clients & invoices). Lines are hours × rate or a fixed amount.',
+    schema: obj({ client: str('Client name'), items: { type: 'array', items: obj({ desc: str('What the work was'), hours: num('Hours, optional'), rate: num('Rate per hour, optional'), amount: num('Fixed amount instead of hours × rate') }, ['desc']), description: 'The lines' }, days: num('Days until due (default 14)'), note: str('Note, optional'), reason: REASON }, ['client', 'items', 'reason']) },
+  { name: 'open_screen', kind: 'show', description: 'A button under your message that opens a place in the app (a route from the app map, e.g. "plan/repeating", "settings/spending"). Use it whenever you point the owner to a screen.',
+    schema: obj({ route: str('A route from the app map'), label: str('The button text, short, e.g. "Open All repeating"') }, ['route']) },
   { name: 'show_card', kind: 'show', description: 'Show a card the app draws from the records under your message (never type these numbers yourself). kind: "month" = income/spent/kept/savings tiles for `month`; "categories" = spending by category bars for `month`; "trend" = income and spending over the last `months` months (3-24); "records" = a list of records matching `text`/`category`/`from`/`to`; "goals" = goals and progress; "plan" = their open plans; "afford" = can they afford `price` on `date` (yes/no, Safe to spend before and after, goal delays, ways to pay); "whatif" = this month to its end with sliders (spend less per category, more income); "payday" = how to split the money that just came in; "numbers" = up to 3 key figures as big tiles right under your first line (`metrics`: any of all_money, safe_today, spent_month, income_month, kept_month, savings_rate, work_income_month, avg_income, avg_spent, avg_work_income, runway, emergency_target).',
     schema: obj({ kind: str('month, categories, trend, records, goals, plan, afford, whatif, payday or numbers', { enum: ['month', 'categories', 'trend', 'records', 'goals', 'plan', 'afford', 'whatif', 'payday', 'numbers'] }), metrics: { type: 'array', items: { type: 'string', enum: ['all_money', 'safe_today', 'spent_month', 'income_month', 'kept_month', 'savings_rate', 'work_income_month', 'avg_income', 'avg_spent', 'avg_work_income', 'runway', 'emergency_target'] }, description: 'Up to 3 figures (numbers)' }, price: num('The price (afford)'), date: str('YYYY-MM-DD, when they would buy it (afford)'), month: str('YYYY-MM (month, categories)'), months: num('How many months (trend)'), text: str('Words in the note (records)'), category: str('Category name (records)'), from: str('YYYY-MM-DD (records)'), to: str('YYYY-MM-DD (records)'), title: str('A short title for the card, optional') }, ['kind']) },
   { name: 'suggest_replies', kind: 'show', description: 'Buttons under your message the owner can tap instead of typing: 2-4 short replies (max 40 characters each). Call it at the end of every reply.',
@@ -337,18 +449,15 @@ export function toolDefs(provider) {
   return TOOLS.map((t) => ({ name: t.name, description: t.description, input_schema: t.schema }));
 }
 
-const findCat = (state, name, type) => {
+/** The item named `name`: its exact name or id, else a name that starts with it, then a word that does, then any part ("Sport" is Sport, not Transport). */
+const byName = (list, name) => {
   const f = fold(name).trim();
   if (!f) return null;
-  const cats = state.settings.categories.filter((c) => !type || c.type === type || type === 'transfer');
-  return cats.find((c) => fold(c.name) === f || c.id === name) || cats.find((c) => fold(c.name).includes(f)) || null;
+  const nm = (x) => fold(x.name);
+  return list.find((x) => nm(x) === f || x.id === name) || list.find((x) => nm(x).startsWith(f)) || list.find((x) => nm(x).replace(/[^a-z0-9]+/g, ' ').includes(` ${f}`)) || list.find((x) => nm(x).includes(f)) || null;
 };
-const findAcc = (state, name) => {
-  const f = fold(name).trim();
-  if (!f) return null;
-  const accs = state.settings.accounts.filter((a) => !a.archived);
-  return accs.find((a) => fold(a.name) === f || a.id === name) || accs.find((a) => fold(a.name).includes(f)) || null;
-};
+const findCat = (state, name, type) => byName(state.settings.categories.filter((c) => !type || c.type === type || type === 'transfer'), name);
+const findAcc = (state, name) => byName(state.settings.accounts.filter((a) => !a.archived), name);
 
 function findRecords(state, a) {
   let list = state.tx.slice();
@@ -416,6 +525,267 @@ function catsAndAccounts(state) {
 
 let seq = 0;
 const newId = (prefix) => `${prefix}-${Date.now().toString(36)}-${(seq++).toString(36)}`;
+
+const ruleTitle = (state, r) => r.note || catName(state, r.category);
+const daysText = (days) => days.map(nthDay).join(' and ');
+const bool = (v) => (v === true || v === 'true' || v === 'yes' || v === 'on' ? true : v === false || v === 'false' || v === 'no' || v === 'off' ? false : null);
+const DAY_EVERY = ['month', '3months', 'year'];
+
+/** propose_recurring / _edit_ / _delete_ / propose_confirm_regular. */
+function checkRecurring(state, name, input, { today, reason, fail }) {
+  const main = state.settings.currency;
+  const rules = state.recurring || [];
+  if (name === 'propose_recurring') {
+    const type = input.type === 'income' ? 'income' : input.type === 'expense' ? 'expense' : null;
+    if (!type) return fail('type must be income or expense');
+    const note = clip(input.name, 80);
+    if (!note) return fail('the rule needs a name');
+    const amount = toBani(input.amount);
+    if (!(amount > 0)) return fail('amount must be more than 0');
+    const every = input.every == null || input.every === '' ? 'month' : input.every;
+    if (!EVERY.includes(every)) return fail(`every must be one of ${EVERY.join(', ')}`);
+    const cat = findCat(state, input.category, type);
+    if (!cat) return fail(`no ${type} category called "${input.category}"`);
+    const acc = input.account ? findAcc(state, input.account) : M.account(state, M.defaultAccount(state, type, cat.id));
+    if (!acc) return fail(`no account called "${input.account}"`);
+    if (input.start != null && input.start !== '' && !isDay(input.start)) return fail('start must be YYYY-MM-DD');
+    if (input.end != null && input.end !== '' && !isDay(input.end)) return fail('end must be YYYY-MM-DD');
+    const raw = input.days == null ? [] : Array.isArray(input.days) ? input.days : [input.days];
+    const days = [...new Set(raw.map(Number))];
+    if (days.some((d) => !Number.isInteger(d) || d < 1 || d > 31)) return fail('days must be whole days of the month, 1-31');
+    if (days.length > 4) return fail('at most 4 days a month');
+    if (days.length && !DAY_EVERY.includes(every)) return fail('days of the month work with month, 3months and year rules');
+    const from = isDay(input.start) ? input.start : today;
+    if (!from) return fail('give a start date');
+    days.sort((a, b) => a - b);
+    const starts = (days.length ? days.map((d) => onDayFrom(from, d)) : [from]).sort();
+    if (isDay(input.end) && starts.some((d) => input.end < d)) return fail('end is before the first date');
+    const currency = acc.currency || main;
+    const dup = rules.find((r) => !r.paused && r.type === type && fold(r.note) === fold(note) && r.amount === amount && starts.some((d) => ruleDay(r) === Number(d.slice(8, 10))));
+    if (dup) return fail(`that is already a rule (id ${dup.id})`);
+    const list = starts.map((start) => ({ type, amount, currency, account: acc.id, category: cat.id, note, every, start, end: isDay(input.end) ? input.end : null, auto: input.auto === true }));
+    const when = every === 'once' ? `Once on ${starts[0]}` : days.length ? `${R.describe({ every })} on the ${daysText(days)}` : R.describe({ every });
+    return { ok: true, title: `${type === 'income' ? 'Regular income' : 'Regular bill'}: ${note}, ${n(amount)} ${currency}${days.length > 1 ? ' each time' : ''}`,
+      lines: [`${when} · first ${starts.join(', ')}`, `${cat.name} · ${acc.name}${list[0].end ? ` · until ${list[0].end}` : ''}${list[0].auto ? ' · logs itself' : ''}`], proposal: { name, reason, rules: list } };
+  }
+  if (name === 'propose_edit_recurring') {
+    const r = rules.find((x) => x.id === input.id);
+    if (!r) return fail(`no repeating rule with id ${input.id} (read recurring_rules)`);
+    const patch = {};
+    const lines = [];
+    const newName = clip(input.name, 80);
+    if (input.name != null && newName && newName !== (r.note || '')) { patch.note = newName; lines.push(`Name: ${r.note || '—'} → ${newName}`); }
+    if (input.amount != null) {
+      const amount = toBani(input.amount);
+      if (!(amount > 0)) return fail('amount must be more than 0');
+      if (amount !== r.amount) { patch.amount = amount; lines.push(`Amount: ${n(r.amount)} → ${n(amount)} ${r.currency || main}`); }
+    }
+    if (input.every != null && input.every !== r.every) {
+      if (!EVERY.includes(input.every)) return fail(`every must be one of ${EVERY.join(', ')}`);
+      patch.every = input.every;
+      lines.push(`How often: ${R.describe(r)} → ${R.describe({ every: input.every })}`);
+    }
+    if (input.start != null) {
+      if (!isDay(input.start)) return fail('start must be YYYY-MM-DD');
+      if (input.start !== r.start) { patch.start = input.start; lines.push(`First date: ${r.start} → ${input.start}`); }
+    }
+    if (input.day != null) {
+      const d = Number(input.day);
+      if (!Number.isInteger(d) || d < 1 || d > 31) return fail('day must be 1-31');
+      const every = patch.every || r.every;
+      if (!DAY_EVERY.includes(every) && every !== 'custom') return fail('a day of the month works with month, 3months and year rules');
+      if (!today) return fail('no date');
+      const was = ruleDay(r);
+      if (was !== d || patch.start) {
+        const start = onDayFrom(patch.start || today, d);
+        patch.start = start;
+        if (r.every === 'custom' && !patch.every) patch.dom = d;
+        lines.push(`Day: ${was ? nthDay(was) : '—'} → ${nthDay(d)} (next ${start})`);
+      }
+    }
+    if (input.end != null) {
+      if (input.end === 'none' || input.end === '') { if (r.end) { patch.end = null; lines.push(`Ends: ${r.end} → never`); } } else {
+        if (!isDay(input.end)) return fail('end must be YYYY-MM-DD or "none"');
+        if (input.end < (patch.start || r.start)) return fail('end is before the first date');
+        if (input.end !== r.end) { patch.end = input.end; lines.push(`Ends: ${r.end || 'never'} → ${input.end}`); }
+      }
+    }
+    if (input.account != null) {
+      const acc = findAcc(state, input.account);
+      if (!acc) return fail(`no account called "${input.account}"`);
+      if (acc.id !== r.account) {
+        // Like the sheet: a rule takes its account's currency.
+        patch.account = acc.id;
+        patch.currency = acc.currency || main;
+        lines.push(`Account: ${accName(state, r.account)} → ${acc.name}`);
+        if (patch.currency !== (r.currency || main)) lines.push(`Currency: ${r.currency || main} → ${patch.currency} (the amount stays ${n(patch.amount || r.amount)})`);
+      }
+    }
+    if (input.category != null) {
+      const cat = findCat(state, input.category, r.type);
+      if (!cat) return fail(`no ${r.type} category called "${input.category}"`);
+      if (cat.id !== r.category) { patch.category = cat.id; lines.push(`Category: ${catName(state, r.category)} → ${cat.name}`); }
+    }
+    for (const k of ['paused', 'auto']) {
+      if (input[k] == null) continue;
+      const v = bool(input[k]);
+      if (v == null) return fail(`${k} must be true or false`);
+      if (v !== !!r[k]) { patch[k] = v; lines.push(k === 'paused' ? (v ? 'Pause it' : 'Resume it') : (v ? 'Log it by itself on the day' : 'Ask before logging it')); }
+    }
+    if (!lines.length) return fail('nothing would change');
+    return { ok: true, title: `Change ${r.type === 'income' ? 'regular income' : 'regular bill'}: ${ruleTitle(state, r)}`, lines, proposal: { name, reason, ruleId: r.id, patch } };
+  }
+  if (name === 'propose_delete_recurring') {
+    const r = rules.find((x) => x.id === input.id);
+    if (!r) return fail(`no repeating rule with id ${input.id} (read recurring_rules)`);
+    return { ok: true, title: `Delete ${r.type === 'income' ? 'regular income' : 'regular bill'}: ${ruleTitle(state, r)}`, lines: [`${n(r.amount)} ${r.currency || main} · ${R.describe(r)} · records already logged stay`], proposal: { name, reason, ruleId: r.id } };
+  }
+  if (name !== 'propose_confirm_regular') return fail(`unknown proposal ${name}`);
+  if (!today) return fail('no date');
+  const cands = R.regularCandidates(state, today);
+  const picks = [];
+  for (const it of Array.isArray(input.items) ? input.items : []) {
+    const c = cands.find((x) => x.key === it?.key);
+    if (!c) return fail(`no candidate with key ${it?.key} (read regular_candidates)`);
+    if (picks.some((x) => x.key === c.key)) continue;
+    const amount = it.amount != null ? toBani(it.amount) : c.amount;
+    if (!(amount > 0)) return fail('amount must be more than 0');
+    picks.push({ ...c, amount });
+  }
+  if (!picks.length) return fail('give at least one candidate key');
+  const inc = picks.filter((c) => c.type === 'income').length;
+  const label = (c) => c.note || catName(state, c.category);
+  return { ok: true, title: `Make ${picks.length === 1 ? `"${label(picks[0])}"` : `${picks.length} things`} regular`,
+    lines: picks.slice(0, 6).map((c) => `${c.type === 'income' ? 'Income' : 'Bill'}: ${label(c)} · ${n(c.amount)} ${c.currency || main} every month on the ${nthDay(c.day)} · next ${c.start}`).concat(inc ? ['The forecast and Safe to spend then know when money comes in.'] : []),
+    proposal: { name, reason, candidates: picks } };
+}
+
+/** propose_setting: one whitelisted setting, checked like the screen that changes it. */
+function checkSetting(state, input, { reason, fail }) {
+  const st = state.settings;
+  const main = st.currency;
+  const id = input.setting;
+  if (!SETTING_IDS.includes(id)) return fail(`setting must be one of ${SETTING_IDS.join(', ')}`);
+  const ok = (title, lines, change) => ({ ok: true, title, lines, proposal: { name: 'propose_setting', reason, setting: id, ...change } });
+  // Archived accounts too (to bring one back).
+  const anyAcc = (x) => byName(st.accounts, x);
+  if (id.startsWith('account_')) {
+    const acc = anyAcc(input.account);
+    if (!acc) return fail(`no account called "${input.account}"`);
+    if (id === 'account_role') {
+      const v = fold(input.value).trim();
+      const role = ROLES.find((r) => r.id === v || fold(r.name) === v);
+      if (!role && v !== 'auto') return fail(`value must be one of ${ROLES.map((r) => r.id).join(', ')} or auto`);
+      const now = ROLES.find((r) => r.id === roleOf(state, acc))?.name || roleOf(state, acc);
+      if ((role?.id || null) === (ownRole(acc) || null)) return fail('nothing would change');
+      return ok(role ? `Set ${acc.name}'s role to ${role.name}` : `Let the app guess ${acc.name}'s role`, [`Now: ${now}${ownRole(acc) ? ' (your pick)' : ' (guessed)'}`], { account: acc.id, value: role ? role.id : 'auto' });
+    }
+    if (id === 'account_name') {
+      const v = clip(input.value, 40);
+      if (!v) return fail('value (the new name) is empty');
+      if (v === acc.name) return fail('nothing would change');
+      return ok(`Rename account: ${acc.name} → ${v}`, [], { account: acc.id, value: v });
+    }
+    const v = bool(input.value ?? input.on);
+    if (v == null) return fail('value must be true or false');
+    if (id === 'account_savings') {
+      if (v === !!acc.savings) return fail('nothing would change');
+      return ok(v ? `Mark ${acc.name} as savings` : `${acc.name} is not savings`, [v ? 'Savings stay out of Safe to spend.' : 'It can count as spending money.'], { account: acc.id, value: v });
+    }
+    if (v === !!acc.archived) return fail('nothing would change');
+    return ok(v ? `Archive ${acc.name}` : `Bring back ${acc.name}`, [v ? 'Hidden from lists; its records stay.' : 'It shows in the lists again.'], { account: acc.id, value: v });
+  }
+  if (id === 'spend_from') {
+    const ids = [];
+    for (const x of Array.isArray(input.accounts) ? input.accounts : []) {
+      const a = findAcc(state, x);
+      if (!a) return fail(`no account called "${x}"`);
+      if (!ids.includes(a.id)) ids.push(a.id);
+    }
+    const was = Array.isArray(st.spendFrom) && st.spendFrom.length ? st.spendFrom.map((x) => accName(state, x)).join(', ') : 'guessed by the app';
+    return ok(ids.length ? `Safe to spend counts: ${ids.map((x) => accName(state, x)).join(', ')}` : 'Let the app guess the spending money', [`Now: ${was}`], { accounts: ids });
+  }
+  if (id === 'savings_account') {
+    const acc = findAcc(state, input.account || input.value);
+    if (!acc) return fail(`no account called "${input.account || input.value}"`);
+    if (acc.id === st.savingsAccount) return fail('nothing would change');
+    return ok(`"Move to savings" goes to ${acc.name}`, [`Now: ${st.savingsAccount ? accName(state, st.savingsAccount) : 'none'}`], { account: acc.id });
+  }
+  if (id === 'jar_pct') {
+    const jar = fold(input.jar).trim() ? byName(st.jars || [], input.jar) : M.savingsJar(state);
+    if (!jar) return fail(`no jar called "${input.jar}"`);
+    const pct = Number(input.amount ?? input.value);
+    if (!Number.isFinite(pct) || pct < 0 || pct > 100) return fail('amount must be a percent, 0-100');
+    const v = Math.round(pct);
+    if (v === jar.pct) return fail('nothing would change');
+    const sum = (st.jars || []).reduce((a, j) => a + (j.id === jar.id ? v : j.pct || 0), 0);
+    return ok(`${jar.name}: ${jar.pct}% → ${v}% of income`, [jar.savings ? 'This is the monthly savings plan Safe to spend keeps back.' : 'One jar of the smart split.', ...(sum !== 100 ? [`The jars then add up to ${sum}%, not 100%: change another jar too.`] : [])], { jar: jar.id, value: v });
+  }
+  if (id === 'pay_yourself') {
+    const p = st.pay || {};
+    if (input.on === false || bool(input.value) === false) {
+      if (!p.on) return fail('Pay yourself is already off');
+      return ok('Turn Pay yourself off', ['Your salaries so far stay in the log.'], { pay: { ...p, on: false } });
+    }
+    const buffer = input.buffer ? findAcc(state, input.buffer) : M.account(state, p.buffer);
+    const to = input.to ? findAcc(state, input.to) : M.account(state, p.to);
+    if (!buffer) return fail(input.buffer ? `no account called "${input.buffer}"` : 'say which account is the buffer');
+    if (!to) return fail(input.to ? `no account called "${input.to}"` : 'say which account the salary goes to');
+    if (buffer.id === to.id) return fail('the buffer and the salary account must be different');
+    const amount = input.amount != null ? toBani(input.amount) : p.amount;
+    if (!(amount > 0)) return fail('amount (the salary a month) must be more than 0');
+    const day = input.day != null ? Number(input.day) : p.day || 1;
+    if (!Number.isInteger(day) || day < 1 || day > 28) return fail('day must be 1-28');
+    const auto = input.auto != null ? !!bool(input.auto) : !!p.auto;
+    return ok(`Pay yourself: ${n(amount)} ${main} on the ${nthDay(day)}`, [`From ${buffer.name} to ${to.name}${auto ? ' · paid automatically' : ''}`, ...(p.on ? [`Now: ${n(p.amount)} ${main} on the ${nthDay(p.day || 1)}`] : [])], { pay: { on: true, buffer: buffer.id, to: to.id, amount, day, auto } });
+  }
+  if (id === 'salary_watch') {
+    const amount = toBani(input.amount ?? 0);
+    if (!(amount >= 0)) return fail('amount must be 0 or more');
+    if (!amount) return st.salary ? ok('Stop watching for the salary', [], { salary: null }) : fail('the salary watch is already off');
+    const day = Number(input.day ?? st.salary?.day);
+    if (!Number.isInteger(day) || day < 1 || day > 31) return fail('day must be 1-31');
+    const currency = /^[A-Z]{3}$/.test(String(input.value || '')) ? input.value : st.salary?.currency || main;
+    const accName0 = input.to || input.account;
+    const acc = accName0 ? findAcc(state, accName0) : null;
+    if (accName0 && !acc) return fail(`no account called "${accName0}"`);
+    return ok(`Expect the salary: ${n(amount)} ${currency} on the ${nthDay(day)}`, [`On ${acc ? acc.name : 'any account'}; Home says when it is 2 days late.`], { salary: { amount, currency, day, account: acc?.id || '' } });
+  }
+  if (id === 'spending_limit') {
+    const amount = toBani(input.amount ?? input.value);
+    if (!(amount >= 0)) return fail('amount must be 0 or more');
+    return ok(amount ? `Spending limit: ${n(amount)} ${main} a month` : 'Turn the spending limit off', [`Now: ${st.limit?.on ? `${n(st.limit.amount)} ${main}` : 'off'}`], { amount });
+  }
+  if (id === 'small_purchase') {
+    const amount = toBani(input.amount ?? input.value);
+    if (!(amount > 0)) return fail('amount must be more than 0');
+    return ok(`Small purchases: under ${n(amount)} ${main}`, [`Now: under ${n(st.smallPurchase || 0)} ${main}`], { amount });
+  }
+  // category_*
+  const cat = byName(st.categories, input.category);
+  if (!cat) return fail(`no category called "${input.category}"`);
+  if (id === 'category_name') {
+    const v = clip(input.value, 40);
+    if (!v) return fail('value (the new name) is empty');
+    if (v === cat.name) return fail('nothing would change');
+    return ok(`Rename category: ${cat.name} → ${v}`, [], { category: cat.id, value: v });
+  }
+  if (id === 'category_budget') {
+    if (cat.type !== 'expense') return fail('budgets are for spending categories');
+    const amount = toBani(input.amount ?? input.value);
+    if (!(amount >= 0)) return fail('amount must be 0 or more');
+    return ok(amount ? `Budget for ${cat.name}: ${n(amount)} ${main} a month` : `Remove the budget for ${cat.name}`, [`Now: ${cat.budget > 0 ? `${n(cat.budget)} ${main}` : 'none'}`], { category: cat.id, amount });
+  }
+  const v = bool(input.value ?? input.on);
+  if (v == null) return fail('value must be true or false');
+  if (id === 'category_bill') {
+    if (cat.type !== 'expense') return fail('only spending categories can be bills');
+    if (typeof cat.bill === 'boolean' && cat.bill === v) return fail('nothing would change');
+    return ok(v ? `${cat.name} counts as bills` : `${cat.name} is everyday spending, not bills`, [v ? 'Safe to spend keeps bills aside before payday and doesn\'t count them as today\'s spending.' : 'It counts as today\'s spending and toward the spending limit.'], { category: cat.id, value: v });
+  }
+  if (v === !!cat.archived) return fail('nothing would change');
+  return ok(v ? `Hide category ${cat.name}` : `Bring back category ${cat.name}`, v ? ['Its records stay.'] : [], { category: cat.id, value: v });
+}
 
 /**
  * Checks one proposal against today's data. Returns { ok, error?, title, lines[], proposal }
@@ -578,6 +948,47 @@ export function checkProposal(state, name, input = {}, { rateOf = () => 1, today
     const keep = input.keep === 'savings' ? 'savings' : 'spending';
     return { ok: true, title: `Plan a buy: ${pname}, ${n(amount)} ${main} in ${monthWord(input.month)}`, lines: [keep === 'savings' ? 'You put the money aside in savings yourself.' : 'Spread over the months until then; Safe to spend keeps that share back.'], proposal: { name, reason, plan: { name: pname, amount, month: input.month, keep } } };
   }
+  if (name.endsWith('_recurring') || name === 'propose_confirm_regular') return checkRecurring(state, name, input, { today, reason, fail });
+  if (name === 'propose_setting') return checkSetting(state, input, { reason, fail });
+  if (name === 'propose_life_event') {
+    const kind = LIFE_KINDS.find((k) => k.id === input.kind);
+    if (!kind) return fail(`kind must be one of ${LIFE_KINDS.map((k) => k.id).join(', ')}`);
+    if (!today) return fail('no date');
+    if (input.from != null && !isMonth(input.from)) return fail('from must be YYYY-MM');
+    if (input.one_off_month != null && !isMonth(input.one_off_month)) return fail('one_off_month must be YYYY-MM');
+    if (isMonth(input.from) && input.from < monthKey(today)) return fail('that month is over');
+    const d = kindDefaults(kind.id, today);
+    const monthly = input.monthly != null ? toBani(input.monthly) : d.monthly;
+    const oneOff = input.one_off != null ? toBani(input.one_off) : d.oneOff;
+    if (!Number.isFinite(monthly) || !Number.isFinite(oneOff)) return fail('monthly and one_off must be amounts');
+    if (!monthly && !oneOff) return fail('give a monthly change or a one-off amount');
+    const from = input.from || d.from;
+    const ev = { kind: kind.id, name: clip(input.name, 40) || kind.label, on: true, from, monthly, oneOff, oneOffMonth: input.one_off_month || from };
+    const lines = [];
+    if (monthly) lines.push(`${monthly > 0 ? '+' : '−'}${n(Math.abs(monthly))} ${main} a month from ${monthWord(from)}`);
+    if (oneOff) lines.push(`${oneOff > 0 ? 'A cost of' : 'Money in:'} ${n(Math.abs(oneOff))} ${main} in ${monthWord(ev.oneOffMonth)}`);
+    return { ok: true, title: `Life event: ${kind.emoji} ${ev.name}`, lines, proposal: { name, reason, event: ev } };
+  }
+  if (name === 'propose_invoice') {
+    const clients = (state.people || []).filter((x) => x.client);
+    const client = byName(clients, input.client);
+    if (!client) return fail(clients.length ? `no client called "${input.client}" (clients: ${clients.map((c) => c.name).join(', ')})` : 'no clients yet: the owner adds one in People → Clients & invoices first');
+    const items = [];
+    for (const it of (Array.isArray(input.items) ? input.items : []).slice(0, 20)) {
+      const desc = clip(it?.desc, 120);
+      const hours = Number(it?.hours);
+      const rate = it?.rate != null ? toBani(it.rate) : null;
+      const amount = it?.amount != null ? toBani(it.amount) : null;
+      if (hours > 0 && rate > 0) items.push({ desc, hours: String(Math.round(hours * 100) / 100), rate, amount: null });
+      else if (amount > 0) items.push({ desc, hours: '', rate: null, amount });
+      else return fail(`line "${desc}" needs hours and a rate, or an amount`);
+    }
+    if (!items.length) return fail('the invoice needs lines');
+    const days = Math.max(1, Math.min(120, Math.round(Number(input.days) || 14)));
+    const cur = client.currency || 'USD';
+    const total = items.reduce((a, l) => a + (l.amount || Math.round(Number(l.hours) * l.rate)), 0);
+    return { ok: true, title: `Draft invoice to ${client.name}: ${n(total)} ${cur}`, lines: [...items.slice(0, 4).map((l) => `${l.desc || 'Work'}: ${l.amount ? `${n(l.amount)} ${cur}` : `${l.hours} h × ${n(l.rate)} ${cur}`}`), `Due in ${days} days · a draft: you send it yourself`], proposal: { name, reason, client: client.id, items, days, note: clip(input.note, 200) } };
+  }
   return fail(`unknown proposal ${name}`);
 }
 
@@ -672,8 +1083,92 @@ export function applyProposal(state, p, now = Date.now()) {
       plan.by = 'ai';
       return { text: 'Planned buy added (see Plan → Planned)' };
     }
+    case 'propose_recurring': {
+      // The same rule the "Confirm what's regular" sheet makes (ruleFrom), with the sheet's other fields.
+      const list = state.recurring || (state.recurring = []);
+      for (const f of p.rules) list.push({ ...R.ruleFrom(f, { id: M.uid(), now }), every: f.every, end: f.end || null, auto: !!f.auto });
+      return { text: p.rules.length === 1 ? 'Repeating rule added (see Plan → All repeating)' : `${p.rules.length} repeating rules added (see Plan → All repeating)` };
+    }
+    case 'propose_edit_recurring': {
+      const r = (state.recurring || []).find((x) => x.id === p.ruleId);
+      if (!r) throw new Error('That repeating rule is gone (deleted on another device?).');
+      // Like the edit sheet: a new first date or frequency starts counting again from it.
+      const rule = { ...r, ...p.patch, updatedAt: now };
+      if (rule.start !== r.start || rule.every !== r.every) rule.lastDone = null;
+      if (rule.end == null) rule.end = null;
+      state.recurring = state.recurring.map((x) => (x.id === r.id ? rule : x));
+      return { text: 'Repeating rule changed' };
+    }
+    case 'propose_delete_recurring': {
+      if (!(state.recurring || []).some((x) => x.id === p.ruleId)) throw new Error('That repeating rule is already gone.');
+      state.recurring = state.recurring.filter((x) => x.id !== p.ruleId);
+      gone(state, p.ruleId, now);
+      return { text: 'Repeating rule deleted (records already logged stay)' };
+    }
+    case 'propose_confirm_regular': {
+      const list = state.recurring || (state.recurring = []);
+      for (const c of p.candidates) list.push(R.ruleFrom(c, { id: M.uid(), now, amount: c.amount }));
+      return { text: `${p.candidates.length} added to Plan` };
+    }
+    case 'propose_setting':
+      return applySetting(state, p, now);
+    case 'propose_life_event': {
+      addEvent(state, p.event, { id: M.uid(), now, today: new Date(now).toISOString().slice(0, 10) });
+      return { text: 'Life event added (see Plan → This year)' };
+    }
+    case 'propose_invoice': {
+      const client = (state.people || []).find((x) => x.id === p.client);
+      if (!client) throw new Error('That client is gone.');
+      const inv = newInvoice(state, client, new Date(now).toISOString().slice(0, 10), { id: M.uid(), now, days: p.days });
+      inv.items = p.items.map((l) => ({ ...l }));
+      if (p.note) inv.note = p.note;
+      (state.invoices || (state.invoices = [])).push(inv);
+      return { text: `Draft invoice ${inv.number} added (see People → Clients & invoices)` };
+    }
     default:
       throw new Error(`Unknown proposal ${p.name}`);
+  }
+}
+
+/** propose_setting after Accept: the same change the settings screens make. */
+function applySetting(state, p, now) {
+  const st = state.settings;
+  const acc = p.account ? st.accounts.find((a) => a.id === p.account) : null;
+  const cat = p.category ? st.categories.find((c) => c.id === p.category) : null;
+  if (p.account && !acc) throw new Error('That account is gone.');
+  if (p.category && !cat) throw new Error('That category is gone.');
+  const done = (text) => { st.updatedAt = now; return { text }; };
+  switch (p.setting) {
+    case 'account_role': setRoles(state, { [acc.id]: p.value }, now); return done('Role saved');
+    case 'account_name': acc.name = p.value; M.touch(acc, now); return done('Account renamed');
+    case 'account_savings': acc.savings = !!p.value; M.touch(acc, now); return done('Account saved');
+    case 'account_archived': acc.archived = !!p.value; M.touch(acc, now); return done(p.value ? 'Account archived' : 'Account back');
+    case 'spend_from':
+      if (p.accounts?.length) st.spendFrom = p.accounts.slice(); else delete st.spendFrom;
+      return done('Spending money saved');
+    case 'savings_account': st.savingsAccount = acc.id; return done('Savings account saved');
+    case 'jar_pct': {
+      const jar = (st.jars || []).find((j) => j.id === p.jar);
+      if (!jar) throw new Error('That jar is gone.');
+      M.touch(jar, now).pct = p.value;
+      return done('Smart split saved');
+    }
+    case 'pay_yourself': st.pay = { ...p.pay }; return done(p.pay.on ? 'Pay yourself saved' : 'Pay yourself is off');
+    case 'salary_watch':
+      if (p.salary) st.salary = { ...p.salary }; else delete st.salary;
+      return done(p.salary ? 'Salary watch saved' : 'Salary watch off');
+    case 'spending_limit':
+      st.limit = p.amount > 0 ? { on: true, amount: p.amount } : { ...(st.limit || {}), on: false };
+      return done(p.amount > 0 ? 'Spending limit set' : 'Spending limit off');
+    case 'small_purchase': st.smallPurchase = p.amount; return done('Saved');
+    case 'category_name': cat.name = p.value; M.touch(cat, now); return done('Category renamed');
+    case 'category_budget':
+      if (p.amount > 0) cat.budget = p.amount; else delete cat.budget;
+      M.touch(cat, now);
+      return done(p.amount > 0 ? 'Budget set' : 'Budget removed');
+    case 'category_bill': cat.bill = !!p.value; M.touch(cat, now); return done('Category saved');
+    case 'category_archived': cat.archived = !!p.value; M.touch(cat, now); return done(p.value ? 'Category hidden' : 'Category back');
+    default: throw new Error(`Unknown setting ${p.setting}`);
   }
 }
 
@@ -748,6 +1243,135 @@ function affordTool(state, input, today) {
   };
 }
 
+// ---------- Repeating rules, settings, invoices (read) ----------
+
+const nthDay = (d) => `${d}${d % 100 >= 11 && d % 100 <= 13 ? 'th' : { 1: 'st', 2: 'nd', 3: 'rd' }[d % 10] || 'th'}`;
+const pad2 = (x) => String(x).padStart(2, '0');
+/** The first date on day `day` of a month that is on or after `from` (short months: their last day). */
+export function onDayFrom(from, day) {
+  const at = (k) => `${k}-${pad2(Math.min(day, daysInMonth(k)))}`;
+  const key = monthKey(from);
+  return at(key) >= from ? at(key) : at(addMonths(key, 1));
+}
+/** The day of the month a rule falls on (month, quarter and year rules), else null. */
+function ruleDay(r) {
+  const sp = R.spec(r);
+  if (!sp || (sp.unit !== 'month' && sp.unit !== 'year')) return null;
+  return sp.dom || (isDay(r.start) ? Number(r.start.slice(8, 10)) : null);
+}
+function ruleView(state, r, today) {
+  const v = { id: r.id, type: r.type, name: r.note || catName(state, r.category), amount: n(r.amount), currency: r.currency || state.settings.currency, account: accName(state, r.account), category: catName(state, r.category), every: r.every, schedule: R.describe(r), starts: r.start };
+  const day = ruleDay(r);
+  if (day) { v.day_of_month = day; if (!/ on the /.test(v.schedule)) v.schedule += ` on the ${nthDay(day)}`; }
+  if (r.end) v.ends = r.end;
+  if (today) { const next = R.nextDate(r, addDays(today, -1)); if (next) v.next_date = next; }
+  if (r.every !== 'once') v.per_month = n(R.perMonth(r));
+  if (r.paused) v.paused = true;
+  if (r.auto) v.logs_itself = true;
+  return v;
+}
+
+/** recurring_rules: every rule, incomes first. */
+function recurringTool(state, today) {
+  const all = state.recurring || [];
+  const rules = all.filter((r) => r.every !== 'once').map((r) => ruleView(state, r, today));
+  const incomes = rules.filter((r) => r.type === 'income');
+  return {
+    currency: state.settings.currency,
+    incomes,
+    bills: rules.filter((r) => r.type !== 'income'),
+    scheduled_once: all.filter((r) => r.every === 'once' && !r.lastDone).map((r) => ruleView(state, r, today)),
+    ...(incomes.some((r) => !r.paused) ? {} : { note: 'No regular income rule: Safe to spend and the forecast don\'t know the payday. Check regular_candidates, then propose_confirm_regular or propose_recurring.' }),
+    where: 'Plan → Next 90 days → Bills & subscriptions → All repeating (route plan/repeating)',
+  };
+}
+
+/** regular_candidates: js/recurring.js regularCandidates, in whole units. */
+function candidatesTool(state, today) {
+  return {
+    currency: state.settings.currency,
+    candidates: R.regularCandidates(state, today).map((c) => ({ key: c.key, type: c.type, name: c.note || catName(state, c.category), category: catName(state, c.category), account: accName(state, c.account), amount: n(c.amount), currency: c.currency || state.settings.currency, usual_day: c.day, next_date: c.start, months_seen: c.months })),
+    where: 'Plan → Next 90 days → Coming up → Looks regular → Confirm all (route plan)',
+  };
+}
+
+// app_settings never shows secrets (PIN, encryption, keys, tokens, links), device-only looks or big
+// internal lists. Anything new in settings shows up under `other` unless its name looks secret.
+const SECRET_RE = /secret|token|passw|passkey|pin|salt|cipher|crypt|lock|auth|cred|webhook|key|session|relay|private|hash|sig|cookie|url|link|email|phone|chat|last4|iban|device|_sys|^sys/i;
+const SKIP_SETTINGS = new Set(['theme', 'themeMotion', 'sound', 'wallpaper', 'customWallpaper', 'wallpaperOpacity', 'logView', 'themeInLife', 'homeHidden', 'tagStyles', 'value', 'app', 'updatedAt', 'changedAt',
+  'coachNotes', 'coachPlans', 'subMemory', 'subcats', 'realityHistory', 'archive', 'checkins', 'savedFilters', 'savedViews', 'favorites', 'budgetAutoLast', 'tgBlocks', 'capture', 'regularHidden']);
+const SHOWN_SETTINGS = new Set(['currency', 'accounts', 'categories', 'jars', 'pay', 'limit', 'spendFrom', 'salary', 'savingsAccount', 'goal', 'lifeEvents', 'smallPurchase']);
+const MONEY_KEYS = /^(amount|target|budget|balance|payment|monthly|oneOff|smallPurchase|saved|price|moneyFloor|everydayLimit|toAmount|base|start)$/;
+export const isSecretKey = (k) => SECRET_RE.test(String(k));
+function cleanValue(v, key = '', depth = 0) {
+  if (v == null || typeof v === 'boolean') return v;
+  if (typeof v === 'number') return MONEY_KEYS.test(key) && Number.isInteger(v) ? n(v) : v;
+  if (typeof v === 'string') return /^(https?:|data:)/i.test(v) || /^[A-Za-z0-9+/_=.-]{28,}$/.test(v) ? undefined : clip(v, 120);
+  if (depth > 3) return undefined;
+  if (Array.isArray(v)) {
+    const out = v.slice(0, 25).map((x) => cleanValue(x, key, depth + 1)).filter((x) => x !== undefined);
+    if (v.length > 25) out.push(`…and ${v.length - 25} more`);
+    return out;
+  }
+  if (typeof v === 'object') {
+    const o = {};
+    for (const [k, x] of Object.entries(v)) {
+      if (isSecretKey(k) || k === 'updatedAt' || k === 'createdAt') continue;
+      const c = cleanValue(x, k, depth + 1);
+      if (c !== undefined) o[k] = c;
+    }
+    return o;
+  }
+  return undefined;
+}
+
+/** app_settings: the money settings in plain words (names, whole units), never a secret. */
+export function settingsTool(state, today) {
+  const st = state.settings;
+  const main = st.currency;
+  let spend = new Set();
+  try { spend = spendingIds(state, today); } catch { /* the list shows without it */ }
+  const pay = st.pay || {};
+  const sal = st.salary;
+  const jar = M.savingsJar(state);
+  const other = {};
+  for (const [k, v] of Object.entries(st)) {
+    if (SHOWN_SETTINGS.has(k) || SKIP_SETTINGS.has(k) || isSecretKey(k)) continue;
+    const c = cleanValue(v, k);
+    if (c !== undefined && !(Array.isArray(c) && !c.length) && !(c && typeof c === 'object' && !Array.isArray(c) && !Object.keys(c).length)) other[k] = c;
+  }
+  return {
+    currency: main,
+    amounts: 'Money is in whole units of each item\'s currency (main currency unless said).',
+    accounts: st.accounts.map((a) => ({ id: a.id, name: a.name, kind: a.kind, currency: a.currency || main, role: roleOf(state, a), role_picked_by_owner: !!ownRole(a), savings: !!(a.savings || a.kind === 'savings'), archived: !!a.archived, counted_by_safe_to_spend: spend.has(a.id) })),
+    account_roles: ROLES.map((r) => `${r.id}: ${r.hint}`),
+    categories: st.categories.map((c) => ({ id: c.id, name: c.name, type: c.type, ...(c.type === 'expense' ? { counts_as_bill: M.isBillCategory(state, c.id) } : {}), ...(c.budget > 0 ? { budget: n(c.budget) } : {}), ...(c.jar ? { jar: M.jar(state, c.jar)?.name || c.jar } : {}), ...(c.archived ? { archived: true } : {}) })),
+    jars: (st.jars || []).map((j) => ({ id: j.id, name: j.name, pct: j.pct, ...(j.savings ? { savings: true } : {}) })),
+    savings_plan: jar ? `${jar.pct}% of income into "${jar.name}"` : 'none',
+    savings_account: st.savingsAccount ? accName(state, st.savingsAccount) : null,
+    spending_money: { chosen_by_owner: Array.isArray(st.spendFrom) && st.spendFrom.length > 0, accounts: st.accounts.filter((a) => spend.has(a.id)).map((a) => a.name) },
+    pay_yourself: pay.on ? { on: true, buffer: accName(state, pay.buffer), salary_to: accName(state, pay.to), salary_a_month: n(pay.amount), pay_day: pay.day || 1, pays_itself: !!pay.auto } : { on: false },
+    spending_limit: st.limit?.on ? { on: true, per_month: n(st.limit.amount) } : { on: false },
+    salary_watch: sal && sal.amount > 0 && sal.day >= 1 ? { expected: n(sal.amount), currency: sal.currency || main, pay_day: sal.day, account: sal.account ? accName(state, sal.account) : 'any' } : 'off',
+    small_purchase_under: n(st.smallPurchase || 0),
+    goals: (state.goals || []).filter((g) => !g.archived).map((g) => ({ id: g.id, name: g.name, target: n(g.target || 0), deadline: g.deadline || null, account: !g.account || g.account === 'manual' ? 'set aside by hand' : accName(state, g.account), done: !!g.doneAt })),
+    life_events: lifeEvents(state).map((e) => ({ id: e.id, kind: e.kind, name: e.name, on: e.on !== false, from: e.from, monthly: n(e.monthly || 0), one_off: n(e.oneOff || 0), one_off_month: e.oneOffMonth })),
+    repeating_rules: `${(state.recurring || []).length} (read them with recurring_rules)`,
+    other,
+  };
+}
+
+/** invoices_and_clients: clients and their invoices. */
+function invoicesTool(state, today) {
+  const clients = (state.people || []).filter((p) => p.client);
+  const who = (id) => (state.people || []).find((p) => p.id === id)?.name || '';
+  return {
+    clients: clients.map((c) => ({ name: c.name, currency: c.currency || 'USD', ...(Number.isInteger(c.rate) ? { rate_per_hour: n(c.rate) } : {}) })),
+    invoices: (state.invoices || []).slice(-40).map((i) => ({ number: i.number, client: who(i.client), date: i.date, due: i.due, status: invoiceStatus(i, today || i.date), total: n(invoiceTotal(i)), currency: i.currency })),
+    where: 'People & loans → Clients & invoices (route clients)',
+  };
+}
+
 /** Runs a READ tool. */
 export function runReadTool(state, name, input = {}, today) {
   if (name === 'timeline_at') return timelineTool(state, today, input?.date);
@@ -757,6 +1381,10 @@ export function runReadTool(state, name, input = {}, today) {
   if (name === 'wealth_snapshot') return wealthTool(state, today);
   if (name === 'categories_and_accounts') return catsAndAccounts(state);
   if (name === 'afford_check') return affordTool(state, input || {}, today);
+  if (name === 'recurring_rules') return recurringTool(state, today);
+  if (name === 'regular_candidates') return candidatesTool(state, today);
+  if (name === 'app_settings') return settingsTool(state, today);
+  if (name === 'invoices_and_clients') return invoicesTool(state, today);
   return { error: `unknown tool ${name}` };
 }
 
@@ -933,6 +1561,7 @@ export async function runTurn({ state, today, provider, model, effort, history =
   const said = [];
   const cards = [];
   let replies = [];
+  const links = [];
   const sources = [context];
   let stop = 'end';
   let nudged = false;
@@ -971,6 +1600,12 @@ export async function runTurn({ state, today, provider, model, effort, history =
         if (c.name === 'suggest_replies') {
           replies = (Array.isArray(c.input?.replies) ? c.input.replies : []).map((x) => clip(x, 60)).filter(Boolean).slice(0, 4);
           return { id: c.id, name: c.name, output: { shown: replies.length } };
+        }
+        if (c.name === 'open_screen') {
+          const to = screenRoute(c.input?.route);
+          if (!to) return { id: c.id, name: c.name, output: { error: `unknown route; use one from the app map: ${APP_MAP.map(([r]) => r).join(', ')}` }, error: true };
+          if (!links.some((x) => x.route === to.route) && links.length < 3) links.push({ route: to.route, label: clip(c.input?.label, 40) || `Open ${to.where.split(' → ').at(-1)}` });
+          return { id: c.id, name: c.name, output: { shown: true, where: to.where } };
         }
         if (c.name === 'show_card') {
           const card = cardSpec(c.input);
@@ -1015,7 +1650,7 @@ export async function runTurn({ state, today, provider, model, effort, history =
   const unchecked = uncheckedNumbers(out, sources);
   // "Sure" with numbers the records don't have is at most "fairly sure".
   const confidence = conf.confidence && unchecked.length && conf.confidence.level === 'sure' ? { ...conf.confidence, level: 'fairly' } : conf.confidence;
-  return { history: image ? dropImages(h) : h, text: out, confidence, proposals, questions, cards, replies, unchecked, stop, usage, cost, exact, ms: now() - t0, model: served };
+  return { history: image ? dropImages(h) : h, text: out, confidence, proposals, questions, cards, replies, links, unchecked, stop, usage, cost, exact, ms: now() - t0, model: served };
 }
 
 // ---------- What the screen shows while it works, cards, and the number check ----------
@@ -1038,6 +1673,11 @@ export function stepLabel(name, input = {}) {
     case 'timeline_at': return `Looking ahead to ${isDay(i.date) ? i.date : 'that day'}`;
     case 'plan_summary': return 'Reading your plan';
     case 'propose_planned_buy': return 'Planning a buy';
+    case 'recurring_rules': return 'Reading your repeating income and bills';
+    case 'regular_candidates': return 'Looking for what is regular';
+    case 'app_settings': return 'Reading your settings';
+    case 'invoices_and_clients': return 'Reading your clients and invoices';
+    case 'open_screen': return 'Adding a button to the right screen';
     default: return name.startsWith('propose_') ? 'Preparing a change for you' : 'Working';
   }
 }
