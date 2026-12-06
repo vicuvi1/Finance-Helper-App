@@ -7870,3 +7870,36 @@ html[data-vt="right"]::view-transition-old(page) { animation-name: vt-page-out-r
 @media (min-width: 1900px) {
   .coach-app .coach-inner, .coach-app .coach-compose > * { max-width: 1120px; }
 }
+
+/* Home and Log made simpler (phase 7): "On track?" card, the "More on this month" fold,
+   the compact quick add on the Log, the category guess and the duplicate warning. */
+.plan-line { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 14px 24px; align-items: center; margin-bottom: 14px; }
+.plan-line .k { display: block; color: var(--muted); font-size: 13px; margin-bottom: 2px; }
+.pl-now, .pl-dir { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.pl-head { font-size: 17px; color: var(--text); }
+.pl-head b { font-family: var(--display); font-weight: 600; }
+.pl-ok .pl-now .pl-head b { color: var(--income); }
+.pl-watch .pl-now .pl-head b { color: var(--warn); }
+.pl-dir { padding-left: 24px; border-left: 1px solid var(--line); }
+.pl-links { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+@media (max-width: 900px) {
+  .plan-line { grid-template-columns: 1fr; }
+  .pl-dir { padding-left: 0; border-left: 0; padding-top: 12px; border-top: 1px solid var(--line); }
+  .pl-links { flex-direction: row; justify-content: flex-start; }
+}
+.home-more { margin: 4px 0 14px; }
+.home-more > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; cursor: pointer; list-style: none; padding: 14px 18px; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-card); margin-bottom: 14px; }
+.home-more > summary::-webkit-details-marker { display: none; }
+.home-more > summary::before { content: '\25B8'; color: var(--gold); transition: transform 0.15s; }
+.home-more[open] > summary::before { transform: rotate(90deg); }
+.home-more > summary .hm-t { font-weight: 600; color: var(--text); }
+.home-more > summary:hover { background: var(--surface-2); }
+.card.qa-compact { padding-top: 12px; padding-bottom: 12px; }
+.qa-nolabel .qa-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.qa-compact #qa-input { font-size: 15px; padding: 10px 12px; }
+.qa-compact .qa-preview { min-height: 0; }
+.qa-compact .qa-preview:empty { margin-top: 0; }
+.dupe-warn { border: 1px solid var(--warn); background: var(--warn-soft); border-radius: var(--radius-sm); padding: 10px 12px; margin: 8px 0; font-size: 14px; }
+.dupe-warn p { margin: 0 0 8px; color: var(--text); }
+.dupe-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.cat-guess { margin-top: 8px; }
