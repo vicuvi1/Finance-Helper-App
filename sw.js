@@ -100,6 +100,7 @@ const SHELL = [
   './js/debts.js',
   './js/screens/debtsui.js',
   './js/homecards.js',
+  './js/homeheading.js',
   './js/tocheck.js',
   './js/screens/tocheck.js',
   './js/inbox.js',

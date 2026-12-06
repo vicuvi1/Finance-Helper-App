@@ -231,7 +231,7 @@ export function view() {
 
 // ---------- The goal sheet ----------
 
-function openGoalSheet() {
+export function openGoalSheet() {
   const { state } = ctx;
   const today = todayISO();
   const cur = state.settings.currency;
