@@ -77,13 +77,13 @@ export function safeToSpend(state, today) {
   // else the 1st of next month.
   const ahead = upcomingItems(state, today, 45);
   const inc = pay ? null : ahead.find((x) => x.rule.type === 'income');
-  const payday = pay ? pay.next : inc ? inc.date : `${addMonths(monthKey(today), 1)}-01`;
+  const payday = pay ? pay.next : inc ? (inc.on || inc.date) : `${addMonths(monthKey(today), 1)}-01`;
   const days = Math.max(1, daysBetween(today, payday));
 
   // Bills still to pay before then (late ones too).
-  const bills = [...dueItems(state, today), ...ahead.filter((x) => x.date < payday)]
+  const bills = [...dueItems(state, today), ...ahead.filter((x) => (x.on || x.date) < payday)]
     .filter((x) => x.rule.type !== 'income')
-    .map((x) => ({ label: x.rule.note || 'Bill', date: x.date, amount: toBase(x.rule.amount, x.rule.currency) || 0 }));
+    .map((x) => ({ label: x.rule.note || 'Bill', date: x.on || x.date, amount: toBase(x.amount ?? x.rule.amount, x.rule.currency) || 0 }));
   const billsTotal = bills.reduce((a, b) => a + b.amount, 0);
 
   // This month's savings plan, minus what already went to savings accounts.

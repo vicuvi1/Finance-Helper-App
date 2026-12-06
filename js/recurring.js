@@ -99,14 +99,47 @@ export function nth(rule, n) {
 // date is never added twice (sync keeps one record per id).
 export const recId = (rule, date) => `rec-${rule.id}-${date}`;
 
-// Dates of a rule between from and to (inclusive).
+// One date of a rule changed by hand ("this time on the 3rd, 25 000", or "skip this one"):
+// rule.overrides = { 'YYYY-MM-DD' (the scheduled date): { date?, amount? } | { skip: true } }.
+// The scheduled date stays the date's identity (its record id, paid or not); `on` is the day it
+// really comes and `amount` how much (in the rule's currency).
+export function overrideOf(rule, date) {
+  const o = rule?.overrides?.[date];
+  return o && typeof o === 'object' ? o : null;
+}
+export function effective(rule, date) {
+  const o = overrideOf(rule, date);
+  if (o?.skip) return null;
+  const on = typeof o?.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(o.date) ? o.date : date;
+  const amount = Number.isInteger(o?.amount) && o.amount > 0 ? o.amount : rule.amount;
+  return { date, on, amount, changed: !!o };
+}
+/** A cleaned override for one date, or null to clear it (pure; the caller saves it on the rule). */
+export function cleanOverride(rule, date, { on = null, amount = null, skip = false } = {}) {
+  if (skip) return { skip: true };
+  const o = {};
+  if (on && /^\d{4}-\d{2}-\d{2}$/.test(on) && on !== date) o.date = on;
+  if (Number.isInteger(amount) && amount > 0 && amount !== rule.amount) o.amount = amount;
+  return Object.keys(o).length ? o : null;
+}
+/** The rule with one date's override set (or cleared with null), old overrides before `keepFrom` dropped. */
+export function withOverride(rule, date, o, { keepFrom = null, now = Date.now() } = {}) {
+  const next = { ...(rule.overrides || {}) };
+  if (o) next[date] = o; else delete next[date];
+  if (keepFrom) for (const k of Object.keys(next)) if (k < keepFrom) delete next[k];
+  const out = { ...rule, updatedAt: now };
+  if (Object.keys(next).length) out.overrides = next; else delete out.overrides;
+  return out;
+}
+
+// Dates of a rule between from and to (inclusive). Dates skipped by hand are left out.
 export function occurrences(rule, from, to, max = 1000) {
   const out = [];
   for (let n = 0; n < 5000 && out.length < max; n++) {
     if (rule.every === 'once' && n > 0) break;
     const d = nth(rule, n);
     if (d > to || (rule.end && d > rule.end)) break;
-    if (d >= from) out.push(d);
+    if (d >= from && !overrideOf(rule, d)?.skip) out.push(d);
   }
   return out;
 }
@@ -131,7 +164,7 @@ export function paidIds(state) {
 }
 /** Is this date of the rule already paid (see paidIds)? `have` = paidIds(state), for loops. */
 export const isPaid = (state, rule, date, have = paidIds(state)) => have.has(recId(rule, date));
-const sortItems = (a, b) => a.date.localeCompare(b.date) || (a.rule.note || '').localeCompare(b.rule.note || '');
+const sortItems = (a, b) => (a.on || a.date).localeCompare(b.on || b.date) || (a.rule.note || '').localeCompare(b.rule.note || '');
 
 // Dates up to today that were neither logged nor skipped.
 export function dueItems(state, today) {
@@ -139,11 +172,13 @@ export function dueItems(state, today) {
   const have = paidIds(state);
   for (const rule of active(state)) {
     const from = rule.lastDone ? addDays(rule.lastDone, 1) : rule.start;
-    for (const date of occurrences(rule, from, today, 60)) {
+    for (const date of occurrences(rule, from, addDays(today, 62), 120)) {
       // Another device may have logged it already (its lastDone not here yet), or a record
       // logged another way is linked to it: never offer it again.
       if (have.has(recId(rule, date))) continue;
-      out.push({ rule, date });
+      const e = effective(rule, date);
+      if (!e || e.on > today) continue; // moved to a later day by hand: not due yet
+      out.push({ rule, date, on: e.on, amount: e.amount });
     }
   }
   return out.sort(sortItems);
@@ -156,7 +191,13 @@ export function upcomingItems(state, today, days = 30) {
   const have = paidIds(state);
   for (const rule of active(state)) {
     const from = addDays(rule.lastDone && rule.lastDone > today ? rule.lastDone : today, 1);
-    for (const date of occurrences(rule, from, to, 60)) if (!have.has(recId(rule, date))) out.push({ rule, date });
+    for (const date of occurrences(rule, addDays(from, -62), to, 120)) {
+      if (have.has(recId(rule, date))) continue;
+      if (rule.lastDone && date <= rule.lastDone) continue;
+      const e = effective(rule, date);
+      if (!e || e.on <= today || e.on > to) continue; // due now (dueItems) or moved past the window
+      out.push({ rule, date, on: e.on, amount: e.amount });
+    }
   }
   return out.sort(sortItems);
 }
@@ -164,6 +205,8 @@ export function upcomingItems(state, today, days = 30) {
 // The record a rule makes for one date. `rate` converts the rule's currency
 // to the main one (1 when it is the main currency).
 export function makeTx(rule, date, { id, now = Date.now(), rate = 1 } = {}) {
+  const e = effective(rule, date);
+  if (e && e.changed) rule = { ...rule, amount: e.amount }; // changed by hand for this date
   const tx = {
     id,
     createdAt: now,
@@ -173,7 +216,7 @@ export function makeTx(rule, date, { id, now = Date.now(), rate = 1 } = {}) {
     currency: rule.currency,
     rate,
     base: Math.round(rule.amount * (rate || 1)),
-    date,
+    date: e ? e.on : date,
     category: rule.category,
     account: rule.account,
     note: rule.note || '',
@@ -312,7 +355,8 @@ export function regularCandidates(state, today, { months = 4, min = 3 } = {}) {
     if (two) Object.assign(c, { every: 'twice', days: two, day: two[0], amount: Math.round(c.amount / 2), start: nextOfDays(today, two) });
     out.push(c);
   }
-  return out.filter((c) => !hidden[c.key] && c.amount > 0)
+  const manual = !!state.settings?.incomeManual; // you type your income yourself: suggest bills only
+  return out.filter((c) => !hidden[c.key] && c.amount > 0 && !(manual && c.type === 'income'))
     .sort((a, b) => (a.type === b.type ? b.amount - a.amount : a.type === 'income' ? -1 : 1));
 }
 

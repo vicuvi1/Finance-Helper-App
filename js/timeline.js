@@ -32,7 +32,7 @@
 
 import { accountBalances, totalBalance, knownRates, savingsJar, personalMonth, monthSummary, payOn, B } from './model.js';
 import { salaryDates } from './payyourself.js';
-import { dueItems, occurrences, paidIds, recId } from './recurring.js';
+import { dueItems, upcomingItems } from './recurring.js';
 import { invoiceStatus, invoiceTotal } from './invoices.js';
 import { plannedList, planStatus } from './planned.js';
 import { addDays, daysBetween, monthKey, addMonths, daysInMonth } from './dates.js';
@@ -165,21 +165,17 @@ export function timeline(state, today, { days = 365, months = null, scenario = n
   const orig = (amount, currency) => (currency && currency !== base ? { orig: { amount, currency } } : {});
 
   // Recurring rules: what is due and not logged yet (today), then every date ahead.
-  const ahead = [];
-  const paid = paidIds(state); // paid ahead, or logged another way and linked (js/billmatch.js)
-  for (const rule of (state.recurring || []).filter((r) => !r.paused)) {
-    const from = addDays(rule.lastDone && rule.lastDone > today ? rule.lastDone : today, 1);
-    for (const date of occurrences(rule, from, end, 1000)) if (!paid.has(recId(rule, date))) ahead.push({ rule, date });
-  }
-  ahead.sort((a, b) => a.date.localeCompare(b.date) || (a.rule.note || '').localeCompare(b.rule.note || ''));
-  for (const { rule, date } of [...dueItems(state, today), ...ahead]) {
-    const v = toBase(rule.amount, rule.currency);
+  // (dates changed by hand count on their new day with their new amount: recurring.effective)
+  const ahead = upcomingItems(state, today, daysBetween(today, end));
+  for (const { rule, date, on, amount: amt } of [...dueItems(state, today), ...ahead]) {
+    const v = toBase(amt ?? rule.amount, rule.currency);
     if (v == null) continue;
+    const day = on || date;
     const income = rule.type === 'income';
     const amount = income ? v : -v;
     // Pay yourself: an income paid into the buffer (any account that isn't spending money) waits there.
     const buffered = income && pay && rule.account && !spend.has(rule.account);
-    add({ date: date < today ? today : date, amount: buffered ? 0 : amount, all: rule.type === 'transfer' ? 0 : amount, label: rule.note || 'Recurring', kind: 'recurring', every: rule.every, late: date < today, ...(income ? { income: true } : {}), ...orig(income ? rule.amount : -rule.amount, rule.currency) });
+    add({ date: day < today ? today : day, amount: buffered ? 0 : amount, all: rule.type === 'transfer' ? 0 : amount, label: rule.note || 'Recurring', kind: 'recurring', every: rule.every, late: day < today, rule: rule.id, slot: date, ...(income ? { income: true } : {}), ...orig(income ? (amt ?? rule.amount) : -(amt ?? rule.amount), rule.currency) });
   }
   for (const inv of state.invoices || []) {
     const st = invoiceStatus(inv, today);
@@ -375,7 +371,7 @@ export function agenda(t, { days = 90 } = {}) {
   for (const e of t.events) {
     if (e.date > stop) continue;
     if (!by.has(e.date)) by.set(e.date, []);
-    by.get(e.date).push({ label: e.label, kind: e.kind, amount: e.amount, ...(e.orig ? { cur: t.currency, orig: e.orig } : {}), ...(e.all !== e.amount ? { all: e.all } : {}) });
+    by.get(e.date).push({ label: e.label, kind: e.kind, amount: e.amount, ...(e.rule ? { rule: e.rule, slot: e.slot } : {}), ...(e.orig ? { cur: t.currency, orig: e.orig } : {}), ...(e.all !== e.amount ? { all: e.all } : {}) });
   }
   return [...by.entries()].sort((a, b) => a[0].localeCompare(b[0]))
     .map(([date, items]) => ({ date, items, balance: t.points[daysBetween(today, date)]?.value ?? null }));
