@@ -60,13 +60,20 @@ export function rateToBase(state, cur) {
   return best ? best.rate : null;
 }
 
-// The rate of a given day when the saved history has it, else today's.
+// The rate of a given day from the saved history: that day, else the nearest
+// earlier day that has the currency, else the nearest later one, else today's.
+// (A weekend or a day the app wasn't opened takes Friday's rate, not today's.)
 export function rateOnDay(state, cur, date) {
   const base = state?.settings?.currency || 'MDL';
   if (!cur || cur === base) return 1;
-  const day = state?.rates?.history?.[date];
-  const r = day ? pairRate(cur, base, { usd: day }) : null;
-  return r || pairRate(cur, base, state?.rates);
+  const hist = state?.rates?.history || {};
+  const at = (d) => (hist[d] ? pairRate(cur, base, { usd: hist[d] }) : null);
+  const exact = at(date);
+  if (exact) return exact;
+  const days = Object.keys(hist).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
+  for (let i = days.length - 1; i >= 0; i--) if (days[i] < date) { const r = at(days[i]); if (r) return r; }
+  for (const d of days) if (d > date) { const r = at(d); if (r) return r; }
+  return pairRate(cur, base, state?.rates);
 }
 
 // USD price of one coin.
