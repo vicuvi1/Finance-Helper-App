@@ -270,3 +270,12 @@ test('runTurn second opinion: only for a big decision with a recommendation, cos
   assert.equal(r3.review, null);
   assert.match(r3.text, /invest 500/);
 });
+
+test('checkImpact reads coachimpact snapshots (low {value,date}, one goal {key})', async () => {
+  const { checkImpact } = await import('../js/coachrun.js');
+  const before = { safe: 41200, low: { value: 500000, date: '2027-01-03' }, goal: { name: 'Money goal', key: '2027-06', done: false } };
+  assert.equal(checkImpact({ before, after: { ...before, low: { value: -20000, date: '2027-02-01' } } }).ok, false);
+  assert.equal(checkImpact({ before, after: { ...before, safe: 0 } }).ok, false);
+  assert.match(checkImpact({ before, after: { ...before, goal: { name: 'Money goal', key: '2028-06', done: false } } }).problem, /delay/);
+  assert.equal(checkImpact({ before, after: { ...before, safe: 39000 } }).ok, true);
+});

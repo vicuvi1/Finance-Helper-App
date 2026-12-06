@@ -134,7 +134,7 @@ const monthsLate = (a, b) => {
 };
 const lowestOf = (x) => num(x?.lowest ?? x?.lowestPoint ?? x?.low);
 const safeOf = (x) => num(x?.safe ?? x?.safeToday ?? x?.safeToSpend);
-const goalsOf = (x) => (Array.isArray(x?.goals) ? x.goals : []);
+const goalsOf = (x) => (Array.isArray(x?.goals) ? x.goals : x?.goal ? [{ name: x.goal.name, date: x.goal.done ? '' : x.goal.key, done: x.goal.done ? x.goal.key : '' }] : []); // coachimpact.snapshot has one `goal` {name, key, done}
 const goalDate = (g) => g?.date || g?.eta || g?.done || g?.reach || '';
 
 /**

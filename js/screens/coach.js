@@ -22,6 +22,7 @@ import { cloudEngine } from '../standalone.js';
 import { lineChart } from '../charts.js';
 import * as P from '../coachplus.js';
 import { withAdviceReply } from '../coachbrain.js';
+import { makeVerify, reviewPlan } from '../coachrun.js';
 import { expectCoach } from '../changestore.js';
 import * as CI from '../coachimpact.js';
 import * as CE from '../coachedit.js';
@@ -435,7 +436,10 @@ async function ask(text, label = '', opt = {}) {
   scrollChat();
   try {
     const rateOf = (cur) => ctx.suggestedRate?.(cur) || null;
-    const r = await AI.runTurn({ state: ctx.state, today: today(), provider: p.provider, model: pick.model, effort: pick.effort, history: C.history, text: recap + note + page + q, image, send: (body, o) => send(p.provider, pick.model, body, o), rateOf, price,
+    const r = await AI.runTurn({ state: ctx.state, today: today(), provider: p.provider, model: pick.model, effort: pick.effort, history: C.history, text: recap + note + page + q, image, send: (body, o) => send(p.provider, o?.model || pick.model, body, o), rateOf, price,
+      // The app checks each proposal's before→after (coachimpact) and, for big decisions, a second model reviews the answer.
+      verify: makeVerify(ctx.state, today(), CI.impactOf, (s, x) => AI.applyProposal(s, x)),
+      secondOpinion: ((rv) => rv && { ...rv, send: (body, o) => send(rv.provider || p.provider, rv.model, body, o) })(reviewPlan(ctx.state, p.provider, pick.model, { month: today().slice(0, 7) })),
       onStep: (e) => { if (e.type === 'tool') { if (C.live.steps.at(-1) !== e.label) C.live.steps.push(e.label); } else C.live.text = e.text; paintLive(); } });
     C.history = r.history;
     C.pendingNote = '';
