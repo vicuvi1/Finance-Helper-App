@@ -18,7 +18,7 @@
 
 import * as M from './model.js';
 import { safeToSpend, limitStatus } from './safespend.js';
-import { pace, clientShare, taxPlan } from './future.js';
+import { pace, clientShare, taxPlan, nextMilestone, aboutWords } from './future.js';
 import { timeline } from './timeline.js';
 import { moneyLayers, ownRole, SAFETY_MONTHS } from './layers.js';
 import { usualIncome } from './forecast.js';
@@ -32,7 +32,7 @@ import { activeGoals } from './afford.js';
 import { lifeEvents } from './lifeevents.js';
 import { fold } from './botask.js';
 import { recordQuestions } from './ai.js';
-import { addDays, addMonths, daysBetween, daysInMonth, monthKey } from './dates.js';
+import { addDays, addMonths, daysBetween, daysInMonth, monthKey, monthLabel } from './dates.js';
 
 export const BRIEF_MAX = 6000; // characters, about 1 500 tokens
 export const STALE_DAYS = 30; // a balance not compared with the bank for this long is a gap
@@ -205,7 +205,9 @@ export function coachBrief(state, today, { max = BRIEF_MAX } = {}) {
 
   section(`Pace (average of the last ${pc?.months || 0} full months)`, () => {
     if (!pc || (!pc.income && !pc.spent)) return null;
-    return [`Income ${m(pc.income)}, spent ${m(pc.spent)}, kept ${m(pc.kept)} a month${pc.income > 0 ? ` (savings rate ${pct(pc.kept / pc.income)})` : ''}${pc.partial ? ' (only this month so far, stretched)' : ''}.`];
+    const nm = safe(() => nextMilestone(state, today));
+    return [`Income ${m(pc.income)}, spent ${m(pc.spent)}, kept ${m(pc.kept)} a month${pc.income > 0 ? ` (savings rate ${pct(pc.kept / pc.income)})` : ''}${pc.partial ? ' (only this month so far, stretched)' : ''}.`,
+      nm ? `Next round number: ${m(nm.amount)} ${aboutWords(nm.months)} (${monthLabel(nm.key)}) at your pace (all money, as Plan → This year shows it).` : null];
   });
 
   section(`This month (${key}, day ${Number(today.slice(8, 10))} of ${daysInMonth(key)})`, () => {

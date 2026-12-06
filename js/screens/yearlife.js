@@ -14,6 +14,7 @@ import { multiLineChart } from '../charts.js';
 import { yearSoFar, yearWords, longView, targetVerdict, barScale, cleanTarget } from '../yearplan.js';
 import { checkMonth, checkinFor } from '../monthcheck.js';
 import { monthsText } from '../longview.js';
+import { aboutWords } from '../future.js';
 
 const cur = () => ctx.state.settings.currency;
 const lei = (c) => formatMoney(Math.round(c / 100) * 100, cur());
@@ -134,7 +135,7 @@ function freedomHTML(fr) {
   const r = fr.reach;
   const reach = r?.reached ? `You are past ${fr.target} months already.`
     : r?.never ? `At your pace it doesn't grow: keep a little each month to get to ${fr.target} months.`
-    : r?.months ? `At your pace you reach ${fr.target} months in <b>${esc(monthLabel(r.key))}</b> (about ${r.months} month${r.months === 1 ? '' : 's'}).` : '';
+    : r?.months ? `At your pace you reach ${fr.target} months ${esc(aboutWords(r.months))} (<b>${esc(monthLabel(r.key))}</b>).` : '';
   const fill = Math.min(100, (fr.months / fr.target) * 100);
   return `<div class="yl-free" data-testid="yl-freedom">
     <div class="yl-free-h"><span><small>Freedom number</small><b>${esc(n)} month${n === '1' ? '' : 's'}</b></span><small>without any income</small></div>

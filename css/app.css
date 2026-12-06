@@ -7881,6 +7881,10 @@ section.fu-add { cursor: default; min-height: 0; }
 .line-chart .lc-stack { fill-opacity: .55; stroke: none; }
 .line-chart .lc-marker.lc-m-milestone { stroke: var(--gold); stroke-width: 2.5; }
 .line-chart .lc-marker.lc-m-goal { stroke: var(--surface); stroke-width: 2.5; }
+.line-chart .lc-badge { pointer-events: none; }
+.line-chart .lc-badge-bg { fill: var(--surface); stroke: var(--gold); stroke-width: 1; }
+.line-chart .lc-badge-stem { stroke: var(--gold); stroke-width: 1; opacity: .6; }
+.line-chart .lc-badge-t { fill: var(--text); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
 @media (max-width: 600px) { .fu-bar { justify-content: flex-start; } .fu-seg button { padding: 6px 9px; } .fu-goal { flex-wrap: wrap; } .fu-legend { gap: 8px 16px; } .fu-legend span { flex-wrap: wrap; } .fu-legend small { flex-basis: 100%; padding-left: 19px; } }
 .cl-share-rows span { display: inline-flex; align-items: center; gap: 6px; } .cl-share-rows i { width: 9px; height: 9px; border-radius: 50%; }
 

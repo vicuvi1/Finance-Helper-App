@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { defaultState } from '../js/model.js';
 import { dailySpend } from '../js/forecast.js';
-import { pace, futureLine, compareScenarios, clientShare, grow, investPlan, taxPlan, extendLine, longCompare, milestones, roundStep, layerPoints, cleanGoal, goalProgress, readyPlans, inWords } from '../js/future.js';
+import { pace, futureLine, compareScenarios, clientShare, grow, investPlan, taxPlan, extendLine, longCompare, milestones, roundStep, layerPoints, cleanGoal, goalProgress, readyPlans, inWords, aboutWords, milestoneBadge, milestoneLabel, milestoneSentence, nextMilestone } from '../js/future.js';
 import { grownTo } from '../js/freedom.js';
 import { addMonths } from '../js/dates.js';
 
@@ -178,12 +178,13 @@ test('goal on the line: ahead, behind, on track, never, done', () => {
   assert.equal(cleanGoal({ amount: 5, date: 'soon' }), null);
   assert.deepEqual(cleanGoal({ amount: 200000000, date: '2030-06-01', updatedAt: 5 }), { amount: 200000000, date: '2030-06', updatedAt: 5 });
   const reach = addMonths('2026-12', 50); // 2M after 50 months
-  assert.deepEqual(goalProgress(l, { amount: 200000000, date: addMonths(reach, 4) }), { status: 'ahead', months: 4, reach, at: l[54].value, perMonth: 0 });
+  assert.deepEqual(goalProgress(l, { amount: 200000000, date: addMonths(reach, 4) }), { status: 'ahead', months: 4, reach, away: 50, at: l[54].value, perMonth: 0 });
   const b = goalProgress(l, { amount: 200000000, date: addMonths(reach, -2) });
   assert.equal(b.status, 'behind');
   assert.equal(b.months, 2);
   assert.equal(b.perMonth, Math.ceil((200000000 - l[48].value) / 48 / 10000) * 10000);
   assert.equal(goalProgress(l, { amount: 200000000, date: reach }).status, 'on');
+  assert.equal(aboutWords(goalProgress(l, { amount: 200000000, date: reach }).away), 'in about 4 years 2 months');
   assert.equal(goalProgress(l, { amount: 900000000, date: '2030-01' }).status, 'never');
   assert.equal(goalProgress(l, { amount: 50000000, date: '2030-01' }).status, 'done');
 });
@@ -212,4 +213,29 @@ test('inWords says how long until, in plain words', () => {
   assert.equal(inWords(16, { short: true }), 'in 1 yr 4 mo');
   assert.equal(inWords(null), null);
   assert.equal(milestones([{ key: '2026-12', value: 100 }, { key: '2027-01', value: 300 }], { step: 200, count: 1 })[0].months, 1);
+});
+
+test('milestone words: a badge, the hover card, one sentence, and the next round number', () => {
+  const k = (n) => `${n / 100000}k`;
+  const kc = (n) => `${k(n)} MDL`;
+  const ms = [
+    { amount: 25000000, key: '2027-01', i: 1, months: 1 },
+    { amount: 50000000, key: '2027-04', i: 4, months: 4 },
+    { amount: 75000000, key: '2028-08', i: 20, months: 20 },
+  ];
+  assert.equal(aboutWords(1), 'in about 1 month');
+  assert.equal(aboutWords(0), 'this month');
+  assert.equal(milestoneBadge(ms[0], k), '250k · in 1 mo');
+  assert.equal(milestoneBadge(ms[2], k), '750k · in 1 yr 8 mo');
+  assert.equal(milestoneBadge({ amount: 1, key: null, months: null }, k), null);
+  assert.equal(milestoneLabel(ms[0], kc), '250k MDL in about 1 month, January 2027');
+  assert.equal(milestoneSentence(ms, { money: kc, moneyShort: k }),
+    '250k MDL in about 1 month (January 2027), then 500k in 4 months (April), then 750k in 1 year 8 months (August 2028).');
+  assert.equal(milestoneSentence(ms.slice(0, 1), { money: kc }), '250k MDL in about 1 month (January 2027) at your pace.');
+  assert.equal(milestoneSentence([{ amount: 25000000, key: null, months: null }], { money: kc }), '250k MDL: not within 10 years at your pace.');
+  assert.equal(milestoneSentence([], { money: kc }), '');
+  // nextMilestone: the first round number of This year's line, with months from now
+  const nm = nextMilestone(state(), TODAY);
+  assert.ok(nm && nm.amount > 0 && nm.months >= 0 && nm.key, JSON.stringify(nm));
+  assert.equal(nextMilestone(defaultState(), TODAY), null, 'no pace yet: nothing to say');
 });

@@ -126,7 +126,8 @@ function groupMarkers(markers, n) {
     const i = Number(m?.i);
     if (!Number.isInteger(i) || i < 0 || i >= n || !m.label) continue;
     if (!byPoint.has(i)) byPoint.set(i, []);
-    byPoint.get(i).push({ label: String(m.label), kind: KIND_ORDER.includes(m.kind) ? m.kind : 'event' });
+    const kind = KIND_ORDER.includes(m.kind) ? m.kind : 'event';
+    byPoint.get(i).push({ label: String(m.label), kind, ...(kind === 'milestone' && m.badge ? { badge: String(m.badge) } : {}) });
   }
   const drawn = [...byPoint.entries()]
     .sort((a, b) => Number(b[1].some((x) => FIRST.has(x.kind))) - Number(a[1].some((x) => FIRST.has(x.kind))) || b[1].length - a[1].length || a[0] - b[0])
@@ -135,6 +136,32 @@ function groupMarkers(markers, n) {
     .map(([i, list]) => ({ i, list, kind: KIND_ORDER.find((k) => list.some((x) => x.kind === k)) }));
   return { byPoint, drawn };
 }
+// Milestone badges: a small always-visible pill above each round-number ring ("250k · in 1 mo",
+// the marker's `badge`), below it when above would clip or overlap another badge (or the Today
+// tick, the goal's name), a step further up or down after that; a badge that still has no room
+// is left out (the hover card keeps the full words). A narrow chart shows only the next one.
+export const BADGE_NARROW = 520;
+function milestoneBadges(drawn, { W, base, f, X, Y, avoid = [] }) {
+  let list = drawn.map((m) => ({ i: m.i, text: m.list.find((x) => x.badge)?.badge })).filter((b) => b.text);
+  if (W < BADGE_NARROW) list = list.slice(0, 1);
+  const h = 18;
+  const placed = avoid.slice();
+  const hits = (x, y, w) => placed.some((p) => x < p.x + p.w + 4 && p.x < x + w + 4 && y < p.y + p.h + 2 && p.y < y + h + 2);
+  return list.map(({ i, text }) => {
+    const cx = X(i);
+    const cy = Y(i);
+    const w = Math.round(text.length * 6.1 + 16);
+    const x = Math.max(2, Math.min(W - 2 - w, cx - w / 2));
+    const y = [cy - 9 - h, cy + 9, cy - 13 - 2 * h, cy + 13 + h].find((t) => t >= 2 && t + h <= base - 2 && !hits(x, t, w));
+    if (y == null) return '';
+    placed.push({ x, y, w, h });
+    const [y1, y2] = y > cy ? [cy + 5, y] : [y + h, cy - 5];
+    return `<g class="lc-badge" data-i="${i}"><line class="lc-badge-stem" x1="${f(cx)}" x2="${f(cx)}" y1="${f(y1)}" y2="${f(y2)}"/>`
+      + `<rect class="lc-badge-bg" x="${f(x)}" y="${f(y)}" width="${w}" height="${h}" rx="9"/>`
+      + `<text class="lc-badge-t" x="${f(x + w / 2)}" y="${f(y + 12.5)}" text-anchor="middle">${escapeText(text)}</text></g>`;
+  }).join('');
+}
+
 // The hover card: a small rounded box near the top of the plot, beside the guide
 // line (flips to the other side near the right edge), never outside the chart.
 // rows: { t: 'date' | 'value' | 'note' | 'series', text, name, value, color }
@@ -259,6 +286,11 @@ function plotLines(list, fmt, { W, H, top, bottom, label, axis, split, markers, 
   const top1 = stack ? list.at(-1) : lead; // markers sit on the top line
   const kindColor = (k) => (k === 'milestone' ? 'var(--gold)' : KIND_COLOR[k] || lead.color);
   const marks = mk.drawn.map((m) => `<circle class="lc-marker${FIRST.has(m.kind) ? ` lc-m-${m.kind}` : ''}" cx="${f(X(m.i))}" cy="${f(Y(top1.points[m.i].value))}" r="${FIRST.has(m.kind) ? 5 : 4}" style="fill:${KIND_COLOR[m.kind] || lead.color}"><title>${escapeText(m.list.map((x) => x.label).join(' · '))}</title></circle>`).join('');
+  const badges = milestoneBadges(mk.drawn, { W, base, f, X, Y: (i) => Y(top1.points[i].value), avoid: [
+    ...(today ? [{ x: X(sp) - 22, y: top - 20, w: 44, h: 16 }] : []),
+    ...(axis ? ticks.map((v) => ({ x: 0, y: Y(v) - 15, w: String(axis(v)).length * 6 + 4, h: 12 })) : []),
+    ...(tgt?.label && tgt.value >= lo && tgt.value <= ticks.at(-1) ? [{ x: W - 8 - tgt.label.length * 6.6, y: Y(tgt.value) - 18, w: tgt.label.length * 6.6 + 4, h: 16 }] : []),
+  ] });
   // A target: a dashed level line with its name at the right end.
   const goal = tgt && tgt.value >= lo && tgt.value <= ticks.at(-1)
     ? `<line class="lc-target" x1="0" x2="${W}" y1="${f(Y(tgt.value))}" y2="${f(Y(tgt.value))}"/>${tgt.label ? `<text class="lc-target-t" x="${W - 4}" y="${f(Y(tgt.value) - 5)}" text-anchor="end">${escapeText(tgt.label)}</text>` : ''}` : '';
@@ -312,7 +344,7 @@ function plotLines(list, fmt, { W, H, top, bottom, label, axis, split, markers, 
 
   const defs = gid ? `<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${lead.color};stop-opacity:.3"/><stop offset="1" style="stop-color:${lead.color};stop-opacity:0"/></linearGradient></defs>` : '';
   return `<svg class="chart line-chart${single ? '' : ' multi-line'}" viewBox="0 0 ${W} ${H}" data-fit="${escapeText(label)}" role="group" aria-label="${escapeText(label)}">${defs}${future}${grid}${today}`
-    + `${drawn.map((d) => d.band).join('')}${drawn.map((d) => d.area).join('')}${goal}${drawn.map((d) => d.lines).join('')}${marks}${drawn.map((d) => d.end).join('')}${labels}${hovers}</svg>`;
+    + `${drawn.map((d) => d.band).join('')}${drawn.map((d) => d.area).join('')}${goal}${drawn.map((d) => d.lines).join('')}${marks}${badges}${drawn.map((d) => d.end).join('')}${labels}${hovers}</svg>`;
 }
 
 // A value over time (e.g. savings at the end of each month): a smooth line over a
@@ -323,7 +355,8 @@ function plotLines(list, fmt, { W, H, top, bottom, label, axis, split, markers, 
 //   band    [{ low, high }] per point (or null): a soft "likely" range behind the line
 //   split   index of the last actual point: dashed after it (0 = all forecast), a "Today" tick
 //           there; points with snap === false are dashed too
-//   markers [{ i, label, kind }] kind income | bill | buy | event: a dot on the line at point i
+//   markers [{ i, label, kind, badge? }] kind income | bill | buy | event | goal | milestone: a dot on
+//           the line at point i; a milestone's `badge` ("250k · in 1 mo") shows in a pill above it
 export function lineChart(points, fmt, { color = 'var(--gold)', label = 'Savings over time', width = 620, height = 170, axis = null, band = null, split = null, markers = null } = {}) {
   if (!points?.length) return '';
   const [W, H] = fitSize(label, width, height);

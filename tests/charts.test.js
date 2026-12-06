@@ -314,3 +314,37 @@ test('multiLineChart: auto scale starts near a line far above zero, a target lin
   const xs = [...ticks.matchAll(/class="lc-x"[^>]*>([^<]+)</g)].map((m) => m[1]);
   assert.ok(xs.length >= 2 && xs.every((t) => /^[Yq]\d+$/.test(t)), xs.join());
 });
+
+test('milestone badges: "in X" pills above the rings, staggered when close, only the next one on a narrow chart', () => {
+  const vals = Array.from({ length: 13 }, (_, i) => 1000 + i * 100);
+  const series = [{ name: 'As now', color: 'var(--gold)', points: days(vals) }];
+  const markers = [
+    { i: 2, label: '1.2k MDL in about 2 months, February 2027', badge: '1.2k · in 2 mo', kind: 'milestone' },
+    { i: 3, label: '1.3k MDL in about 3 months, March 2027', badge: '1.3k · in 3 mo', kind: 'milestone' },
+    { i: 9, label: '1.9k MDL in about 9 months, September 2027', badge: '1.9k · in 9 mo', kind: 'milestone' },
+    { i: 5, label: 'Car', badge: 'not a milestone', kind: 'event' },
+  ];
+  noteChartWidth('Badges wide', 900);
+  const wide = multiLineChart(series, money, { label: 'Badges wide', markers });
+  assert.equal(count(wide, /class="lc-badge"/g), 3, 'one per milestone, none for other kinds');
+  assert.match(wide, /class="lc-badge-t"[^>]*>1\.2k · in 2 mo</);
+  assert.doesNotMatch(wide, /not a milestone/);
+  assert.match(wide, /1\.2k MDL in about 2 months, February 2027/, 'full words in the hover card');
+  // Boxes never overlap and stay inside the chart.
+  const boxes = [...wide.matchAll(/class="lc-badge-bg" x="([\d.]+)" y="([\d.]+)" width="(\d+)" height="(\d+)"/g)].map((m) => m.slice(1).map(Number));
+  assert.equal(boxes.length, 3);
+  for (const [x, y, w, h] of boxes) assert.ok(x >= 0 && y >= 0 && x + w <= 900, `${x},${y},${w},${h}`);
+  for (let a = 0; a < boxes.length; a++) {
+    for (let b = a + 1; b < boxes.length; b++) {
+      const [x1, y1, w1, h1] = boxes[a];
+      const [x2, y2, w2, h2] = boxes[b];
+      assert.ok(x1 + w1 <= x2 || x2 + w2 <= x1 || y1 + h1 <= y2 || y2 + h2 <= y1, 'no two badges overlap');
+    }
+  }
+  noteChartWidth('Badges narrow', 360);
+  const narrow = multiLineChart(series, money, { label: 'Badges narrow', markers });
+  assert.equal(count(narrow, /class="lc-badge"/g), 1);
+  assert.match(narrow, /1\.2k · in 2 mo/);
+  assert.doesNotMatch(narrow, /class="lc-badge-t"[^>]*>1\.9k/);
+  assert.doesNotMatch(wide + narrow, /NaN|undefined/);
+});

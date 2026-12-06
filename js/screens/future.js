@@ -14,7 +14,7 @@ import { ctx, esc } from '../ctx.js';
 import { formatMoney, evalAmount, centsToPlain, isMoneyHidden } from '../money.js';
 import { todayISO, monthLabel, addMonths, monthKey, monthsBetween } from '../dates.js';
 import { multiLineChart } from '../charts.js';
-import { longCompare, investPlan, milestones, layerPoints, cleanGoal, goalProgress, readyPlans, SPANS } from '../future.js';
+import { longCompare, investPlan, milestones, layerPoints, cleanGoal, goalProgress, readyPlans, SPANS, aboutWords, inWords, milestoneBadge, milestoneLabel, milestoneSentence } from '../future.js';
 import { LAYERS } from '../layers.js';
 import { knownRates } from '../model.js';
 import { taxRow } from '../yearplan.js';
@@ -125,28 +125,28 @@ function pointLabel(k, years) {
   return { label };
 }
 
-/** One sentence for the goal, or null. */
+/** One sentence for the goal, or null: "On track: in about 3 years 2 months (Feb 2030)." */
 function goalWords(g, gp) {
   if (!g || !gp) return null;
   const what = `${short(g.amount)} by ${monthLabel(g.date)}${g.years ? ` (${g.years} year${g.years === 1 ? '' : 's'} of spending)` : ''}`;
   const more = gp.perMonth > 0 ? ` About ${short(gp.perMonth)} more kept a month would make it.` : '';
-  const when = gp.reach ? monthLabel(gp.reach) : '';
+  const when = gp.reach ? `${aboutWords(gp.away)} (${monthLabel(gp.reach)})` : '';
   const text = {
     done: 'You are already there.',
-    ahead: `Ahead by ${gp.months} month${gp.months === 1 ? '' : 's'}: at your pace you get there in ${when}.`,
-    on: `On track for ${when}.`,
-    behind: `Behind by ${gp.months} month${gp.months === 1 ? '' : 's'}: at your pace you get there in ${when}.${more}`,
+    ahead: `Ahead by ${gp.months} month${gp.months === 1 ? '' : 's'}: at your pace you get there ${when}.`,
+    on: `On track: you get there ${when}.`,
+    behind: `Behind by ${gp.months} month${gp.months === 1 ? '' : 's'}: at your pace you get there ${when}.${more}`,
     never: `Not within 10 years at your pace.${more}`,
   }[gp.status];
   return { what, text, good: gp.status === 'done' || gp.status === 'ahead' || gp.status === 'on' };
 }
 
+// "<b>250k MDL</b> in about 1 month (January 2027), then 500k in 4 months (April), …" (js/future.js milestoneSentence).
+const bareWords = (c) => bigWords(c).replace(new RegExp(`[\\s\\u00a0\\u202f]*${ctx.state.settings.currency}$`), '');
 function milestoneWords(ms) {
-  if (!ms.length) return '';
-  const got = ms.filter((m) => m.key);
-  if (!got.length) return `${bigWords(ms[0].amount)}: not within 10 years at your pace.`;
-  const [first, ...rest] = got;
-  return `<b>${esc(bigWords(first.amount))}</b> in about ${esc(monthLabel(first.key))} at your pace${rest.map((m) => `, then ${esc(bigWords(m.amount))} in ${esc(monthLabel(m.key, true))}`).join('')}.`;
+  const text = milestoneSentence(ms, { money: bigWords, moneyShort: bareWords });
+  const first = ms.length ? bigWords(ms[0].amount) : '';
+  return first && text.startsWith(first) ? `<b>${esc(first)}</b>${esc(text.slice(first.length))}` : esc(text);
 }
 
 export function view() {
@@ -169,7 +169,8 @@ export function view() {
 
   // Markers: the biggest one-offs of the first 12 months, the round numbers reached, the goal's month.
   const markers = futureMarkers(mode === 'layers' ? { ...c, scenarios: [] } : c, today); // plans show in Total only
-  for (const m of ms) if (m.i != null && m.i < n) markers.push({ i: m.i, label: `${bigWords(m.amount)} reached`, kind: 'milestone' });
+  // Each ring says when: a badge "250k · in 1 mo", the hover card "250k MDL in about 1 month, January 2027".
+  for (const m of ms) if (m.i != null && m.i < n) markers.push({ i: m.i, label: milestoneLabel(m, bigWords), badge: milestoneBadge(m, bareWords), kind: 'milestone' });
   const goalI = goal ? monthsBetween(c.base.points[0].key, goal.date) : null;
   if (goal && goalI >= 1 && goalI < n) markers.push({ i: goalI, label: `Your goal: ${short(goal.amount)}`, kind: 'goal' });
   const target = goal && ((goalI >= 1 && goalI < n) || goal.amount <= lineMax * 1.15) ? { value: goal.amount, label: `Goal ${short(goal.amount)}` } : null;
@@ -244,7 +245,7 @@ function openGoalSheet() {
   const years = Array.from({ length: 11 }, (_, k) => yearNow + k);
   const MONTHS = Array.from({ length: 12 }, (_, k) => monthLabel(`2000-${String(k + 1).padStart(2, '0')}`).replace(' 2000', ''));
   const chips = [
-    ...ms.map((m) => ({ amount: m.amount, label: bigWords(m.amount) })),
+    ...ms.map((m) => ({ amount: m.amount, label: m.key ? `${bigWords(m.amount)} · ${inWords(m.months, { short: true })}` : bigWords(m.amount) })),
     ...(monthly > 0 ? [1, 3, 5].map((y) => ({ amount: Math.ceil((monthly * 12 * y) / 1000000) * 1000000, years: y, label: `Freedom: ${y} year${y === 1 ? '' : 's'} of spending` })) : []),
   ];
   ctx.openSheet(`<h3>A goal on the line <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></h3>

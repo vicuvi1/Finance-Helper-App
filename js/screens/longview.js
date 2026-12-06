@@ -14,6 +14,7 @@ import { withArchive } from '../archive.js';
 import { freedom, futureYou } from '../freedom.js';
 import * as Tips from '../tips.js';
 import { netWorthStory } from '../nwstory.js';
+import { aboutWords } from '../future.js';
 
 const lv = { book: 'all', cur: null, nw: 'months', pick: null, showAll: false, yoy: 'soFar', year: null };
 let shownCur = 'MDL';
@@ -107,7 +108,7 @@ function storyCard(st) {
       ? fact('streak', 'Growing', `${st.streak} month${st.streak === 1 ? '' : 's'} in a row`, st.positiveSince ? `above zero since ${esc(monthLabel(st.positiveSince))}` : 'every month up on the one before')
       : fact('streak', 'This month', 'Down so far', st.positiveSince ? `above zero since ${esc(monthLabel(st.positiveSince))}` : 'it can still turn by the month end'),
     st.next ? fact('next', 'Next round number', tot(st.next.amount), st.next.key
-      ? `around ${esc(monthLabel(st.next.key))} (in ${st.next.months} month${st.next.months === 1 ? '' : 's'}), keeping ${tot(st.pace)} a month like the last 6`
+      ? `${esc(aboutWords(st.next.months))} (${esc(monthLabel(st.next.key))}), keeping ${tot(st.pace)} a month like the last 6`
       : 'keep more than you spend to get there') : '',
   ].join('');
   const note = y.change > 0 && y.other > y.kept

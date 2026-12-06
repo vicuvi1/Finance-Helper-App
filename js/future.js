@@ -23,7 +23,7 @@
 // Money in bani, main currency. Months are 'YYYY-MM'.
 
 import * as M from './model.js';
-import { addMonths, monthKey, daysBetween, daysInMonth, monthsBetween } from './dates.js';
+import { addMonths, monthKey, monthLabel, daysBetween, daysInMonth, monthsBetween } from './dates.js';
 import { countsAsIncome } from './catshare.js';
 import { taxYear } from './tax.js';
 import { timeline, cleanScenario } from './timeline.js';
@@ -244,7 +244,7 @@ export function roundStep(have, perMonth = 0) {
  * When the line first reaches the next `count` round numbers above where it starts.
  * points: [{ key, value }] (index 0 = now). `upTo`: the highest value the chart shows,
  * so a longer span gets bigger steps (about a third of the climb, never smaller than roundStep).
- * → [{ amount, key, i }] (key/i null = not within the line).
+ * → [{ amount, key, i, months }] (key/i/months null = not within the line; months = from now).
  */
 export function milestones(points, { count = 3, step = null, perMonth = 0, upTo = null } = {}) {
   if (!points?.length) return [];
@@ -257,6 +257,18 @@ export function milestones(points, { count = 3, step = null, perMonth = 0, upTo 
     const i = points.findIndex((p) => p.value >= amount);
     return { amount, key: i >= 0 ? points[i].key : null, i: i >= 0 ? i : null, months: i >= 0 ? i : null };
   });
+}
+
+/**
+ * The next round number the money reaches at your pace, as This year counts it (1-year span,
+ * 10-year line): { amount, key, i, months } or null (no pace yet, or not within 10 years).
+ * For the coach brief and the bot's /plan.
+ */
+export function nextMilestone(state, today) {
+  const c = longCompare(state, today, [], { years: 1 });
+  if (!c.pace.months && !c.pace.partial) return null;
+  const m = milestones(c.far.points, { count: 1, perMonth: c.pace.kept, upTo: Math.max(...c.base.points.map((p) => p.value)) })[0];
+  return m?.key ? m : null;
 }
 
 /**
@@ -274,6 +286,42 @@ export function inWords(months, { short = false } = {}) {
   if (y) bits.push(part(y, 'year', 'years', 'yr'));
   if (r) bits.push(part(r, 'month', 'months', 'mo'));
   return `in ${bits.join(' ')}`;
+}
+
+/** inWords for sentences: "in about 4 months", "in about 1 year 2 months"; "this month" stays. */
+export function aboutWords(months) {
+  const w = inWords(months);
+  return w && w !== 'this month' ? w.replace(/^in /, 'in about ') : w;
+}
+
+/** The small badge on a milestone ring: "250k MDL · in 1 mo" (money = how amounts are written); null when not on the line. */
+export function milestoneBadge(m, money) {
+  return m?.key && m.months != null ? `${money(m.amount)} · ${inWords(m.months, { short: true })}` : null;
+}
+
+/** A milestone in full words (the chart's hover card): "250k MDL in about 1 month, January 2027". */
+export function milestoneLabel(m, money) {
+  if (!m?.key) return `${money(m.amount)}: not within 10 years`;
+  return `${money(m.amount)} ${aboutWords(m.months)}, ${monthLabel(m.key)}`;
+}
+
+/**
+ * One sentence for the milestones: "250k MDL in about 1 month (January 2027), then 500k in
+ * 4 months (April), then 750k in 1 year 8 months (August 2028)." The month drops its year
+ * when it is the same year as the one before. moneyShort writes the later amounts (no currency).
+ */
+export function milestoneSentence(ms, { money, moneyShort = money } = {}) {
+  if (!ms?.length) return '';
+  const got = ms.filter((m) => m.key && m.months != null);
+  if (!got.length) return `${money(ms[0].amount)}: not within 10 years at your pace.`;
+  let year = got[0].key.slice(0, 4);
+  const rest = got.slice(1).map((m) => {
+    const same = m.key.slice(0, 4) === year;
+    year = m.key.slice(0, 4);
+    return `, then ${moneyShort(m.amount)} ${inWords(m.months)} (${same ? monthLabel(m.key).split(' ')[0] : monthLabel(m.key)})`;
+  }).join('');
+  const f = got[0];
+  return `${money(f.amount)} ${aboutWords(f.months)} (${monthLabel(f.key)})${got.length === 1 ? ' at your pace' : ''}${rest}.`;
 }
 
 /**
@@ -305,14 +353,15 @@ export function cleanGoal(g) {
 /**
  * How the line does against a goal. points: monthly [{ key, value }] from this month (the 10-year line).
  * → { status: 'done' | 'ahead' | 'on' | 'behind' | 'never', months (ahead or behind by),
- *     reach (the month the line gets there, or null), at (the line in the goal's month, or null),
+ *     reach (the month the line gets there, or null), away (months from now until then, or null),
+ *     at (the line in the goal's month, or null),
  *     perMonth (more kept a month that would make it by the date; 0 when it already does) } | null
  */
 export function goalProgress(points, goal) {
   const g = cleanGoal(goal);
   if (!g || !points?.length) return null;
   const now = points[0];
-  if (now.value >= g.amount) return { status: 'done', months: 0, reach: now.key, at: now.value, perMonth: 0 };
+  if (now.value >= g.amount) return { status: 'done', months: 0, reach: now.key, away: 0, at: now.value, perMonth: 0 };
   const hit = points.find((p) => p.value >= g.amount);
   const reach = hit ? hit.key : null;
   const atP = points.find((p) => p.key === g.date);
@@ -320,9 +369,9 @@ export function goalProgress(points, goal) {
   const left = monthsBetween(now.key, g.date);
   const gap = at != null ? g.amount - at : null;
   const perMonth = gap != null && gap > 0 && left > 0 ? Math.ceil(gap / left / 10000) * 10000 : 0;
-  if (!reach) return { status: 'never', months: null, reach: null, at, perMonth };
+  if (!reach) return { status: 'never', months: null, reach: null, away: null, at, perMonth };
   const diff = monthsBetween(reach, g.date);
-  return { status: diff > 0 ? 'ahead' : diff < 0 ? 'behind' : 'on', months: Math.abs(diff), reach, at, perMonth: diff < 0 ? perMonth : 0 };
+  return { status: diff > 0 ? 'ahead' : diff < 0 ? 'behind' : 'on', months: Math.abs(diff), reach, away: monthsBetween(now.key, reach), at, perMonth: diff < 0 ? perMonth : 0 };
 }
 
 const MDL = (n) => Math.round(n * 100);

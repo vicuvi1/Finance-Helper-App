@@ -20,7 +20,8 @@ import { accountBalances, knownRates } from './model.js';
 import { convert } from './fx.js';
 import { formatMoney } from './money.js';
 import { shortDay } from './safespend.js';
-import { addDays, daysBetween, dowIndex, DOW_SHORT } from './dates.js';
+import { addDays, daysBetween, dowIndex, DOW_SHORT, monthLabel } from './dates.js';
+import { nextMilestone, aboutWords } from './future.js';
 
 export const TIGHT_DAYS = 14; // how far ahead tightAlert looks
 export const CUSHION_DAYS = 5; // below this many days of everyday spending is "tight"
@@ -51,7 +52,7 @@ const cushionOf = (t) => Math.max(0, CUSHION_DAYS * (t.daily || 0));
 const bills = (events) => events.filter((e) => e.amount < 0 && (e.kind === 'recurring' || e.kind === 'buy'));
 const incomes = (events) => events.filter((e) => e.amount > 0);
 
-/** The next `days` days of spending money in at most 5 short lines. */
+/** The next `days` days of spending money in at most 6 short lines (the last: the next round number of all your money). */
 export function planText(state, today, { days = 30, html = false } = {}) {
   const t = timeline(state, today, { days });
   const e = html ? esc : (x) => x;
@@ -67,6 +68,9 @@ export function planText(state, today, { days = 30, html = false } = {}) {
   const big = bills(t.events).slice().sort((a, b) => a.amount - b.amount).slice(0, 3).sort((a, b) => a.date.localeCompare(b.date));
   if (big.length) lines.push(`🧾 Biggest bills: ${big.map((b) => `${e(b.label)} ${f(-b.amount, '')} ${when(b.date, today)}`).join(', ')}.`);
   lines.push(`💳 In ${days} days: about ${f(t.end)} on cards and cash.`);
+  let nm = null;
+  try { nm = nextMilestone(state, today); } catch { nm = null; }
+  if (nm) lines.push(`🎯 Next round number: ${f(nm.amount)} ${aboutWords(nm.months)} (${monthLabel(nm.key)}).`);
   return lines.join('\n');
 }
 

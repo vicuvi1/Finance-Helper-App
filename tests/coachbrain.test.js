@@ -85,6 +85,7 @@ test('the brief: dated, compact, key facts, nothing when locked', () => {
   assert.match(b, /Next income: 25000 MDL on 2026-12-10 \(ESTIMATE/);
   assert.match(b, /Work \(work\): 6 of 6 months.*REGULAR.*day 10/);
   assert.match(b, /### Known gaps/);
+  assert.match(b, /Next round number: \d+ MDL (in about \d+ (year|month)|this month).*\([A-Z][a-z]+ \d{4}\) at your pace/);
   assert.ok(b.length <= B.BRIEF_MAX);
   assert.ok(B.coachBrief(s, TODAY, { max: 400 }).length <= 400, 'cut to the cap');
   assert.equal(B.coachBrief({ ...s, _sealed: true }, TODAY), '');

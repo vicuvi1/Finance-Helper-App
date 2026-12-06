@@ -36,12 +36,12 @@ test('day words: today, tomorrow, a weekday this week, else the date; ordinals',
   assert.deepEqual(['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-11', '2026-12-12', '2026-12-22', '2026-12-31'].map(nth), ['the 1st', 'the 2nd', 'the 3rd', 'the 11th', 'the 12th', 'the 22nd', 'the 31st']);
 });
 
-test('/plan: fine, the next income, the biggest bills and where spending money ends, in 5 lines', () => {
+test('/plan: fine, the next income, the biggest bills, where spending money ends and the next round number, in 6 lines', () => {
   const s = state(2000000);
   s.recurring = [rule('Rent', 'expense', 450000, '2026-12-20'), rule('Internet', 'expense', 30000, '2026-12-22'), rule('Phone', 'expense', 15000, '2026-12-15'), rule('Gym', 'expense', 50000, '2026-12-18'), rule('Salary', 'income', 1200000, '2026-12-11')];
   const text = planText(s, TODAY);
   const lines = text.split('\n');
-  assert.ok(lines.length <= 5, text);
+  assert.ok(lines.length <= 6, text);
   assert.match(lines[0], /Next 30 days/);
   assert.match(lines[1], /You're fine until 6 Jan/);
   assert.match(lines[2], /Next income: Salary \+12 000 MDL on Fri/);
@@ -49,6 +49,7 @@ test('/plan: fine, the next income, the biggest bills and where spending money e
   assert.match(lines[3], /Biggest bills: Gym 500 18 Dec, Rent 4 500 20 Dec, Internet 300 22 Dec\./);
   const t = timeline(s, TODAY, { days: 30 });
   assert.match(lines[4], new RegExp(`about ${(Math.round(t.end / 100)).toLocaleString('fr-FR').replace(/ | /g, ' ')} MDL on cards and cash`));
+  assert.match(lines[5], /^🎯 Next round number: [\d ]+ MDL in about \d+ months? \([A-Z][a-z]+ \d{4}\)\.$/);
   assert.doesNotMatch(text, /<b>/, 'plain by default');
   assert.match(planText(s, TODAY, { html: true }), /^<b>🗓 Next 30 days<\/b>/);
 });
