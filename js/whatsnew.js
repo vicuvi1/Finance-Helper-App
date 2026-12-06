@@ -6,6 +6,17 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.172.0', items: [
+    'One forecast for Plan and This year: your bills and income on their real dates, unpaid invoices, planned big expenses and everyday spending, day by day for a year. The line follows your money instead of a straight line, with a likely range around it.',
+    'Charts read like a plan: the forecast is dashed, big days (salary, rent, planned buys) are dots on the line, and hovering shows a small card with the date, the amount and the likely range.',
+    'Plan is two tabs: Next 90 days (one sentence on top, e.g. "You\'re fine until March", the forecast, what\'s due and the bills calendar) and This year (the 12-month line, Year so far, Your long view, life events, big plans, planned buys).',
+    'Life events: a move, a trip, a car, a new client or a raise as small cards you switch on and off, and "Can I afford it?" for any month with the best month to buy. Also in Telegram: /afford 25000 march.',
+    'Your money by what it\'s for (Accounts, and a thin bar in the sidebar): spending, safety, goals, investing and business, and Free to plan with, with a "Why?". Tell the app what each account is for.',
+    'Home answers three questions first: can I spend today, how is my month, am I on track. The rest folds under "More on this month". Log has quick add on top, the usual category as a chip and "Already logged?" before a double.',
+    'To check is one page: phone and bot records, statement rows not in the app yet, possible doubles and balances to compare with the bank. A weekly "Check your balances (2 minutes)" step on Home.',
+    'Telegram /plan (next 30 days) and /week, a week-ahead message on Mondays, and one warning when money gets tight with how much to move from savings. The AI coach can read the plan and suggest a planned buy (only when you accept).',
+    'Year so far against your budgets, net worth in 1, 5 and 10 years, how many months you could live without income, and a "Your plan vs what happened" slide in the year story.',
+  ] },
   { v: '1.171.0', items: [
     'Charts keep normal-size text on a wide window: Future, the cash-flow forecast and net worth are drawn at the width they really have, instead of a small drawing stretched with huge labels. On a phone they show fewer month labels so nothing overlaps.',
     'Confirm what\'s regular (Home step, or Plan → Looks regular → Confirm all): your monthly incomes and bills in one list with ticks. A salary or client that changes amounts is found too. Ticked ones become monthly payments, so Plan and Future count them on their day.',

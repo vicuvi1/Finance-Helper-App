@@ -270,6 +270,20 @@ Rules that keep three agents from tripping over each other:
   `aiy:`/`ain:` → `decideFromTelegram`); page changes slide by direction (`Motion.crossFade(update, dir)`, html[data-vt]
   only while running, `view-transition-name: page` on #app); accent colour `js/accent.js` (`accentVars`, pure, tested),
   `meta.accent` (device-only), applied by app.js `applyAccent`.
+- Plan rework (1.170–1.172): ONE forecast, `js/timeline.js` (pure, tests/timeline.test.js): day by day up to 400 days,
+  spending money + the rest held flat, recurring rules, invoices, `usualIncome` (forecast.js) when no income rule, planned
+  expenses, scenarios (`cleanScenario`), a likely range (`spendSpread`), `bigEvents` for chart marks. `forecast()` and
+  `futureLine`/`compareScenarios` are thin wrappers, so Plan and This year never disagree. Charts: `lineChart`/`multiLineChart`
+  take `band`, `split`, `markers` and are drawn at their measured width (`noteChartWidth`, `data-fit` = label, app.js
+  `fitCharts`; keep chart labels unique). Plan tabs: Next 90 days (#plan, verdict `js/planverdict.js`, small calendar) and
+  This year (#future, `js/screens/thisyear.js`: Future line, Year so far + Your long view (`js/yearplan.js`,
+  `js/screens/yearlife.js`), life events + Can I afford it? (`js/lifeevents.js`, `settings.lifeEvents` BY_ID,
+  `js/screens/lifeevents.js`), Big plans, Planned buys (wishlist), Investing starter); #calendar/#wishlist redirect there.
+  Confirm what's regular: `regularCandidates`/`ruleFrom` (recurring.js), sheet `openRegularSheet` (plan.js), Home step
+  `regular:confirm`. Money by what it's for: account `role`, `moneyLayers` (`js/layers.js`; Free to plan with = total minus
+  business, invest, what's needed until the next income, the safety target and goals' set-aside). To check is one inbox
+  (`js/inbox.js`, #tocheck; weekly `balances:<Monday>` step). Bot/coach plan texts: `js/planbrief.js` (/plan, /week, Monday
+  brief, `tightAlert` once per id, coach `timeline_at`/`plan_summary`/`propose_planned_buy`, `afford_check`).
 - Calculator: math in `js/calc.js` (pure, no eval), floating panel `js/screens/calc.js`
   (position, open state and tape in localStorage: device-only, never synced).
 - End-to-end: `npm run e2e` (`e2e/*.e2e.mjs`, Playwright; on Linux `xvfb-run -a npm run e2e`
