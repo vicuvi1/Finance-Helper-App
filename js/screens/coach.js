@@ -302,10 +302,17 @@ function demoAs(provider, j) {
 // ---------- Asking ----------
 
 // While it works: the steps it takes ("Looking at November…") and its words so far.
+// Behind-the-scenes steps (reply buttons, cards) read as plain words while running and
+// don't get a tick of their own.
+const QUIET = { 'Writing reply buttons': 'Finishing the answer', 'Drawing a card': 'Preparing a card' };
+function liveSteps() {
+  const raw = C.live?.steps || [];
+  return raw.filter((x, i) => !QUIET[x] || (i === raw.length - 1 && !C.live?.text)).map((x, i, a) => (QUIET[x] && i === a.length - 1 ? QUIET[x] : x));
+}
 function paintLive() {
   const el = document.getElementById('coach-live');
   if (!el) return;
-  const st = C.live?.steps || [];
+  const st = liveSteps();
   const turn = el.querySelector('.coach-turn');
   if (!turn) { el.innerHTML = liveHTML(); scrollChat(); return; }
   // Finished steps get a tick; the one running now is the shimmering line under them.
@@ -328,7 +335,7 @@ function paintLive() {
 // Seconds and the step number next to the thinking line.
 function liveMeta() {
   const s = Math.max(0, Math.round((Date.now() - (C.live?.t0 || Date.now())) / 1000));
-  const n = C.live?.steps?.length || 0;
+  const n = (C.live?.steps || []).filter((x) => !QUIET[x]).length;
   return `${s} s${n ? ` · step ${n}` : ''}`;
 }
 function tickLive() {
@@ -336,7 +343,7 @@ function tickLive() {
   for (const e of document.querySelectorAll('.coach-thinking-s')) e.textContent = liveMeta();
 }
 function liveHTML() {
-  const st = C.live?.steps || [];
+  const st = liveSteps();
   return `<div class="coach-row"><span class="coach-ava thinking" aria-hidden="true">✦</span><div class="coach-turn">${(C.live?.text ? st : st.slice(0, -1)).length ? `<ul class="coach-steps-live">${(C.live?.text ? st : st.slice(0, -1)).map((x) => `<li class="done">${esc(x)}</li>`).join('')}</ul>` : ''}${C.live?.text ? `<div class="coach-msg coach">${mdLite(C.live.text)}</div>` : `<div class="coach-thinking" role="status"><span class="coach-thinking-t">${esc(st.length ? `${st.at(-1)}…` : 'Thinking…')}</span><span class="coach-thinking-s">${liveMeta()}</span></div>`}</div></div>`;
 }
 

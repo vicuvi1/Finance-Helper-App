@@ -6,6 +6,10 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.169.1', items: [
+    'AI coach on a wide window: the chat now uses the room (up to about 1 100 px) instead of a narrow strip with empty space on both sides.',
+    'The thinking line speaks plainly: "Finishing the answer" instead of "Writing reply buttons", and behind-the-scenes steps no longer count as steps.',
+  ] },
   { v: '1.169.0', items: [
     'Telegram buttons for every change: sending a coach answer to Telegram (✈), and the coach\'s automatic reviews, now list the changes it suggests with ✓ / ✕ for each. Nothing changes until you tap ✓.',
     'Smoother page changes: only the page moves and the sidebar stays still. Tabs of one screen (Plan · Calendar · Future…) slide left or right in their order.',

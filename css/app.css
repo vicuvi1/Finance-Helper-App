@@ -7835,3 +7835,12 @@ html[data-vt="right"]::view-transition-old(page) { animation-name: vt-page-out-r
 .accent-sw.custom input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; border: 0; padding: 0; }
 .accent-sw.custom span { pointer-events: none; font-size: 1.1rem; color: var(--text); }
 .accent-sw.custom.on span { color: transparent; }
+
+/* ===== Coach 1.169.1: on wide windows the chat uses the room instead of a narrow strip ===== */
+@media (min-width: 1500px) {
+  .coach-app .coach-inner, .coach-app .coach-compose > * { max-width: 960px; }
+  .coach-app .coach-msg.coach { font-size: 15.5px; }
+}
+@media (min-width: 1900px) {
+  .coach-app .coach-inner, .coach-app .coach-compose > * { max-width: 1120px; }
+}
