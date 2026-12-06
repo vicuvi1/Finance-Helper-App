@@ -18,6 +18,8 @@ import { addDays, addMonths, monthKey } from './dates.js';
 import { buildPrompt } from './aiprompt.js';
 import { evalAmount } from './money.js';
 import { affordCard, whatIfMonth, paydayPlan, splitConfidence } from './coachplus.js';
+import { planText, timelineAt } from './planbrief.js';
+import { addPlan } from './planned.js';
 
 // The models you can pick, with what each is good at for money work and its price per
 // million tokens in US dollars (input / output / cache read / cache write). Claude prices
@@ -308,6 +310,13 @@ export const TOOLS = [
     schema: obj({ id: str('The note id'), reason: REASON }, ['id', 'reason']) },
   { name: 'propose_plan', kind: 'propose', description: 'Propose a plan with 2-8 concrete steps, each with an optional due day. The app keeps it, shows checkboxes and you follow up on due steps.',
     schema: obj({ title: str('Short title, e.g. "Emergency money into a deposit"'), steps: { type: 'array', items: obj({ text: str('One concrete step'), due: str('YYYY-MM-DD, optional') }, ['text']), description: 'The steps in order' }, reason: REASON }, ['title', 'steps', 'reason']) },
+  // The plan (js/planbrief.js, the one forecast): read a day or the next weeks, propose a planned buy.
+  { name: 'timeline_at', kind: 'read', description: 'The forecast on one future day (up to about 13 months ahead): spending money (cards and cash), all money, the likely range, what is due that day, and the lowest point of spending money until then. From the app\'s own forecast: bills, incomes, planned buys and everyday spending.',
+    schema: obj({ date: str('YYYY-MM-DD, today or later') }, ['date']) },
+  { name: 'plan_summary', kind: 'read', description: 'The next days in a few plain lines (the same text the Telegram bot sends for /plan): fine or tight, the next income, the biggest bills, where spending money ends.',
+    schema: obj({ days: num('How many days ahead, 7-90 (default 30)') }) },
+  { name: 'propose_planned_buy', kind: 'propose', description: 'Propose a planned big expense (Plan → Planned) in a future month: the app spreads it over the months until then and Safe to spend keeps that share back. Nothing is saved until the owner taps Accept.',
+    schema: obj({ name: str('Short name, e.g. "Car insurance"'), amount: num('Amount in the main currency'), month: str('YYYY-MM, this month or later'), keep: str('Where the money waits: spending (held back from Safe to spend, the default) or savings (they move it themselves)', { enum: ['spending', 'savings'] }), reason: REASON }, ['name', 'amount', 'month', 'reason']) },
   { name: 'show_card', kind: 'show', description: 'Show a card the app draws from the records under your message (never type these numbers yourself). kind: "month" = income/spent/kept/savings tiles for `month`; "categories" = spending by category bars for `month`; "trend" = income and spending over the last `months` months (3-24); "records" = a list of records matching `text`/`category`/`from`/`to`; "goals" = goals and progress; "plan" = their open plans; "afford" = can they afford `price` on `date` (yes/no, Safe to spend before and after, goal delays, ways to pay); "whatif" = this month to its end with sliders (spend less per category, more income); "payday" = how to split the money that just came in; "numbers" = up to 3 key figures as big tiles right under your first line (`metrics`: any of all_money, safe_today, spent_month, income_month, kept_month, savings_rate, work_income_month, avg_income, avg_spent, avg_work_income, runway, emergency_target).',
     schema: obj({ kind: str('month, categories, trend, records, goals, plan, afford, whatif, payday or numbers', { enum: ['month', 'categories', 'trend', 'records', 'goals', 'plan', 'afford', 'whatif', 'payday', 'numbers'] }), metrics: { type: 'array', items: { type: 'string', enum: ['all_money', 'safe_today', 'spent_month', 'income_month', 'kept_month', 'savings_rate', 'work_income_month', 'avg_income', 'avg_spent', 'avg_work_income', 'runway', 'emergency_target'] }, description: 'Up to 3 figures (numbers)' }, price: num('The price (afford)'), date: str('YYYY-MM-DD, when they would buy it (afford)'), month: str('YYYY-MM (month, categories)'), months: num('How many months (trend)'), text: str('Words in the note (records)'), category: str('Category name (records)'), from: str('YYYY-MM-DD (records)'), to: str('YYYY-MM-DD (records)'), title: str('A short title for the card, optional') }, ['kind']) },
   { name: 'suggest_replies', kind: 'show', description: 'Buttons under your message the owner can tap instead of typing: 2-4 short replies (max 40 characters each). Call it at the end of every reply.',
@@ -410,7 +419,7 @@ const newId = (prefix) => `${prefix}-${Date.now().toString(36)}-${(seq++).toStri
  * where `proposal` is the cleaned version applyProposal uses (ids, bani, real categories).
  * `rateOf(currency)` gives the main-currency rate for another currency (null when unknown).
  */
-export function checkProposal(state, name, input = {}, { rateOf = () => 1 } = {}) {
+export function checkProposal(state, name, input = {}, { rateOf = () => 1, today = null } = {}) {
   const fail = (error) => ({ ok: false, error });
   const reason = clip(input.reason, 240);
   const main = state.settings.currency;
@@ -556,6 +565,16 @@ export function checkProposal(state, name, input = {}, { rateOf = () => 1 } = {}
     if (!steps.length) return fail('the plan needs steps');
     return { ok: true, title: `Plan: ${title}`, lines: steps.map((st, i) => `${i + 1}. ${st.text}${st.due ? ` (by ${st.due})` : ''}`), proposal: { name, reason, title, steps } };
   }
+  if (name === 'propose_planned_buy') {
+    const pname = clip(input.name, 60);
+    if (!pname) return fail('the planned buy needs a name');
+    const amount = toBani(input.amount);
+    if (!(amount > 0)) return fail('amount must be more than 0');
+    if (!isMonth(input.month)) return fail('month must be YYYY-MM');
+    if (today && input.month < monthKey(today)) return fail('that month is over: plan this month or later');
+    const keep = input.keep === 'savings' ? 'savings' : 'spending';
+    return { ok: true, title: `Plan a buy: ${pname}, ${n(amount)} ${main} in ${monthWord(input.month)}`, lines: [keep === 'savings' ? 'You put the money aside in savings yourself.' : 'Spread over the months until then; Safe to spend keeps that share back.'], proposal: { name, reason, plan: { name: pname, amount, month: input.month, keep } } };
+  }
   return fail(`unknown proposal ${name}`);
 }
 
@@ -645,6 +664,11 @@ export function applyProposal(state, p, now = Date.now()) {
       state.settings.updatedAt = now;
       return { text: 'Plan saved: find it on the coach page' };
     }
+    case 'propose_planned_buy': {
+      const plan = addPlan(state, { ...p.plan, currency: state.settings.currency }, { id: M.uid(), now, today: new Date(now).toISOString().slice(0, 10) });
+      plan.by = 'ai';
+      return { text: 'Planned buy added (see Plan → Planned)' };
+    }
     default:
       throw new Error(`Unknown proposal ${p.name}`);
   }
@@ -693,8 +717,18 @@ export function dueSteps(state, today) {
   return coachPlans(state).filter((p) => !p.doneAt).flatMap((p) => p.steps.filter((st) => !st.done && st.due && st.due <= today).map((step) => ({ plan: p, step })));
 }
 
+/** timeline_at in the AI's units (whole units, not bani). */
+function timelineTool(state, today, date) {
+  const r = timelineAt(state, today, date);
+  if (r.error) return r;
+  return { date: r.date, currency: state.settings.currency, spending_money: n(r.spending), all_money: n(r.total), likely_range: { low: n(r.low), high: n(r.high) },
+    due_that_day: r.events.map((e) => ({ what: e.label, amount: n(e.amount || e.all), kind: e.kind })), lowest_until_then: { date: r.lowest.date, spending_money: n(r.lowest.value) } };
+}
+
 /** Runs a READ tool. */
 export function runReadTool(state, name, input = {}, today) {
+  if (name === 'timeline_at') return timelineTool(state, today, input?.date);
+  if (name === 'plan_summary') return { text: planText(state, today, { days: Math.max(7, Math.min(90, Math.round(Number(input?.days) || 30))) }) };
   if (name === 'find_records') return findRecords(state, input || {});
   if (name === 'month_summary') return monthTool(state, input?.month);
   if (name === 'wealth_snapshot') return wealthTool(state, today);
@@ -928,7 +962,7 @@ export async function runTurn({ state, today, provider, model, effort, history =
           questions.push({ id: `ai:${t.id}`, kind: 'ai', txIds: [t.id], text: clip(c.input.question, 200) });
           return { id: c.id, name: c.name, output: { shown: true, note: 'The question is on the owner\'s screen; their answer comes later.' } };
         }
-        const chk = checkProposal(state, c.name, c.input, { rateOf });
+        const chk = checkProposal(state, c.name, c.input, { rateOf, today });
         if (!chk.ok) return { id: c.id, name: c.name, output: { error: chk.error }, error: true };
         const id = newId('p');
         proposals.push({ id, title: chk.title, lines: chk.lines, reason: chk.proposal.reason, proposal: chk.proposal });
@@ -976,6 +1010,9 @@ export function stepLabel(name, input = {}) {
     case 'ask_about_record': return 'Noting a question about a record';
     case 'propose_remember': return 'Noting something to remember';
     case 'propose_plan': return 'Writing a plan';
+    case 'timeline_at': return `Looking ahead to ${isDay(i.date) ? i.date : 'that day'}`;
+    case 'plan_summary': return 'Reading your plan';
+    case 'propose_planned_buy': return 'Planning a buy';
     default: return name.startsWith('propose_') ? 'Preparing a change for you' : 'Working';
   }
 }

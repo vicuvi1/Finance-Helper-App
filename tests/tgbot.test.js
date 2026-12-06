@@ -310,6 +310,42 @@ test('/ask: Telegram sending the same message again never pays for the AI twice'
   assert.equal(/<(?!\/?(b|i|code)>)/.test(bad.text), false, 'no stray < for Telegram to refuse');
 });
 
+test('/plan and /week answer from the synced copy; "money gets tight" comes once in the morning', async () => {
+  const { addDays } = await import('../js/dates.js');
+  const today = moneyDay(Date.now());
+  const desk = app();
+  await desk.cloud.signIn(PIN);
+  await desk.cloud.sync();
+  const st = structuredClone(desk.state);
+  const acc = st.settings.accounts.find((a) => a.kind === 'card') || st.settings.accounts[0];
+  // Plenty on the card, then a made-up rent bigger than all of it in 5 days (a day no earlier test warned about).
+  acc.start = (acc.start || 0) + 50000000
+  st.recurring.push({ id: 'plan-rent', type: 'expense', note: 'Made-up rent', amount: 99900000, currency: 'MDL', account: acc.id, category: 'other', every: 'month', start: addDays(today, 5), createdAt: 1, updatedAt: Date.now() });
+  st.settings.botMsgs = { morning: true, weekly: false, monthly: false, evening: false };
+  st.settings.updatedAt = Date.now() + 2000;
+  Object.assign(desk.state, st);
+  desk.cloud.changed();
+  assert.equal((await desk.cloud.sync()).ok, true);
+
+  sent.length = 0;
+  await post('/api/telegram', message('/plan'), hookHeaders());
+  await post('/api/telegram', message('/week'), hookHeaders());
+  const texts = sent.filter((x) => x.method === 'sendMessage').map((x) => x.p.text);
+  assert.match(texts[0], /Next 30 days[\s\S]*Money runs out[\s\S]*Made-up rent/);
+  assert.match(texts[1], /This week<\/b>: /);
+
+  const { runBotJob } = await import('../api/_tgbot.mjs');
+  const cfgNow = config({ TURSO_URL: turso.url, TURSO_TOKEN: turso.token, SESSION_SECRET: SECRET });
+  const env = { FINANCE_BOT_TOKEN: '123456:made-up-token', TELEGRAM_CHAT_ID: CHAT, FH_TG_API: fakeTg.url };
+  sent.length = 0;
+  await runBotJob(cfgNow, 'morning', { env });
+  assert.ok(sent.some((x) => x.method === 'sendMessage' && /Money runs out on the \d+(st|nd|rd|th)<\/b>/.test(x.p.text)), JSON.stringify(sent));
+  sent.length = 0;
+  await runBotJob(cfgNow, 'morning', { env });
+  assert.ok(sent.some((x) => x.method === 'sendMessage' && /Good morning/.test(x.p.text)), 'the morning message still comes');
+  assert.ok(!sent.some((x) => x.method === 'sendMessage' && /Money runs out on/.test(x.p.text)), 'the same alert is not sent twice');
+});
+
 test('the app turns it off', async () => {
   const off = await transport('/api/telegram', { op: 'off' }, session);
   assert.equal(off.status, 200);

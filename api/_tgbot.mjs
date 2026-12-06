@@ -23,6 +23,7 @@ import { subscriptionTable } from '../js/subtable.js'
 import { dueItems, upcomingItems } from '../js/recurring.js'
 import { weeklyReview } from '../js/review.js'
 import { recapText } from '../js/recap.js'
+import { planText, weekText, tightAlert } from '../js/planbrief.js'
 import { smartSteps } from '../js/smartwarn.js'
 import { streaks, streakLine } from '../js/streaks.js'
 import { rateAdvice, heldIn } from '../js/fxsmart.js'
@@ -90,6 +91,13 @@ async function readCtx(cfg, chat, now, fetchImpl) {
   try { return JSON.parse(String(rows[0][0])) } catch { return null }
 }
 const saveCtx = (cfg, chat, ctx, now, fetchImpl) => run(cfg, [[T_CTX], ['INSERT INTO sys_bot_ctx (chat, json, at) VALUES (?, ?, ?) ON CONFLICT(chat) DO UPDATE SET json = excluded.json, at = excluded.at', [chat, JSON.stringify(ctx || {}), now]]], fetchImpl).catch(() => null)
+// Alerts sent once ("money gets tight": one id per day it gets tight, js/planbrief.js tightAlert).
+const T_SENT = 'CREATE TABLE IF NOT EXISTS sys_bot_sent (id TEXT PRIMARY KEY, at INTEGER NOT NULL)'
+/** True the first time an id is handed in (and it is kept), false after. */
+export async function firstTime(cfg, id, now = Date.now(), fetchImpl = fetch) {
+  const [, rows] = await run(cfg, [[T_SENT], ['INSERT INTO sys_bot_sent (id, at) VALUES (?, ?) ON CONFLICT(id) DO NOTHING RETURNING id', [id, now]]], fetchImpl)
+  return rows.length > 0
+}
 export async function listReminders(cfg, fetchImpl = fetch) {
   const [, rows] = await run(cfg, [[T_REM], ['SELECT id, due, text FROM sys_bot_reminders WHERE done = 0 ORDER BY due, created LIMIT 30']], fetchImpl)
   return rows.map(([id, due, text]) => ({ id: String(id), due: String(due), text: String(text) }))
@@ -251,6 +259,8 @@ export async function handleUpdate(cfg, bot, update, { now = Date.now(), fetchIm
     }
     if (cmd === 'today') await reply(todayText(s, today))
     else if (cmd === 'month') await reply(monthText(s, today))
+    else if (cmd === 'plan') await reply(planText(s, today, { html: true }))
+    else if (cmd === 'week') await reply(weekText(s, today, { html: true }))
     else if (cmd === 'balance') await reply(balanceText(s))
     else if (cmd === 'last') await reply(lastText(s, 10))
     else if (cmd === 'reminders') {
@@ -346,6 +356,7 @@ export async function setupBot(cfg, bot, url, fetchImpl = fetch) {
   await tg(bot, 'setMyCommands', { commands: [
     { command: 'today', description: 'Today and Safe to spend' },
     { command: 'month', description: 'This month so far' },
+    { command: 'plan', description: 'The next 30 days' },
     { command: 'balance', description: 'All my money' },
     { command: 'last', description: 'Last 10 records' },
     { command: 'undo', description: 'Remove the last record from the bot' },
@@ -442,6 +453,10 @@ export async function runBotJob(cfg, job, { now = Date.now(), fetchImpl = fetch,
     if (on.morning) texts.push(morningText(s, today))
     if (on.weekly && new Date(`${today}T12:00:00Z`).getUTCDay() === 0) texts.push(weeklyText(s, weeklyReview(s, today)))
     if (on.monthly && today.endsWith('-01')) texts.push(recapText(s, addMonths(monthKey(today), -1)))
+    // The week ahead on Mondays; "money gets tight" once per low day (js/planbrief.js).
+    if (on.weekly && new Date(`${today}T12:00:00Z`).getUTCDay() === 1 && s.tx.length) texts.push(weekText(s, today, { html: true }))
+    const tight = on.morning && s.tx.length ? tightAlert(s, today) : null
+    if (tight && await firstTime(cfg, tight.id, now, fetchImpl).catch(() => false)) texts.push(`⚠️ <b>${esc(tight.title)}</b>\n${esc(tight.body)}\n\n/plan: the next 30 days`)
   } else if (job === 'evening' && on.evening) texts.push(eveningText(s, today))
   let sent = 0
   for (const text of texts.filter(Boolean)) {

@@ -59,10 +59,16 @@ test('bot server: PC off → answers at once, keeps the message; snapshot answer
   await api({ a: 'snapshot', snapshot: { today: '📊 <b>Today</b>: spent 35 MDL', goals: '🎯 <b>Goals</b>: Car 36%' } });
   tg.say('/goals');
   assert.ok(await until(() => /Goals<\/b>: Car 36%/.test(tg.sent.at(-1)?.text || '')));
+  // /plan and /week from the snapshot too (made-up texts like js/planbrief.js writes).
+  await api({ a: 'snapshot', snapshot: { plan: '<b>🗓 Next 30 days</b>\n✅ You\'re fine until 6 Jan', week: '<b>📅 This week</b>: no bills, on track.' } });
+  tg.say('/plan');
+  assert.ok(await until(() => /Next 30 days[\s\S]*fine until 6 Jan[\s\S]*PC is off/.test(tg.sent.at(-1)?.text || '')));
+  tg.say('/week');
+  assert.ok(await until(() => /This week<\/b>: no bills/.test(tg.sent.at(-1)?.text || '')));
   tg.tap('cat:x:food');
   await new Promise((r) => setTimeout(r, 600));
   const pulled = await api({ a: 'pull' });
-  assert.deepEqual(pulled.updates.map((u) => u.message?.text ?? u.callback_query?.data), ['coffee 35', '/today', '/goals', 'cat:x:food']);
+  assert.deepEqual(pulled.updates.map((u) => u.message?.text ?? u.callback_query?.data), ['coffee 35', '/today', '/goals', '/plan', '/week', 'cat:x:food']);
   assert.ok(pulled.updates[0].relayReply);
   await api({ a: 'ack', ids: pulled.updates.map((u) => u.update_id) });
   assert.equal((await api({ a: 'pull' })).updates.length, 0);

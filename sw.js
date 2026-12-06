@@ -38,6 +38,7 @@ const SHELL = [
   './js/invoices.js',
   './js/forecast.js',
   './js/timeline.js',
+  './js/planbrief.js',
   './js/safespend.js',
   './js/payyourself.js',
   './js/nextsteps.js',

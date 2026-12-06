@@ -12,6 +12,7 @@ import { evalAmount } from '../money.js';
 import * as Blocks from '../blocks.js';
 import { safeLine } from '../safespend.js';
 import { recapText } from '../recap.js';
+import { planText, weekText, tightAlert } from '../planbrief.js';
 import { formatMoney } from '../money.js';
 
 const bot = () => window.desktop?.telegram;
@@ -231,6 +232,8 @@ async function handle(updates) {
       else if (cmd === '/cash') { if (!late) askCash(); }
       else if (cmd === '/safe' || text === '🟢 Safe') { if (!late) send(T.safeDetailsText(state, todayISO()), keyboard()); }
       else if (cmd === '/recap') { if (!late) send(recapText(state, addMonths(monthKey(todayISO()), -1)), keyboard()); }
+      else if (cmd === '/plan') { if (!late) send(planText(state, todayISO(), { html: true }), keyboard()); }
+      else if (cmd === '/week') { if (!late) send(weekText(state, todayISO(), { html: true }), keyboard()); }
       else if (/^\/limit\b/.test(cmd)) {
         const arg = cmd.replace(/^\/limit\s*/, '').trim();
         if (arg === 'off') { state.settings.limit = { ...(state.settings.limit || {}), on: false }; state.settings.updatedAt = Date.now(); changed = true; send('🎯 Spending limit is off.'); }
@@ -348,6 +351,18 @@ function tick() {
     m.tgRecapSent = prevKey;
     ctx.persist();
     send(`${recapText(state, prevKey)}\n\n<i>Open Finance Helper for the full story.</i>`, keyboard());
+  }
+  // The week ahead on Mondays, and "money gets tight" once per day it gets tight (js/planbrief.js), from 09:00.
+  if (p.weekBrief !== false && weekday(today) === 1 && hm >= '09:00' && m.tgWeekBrief !== today && state.tx.length) {
+    m.tgWeekBrief = today;
+    ctx.persist();
+    send(weekText(state, today, { html: true }), keyboard());
+  }
+  const tight = p.tight !== false && hm >= '09:00' && state.tx.length ? tightAlert(state, today) : null;
+  if (tight && m.tgTightSent !== tight.id) {
+    m.tgTightSent = tight.id;
+    ctx.persist();
+    send(`⚠️ <b>${esc(tight.title)}</b>\n${esc(tight.body)}\n\n/plan: the next 30 days`);
   }
   if (p.bills && hm >= '09:00' && m.tgLastBills !== today) {
     m.tgLastBills = today;
@@ -587,6 +602,7 @@ export function pushSnapshot() {
       rates: T.ratesText(state),
       limit: T.limitText(state, today),
       recap: recapText(state, addMonths(monthKey(today), -1)),
+      plan: planText(state, today, { html: true }), week: weekText(state, today, { html: true }),
     };
     const key = JSON.stringify(snap);
     if (key === lastSnap) return;
