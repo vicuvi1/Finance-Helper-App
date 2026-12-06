@@ -9,7 +9,9 @@ import { todayISO, dayLabel, daysBetween, addDays, monthKey, monthLabel, daysInM
 import { evalAmount, formatMoney, centsToPlain } from '../money.js';
 import { convert } from '../fx.js';
 import { forecast } from '../forecast.js';
-import { bigEvents } from '../timeline.js';
+import { bigEvents, timeline, cycles, agenda, QUICK, quickScenario, isPayday } from '../timeline.js';
+import { FLOOR_CHIPS, floorPick, floorAmount, applyFloor } from '../planmath.js';
+import { accuracy, pastLine } from '../monthcheck.js';
 import { lineChart } from '../charts.js';
 import { findSubscriptions, recurringFrom } from '../subs.js';
 import * as SubTable from './subtable.js';
@@ -23,7 +25,7 @@ import * as Budgets from './budgetkinds.js';
 import * as Tips from '../tips.js';
 import { calendarCard } from './calendar.js';
 import { floorOf } from '../moneycal.js';
-import { planVerdict, balanceAge, usualMiss, freshRange } from '../planverdict.js';
+import { planVerdict, balanceAge, usualMiss, freshRange, planAnswers, doNow } from '../planverdict.js';
 
 const initial = (name) => esc((String(name).match(/\p{L}|\p{N}/u) || ['•'])[0].toUpperCase());
 const catOf = (id) => M.category(ctx.state, id) || { name: 'Other', emoji: '•' };
@@ -521,34 +523,154 @@ function calendarTab(state, today, due, up, sugg) {
   `;
 }
 
-// Cash-Flow Forecast Tab
-function forecastCard({ events = true } = {}) {
-  const days = ctx.ui.fcDays || 60;
-  // Old balances (not matched with the bank for a week or more): a wider likely range (js/planverdict.js).
-  const f = freshRange(forecast(ctx.state, todayISO(), { days }), balanceAge(ctx.state, todayISO())?.days, usualMiss(ctx.state, todayISO()));
-  const lei = (c) => Math.round(c / 100) * 100;
-  const chip = (n) => `<button class="chip" aria-pressed="${days === n}" data-act="fc-days" data-n="${n}">${n} days</button>`;
-  const short = f.low.value < 0;
-  const next = events ? f.events.slice(0, 6) : [];
-  const today = f.points[0].date;
-  const compact = (c) => formatMoney(lei(c), ctx.state.settings.currency, { compact: true });
-  // The likely range (a band) and the big days (incomes, big bills, planned buys) as marks; all of it is ahead (split 0).
-  const band = f.points.map((p) => ({ low: lei(p.low), high: lei(p.high) }));
-  const markers = bigEvents(f.events, f.start).map((e) => ({ i: daysBetween(today, e.date), label: `${e.label} ${e.amount > 0 ? '+' : '−'}${compact(Math.abs(e.amount))}`, kind: e.mark }))
-    .filter((m) => m.i >= 0 && m.i < f.points.length);
-  const endP = f.points.at(-1);
-  return `<section class="card"><h2>Cash-flow forecast <span class="right">${chip(30)}${chip(60)}${chip(90)}</span></h2>
-    <div class="fc-stats">
-      <div><span class="k">Spending money now</span><b>${ctx.money(lei(f.start))}</b></div>
-      <div><span class="k">In ${days} days</span><b class="${f.end < 0 ? 'expense' : ''}">${ctx.money(lei(f.end))}</b>${endP.high > endP.low ? `<span class="muted small">likely ${esc(compact(endP.low))} to ${esc(compact(endP.high))}</span>` : ''}</div>
-      <div><span class="k">Lowest</span><b class="${short ? 'expense' : ''}">${ctx.money(lei(f.low.value))}</b><span class="muted small">${esc(shortDay(f.low.date))}</span></div>
+// Cash-Flow Forecast: Next 90 days (js/timeline.js, js/planmath.js, js/planverdict.js).
+const lei = (c) => Math.round(c / 100) * 100;
+const compactM = (c) => formatMoney(lei(c), base(), { compact: true });
+const fmtChart = (c, o) => ctx.money(c, o);
+// What-ifs the owner switched on (device-only, this screen).
+const whatIfs = () => (ctx.ui.planWhatIf ||= new Set());
+
+// One forecast for the page: the timeline, its widened range for old balances, cycles and the floor.
+function planData(state, today) {
+  const days = ctx.ui.fcDays || 90;
+  const floor = floorAmount(state, today);
+  const raw = timeline(state, today, { days });
+  const t = freshRange(raw, balanceAge(state, today)?.days, usualMiss(state, today));
+  const cyc = cycles(t, { max: 6, floor });
+  return { days, floor, t, cyc };
+}
+
+// Three answers on top instead of three bare numbers.
+function answersHTML(d, today) {
+  const a = planAnswers(d.t, { floor: d.floor, today });
+  if (!a?.length) return '';
+  const tone = (x) => (x.id === 'low' && x.value < d.floor ? 'bad' : x.id === 'low' && x.value < d.floor + d.t.daily * 7 ? 'warn' : '');
+  return `<div class="plan-answers" data-testid="plan-answers">${a.map((x) => `<div class="pa ${tone(x)}" data-testid="plan-answer-${esc(x.id)}">
+    <span class="pa-k">${esc(x.title)}</span><b class="pa-v">${ctx.money(lei(x.value))}</b>${x.sub ? `<span class="pa-s">${esc(x.sub)}</span>` : ''}</div>`).join('')}</div>`;
+}
+
+// "Do now": up to 3 decisions with one button each.
+function doNowHTML(d, today) {
+  const list = doNow(d.t, { floor: d.floor, today, cycles: d.cyc, fmt: (c) => ctx.money(lei(c)) });
+  if (!list.length) return '';
+  const btn = (x) => (x.act === 'regular' ? '<button class="btn sm primary" data-act="regular-open">Confirm</button>'
+    : x.act === 'move' ? `<button class="btn sm" data-act="plan-move" data-amount="${x.amount || 0}">Move money</button>`
+      : x.act === 'save' && x.date <= today ? `<button class="btn sm" data-act="step-save" data-amount="${x.amount || 0}">Move now</button>`
+      : x.act === 'bills' ? '<button class="btn sm" data-act="plan-tab" data-tab="subtable">See bills</button>' : '');
+  return `<section class="card plan-donow" data-testid="plan-donow"><h2>Do now</h2>
+    ${list.map((x) => `<div class="dn-row dn-${esc(x.id)}"><span>${esc(x.text)}</span>${btn(x)}</div>`).join('')}</section>`;
+}
+
+function forecastCard(d, today) {
+  const { t, days, floor } = d;
+  const mode = ctx.ui.planMode === 'all' ? 'all' : 'spend';
+  const view = ctx.ui.planView === 'cycles' ? 'cycles' : 'line';
+  const chip = (n) => `<button class="chip" aria-pressed="${view === 'line' && days === n}" data-act="fc-days" data-n="${n}">${n} days</button>`;
+  const head = `<h2>Forecast <span class="right plan-fc-chips">${chip(30)}${chip(60)}${chip(90)}<button class="chip" aria-pressed="${view === 'cycles'}" data-act="plan-view" data-v="cycles" data-testid="plan-cycles-btn">Payday to payday</button></span></h2>`;
+  if (view === 'cycles') return `<section class="card plan-fc">${head}${cyclesHTML(d)}</section>`;
+
+  const val = (p) => lei(mode === 'all' ? p.total : p.value);
+  const pts = t.points.map((p) => ({ label: shortDay(p.date), date: p.date, value: val(p) }));
+  const short = mode === 'spend' && t.low.value < 0;
+  const band = mode === 'spend' ? t.points.map((p) => ({ low: lei(p.low), high: lei(p.high) })) : null;
+  const markers = bigEvents(t.events, t.start).map((e) => ({
+    i: daysBetween(today, e.date),
+    label: `${e.label} ${e.amount > 0 ? '+' : '−'}${compactM(Math.abs(e.amount || e.all))}`,
+    kind: e.kind === 'usual' ? 'estimate' : e.mark,
+  }));
+  if (mode === 'spend') {
+    for (const e of t.events.filter((x) => x.kind === 'save')) markers.push({ i: daysBetween(today, e.date), label: `${e.label} −${compactM(-e.amount)}`, kind: 'save' });
+  }
+  const ms = markers.filter((m) => m.i >= 0 && m.i < pts.length);
+  // What-ifs: each switched-on one is a second line on the same chart.
+  const extra = [];
+  const colors = ['var(--info)', 'var(--income)', 'var(--expense)', 'var(--muted)'];
+  QUICK.forEach((q, n) => {
+    if (!whatIfs().has(q.id)) return;
+    const o = quickScenario(q.id, ctx.state, today);
+    if (!o) return;
+    const w = timeline(ctx.state, today, { days, ...o });
+    extra.push({ points: w.points.map((p) => val(p)), label: q.label, color: colors[n % colors.length], dash: true });
+  });
+  // Last month's forecast next to what happened (only once the log has its line).
+  const past = mode === 'all' ? pastLine(ctx.state, today) : null;
+  if (past?.points?.length) {
+    const by = new Map(past.points.map((p) => [p.date, p.value]));
+    const line = pts.map((p) => (by.has(p.date) ? lei(by.get(p.date)) : null));
+    if (line.some((x) => x != null)) extra.push({ points: line, label: 'Last forecast', faint: true });
+  }
+  const lowNote = (() => {
+    const pay = t.events.find((e) => isPayday(e) && e.date > t.low.date);
+    if (!pay) return '';
+    const n = daysBetween(t.low.date, pay.date);
+    return n <= 7 ? `${n} day${n === 1 ? '' : 's'} before payday` : '';
+  })();
+  const acc = accuracy(ctx.state, today);
+  const endP = t.points.at(-1);
+  const chart = lineChart(pts, fmtChart, {
+    color: short ? 'var(--expense)' : 'var(--gold)',
+    label: `${mode === 'all' ? 'All your money' : 'Spending money'}, next ${days} days`,
+    band, split: 0, markers: ms, yAxis: true, today, height: 260,
+    floor: mode === 'spend' && floor > 0 ? { value: floor, label: `Floor ${compactM(floor)}` } : null,
+    lowest: mode === 'spend', lowestNote: lowNote,
+    extra: extra.length ? extra : null,
+    bad: mode === 'spend' && t.usual ? t.points.map((p) => lei(p.bad ?? p.value)) : null,
+  });
+  return `<section class="card plan-fc" data-testid="plan-forecast">${head}
+    <div class="seg two plan-mode" role="group" aria-label="Which money"><button type="button" data-act="plan-mode" data-m="spend" aria-pressed="${mode === 'spend'}">Spending money</button><button type="button" data-act="plan-mode" data-m="all" aria-pressed="${mode === 'all'}">All money</button></div>
+    ${short ? `<p class="fc-warn">Money runs short around <b>${esc(dayLabel(t.belowZero || t.low.date))}</b>. Move some from savings before then, or plan smaller spending.</p>` : ''}
+    <div class="plan-chart">${chart}</div>
+    <div class="plan-fc-foot">
+      <span class="muted small">In ${days} days: <b>${ctx.money(val(endP))}</b>${mode === 'spend' && endP.high > endP.low ? ` (likely ${esc(compactM(endP.low))} to ${esc(compactM(endP.high))})` : ''}</span>
+      ${acc ? `<span class="pill plan-acc" data-testid="plan-accuracy" title="${esc(`Over the last ${acc.months} month${acc.months === 1 ? '' : 's'}: the forecast against where you really ended`)}">Forecast was ${acc.pct}% right</span>` : ''}
     </div>
-    ${short ? `<p class="fc-warn">Money runs short around <b>${esc(dayLabel(f.low.date))}</b>. Move some from savings before then, or plan smaller spending.</p>` : ''}
-    ${lineChart(f.points.map((p) => ({ label: shortDay(p.date), value: lei(p.value) })), (c) => ctx.money(c), { color: short ? 'var(--expense)' : 'var(--gold)', label: `Cash-flow forecast, ${days} days`, band, split: 0, markers })}
-    ${next.length ? `<div class="fc-events">${next.map((e) => `<div class="kv"><span>${esc(shortDay(e.date))} · ${esc(e.label)}${e.late ? ' <span class="pill pill-out">late</span>' : ''}</span><b class="${e.amount > 0 ? 'income' : ''}">${ctx.money(lei(e.amount), { sign: true })}</b></div>`).join('')}</div>` : ''}
-    ${f.usual ? `<p class="fc-note small">No regular income is set up, so this counts your usual income: about <b>${ctx.money(lei(f.usual.amount))}</b> a month around day ${f.usual.day} (your last ${f.usual.months === 1 ? 'month' : `${f.usual.months} months`}). Add it as a repeating income for exact dates.
-      <button class="btn sm" data-act="regular-open">Confirm regular income</button></p>` : ''}
-    <p class="muted small" style="margin-bottom:0">Cards and cash only (not savings or crypto). Counts your recurring bills and income, unpaid invoices, planned big expenses, and about ${ctx.money(lei(f.daily))} a day of everyday spending (your last 90 days). The likely range widens the further ahead it looks, because everyday spending changes from day to day${f.fresh ? ', and a little more because your balances weren\'t compared with the bank lately' : ''}.</p>
+    <div class="chips plan-whatif" role="group" aria-label="What if"><span class="muted small">What if:</span>${QUICK.map((q) => `<button class="chip" data-act="plan-whatif" data-id="${q.id}" aria-pressed="${whatIfs().has(q.id)}" data-testid="plan-whatif-${q.id}">${esc(q.label)}</button>`).join('')}</div>
+    ${floorChipsHTML(d)}
+    ${t.usual ? `<p class="fc-note small">No regular income is set up, so this guesses your usual income: about <b>${ctx.money(lei(t.usual.amount))}</b> a month ${t.usual.days ? `in two parts, around the ${t.usual.days[0]} and ${t.usual.days[1]}` : `around day ${t.usual.day}`}. Hollow dots are guesses. <button class="btn sm" data-act="regular-open">Confirm regular income</button></p>` : ''}
+    <p class="muted small" style="margin-bottom:0">${mode === 'spend' ? `Cards and cash you live from. ${t.saveRate > 0 ? `On each payday ${Math.round(t.saveRate * 100)}% moves to savings, as you usually do. ` : ''}` : 'Everything you have, savings and crypto included. '}About ${ctx.money(lei(t.daily))} a day of everyday spending (your last 90 days). The dotted line is a bad case: estimated income 30% smaller and a week late.${t.fresh ? ' The range is wider because your balances weren\'t compared with the bank lately.' : ''}</p>
+  </section>`;
+}
+
+// Safety floor from chips (writes settings.moneyFloor too, so every screen agrees).
+function floorChipsHTML(d) {
+  const pick = floorPick(ctx.state);
+  return `<div class="chips plan-floor" role="group" aria-label="Safety floor" data-testid="plan-floor"><span class="muted small">Safety floor:</span>${FLOOR_CHIPS.map((c) => `<button class="chip" data-act="plan-floor" data-k="${c.id}" aria-pressed="${pick.kind === c.id}">${esc(c.label)}${c.id === pick.kind && d.floor ? ` · ${esc(compactM(d.floor))}` : ''}</button>`).join('')}</div>`;
+}
+
+// Payday to payday: one card per pay cycle.
+function cyclesHTML(d) {
+  if (!d.cyc.length) return '<p class="muted">No forecast yet.</p>';
+  const row = (k, v, cls = '') => `<div class="kv"><span>${k}</span><b class="${cls}">${v}</b></div>`;
+  return `<div class="plan-cycles" data-testid="plan-cycles">${d.cyc.map((c, i) => `<div class="pc-card${c.low.value < d.floor ? ' bad' : ''}">
+    <h3>${i === 0 ? 'Now' : 'From'} ${esc(shortDay(c.from))} → ${esc(shortDay(c.to))} <span class="muted small">${c.days} day${c.days === 1 ? '' : 's'}</span></h3>
+    ${row('You start with', ctx.money(lei(c.start)))}
+    ${c.income ? row('Comes in', ctx.money(lei(c.income), { sign: true }), 'income') : ''}
+    ${c.bills ? row('Bills', ctx.money(-lei(c.bills)), 'expense') : ''}
+    ${c.saved ? row('To savings', ctx.money(-lei(c.saved))) : ''}
+    ${row('Everyday spending', ctx.money(-lei(c.everyday)))}
+    ${row('You end with', ctx.money(lei(c.end)), c.end < 0 ? 'expense' : '')}
+    <p class="pc-day"><b>${ctx.money(c.perDay)}</b> a day · lowest ${esc(compactM(c.low.value))} on ${esc(shortDay(c.low.date))}</p>
+  </div>`).join('')}</div>`;
+}
+
+// One list of everything ahead, day by day, with the balance after each day. One currency.
+function agendaHTML(d) {
+  const days = agenda(d.t, { days: d.days });
+  if (!days.length) return '<section class="card"><h2>Coming up</h2><p class="muted" style="margin:0">Nothing planned yet. Add your bills and income with + Add.</p></section>';
+  const limit = ctx.ui.planAgendaAll ? days.length : 12;
+  const item = (x) => {
+    const v = x.amount || x.all || 0;
+    const orig = x.orig ? ` <span class="muted small">${esc(formatMoney(x.orig.amount * Math.sign(v || 1), x.orig.currency))}</span>` : '';
+    const tag = x.kind === 'usual' ? ' <span class="pill">estimate</span>' : x.kind === 'save' ? ' <span class="pill">plan</span>' : '';
+    return `<div class="ag-item ag-${esc(x.kind)}"><span>${esc(x.label)}${tag}</span><b class="${v > 0 ? 'income' : x.kind === 'save' ? '' : 'expense'}">${ctx.money(lei(v), { sign: true })}${orig}</b></div>`;
+  };
+  return `<section class="card plan-agenda" data-testid="plan-agenda"><h2>Coming up <span class="right muted small">${d.days} days</span></h2>
+    ${days.slice(0, limit).map((g) => `<div class="ag-day${g.balance != null && g.balance < d.floor ? ' tight' : ''}">
+      <div class="ag-date"><b>${esc(shortDay(g.date))}</b><span class="muted small">${esc(dayLabel(g.date).split(',')[0])}</span></div>
+      <div class="ag-items">${g.items.map(item).join('')}</div>
+      <div class="ag-bal" title="Spending money at the end of the day">${g.balance != null ? esc(compactM(g.balance)) : ''}</div>
+    </div>`).join('')}
+    ${days.length > limit ? `<button class="btn sm" data-act="plan-agenda-all">Show all ${days.length} days</button>` : ''}
   </section>`;
 }
 
@@ -759,18 +881,30 @@ function verdictLine(state, today) {
   return v ? `<p class="plan-verdict tone-${v.tone}" data-testid="plan-verdict">${esc(v.text)}${v.sub ? ` <span class="muted small" data-testid="plan-fresh">· ${esc(v.sub)}</span>` : ''}</p>` : '';
 }
 
-// Coming up: what is due, the next 30 days, and where your money goes from here.
+// Coming up: answers, what to do, the forecast and one list of what's ahead.
 function comingTab(state, today, due, up, sugg) {
-  const bills = up.filter((x) => x.rule.type === 'expense').reduce((a, x) => a + (inBase(x.rule) || 0), 0);
-  const income = up.filter((x) => x.rule.type === 'income').reduce((a, x) => a + (inBase(x.rule) || 0), 0);
-  const nBills = up.filter((x) => x.rule.type === 'expense').length;
-  const sumLine = up.length
-    ? `<p class="plan-next" data-testid="plan-next">Next 30 days: <b class="expense">${ctx.money(bills)}</b> in ${nBills} bill${nBills === 1 ? '' : 's'}${income ? ` · <b class="income">${ctx.money(income)}</b> coming in` : ''}${due.length ? ` · <b class="expense">${due.length} due now</b>` : ''}</p>`
-    : '';
   if (!ctx.ui.fcDays) ctx.ui.fcDays = 90;
-  return `${verdictLine(state, today)}${sumLine}<div class="plan-coming">
-    <div class="plan-coming-main">${forecastCard({ events: false })}</div>
-    <div class="plan-coming-side">${calendarTab(state, today, due, up, sugg)}</div>
+  const d = planData(state, today);
+  const bills = up.filter((x) => x.rule.type === 'expense').reduce((a, x) => a + (inBase(x.rule) || 0), 0);
+  const budget = M.budgetStatus(state, monthKey(today), today);
+  const side = `${due.length ? `<section class="card">
+      <h2>Due now <span class="right muted">${due.length}</span></h2>
+      <div class="list">${due.map((x) => itemRow(x, today, { due: true })).join('')}</div>
+    </section>` : ''}
+    <section class="card plan-side-sum"><h2>This month</h2>
+      <div class="kv"><span>Bills, next 30 days</span><b class="expense">${ctx.money(bills)}</b></div>
+      ${budget?.total ? `<div class="kv"><span>Budgets</span><b>${ctx.money(budget.spent || 0)} of ${ctx.money(budget.total)}</b></div>` : ''}
+      <div class="plan-side-links"><button class="card-link" data-act="plan-tab" data-tab="subtable">Bills & subscriptions</button><button class="card-link" data-act="plan-tab" data-tab="budgets">Budgets</button></div>
+    </section>
+    ${sugg.length ? `<section class="card">
+      <h2>Looks regular <button class="btn sm right" data-act="regular-open">Confirm all</button></h2>
+      <div class="list">${sugg.map((x) => `<div class="tx rec-row"><span class="av" style="--c:${ctx.catColor(x.tx.category)}" aria-hidden="true">${initial(catOf(x.tx.category).name)}</span>
+        <span class="t"><b>${esc(x.tx.note)}</b><span>${x.months} of the last 4 months · ${formatMoney(x.tx.amount, x.tx.currency || base())}</span></span>
+        <button class="btn sm" data-act="rec-from" data-id="${esc(x.tx.id)}">Make recurring</button></div>`).join('')}</div>
+    </section>` : ''}`;
+  return `${verdictLine(state, today)}${answersHTML(d, today)}${doNowHTML(d, today)}<div class="plan-coming">
+    <div class="plan-coming-main">${forecastCard(d, today)}${agendaHTML(d)}</div>
+    <div class="plan-coming-side">${side}</div>
   </div>${calendarCard({ small: true })}`;
 }
 
@@ -830,8 +964,12 @@ export function view() {
         <div class="sub">The next 90 days: what comes in, what goes out, and your bills and budgets</div>
       </div>
       <div class="top-actions">
-        <button class="btn" data-act="rec-once">+ Schedule a payment</button>
-        <button class="btn primary" data-act="rec-new">+ Add repeating</button>
+        <details class="plan-add" data-testid="plan-add"><summary class="btn primary">+ Add</summary>
+          <div class="plan-add-menu" role="menu">
+            <button class="btn" role="menuitem" data-act="rec-new">Repeating bill or income</button>
+            <button class="btn" role="menuitem" data-act="rec-once">One payment on a date</button>
+            <button class="btn" role="menuitem" data-act="regular-open">Confirm what's regular</button>
+          </div></details>
       </div>
     </header>
 
@@ -1023,6 +1161,27 @@ export function editRule(existing = null, preset = {}) {
   });
 }
 
+// Safety floor chips: set it now, or ask for the amount (Custom).
+function floorSheetOrSet(kind) {
+  const today = todayISO();
+  if (kind !== 'custom') { applyFloor(ctx.state, today, { kind }); ctx.commit(); return; }
+  const cur = floorPick(ctx.state);
+  ctx.openSheet('', (sheet) => {
+    sheet.innerHTML = `<div class="grab"></div><form id="floor-form" novalidate><h3>Safety floor <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></h3>
+      <p class="muted small">The least you want on your cards and cash. The forecast warns before you'd go under it.</p>
+      <div class="amount-input"><input id="floor-amount" type="text" inputmode="decimal" autocomplete="off" value="${esc(cur.kind === 'custom' && cur.amount ? centsToPlain(cur.amount) : '')}" placeholder="0" aria-label="Safety floor"><span class="cur">${esc(base())}</span></div>
+      <div class="btns"><button type="submit" class="btn primary">Save</button></div></form>`;
+    sheet.querySelector('#floor-amount').focus();
+    sheet.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const amount = evalAmount(sheet.querySelector('#floor-amount').value) || 0;
+      applyFloor(ctx.state, today, { kind: amount > 0 ? 'custom' : 'none', amount: Math.max(0, amount) });
+      ctx.commit();
+      ctx.closeSheet();
+    });
+  });
+}
+
 const findRule = (id) => (ctx.state.recurring || []).find((r) => r.id === id);
 
 export function onClick(act, el) {
@@ -1172,7 +1331,12 @@ export function onClick(act, el) {
     return true;
   }
   if (act === 'budget-auto-off') { BudgetAuto.stopBudgetAuto(ctx.state); ctx.commit(); ctx.toast('Budgets stay as they are now'); return true; }
-  if (act === 'fc-days') { ctx.ui.fcDays = Number(el.dataset.n); ctx.render(); return true; }
+  if (act === 'fc-days') { ctx.ui.fcDays = Number(el.dataset.n); ctx.ui.planView = 'line'; ctx.render(); return true; }
+  if (act === 'plan-view') { ctx.ui.planView = el.dataset.v; ctx.render(); return true; }
+  if (act === 'plan-mode') { ctx.ui.planMode = el.dataset.m; ctx.render(); return true; }
+  if (act === 'plan-agenda-all') { ctx.ui.planAgendaAll = true; ctx.render(); return true; }
+  if (act === 'plan-whatif') { const w = whatIfs(); if (w.has(el.dataset.id)) w.delete(el.dataset.id); else w.add(el.dataset.id); ctx.render(); return true; }
+  if (act === 'plan-floor') { floorSheetOrSet(el.dataset.k); return true; }
   if (act === 'plan-open-repeating') { ctx.ui.planTab = 'repeating'; location.hash = '#plan'; ctx.render?.(); return true; }
   if (act === 'plan-open-repeating') { ctx.ui.planTab = 'repeating'; if (location.hash === '#plan') ctx.render(); else location.hash = '#plan'; return true; }
   if (act === 'rec-new') { editRule(); return true; }

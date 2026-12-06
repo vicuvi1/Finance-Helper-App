@@ -6,6 +6,14 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.175.0', items: [
+    'Plan → Next 90 days is honest now: on each payday the forecast moves your usual share to savings, so your spending money rises and falls between paydays instead of climbing forever. Switch between Spending money and All money.',
+    'Three answers on top (what you can spend a day until payday, your lowest point and when, what\'s free after bills on payday) and a Do now box with one button each.',
+    'A clearer chart: amounts on the side, a Today line, your safety floor, the lowest point labelled, hollow dots for income that is only a guess, and a dotted bad case. What-ifs (client pays late, skip the savings move, a trip, income 20% lower) draw a second line, and "Forecast was 93% right" shows how close past months were.',
+    'Payday to payday: one card per pay period. One Coming up list with income, bills, invoices, savings moves and your balance after each day, in MDL with dollars in small text. Pick your safety floor with one tap (1 month, 2 weeks, custom).',
+    'Pay twice a month: repeating incomes and Pay yourself can have two pay days (e.g. the 1st and 15th, half each), and incomes that come in two parts are found by themselves.',
+    'The calendar colours each day by how you spent against your daily share and shows the balance only where something happens. One + Add button instead of two.',
+  ] },
   { v: '1.174.0', items: [
     'A new Home: the month\'s verdict, Safe to spend (with why it\'s 0 and "Set your income days" when no income is set up), Where you\'re heading (next round number "in 1 month" with a bar, your goal, freedom months, and what changed since last week), the month in one row, the next 7 days with totals and invoices next to Do this next, then More on Home.',
     'This year: each round number on the line has a badge that says when ("250k · in 1 mo"), and the sentences say "in about 1 year 4 months". Your next round number is also in Telegram /today, /plan and the Android widget.',

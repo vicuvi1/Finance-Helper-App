@@ -7,7 +7,9 @@
 import { ctx, esc } from '../ctx.js';
 import { formatMoney, evalAmount, centsToPlain } from '../money.js';
 import { todayISO, monthLabel, addMonths, dayLabel, DOW_SHORT, dowIndex, monthKey } from '../dates.js';
-import { monthCalendar, floorOf, noSpendWords } from '../moneycal.js';
+import { monthCalendar, floorOf, noSpendWords, dayColors } from '../moneycal.js';
+import { dailySpend } from '../forecast.js';
+import { applyFloor } from '../planmath.js';
 import { findSubscriptions } from '../subs.js';
 
 const cal = { key: null };
@@ -30,11 +32,12 @@ export function calendarCard({ small = false } = {}) {
   const m = monthCalendar(state, today, key);
   const lead = dowIndex(`${key}-01`);
   const cells = Array.from({ length: lead }, () => '<span class="mc-cell mc-pad" aria-hidden="true"></span>');
+  const colors = dayColors(state, key, today, dailySpend(state, today));
   for (const d of m.days) {
     const bills = d.bills.reduce((a, b) => a + b.amount, 0);
     const income = d.income.reduce((a, b) => a + b.amount, 0);
     const big = d.big.reduce((a, t) => a + (Number.isInteger(t.base) ? t.base : t.amount), 0);
-    const cls = ['mc-cell', d.today ? 'today' : '', d.future ? 'future' : '', d.tight ? 'tight' : '', d.noSpend ? 'nospend' : ''].filter(Boolean).join(' ');
+    const cls = ['mc-cell', d.today ? 'today' : '', d.future ? 'future' : '', d.tight ? 'tight' : '', d.noSpend ? 'nospend' : '', colors[d.date] ? `mc-${colors[d.date]}` : ''].filter(Boolean).join(' ');
     const label = `${dayLabel(d.date)}${d.spent ? `, spent ${formatMoney(d.spent, state.settings.currency)}` : ''}${d.bills.length ? `, ${d.bills.length} bill${d.bills.length === 1 ? '' : 's'} due` : ''}${d.income.length ? ', income expected' : ''}${d.tight ? ', tight' : ''}${d.noSpend ? ', no-spend day' : ''}`;
     cells.push(`<button type="button" class="${cls}" data-act="mc-day" data-date="${d.date}"${d.left != null ? ` data-left="${Math.round(d.left)}"` : ''} data-testid="mc-day" aria-label="${esc(label)}">
       <span class="mc-n">${Number(d.date.slice(8))}${d.noSpend ? '<i class="mc-ns" title="No-spend day" aria-hidden="true">●</i>' : ''}</span>
@@ -42,7 +45,7 @@ export function calendarCard({ small = false } = {}) {
       ${bills ? `<span class="mc-bill" title="Bills due">▾ ${compact(bills)}</span>` : ''}
       ${income ? `<span class="mc-inc" title="Income expected">▴ ${compact(income)}</span>` : ''}
       ${big ? `<span class="mc-big" title="Big buy">★ ${compact(big)}</span>` : ''}
-      ${d.left != null ? `<span class="mc-left" title="Money left at the end of the day">${sign(d.left)}${compact(Math.abs(d.left))}</span>` : ''}
+      ${d.left != null && (d.today || bills || income || big || d.tight) ? `<span class="mc-left" title="Money left at the end of the day">${sign(d.left)}${compact(Math.abs(d.left))}</span>` : ''}
       ${d.tight ? '<span class="mc-tt">tight</span>' : ''}
     </button>`);
   }
@@ -58,11 +61,11 @@ export function calendarCard({ small = false } = {}) {
     </div>
     <p class="mc-sum"><b data-testid="mc-nospend">${esc(noSpendLine(m, today))}</b>${tightNote ? `<br><span class="muted">${esc(tightNote)}</span>` : ''}</p>
     <div class="mc-grid" role="grid">${DOW_SHORT.map((n) => `<span class="mc-dow" aria-hidden="true">${n}</span>`).join('')}${cells.join('')}</div>
-    <p class="muted small mc-key"><span class="mc-ns">●</span> no-spend day · <span class="mc-bill">▾</span> bills due · <span class="mc-inc">▴</span> income expected · ★ big buy · small number: money left from today's cards and cash, minus bills, plus income</p>
+    <p class="muted small mc-key"><span class="mc-key-c mc-under"></span> under your daily share · <span class="mc-key-c mc-over"></span> over it · <span class="mc-ns">●</span> no-spend day · <span class="mc-bill">▾</span> bills due · <span class="mc-inc">▴</span> income expected · ★ big buy · small number: money left after a day with something on it</p>
     </div>
     <div class="mc-aside">
     ${billsHTML(m, today)}
-    <label class="field mc-floor"><span>Keep at least (safety floor)</span><input id="mc-floor" type="text" inputmode="decimal" value="${esc(centsToPlain(floor))}" aria-label="Safety floor in ${esc(state.settings.currency)}"></label>
+    ${small ? '' : `<label class="field mc-floor"><span>Keep at least (safety floor)</span><input id="mc-floor" type="text" inputmode="decimal" value="${esc(centsToPlain(floor))}" aria-label="Safety floor in ${esc(state.settings.currency)}"></label>`}
     </div>
   </section>`;
 }
@@ -144,8 +147,7 @@ export function onChange(el) {
   const raw = el.value.trim();
   const c = raw === '' ? 0 : evalAmount(raw);
   if (c == null || c < 0) { ctx.toast('Type a number, e.g. 2000'); el.value = centsToPlain(floorOf(state)); return true; }
-  state.settings.moneyFloor = c;
-  state.settings.updatedAt = Date.now();
+  applyFloor(state, todayISO(), { kind: c > 0 ? 'custom' : 'none', amount: c });
   ctx.persistSync();
   ctx.render();
   return true;

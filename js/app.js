@@ -2227,7 +2227,7 @@ function render({ enter = false } = {}) {
   const group = SUB_TABS.find((g) => g.some((x) => x.tab === ui.tab));
   if (group) app.querySelector('header.top')?.insertAdjacentHTML('afterend', `<nav class="subtabs" aria-label="Sections">${group.map((x) => `<a href="#${x.tab}"${x.tab === ui.tab ? ' aria-current="page"' : ''}>${x.label}</a>`).join('')}</nav>`);
   // One dismissible tip under the title (js/tips.js; off with Settings -> Tips).
-  const tip = ui.tab === 'home' ? '' : Tips.tipHTML(ui.tab); // Home folds its tip into one line (viewHome)
+  const tip = ui.tab === 'home' || ui.tab === 'plan' ? '' : Tips.tipHTML(ui.tab); // Home folds its tip into one line (viewHome)
   if (tip) (app.querySelector('.subtabs') || app.querySelector('header.top'))?.insertAdjacentHTML('afterend', tip);
   if (enter) {
     shownCounts.clear();
@@ -4083,6 +4083,15 @@ document.addEventListener('click', (e) => {
       .sort((a, b) => (b.inBase || 0) - (a.inBase || 0))[0]?.account;
     const to = state.settings.savingsAccount || state.settings.accounts.find((a) => !a.archived && (a.savings || a.kind === 'savings'))?.id;
     openTxSheet(null, { type: 'transfer', amountText: centsToPlain(Number(el.dataset.amount) || 0), from: liquid?.id, to, note: 'Savings' });
+  }
+  else if (act === 'plan-move') {
+    // Plan → Do now: from your savings back to your fullest card, before money gets tight.
+    const base = state.settings.currency;
+    const ids = spendingIds(state, todayISO());
+    const to = M.accountValues(state).filter((v) => ids.has(v.account.id) && (v.account.currency || base) === base)
+      .sort((a, b) => (b.inBase || 0) - (a.inBase || 0))[0]?.account;
+    const from = state.settings.savingsAccount || state.settings.accounts.find((a) => !a.archived && (a.savings || a.kind === 'savings'))?.id;
+    openTxSheet(null, { type: 'transfer', amountText: centsToPlain(Number(el.dataset.amount) || 0), from, to: to?.id, note: 'From savings' });
   }
   else if (act === 'pay-now') payNow();
   else if (act === 'pay-hide') { state.meta.payHide = 1; persist(); toast('Hidden. Set it up any time from Settings → Saving → Pay yourself.'); }

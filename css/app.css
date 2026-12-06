@@ -8325,3 +8325,56 @@ input.coach-pf-in[inputmode="decimal"] { width: 110px; }
 .ch-legend .ch-chip { display: inline-flex; align-items: center; gap: 7px; }
 .ch-legend .ch-chip i { display: inline-block; width: 20px; border-top: 2px solid var(--muted); }
 .ch-legend .ch-chip.ch-faint { opacity: 0.7; }
+
+/* Plan → Next 90 days (1.175): answers, Do now, forecast controls, pay cycles, agenda, + Add menu, calendar colours. */
+.plan-answers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 12px 0 16px; }
+.plan-answers .pa { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-card); padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; border-top: 3px solid var(--income); }
+.plan-answers .pa.warn { border-top-color: var(--warn); }
+.plan-answers .pa.bad { border-top-color: var(--expense); }
+.plan-answers .pa-k { color: var(--muted); font-size: 13px; }
+.plan-answers .pa-v { font-family: var(--display); font-size: 26px; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.plan-answers .pa-s { color: var(--muted); font-size: 12px; }
+.plan-donow { border-left: 3px solid var(--gold); }
+.plan-donow .dn-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.plan-donow .dn-row:first-of-type { border-top: 0; }
+.plan-donow .dn-move { color: var(--expense); }
+.plan-fc-chips { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.plan-mode { max-width: 340px; margin: 4px 0 10px; }
+.plan-chart { position: relative; }
+.plan-fc-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin: 8px 0; }
+.plan-acc { background: var(--income-soft); color: var(--income); }
+.plan-whatif, .plan-floor { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; }
+.plan-cycles { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.plan-cycles .pc-card { background: var(--surface-2); border-radius: var(--radius-sm); padding: 12px 14px; }
+.plan-cycles .pc-card.bad { box-shadow: inset 3px 0 0 var(--expense); }
+.plan-cycles h3 { font-size: 14px; margin: 0 0 8px; display: flex; justify-content: space-between; gap: 6px; }
+.plan-cycles .pc-day { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
+.plan-cycles .pc-day b { color: var(--text); font-family: var(--display); font-size: 18px; }
+.plan-agenda .ag-day { display: grid; grid-template-columns: 74px minmax(0, 1fr) 70px; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); align-items: start; }
+.plan-agenda .ag-day.tight .ag-bal { color: var(--expense); }
+.plan-agenda .ag-date { display: flex; flex-direction: column; }
+.plan-agenda .ag-item { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
+.plan-agenda .ag-item b { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.plan-agenda .ag-item b .small { display: block; font-weight: 400; }
+.plan-agenda .ag-save { color: var(--muted); }
+.plan-agenda .ag-bal { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 13px; }
+.plan-agenda > .btn { margin-top: 10px; }
+.plan-side-sum .plan-side-links { display: flex; gap: 12px; margin-top: 8px; flex-wrap: wrap; }
+.plan-add { position: relative; }
+.plan-add > summary { list-style: none; cursor: pointer; }
+.plan-add > summary::-webkit-details-marker { display: none; }
+.plan-add-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; background: var(--surface); border-radius: var(--radius-sm); box-shadow: var(--shadow-pop); padding: 6px; display: flex; flex-direction: column; gap: 4px; min-width: 240px; }
+.plan-add-menu .btn { justify-content: flex-start; text-align: left; width: 100%; }
+.mc-cell.mc-under { background: var(--income-soft); }
+.mc-cell.mc-near { background: var(--warn-soft); }
+.mc-cell.mc-over { background: var(--expense-soft); }
+.mc-cell.mc-event { box-shadow: inset 0 0 0 1px var(--line-strong); }
+.mc-key-c { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: -1px; }
+.mc-key-c.mc-under { background: var(--income-soft); }
+.mc-key-c.mc-over { background: var(--expense-soft); }
+@media (max-width: 760px) {
+  .plan-answers { grid-template-columns: minmax(0, 1fr); }
+  .plan-answers .pa-v { font-size: 22px; }
+  .plan-agenda .ag-day { grid-template-columns: 58px minmax(0, 1fr); }
+  .plan-agenda .ag-bal { grid-column: 2; text-align: left; }
+}
