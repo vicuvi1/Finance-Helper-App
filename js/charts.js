@@ -133,6 +133,48 @@ export function lineChart(points, fmt, { color = 'var(--gold)', label = 'Savings
     ${labels}${dots}</svg>`;
 }
 
+// Several lines over the same months (Plan → Future: as now and up to two plans).
+// series: [{ name, color, points: [{ label, value }], dash }], all the same length.
+// Smooth (monotone), a zero line when it crosses zero, hover a month for every value.
+export function multiLineChart(series, fmt, { width = 760, height = 220, label = 'Lines over time', axis = null } = {}) {
+  const list = series.filter((x) => x.points?.length);
+  if (!list.length) return '';
+  const W = width;
+  const H = height;
+  const top = 18;
+  const bottom = 22;
+  const plotH = H - top - bottom;
+  const f = (n) => n.toFixed(1);
+  const all = list.flatMap((x) => x.points.map((p) => p.value));
+  const max = Math.max(1, ...all);
+  const min = Math.min(0, ...all);
+  const span = max - min || 1;
+  const n = list[0].points.length;
+  const step = n > 1 ? (W - 8) / (n - 1) : W;
+  const X = (i) => (n === 1 ? W / 2 : 4 + i * step);
+  const Y = (v) => top + plotH - ((v - min) / span) * plotH;
+  const curve = (sg) => `C${f(sg[1][0])} ${f(sg[1][1])} ${f(sg[2][0])} ${f(sg[2][1])} ${f(sg[3][0])} ${f(sg[3][1])}`;
+  const grid = [0, 0.5, 1].map((r) => `<line class="lc-grid" x1="0" x2="${W}" y1="${f(top + plotH * r)}" y2="${f(top + plotH * r)}"/>`).join('')
+    + (axis ? [0, 0.5, 1].map((r) => `<text class="lc-axis" x="2" y="${f(top + plotH * r - 4)}">${escapeText(axis(max - span * r))}</text>`).join('') : '')
+    + (min < 0 && max > 0 ? `<line class="lc-zero" x1="0" x2="${W}" y1="${f(Y(0))}" y2="${f(Y(0))}"/>` : '');
+  const lines = list.map((x) => {
+    const xy = x.points.map((p, i) => [X(i), Y(p.value)]);
+    const d = xy.length > 1 ? `M${f(xy[0][0])} ${f(xy[0][1])} ${monotone(xy).map(curve).join(' ')}` : '';
+    const [lx, ly] = xy.at(-1);
+    return `<path d="${d}" style="fill:none;stroke:${x.color};stroke-width:${x.dash ? 2 : 2.5};stroke-linecap:round;${x.dash ? 'stroke-dasharray:6 5;' : ''}"/><circle cx="${f(lx)}" cy="${f(ly)}" r="4" style="fill:${x.color}"/>`;
+  }).join('');
+  const every = Math.ceil(n / 6);
+  const labels = list[0].points.map((p, i) => ((i % every === 0 && n - 1 - i >= every / 2) || i === n - 1
+    ? `<text x="${f(X(i))}" y="${H - 5}" text-anchor="${i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}">${escapeText(p.label)}</text>` : '')).join('');
+  const hovers = list[0].points.map((p, i) => {
+    const tip = escapeText(`${p.label}: ${list.map((x) => `${x.name} ${fmt(x.points[i].value)}`).join(' · ')}`);
+    const left = i < n / 2;
+    const tx = Math.min(W - 4, Math.max(4, left ? X(i) + 10 : X(i) - 10));
+    return `<g class="chart-point" tabindex="0" aria-label="${tip}"><rect x="${f(Math.max(0, X(i) - step / 2))}" y="0" width="${f(Math.min(step, W))}" height="${top + plotH}" fill="transparent"><title>${tip}</title></rect><line class="point-guide" x1="${f(X(i))}" x2="${f(X(i))}" y1="${top - 6}" y2="${top + plotH}"/>${list.map((x) => `<circle class="point-mark" cx="${f(X(i))}" cy="${f(Y(x.points[i].value))}" r="4.5" style="fill:${x.color}"/>`).join('')}<text class="point-tip" x="${f(tx)}" y="${top - 6}" text-anchor="${left ? 'start' : 'end'}">${tip}</text></g>`;
+  }).join('');
+  return `<svg class="chart line-chart multi-line" viewBox="0 0 ${W} ${H}" role="group" aria-label="${escapeText(label)}">${grid}${lines}${labels}${hovers}</svg>`;
+}
+
 // Interactive Cash Flow Sankey Diagram.
 // Visualizes money entering from income sources, splitting across smart jars
 // (70/10/10/10 or custom), and branching out into expense categories and net savings.

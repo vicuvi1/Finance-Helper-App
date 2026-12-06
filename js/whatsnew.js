@@ -6,6 +6,13 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.168.0', items: [
+    'Plan → Future: all your money for the next 12 months at your pace, on one chart. Try up to two plans next to it ("earn 3 000 more", "buy a car in March") and see where each ends, the lowest point, and a warning if money would go under zero.',
+    'Investing starter (under Future): emergency fund first, then a fixed amount every month, and what it could grow to. A learning tool, not advice.',
+    'Clients: "Who pays you" shows each client\'s share of your work income; when one brings 70% or more, it says what a second client would need to bring.',
+    'Taxes: how much to put aside every month, the tax so far, the year at this pace and the next deadline. Home reminds you two weeks before a deadline.',
+    'Year in review: ▶ Play your year, a full-screen story of your year like the month recap.',
+  ] },
   { v: '1.167.0', items: [
     'Bills on the Money calendar: each of this month\'s bills says Paid, Due or Late, with "Left to pay" on top. Payments that look like a subscription you never set up are one tap away.',
     'Receipts: attach a photo or PDF to any spending record (kept on this device). Reports → Receipts shows them all by month, plus big buys from the last 60 days that have no receipt yet.',

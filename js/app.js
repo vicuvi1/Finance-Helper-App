@@ -86,6 +86,7 @@ import * as ChangesScreen from './screens/changes.js';
 import * as RecordX from './screens/recordx.js'; // your own fields, split records, colour tags
 import * as TagsReport from './screens/tagsreport.js';
 import * as ReceiptsScreen from './screens/receipts.js';
+import * as FutureScreen from './screens/future.js';
 import * as BudgetWarn from './screens/budgetwarn.js';
 import * as IncomeSources from './screens/incomesources.js';
 import * as IS from './incomesources.js';
@@ -4081,9 +4082,9 @@ const SUB_TABS = [
   [{ tab: 'accounts', label: 'Cards & accounts' }, { tab: 'rates', label: 'Rates & converter' }],
   [{ tab: 'people', label: 'People & loans' }, { tab: 'clients', label: 'Clients & invoices' }],
   [{ tab: 'reports', label: 'Reports' }, { tab: 'review', label: 'Year in review' }, { tab: 'longview', label: 'You over time' }, { tab: 'taxes', label: 'Taxes' }, { tab: 'tags', label: 'Tags' }, { tab: 'receipts', label: 'Receipts' }],
-  [{ tab: 'plan', label: 'Plan' }, { tab: 'calendar', label: 'Calendar' }, { tab: 'wishlist', label: 'Wishlist' }],
+  [{ tab: 'plan', label: 'Plan' }, { tab: 'calendar', label: 'Calendar' }, { tab: 'future', label: 'Future' }, { tab: 'wishlist', label: 'Wishlist' }],
 ];
-const NAV_PARENT = { rates: 'accounts', clients: 'people', review: 'reports', longview: 'reports', taxes: 'reports', tags: 'reports', receipts: 'reports', calendar: 'plan', wishlist: 'plan' };
+const NAV_PARENT = { rates: 'accounts', clients: 'people', review: 'reports', longview: 'reports', taxes: 'reports', tags: 'reports', receipts: 'reports', calendar: 'plan', future: 'plan', wishlist: 'plan' };
 
 const SCREENS = {
   home: { view: viewHome, onClick: (a, el) => Plan.onClick(a, el) || Afford.onClick(a) },
@@ -4100,6 +4101,7 @@ const SCREENS = {
   tags: TagsReport,
   receipts: ReceiptsScreen,
   calendar: MoneyCalendar,
+  future: FutureScreen,
   wishlist: Wishlist,
   changes: ChangesScreen,
   reality: RealityScreen,

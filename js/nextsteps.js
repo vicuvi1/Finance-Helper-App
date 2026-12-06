@@ -23,6 +23,7 @@ import { isDue as checkinDue, checkinData } from './checkin.js';
 import { suggestBudgets } from './budgetsuggest.js';
 import { roundDue, dueSteps } from './ai.js';
 import { paydayPlan, spikes, billChecks } from './coachplus.js';
+import { taxPlan } from './future.js';
 
 const pctOf = (a, b) => (b > 0 ? Math.round((a / b) * 100) : 0);
 
@@ -204,6 +205,12 @@ export function nextSteps(state, today, { hidden = {}, max = 3, demo = false, co
   // 10e. A bill is due in the next 2 days and its card holds less: move the gap in one tap.
   for (const b of billChecks(state, today).slice(0, 1)) {
     add({ id: `billcover:${b.ruleId}:${b.date}`, level: 'warn', icon: '⚠️', title: `${b.note} needs ${formatMoney(b.amount, b.currency)} ${b.date === today ? 'today' : `on ${shortDay(b.date)}`}`, text: `${b.accountName} has ${formatMoney(Math.max(0, b.has), b.currency)}.${b.from ? ` Move ${formatMoney(b.short, b.currency)} from ${b.fromName}?` : ' Top it up before it hits.'}`, btn: b.from ? `Move ${formatMoney(b.short, b.currency)}` : 'Open accounts', ...(b.from ? { act: 'coach-bill-cover', data: { rule: b.ruleId, date: b.date } } : { go: 'accounts' }) });
+  }
+
+  // 10g. A tax deadline in the next 14 days (only once you picked a tax situation).
+  if (state.settings.tax?.profile && state.settings.tax.profile !== 'none') {
+    const tp = taxPlan(state, today);
+    if (tp?.next && tp.next.days <= 14) add({ id: `taxdue:${tp.next.date}`, level: 'warn', icon: '🧾', title: `${tp.next.label}: ${tp.next.days === 0 ? 'today' : `in ${tp.next.days} day${tp.next.days === 1 ? '' : 's'}`}`, text: `About ${formatMoney(tp.soFar)} for this year so far. Check the tagged records and file it in time.`, btn: 'Open taxes', go: 'taxes' });
   }
 
   // 10f. With the coach: money just came in (plan it before it melts), or a category runs hot.

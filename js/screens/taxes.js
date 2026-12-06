@@ -6,6 +6,7 @@
 // Every view says plainly: "Not tax advice: check with an accountant."
 
 import { ctx, esc } from '../ctx.js';
+import { taxPlan } from '../future.js';
 import { formatMoney, evalAmount, centsToPlain } from '../money.js';
 import { todayISO, monthLabel, dayLabel } from '../dates.js';
 import { workbook } from '../xlsx.js';
@@ -28,6 +29,22 @@ R.onIndex(() => { if (ctx.ui?.tab === 'taxes') ctx.render?.(); });
 
 const notAdvice = (p) => `<p class="tax-advice" data-testid="tax-not-advice"><b>${NOT_ADVICE}</b> ${p ? `Numbers for “${esc(p.label)}”${p.sources.length ? ` from ${esc(p.sources.join('; '))}` : ''}, checked ${esc(p.checked)}. Every number below can be changed.` : ''}</p>`;
 
+// Put money aside for taxes every month, and the next deadline.
+function setAsideHTML(state, today) {
+  const t = taxPlan(state, today);
+  if (!t) return '';
+  const f = (c) => ctx.money(Math.round(c / 100) * 100);
+  return `<section class="card tax-aside" data-testid="tax-aside">
+    <div class="tax-aside-k">
+      <span><small>Put aside every month</small><b data-testid="tax-per-month">${f(t.perMonth)}</b></span>
+      <span><small>Tax so far this year</small><b>${f(t.soFar)}</b></span>
+      <span><small>The whole year, at this pace</small><b>${f(t.yearGuess)}</b></span>
+      ${t.next ? `<span><small>Next deadline</small><b class="${t.next.days <= 14 ? 'expense' : ''}">${t.next.days === 0 ? 'Today' : `in ${t.next.days} day${t.next.days === 1 ? '' : 's'}`}</b><small>${esc(t.next.label)} · ${esc(dayLabel(t.next.date))}</small></span>` : ''}
+    </div>
+    <p class="muted small">From the records tagged so far and your tax situation below: a rough figure to keep in savings, never more.${t.monthly.length ? ` Every month: ${esc(t.monthly.join(', '))}.` : ''}</p>
+  </section>`;
+}
+
 export function view() {
   const { state } = ctx;
   const base = state.settings.currency || 'MDL';
@@ -47,6 +64,7 @@ export function view() {
   return `<header class="top"><div><h1>Taxes ${y}</h1><div class="sub">${t.rows.length} tagged record${t.rows.length === 1 ? '' : 's'} · in ${esc(base)} at the rate of each day</div></div>
     <div class="month-switch"><button class="icon-btn" data-act="tax-year" data-step="-1" aria-label="Previous year">‹</button><b>${y}</b><button class="icon-btn" data-act="tax-year" data-step="1" aria-label="Next year" ${y >= Number(today.slice(0, 4)) ? 'disabled' : ''}>›</button></div></header>
   ${notAdvice(p)}
+  ${y === Number(today.slice(0, 4)) ? setAsideHTML(state, today) : ''}
   <section class="card tax-sit"><h2>Your situation
     <span class="right tax-cur" role="group" aria-label="Show totals in">${SHOW_CUR.map((c) => `<button type="button" class="chip" data-act="tax-cur" data-cur="${c}" aria-pressed="${c === cur}">${c}</button>`).join('')}</span></h2>
     <label class="field"><span>Tax situation</span><select data-taxprof aria-label="Tax situation">${PROFILE_IDS.map((id) => `<option value="${id}" ${id === p.id ? 'selected' : ''}>${esc(PROFILES[id].label)}</option>`).join('')}</select></label>

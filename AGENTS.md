@@ -262,6 +262,10 @@ Rules that keep three agents from tripping over each other:
   ToUnicode, no deps; `statementRows`: text → rows for js/bank.js; paste fallback `openPasteStatement`); bulk note
   (`applyBulk` kind `note`, `noteAfter`); `tagEvent` (tags.js); change history `by: 'coach'` (`expectCoach` in
   changestore.js, called by coach.js `acceptTracked`). Tests: `tests/records.test.js`.
+- Future & work (1.168.0): `js/future.js` (pure, tests/future.test.js): `pace` (last 3 months, else this month stretched),
+  `futureLine`/`compareScenarios` (12 months, scenarios in `meta.scenarios`, device-only), `clientShare`, `grow`/`investPlan`,
+  `taxPlan` (Home step `taxdue:` when a profile is set). Screen `js/screens/future.js` (#future under Plan), chart
+  `multiLineChart` (charts.js). Year story `openYearStory` in js/screens/recap.js (shared `play()` with the month recap).
 - Calculator: math in `js/calc.js` (pure, no eval), floating panel `js/screens/calc.js`
   (position, open state and tape in localStorage: device-only, never synced).
 - End-to-end: `npm run e2e` (`e2e/*.e2e.mjs`, Playwright; on Linux `xvfb-run -a npm run e2e`

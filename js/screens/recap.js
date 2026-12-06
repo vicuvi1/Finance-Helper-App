@@ -4,6 +4,8 @@
 
 import { ctx, esc } from '../ctx.js';
 import { monthRecap } from '../recap.js';
+import { yearReview } from '../yearreview.js';
+import { todayISO } from '../dates.js';
 import { formatMoney } from '../money.js';
 import { addMonths, monthLabel } from '../dates.js';
 
@@ -107,14 +109,18 @@ export function openRecap(key) {
   if (!r.count) { ctx.toast(`Nothing logged in ${r.label}.`); return; }
   state.meta.recapSeen = { ...(state.meta.recapSeen || {}), [key]: 1 };
   ctx.persist({ quiet: true });
-  const list = slides(r);
+  play(slides(r), `Your ${r.label} recap`);
+}
+
+// The story player: full screen slides that move on by themselves.
+function play(list, label) {
   count = list.length;
   paused = false;
   root = document.createElement('div');
   root.className = `recap${reduced() ? ' still' : ''}`;
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'true');
-  root.setAttribute('aria-label', `Your ${r.label} recap`);
+  root.setAttribute('aria-label', label);
   root.style.setProperty('--slide-ms', `${SLIDE_MS}ms`);
   root.innerHTML = `<div class="rc-frame">
     <div class="rc-prog" aria-hidden="true">${list.map(() => '<i><b></b></i>').join('')}</div>
@@ -158,4 +164,70 @@ export function openRecap(key) {
   };
   document.addEventListener('keydown', keyHandler, true);
   root.querySelector('.rc-tap.next').focus();
+}
+
+// ---------- The year as a story (Reports → Year in review) ----------
+
+function yearSlides(y) {
+  const cur = ctx.state.settings.currency;
+  const m = (c) => esc(formatMoney(Math.round(c / 100) * 100, cur));
+  const big = (c) => `${esc(formatMoney(Math.round(Math.abs(c) / 100) * 100, ''))}<small>${esc(cur)}</small>`;
+  const out = [];
+  out.push(`<div class="rc-cover">
+    <span class="rc-k">Your year in review</span>
+    <h2 class="rc-month">${y.year}</h2>
+    <p class="rc-sub">${y.records} records on ${y.loggedDays} days${y.partial ? ' · so far' : ''}</p>
+    <p class="rc-hint">Tap the right side or press → to go on</p>
+  </div>`);
+  const maxBar = Math.max(y.income, y.expense, 1);
+  out.push(`<div class="rc-money">
+    <span class="rc-k">${y.net >= 0 ? `In ${y.year} you kept` : `In ${y.year} you spent more than came in`}</span>
+    <b class="rc-big ${y.net >= 0 ? 'pos' : 'neg'}">${y.net < 0 ? '−' : ''}${big(y.net)}</b>
+    ${y.savingsRate != null && y.net >= 0 ? `<p class="rc-sub">${Math.round(y.savingsRate * 100)}% of everything that came in</p>` : ''}
+    <div class="rc-bars2">
+      <div><span>Came in</span><i style="--w:${((y.income / maxBar) * 100).toFixed(1)}%" class="in"></i><b>${m(y.income)}</b></div>
+      <div><span>You spent</span><i style="--w:${((y.expense / maxBar) * 100).toFixed(1)}%" class="out"></i><b>${m(y.expense)}</b></div>
+    </div>
+    ${y.vs ? `<p class="rc-note">${y.net >= y.vs.net ? `${m(y.net - y.vs.net)} more kept than in ${y.year - 1}` : `${m(y.vs.net - y.net)} less kept than in ${y.year - 1}`}</p>` : ''}
+  </div>`);
+  if (y.months.length > 1) {
+    const max = Math.max(1, ...y.months.map((x) => Math.max(x.income, x.expense)));
+    out.push(`<div class="rc-where">
+      <span class="rc-k">Month by month</span>
+      <h3 class="rc-h">${y.best ? `Best: ${esc(monthLabel(y.best.key).split(' ')[0])}` : 'Your months'}</h3>
+      <div class="ry-months">${Array.from({ length: 12 }, (_, k) => `${y.year}-${String(k + 1).padStart(2, '0')}`).map((key) => y.months.find((x) => x.key === key) || { key, income: 0, expense: 0 }).map((x, i) => `<span style="--i:${i}" title="${esc(monthLabel(x.key))}"><i class="in" style="--h:${((x.income / max) * 100).toFixed(1)}%"></i><i class="out" style="--h:${((x.expense / max) * 100).toFixed(1)}%"></i><em>${esc(monthLabel(x.key).slice(0, 1))}</em></span>`).join('')}</div>
+      ${y.priciest ? `<p class="rc-note">Spent the most in ${esc(monthLabel(y.priciest.key).split(' ')[0])}: ${m(y.priciest.expense)}</p>` : ''}
+    </div>`);
+  }
+  if (y.topCategories.length) {
+    out.push(`<div class="rc-where">
+      <span class="rc-k">Where it went</span>
+      <h3 class="rc-h">${esc(y.topCategories[0].name)} took ${Math.round(y.topCategories[0].share * 100)}%</h3>
+      <ol class="rc-cats">${y.topCategories.map((c, i) => `<li style="--i:${i}"><span class="rc-cn">${esc(c.name)}</span><span class="rc-cb"><i style="--w:${(c.share * 100).toFixed(1)}%"></i></span><b>${m(c.amount)}</b><em>${Math.round(c.share * 100)}%</em></li>`).join('')}</ol>
+    </div>`);
+  }
+  const tiles = [];
+  if (y.biggest) tiles.push(`<div class="rc-tile"><span>Biggest spend</span><b>${m(Number.isInteger(y.biggest.base) ? y.biggest.base : y.biggest.amount || 0)}</b><small>${esc(y.biggest.note || '')}</small></div>`);
+  if (y.topClient) tiles.push(`<div class="rc-tile good"><span>Top client</span><b>${esc(y.topClient.name)}</b><small>${m(y.topClient.amount)}</small></div>`);
+  tiles.push(`<div class="rc-tile"><span>Longest logging streak</span><b>${y.streak}<small> days</small></b><small>In a row, every day</small></div>`);
+  if (y.noSpendDays != null) tiles.push(`<div class="rc-tile"><span>No-spend days</span><b>${y.noSpendDays}</b><small>Days without everyday spending</small></div>`);
+  if (y.goalsDone.length) tiles.push(`<div class="rc-tile good"><span>Goals reached</span><b>${y.goalsDone.length}</b><small>${esc(y.goalsDone.slice(0, 3).join(', '))}</small></div>`);
+  out.push(`<div class="rc-high"><span class="rc-k">Highlights</span><div class="rc-tiles">${tiles.slice(0, 4).join('')}</div></div>`);
+  const nw = y.netWorth;
+  out.push(`<div class="rc-next">
+    <span class="rc-k">All your money</span>
+    <h3 class="rc-h">${m(nw.start)} → ${m(nw.end)}</h3>
+    <p class="rc-tip">${nw.end >= nw.start ? `Up ${m(nw.end - nw.start)} since the start of ${y.year}.` : `Down ${m(nw.start - nw.end)} since the start of ${y.year}.`} Plan → Future shows where it is heading next.</p>
+    <div class="rc-btns"><a class="btn primary" href="#future" data-recap-close>See the future</a><button type="button" class="btn" data-recap-close>Done</button></div>
+  </div>`);
+  return out;
+}
+
+export function openYearStory(year) {
+  const { state } = ctx;
+  if (state._sealed) return;
+  closeRecap();
+  const y = yearReview(state, Number(year), todayISO());
+  if (!y.records) { ctx.toast(`Nothing logged in ${year}.`); return; }
+  play(yearSlides(y), `Your ${year} in review`);
 }

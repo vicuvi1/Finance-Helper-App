@@ -4,6 +4,7 @@
 // an hour of your work really earned (after the bank's rate).
 
 import { ctx, esc } from '../ctx.js';
+import { clientShare } from '../future.js';
 import * as M from '../model.js';
 import * as I from '../invoices.js';
 import { todayISO, dayLabel } from '../dates.js';
@@ -26,6 +27,23 @@ function invRow(inv, today) {
     <span class="t"><b>${esc(inv.number)} · ${esc(clientName(inv.client))} ${pill(st)}</b><span>${esc(when)}${inv.items?.[0]?.desc ? ` · ${esc(inv.items[0].desc)}` : ''}</span></span>
     <span class="amount ${st === 'paid' ? 'income' : ''}">${formatMoney(I.invoiceTotal(inv), inv.currency)}</span>
   </button>`;
+}
+
+// One client paying most of the work income is a risk: say how much and what a second client would need to bring.
+function shareHTML(state, today) {
+  const r = clientShare(state, today);
+  if (r.clients < 1 || !r.total) return '';
+  const pal = ['var(--gold)', 'var(--income)', 'var(--info, #6aa7ff)', 'var(--faint, var(--muted))'];
+  let k = 0;
+  const color = (x) => (x.id ? pal[Math.min(k++, 3)] : 'var(--line-strong)');
+  const rows = r.rows.map((x) => ({ ...x, c: color(x) }));
+  const bar = rows.map((x) => `<i style="flex:${x.amount};background:${x.c}" title="${esc(x.name)} ${x.pct}%"></i>`).join('');
+  return `<section class="card cl-share${r.warn ? ' warn' : ''}" data-testid="client-share">
+    <h2>Who pays you <span class="muted small">work income, last 12 months</span></h2>
+    <div class="cl-share-bar" aria-hidden="true">${bar}</div>
+    <div class="cl-share-rows">${rows.slice(0, 4).map((x) => `<span><i style="background:${x.c}"></i><b>${esc(x.name)}</b> ${x.pct}%</span>`).join('')}</div>
+    ${r.warn ? `<p class="cl-share-warn"><b>${esc(r.top.name)} brings ${r.top.pct}% of your work income.</b> Losing them would cut it by that much. A second client worth about <b>${ctx.money(r.needed)}</b> a month would bring it under 60%.</p>` : r.clients === 1 ? '<p class="muted small">One client so far. A second one makes your income safer.</p>' : '<p class="muted small">Spread over more than one client: good.</p>'}
+  </section>`;
 }
 
 export function view() {
@@ -59,6 +77,7 @@ export function view() {
       </div>
     </div>
   </section>
+  ${shareHTML(state, today)}
   <div class="dash">
     <div class="dash-main">
       <section class="card"><h2>Invoices <button class="card-link right" data-act="inv-details">Your details</button></h2>

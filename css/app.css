@@ -7749,3 +7749,58 @@ body.coach-resizing { cursor: ew-resize; user-select: none; }
 .mc-bills .list, .rg-missing .list { margin: 0; }
 .rg-acts .linkish { font-size: .82rem; }
 @media (max-width: 600px) { .mc-bsum { gap: 16px; } .mc-bsum b { font-size: 1.1rem; } .rg-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ---------- Future & work 1.168.0: Plan → Future, client share, tax set-aside, year story ---------- */
+.fu-legend { display: flex; flex-wrap: wrap; gap: 18px; margin-bottom: 8px; font-size: .88rem; }
+.fu-legend span { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); }
+.fu-legend i { width: 12px; height: 3px; border-radius: 2px; }
+.fu-legend b { color: var(--text); font-weight: 600; }
+.fu-main .chart { width: 100%; height: auto; }
+.fu-plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; margin-top: 16px; }
+.fu-plan { border-top: 3px solid var(--fu-c); }
+.fu-plan-h { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.fu-plan-h i { width: 14px; height: 14px; border-radius: 50%; background: var(--fu-c); flex: none; }
+.fu-name { flex: 1; min-width: 0; font: 600 1.05rem var(--font); background: transparent; border: 0; border-bottom: 1px dashed var(--line-strong); color: var(--text); padding: 2px 0; }
+.fu-name:focus { outline: none; border-bottom-color: var(--gold); }
+.fu-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+.fu-fields .field { margin: 0; }
+.fu-res { display: flex; gap: 22px; flex-wrap: wrap; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.fu-res span { display: flex; flex-direction: column; gap: 2px; }
+.fu-res small { color: var(--muted); font-size: .76rem; }
+.fu-res b { font-family: var(--display); font-size: 1.3rem; font-weight: 500; }
+.fu-warn { margin: 10px 0 0; color: var(--expense); font-weight: 600; font-size: .9rem; }
+.fu-add { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; min-height: 160px; border: 1.5px dashed var(--line-strong); background: transparent; color: var(--text); cursor: pointer; text-align: left; font: inherit; }
+.fu-add:hover { border-color: var(--gold); }
+.fu-add b { font-size: 1.05rem; color: var(--gold); }
+.fu-add span { color: var(--muted); font-size: .9rem; }
+.fu-invest { margin-top: 16px; }
+.fu-steps { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 10px; counter-reset: fu; }
+.fu-steps li { counter-increment: fu; display: grid; grid-template-columns: 30px 1fr; gap: 2px 12px; align-items: start; opacity: .6; }
+.fu-steps li::before { content: counter(fu); grid-row: span 2; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: .85rem; background: var(--surface-2); }
+.fu-steps li.now { opacity: 1; }
+.fu-steps li.now::before { background: var(--gold); color: var(--btn-ink, #111); }
+.fu-steps li.done { opacity: .85; }
+.fu-steps li.done::before { content: '\2713'; background: var(--income-soft); color: var(--income); }
+.fu-steps span { color: var(--muted); font-size: .9rem; }
+
+.cl-share-bar { display: flex; height: 10px; border-radius: 99px; overflow: hidden; gap: 2px; margin: 4px 0 10px; }
+.cl-share-bar i { display: block; min-width: 3px; }
+.cl-share-rows { display: flex; flex-wrap: wrap; gap: 16px; font-size: .9rem; color: var(--muted); }
+.cl-share-rows b { color: var(--text); }
+.cl-share-warn { margin: 12px 0 0; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--warn-soft); font-size: .92rem; }
+
+.tax-aside-k { display: flex; flex-wrap: wrap; gap: 26px; }
+.tax-aside-k span { display: flex; flex-direction: column; gap: 2px; }
+.tax-aside-k small { color: var(--muted); font-size: .78rem; }
+.tax-aside-k b { font-family: var(--display); font-size: 1.35rem; font-weight: 500; }
+
+.ry-months { display: flex; align-items: flex-end; gap: 6px; height: 160px; margin: 10px 0; }
+.ry-months span { flex: 1; display: flex; align-items: flex-end; gap: 2px; height: 100%; position: relative; padding-bottom: 18px; }
+.ry-months i { flex: 1; height: var(--h); border-radius: 3px 3px 0 0; animation: ry-up .6s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i) * 40ms); transform-origin: bottom; }
+.ry-months i.in { background: var(--income); }
+.ry-months i.out { background: var(--expense); opacity: .8; }
+.ry-months em { position: absolute; bottom: 0; left: 0; right: 0; text-align: center; font-style: normal; font-size: .72rem; opacity: .7; }
+@keyframes ry-up { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+.yr-play { white-space: nowrap; }
+@media (max-width: 600px) { .fu-plans { grid-template-columns: 1fr; } .fu-res b, .tax-aside-k b { font-size: 1.1rem; } }
+.cl-share-rows span { display: inline-flex; align-items: center; gap: 6px; } .cl-share-rows i { width: 9px; height: 9px; border-radius: 50%; }
