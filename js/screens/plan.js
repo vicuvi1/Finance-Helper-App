@@ -507,7 +507,7 @@ function calendarTab(state, today, due, up, sugg) {
 
     ${sugg.length ? `
       <section class="card">
-        <h2>Looks regular</h2>
+        <h2>Looks regular <button class="btn sm right" data-act="regular-open">Confirm all</button></h2>
         <p class="muted small" style="margin-top:0">These show up every month in your log.</p>
         <div class="list">${sugg.map((s) => `<div class="tx rec-row"><span class="av" style="--c:${ctx.catColor(s.tx.category)}" aria-hidden="true">${initial(catOf(s.tx.category).name)}</span>
           <span class="t"><b>${esc(s.tx.note)}</b><span>${s.months} of the last 4 months · ${formatMoney(s.tx.amount, s.tx.currency || base())}</span></span>
@@ -535,7 +535,7 @@ function forecastCard({ events = true } = {}) {
     ${lineChart(f.points.map((p) => ({ label: shortDay(p.date), value: lei(p.value) })), (c) => ctx.money(c), { color: short ? 'var(--expense)' : 'var(--gold)', label: `Cash-flow forecast, ${days} days` })}
     ${next.length ? `<div class="fc-events">${next.map((e) => `<div class="kv"><span>${esc(shortDay(e.date))} · ${esc(e.label)}${e.late ? ' <span class="pill pill-out">late</span>' : ''}</span><b class="${e.amount > 0 ? 'income' : ''}">${ctx.money(lei(e.amount), { sign: true })}</b></div>`).join('')}</div>` : ''}
     ${f.usual ? `<p class="fc-note small">No regular income is set up, so this counts your usual income: about <b>${ctx.money(lei(f.usual.amount))}</b> a month around day ${f.usual.day} (your last ${f.usual.months === 1 ? 'month' : `${f.usual.months} months`}). Add it as a repeating income for exact dates.
-      <button class="btn sm" data-act="rec-income" data-amount="${f.usual.amount}" data-start="${esc(f.events.find((e) => e.kind === 'usual')?.date || todayISO())}">Add regular income</button></p>` : ''}
+      <button class="btn sm" data-act="regular-open">Confirm regular income</button></p>` : ''}
     <p class="muted small" style="margin-bottom:0">Cards and cash only (not savings or crypto). Counts your recurring bills and income, unpaid invoices, and about ${ctx.money(lei(f.daily))} a day of everyday spending (your last 90 days).</p>
   </section>`;
 }
@@ -627,6 +627,62 @@ function budgetSheet() {
       ctx.commit();
       ctx.closeSheet();
       ctx.toast(n ? `${n} budget${n === 1 ? '' : 's'} set` : 'No budgets set');
+    });
+  });
+}
+
+// "Confirm what's regular": every income and bill that looks monthly in the log, in one
+// sheet with ticks (incomes ticked first: they're what keeps the forecast honest).
+// Ticked ones become monthly rules; "Not regular" hides one for good (settings.regularHidden).
+export function openRegularSheet() {
+  const { state } = ctx;
+  const today = todayISO();
+  const list = R.regularCandidates(state, today);
+  if (!list.length) { editRule(null, { type: 'income', note: 'Salary' }); return; }
+  const row = (c, i) => `<div class="reg-row" data-key="${esc(c.key)}">
+      <input type="checkbox" id="reg-${i}" ${c.type === 'income' || c.months >= 4 ? 'checked' : ''} aria-label="Regular: ${esc(c.note || catOf(c.category).name)}">
+      <label for="reg-${i}" class="reg-t"><span class="av" style="--c:${ctx.catColor(c.category)}" aria-hidden="true">${initial(catOf(c.category).name)}</span>
+        <span><b>${esc(c.note || catOf(c.category).name)}</b><span class="muted small">${c.note ? `${esc(catOf(c.category).name)} · ` : ''}around day ${c.day} · ${c.months} of the last 4 months · next ${esc(shortDay(c.start))}</span></span></label>
+      <input type="text" inputmode="decimal" class="reg-amt ${c.type === 'income' ? 'income' : ''}" value="${esc(centsToPlain(c.amount))}" aria-label="Usual amount">
+      <span class="muted small">${esc(c.currency || base())}</span>
+      <button type="button" class="card-link" data-reg-hide title="It isn't regular: don't suggest it again">Not regular</button>
+    </div>`;
+  const incomes = list.filter((c) => c.type === 'income');
+  const bills = list.filter((c) => c.type !== 'income');
+  ctx.openSheet(`<h3>Confirm what's regular <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></h3>
+    <form id="reg-form" novalidate>
+      <p class="muted small" style="margin-top:0">These show up every month in your log. Tick the ones that will keep coming, fix the usual amount if needed, and Plan and Future will count them on their day.</p>
+      ${incomes.length ? `<h4 class="reg-h">Money coming in</h4><div class="reg-list">${incomes.map((c) => row(c, list.indexOf(c))).join('')}</div>` : ''}
+      ${bills.length ? `<h4 class="reg-h">Bills and payments</h4><div class="reg-list">${bills.map((c) => row(c, list.indexOf(c))).join('')}</div>` : ''}
+      <p id="reg-msg" class="muted small" role="status"></p>
+      <div class="btns"><button type="submit" class="btn primary">Add ticked ones</button></div>
+    </form>`, (sheet) => {
+    sheet.addEventListener('click', (e) => {
+      const hide = e.target.closest('[data-reg-hide]');
+      if (!hide) return;
+      const r = hide.closest('.reg-row');
+      state.settings.regularHidden = { ...(state.settings.regularHidden || {}), [r.dataset.key]: today };
+      state.settings.updatedAt = Date.now();
+      ctx.commit({ quiet: true });
+      r.remove();
+    });
+    sheet.querySelector('#reg-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const now = Date.now();
+      const added = [];
+      for (const r of sheet.querySelectorAll('.reg-row')) {
+        if (!r.querySelector('input[type=checkbox]').checked) continue;
+        const c = list.find((x) => x.key === r.dataset.key);
+        const amount = evalAmount(r.querySelector('.reg-amt').value);
+        if (!c || !(amount > 0)) continue;
+        state.recurring.push(R.ruleFrom(c, { id: M.uid(), now, amount }));
+        added.push(c);
+      }
+      if (!added.length) { sheet.querySelector('#reg-msg').textContent = 'Tick at least one, or close this.'; return; }
+      ctx.commit();
+      ctx.closeSheet();
+      const inc = added.filter((c) => c.type === 'income').length;
+      ctx.toast(`${added.length} added to Plan${inc ? `: the forecast now counts ${inc === 1 ? 'your income' : `${inc} incomes`} on their day` : ''}`, 'Undo', () => ctx.undo());
     });
   });
 }
@@ -1097,7 +1153,7 @@ export function onClick(act, el) {
   if (act === 'plan-open-repeating') { ctx.ui.planTab = 'repeating'; location.hash = '#plan'; ctx.render?.(); return true; }
   if (act === 'plan-open-repeating') { ctx.ui.planTab = 'repeating'; if (location.hash === '#plan') ctx.render(); else location.hash = '#plan'; return true; }
   if (act === 'rec-new') { editRule(); return true; }
-  if (act === 'rec-income') { editRule(null, { type: 'income', amount: Math.round(Number(el.dataset.amount) / 100) * 100, start: el.dataset.start, note: 'Salary' }); return true; }
+  if (act === 'regular-open') { openRegularSheet(); return true; }
   if (act === 'rec-once') { editRule(null, { every: 'once', auto: true }); return true; }
   if (act === 'rec-edit') { const r = findRule(el.dataset.id); if (r) editRule(r); return true; }
   if (act === 'rec-log') { const r = findRule(el.dataset.id); if (r) logNow(r, el.dataset.date); return true; }

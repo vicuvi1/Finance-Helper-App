@@ -4,6 +4,7 @@
 // Pure and tested; js/screens/plan.js shows it.
 
 import { addMonths, addDays, daysInMonth, monthKey } from './dates.js';
+import { countsAsIncome } from './catshare.js';
 
 export const FREQS = [
   { id: 'once', label: 'Just once (scheduled)', short: 'once' },
@@ -184,4 +185,56 @@ export function suggestions(state, today, { months = 4, min = 3 } = {}) {
     .filter((g) => g.months.size >= min && g.count <= g.months.size * 1.5 && g.hi <= g.lo * 1.5)
     .map((g) => ({ tx: g.last, months: g.months.size }))
     .sort((a, b) => b.tx.amount - a.tx.amount);
+}
+
+// "Confirm what's regular" (Plan, and a Home step): everything in the log that looks
+// like a monthly income or bill and isn't a rule yet, ready to become one with a tick.
+//   1. the same note about once a month (suggestions above), and
+//   2. income in one category in at least 3 of the last 4 months (a salary or a client
+//      whose notes and amounts change), so the forecast knows when money comes in.
+// Each: { key, type, note, category, account, currency, amount, day, start, months }.
+// amount = the usual monthly amount (median), start = the next date on the usual day.
+const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor((s.length - 1) / 2)] : 0; };
+const onDayOf = (key, day) => `${key}-${pad(Math.min(day, daysInMonth(key)))}`;
+const nextOnDay = (today, day) => { const d = onDayOf(monthKey(today), day); return d > today ? d : onDayOf(addMonths(monthKey(today), 1), day); };
+const mostCommon = (xs) => { const c = new Map(); for (const x of xs) c.set(x, (c.get(x) || 0) + 1); return [...c].sort((a, b) => b[1] - a[1])[0]?.[0]; };
+
+export function regularCandidates(state, today, { months = 4, min = 3 } = {}) {
+  const hidden = state.settings?.regularHidden || {};
+  const out = suggestions(state, today, { months, min }).map(({ tx, months: m }) => {
+    const day = Number(tx.date.slice(8, 10));
+    return { key: `n|${tx.type}|${norm(tx.note)}`, type: tx.type, note: tx.note, category: tx.category, account: tx.account, currency: tx.currency, amount: tx.amount, day, start: nextOnDay(today, day), months: m };
+  });
+  const thisMonth = monthKey(today);
+  const firstMonth = addMonths(thisMonth, -(months - 1));
+  const ruled = new Set((state.recurring || []).filter((r) => r.type === 'income' && !r.paused && r.every !== 'once').map((r) => r.category));
+  const noted = new Set(out.filter((c) => c.type === 'income').map((c) => c.category));
+  const byCat = new Map();
+  for (const t of state.tx) {
+    if (!countsAsIncome(t) || t.recurring || !t.category) continue;
+    const m = monthKey(t.date);
+    if (m < firstMonth || m > thisMonth || t.date > today) continue;
+    if (!byCat.has(t.category)) byCat.set(t.category, []);
+    byCat.get(t.category).push(t);
+  }
+  for (const [cat, list] of byCat) {
+    if (ruled.has(cat) || noted.has(cat)) continue;
+    const cur = list[0].currency;
+    if (list.some((t) => t.currency !== cur)) continue; // mixed currencies: leave it to the owner
+    const perMonth = new Map();
+    for (const t of list) { const m = monthKey(t.date); if (!perMonth.has(m)) perMonth.set(m, []); perMonth.get(m).push(t); }
+    if (perMonth.size < min) continue;
+    const full = [...perMonth].filter(([m]) => m !== thisMonth); // this month may be half in
+    const totals = (full.length ? full : [...perMonth]).map(([, xs]) => xs.reduce((a, t) => a + t.amount, 0));
+    const day = median([...perMonth.values()].map((xs) => Number(xs.reduce((b, t) => (t.amount > b.amount ? t : b)).date.slice(8, 10))));
+    const notes = list.map((t) => String(t.note || '').trim()).filter(Boolean);
+    out.push({ key: `c|income|${cat}`, type: 'income', note: mostCommon(notes) || '', category: cat, account: mostCommon(list.map((t) => t.account)), currency: cur, amount: median(totals), day, start: nextOnDay(today, day), months: perMonth.size });
+  }
+  return out.filter((c) => !hidden[c.key] && c.amount > 0)
+    .sort((a, b) => (a.type === b.type ? b.amount - a.amount : a.type === 'income' ? -1 : 1));
+}
+
+/** A monthly rule from a candidate (the owner ticked it). */
+export function ruleFrom(c, { id, now = Date.now(), amount = c.amount } = {}) {
+  return { id, createdAt: now, updatedAt: now, type: c.type, amount, currency: c.currency, account: c.account, category: c.category, note: c.note, every: 'month', start: c.start, lastDone: null, auto: false, paused: false };
 }

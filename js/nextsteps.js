@@ -9,7 +9,7 @@ import { personalMonth, savingsJar, mainGoal, goalStatus, accountBalances } from
 import { safeToSpend, limitStatus, suggestLimit, shortDay } from './safespend.js';
 import { payStatus } from './payyourself.js';
 import { spendingIds, spentFrom } from './forecast.js';
-import { dueItems, upcomingItems } from './recurring.js';
+import { dueItems, upcomingItems, regularCandidates } from './recurring.js';
 import { invoiceStatus, invoiceTotal } from './invoices.js';
 import { rateAdvice, heldIn } from './fxsmart.js';
 import { monthKey, addMonths, daysBetween, monthLabel, DOW_LONG, dowIndex } from './dates.js';
@@ -78,6 +78,18 @@ export function nextSteps(state, today, { hidden = {}, max = 3, demo = false, co
       add({ id: 'spend:check', level: 'do', icon: '👛', title: 'Check your spending money',
         text: `Safe to spend counts ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''}.${biz.length ? ` ${biz.map((a) => a.name).join(', ')} is work money, so it's left out.` : ''}`,
         btn: 'Check', act: 'spend-setup' });
+    }
+  }
+
+  // 0b. No regular income in Plan, but the log shows one: confirm it, so the forecast
+  // and Safe to spend know when money comes in (otherwise they only see it going out).
+  if (!state.settings.pay?.on && !(state.recurring || []).some((r) => r.type === 'income' && !r.paused && r.every !== 'once')) {
+    const reg = regularCandidates(state, today);
+    const inc = reg.filter((c) => c.type === 'income');
+    if (inc.length) {
+      add({ id: 'regular:confirm', level: 'do', icon: '📅', title: 'Confirm your regular income',
+        text: `About ${fmt(inc[0].amount)} comes in around day ${inc[0].day} every month${reg.length > 1 ? `, plus ${reg.length - 1} more thing${reg.length > 2 ? 's' : ''} that look regular` : ''}. Confirm it and your plan counts it on its day.`,
+        btn: 'Confirm', act: 'regular-open' });
     }
   }
 
