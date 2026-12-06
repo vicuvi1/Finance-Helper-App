@@ -6,7 +6,7 @@
 // A row: { id, name, amount (bani, its currency), currency, account, category,
 //          every: 'month' | '2weeks' | 'once', day (1–31; 31 = the last day), start ('YYYY-MM-DD') }
 
-import { addMonths, daysInMonth, monthKey } from './dates.js';
+import { addDays, addMonths, daysInMonth, monthKey } from './dates.js';
 import { upcomingItems, twiceDays, spec } from './recurring.js';
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -109,3 +109,59 @@ export function nextPaydays(state, today, n = 3) {
   return upcomingItems(state, today, 120).filter((x) => ids.has(x.rule.id)).slice(0, n)
     .map((x) => ({ date: x.on || x.date, slot: x.date, amount: x.amount ?? x.rule.amount, currency: x.rule.currency, name: x.rule.note || 'Pay', rule: x.rule.id }));
 }
+
+// ---------- The sheet's live help (js/screens/paysheet.js) ----------
+
+/** Quick starts: once a month, twice a month (the 1st and the 15th), every 2 weeks. */
+export const PRESETS = [
+  { id: 'month', label: 'Once a month' },
+  { id: 'twice', label: 'Twice a month' },
+  { id: '2weeks', label: 'Every 2 weeks' },
+];
+
+/** Rows for a quick start. `base` = { name, currency, account, amount? (bani, a month) }. */
+export function presetRows(kind, base, today) {
+  const one = { name: base.name || 'Salary', currency: base.currency, account: base.account };
+  const half = base.amount > 0 ? Math.round(base.amount / 2) : null;
+  if (kind === 'twice') return [{ ...one, every: 'month', day: 1, start: today, amount: half }, { ...one, every: 'month', day: 15, start: today, amount: half }];
+  if (kind === '2weeks') return [{ ...one, every: '2weeks', day: 1, start: today, amount: half }];
+  return [{ ...one, every: 'month', day: 1, start: today, amount: base.amount > 0 ? base.amount : null }];
+}
+
+/**
+ * What the typed rows add up to: { monthly (main currency, bani; 2 weeks = 26/12 a month, once
+ * not counted), next: [{ date, amount, currency, name }] (the next `n` paydays), missing: true when
+ * a currency has no rate }. Rows: { amount (bani), currency, every, day, start, name }.
+ * `toBase(cents, currency)` → bani in the main currency or null.
+ */
+export function payPreview(rows, today, toBase, n = 4) {
+  let monthly = 0;
+  let missing = false;
+  const next = [];
+  for (const r of rows) {
+    if (!(r.amount > 0)) continue;
+    const v = toBase(r.amount, r.currency);
+    if (v == null) missing = true;
+    if (r.every === 'month') {
+      monthly += v || 0;
+      let key = monthKey(today);
+      for (let i = 0; i < n + 1; i++) {
+        const d = onDay(key, Number(r.day) || 1);
+        if (d >= today) next.push({ date: d, amount: r.amount, currency: r.currency, name: r.name });
+        key = addMonths(key, 1);
+      }
+    } else if (r.every === '2weeks' && /^\d{4}-\d{2}-\d{2}$/.test(r.start || '')) {
+      monthly += Math.round(((v || 0) * 26) / 12);
+      let d = r.start;
+      for (let i = 0; i < 60 && next.filter((x) => x.r === r).length < n; i++) {
+        if (d >= today) next.push({ date: d, amount: r.amount, currency: r.currency, name: r.name, r });
+        d = addDays(d, 14);
+      }
+    } else if (r.every === 'once' && r.start >= today) {
+      next.push({ date: r.start, amount: r.amount, currency: r.currency, name: r.name });
+    }
+  }
+  next.sort((a, b) => a.date.localeCompare(b.date));
+  return { monthly, missing, next: next.slice(0, n).map(({ r, ...x }) => x) };
+}
+

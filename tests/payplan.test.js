@@ -118,3 +118,18 @@ test('Pay yourself twice a month with your own split', async () => {
   assert.equal(partAmount({ amount: 5000000, days: [1, 15], amounts: [2000000, 3000000] }, 1), 3000000);
   assert.equal(partAmount({ amount: 5000000, day: 1, amounts: [2000000, 3000000] }, 0), 5000000);
 });
+
+test('pay sheet help: quick starts and the live summary (USD paid twice a month)', async () => {
+  const { presetRows, payPreview } = await import('../js/payplan.js');
+  const twice = presetRows('twice', { name: 'Salary', currency: 'USD', account: 'card', amount: 240000 }, '2026-12-06');
+  assert.deepEqual(twice.map((r) => [r.day, r.amount, r.currency]), [[1, 120000, 'USD'], [15, 120000, 'USD']]);
+  assert.equal(presetRows('2weeks', { currency: 'MDL' }, '2026-12-06')[0].every, '2weeks');
+  const toBase = (c, cur) => (cur === 'USD' ? c * 17 : cur === 'MDL' ? c : null);
+  const p = payPreview(twice, '2026-12-06', toBase, 3);
+  assert.equal(p.monthly, 240000 * 17);
+  assert.deepEqual(p.next.map((x) => x.date), ['2026-12-15', '2027-01-01', '2027-01-15']);
+  const two = payPreview([{ amount: 100000, currency: 'MDL', every: '2weeks', start: '2026-12-04' }], '2026-12-06', toBase, 2);
+  assert.equal(two.monthly, Math.round((100000 * 26) / 12));
+  assert.deepEqual(two.next.map((x) => x.date), ['2026-12-18', '2027-01-01']);
+  assert.equal(payPreview([{ amount: 5000, currency: 'GBP', every: 'month', day: 1 }], '2026-12-06', toBase).missing, true);
+});

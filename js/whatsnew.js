@@ -6,6 +6,11 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.179.0', items: [
+    'Your pay is easier to set: each payday is a card with a big amount box and MDL / USD / EUR buttons, so you can enter your salary in the currency you are paid in. It shows what that is in MDL as you type.',
+    'Quick start buttons: once a month, twice a month (the 1st and the 15th) or every 2 weeks. A live summary shows about how much you get a month and your next paydays.',
+    'A salary in USD that lands on an MDL card is logged in MDL, converted on the day, and remembers it was paid in USD.',
+  ] },
   { v: '1.178.0', items: [
     'Reality check is easier: accounts come in groups (money you live from first, then savings, then business and other, folded), with "3 of 9 checked" and a clear "All checked ✓" at the end.',
     'A card or cash below zero now gets a warning with a button to see its records: that is usually a payment logged twice or an income that is missing.',

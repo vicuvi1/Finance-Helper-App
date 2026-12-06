@@ -8432,3 +8432,26 @@ input.coach-pf-in[inputmode="decimal"] { width: 110px; }
   .plan-setup .pset-step { grid-template-columns: 26px minmax(0, 1fr); }
   .plan-setup .pset-acts { grid-column: 2; justify-content: flex-start; }
 }
+
+/* Your pay sheet v2 (1.179.0): one card per payday, currency chips, live summary. */
+.pay-sheet.ps2 .ps-rows { display: flex; flex-direction: column; gap: 10px; margin: 10px 0; }
+.pay-sheet.ps2 .ps-row.ps2-card { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2); }
+.ps2-top { display: flex; align-items: center; gap: 8px; }
+.pay-sheet .ps2-name { flex: 1; font-weight: 600; background: transparent; border: 0; border-bottom: 1px dashed var(--line); border-radius: 0; padding: 4px 0; box-shadow: none; color: var(--text); font-size: 15px; }
+.ps2-name:focus { outline: none; border-bottom-color: var(--gold); }
+.pay-sheet.ps2 .ps-del { margin: 0; align-self: center; }
+.ps2-amount { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ps2-amount input { flex: 1 1 140px; min-width: 0; font-family: var(--display); font-size: 26px; font-variant-numeric: tabular-nums; padding: 6px 10px; }
+.ps2-approx { min-height: 1em; margin-top: -4px; text-align: left; }
+.ps2-seg { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 3px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); }
+.ps2-seg button { border: 0; background: transparent; color: var(--muted); padding: 6px 10px; border-radius: 8px; font: inherit; font-size: 13px; cursor: pointer; }
+.ps2-seg button:hover { color: var(--text); }
+.ps2-seg button[aria-pressed="true"] { background: var(--gold); color: var(--bg); font-weight: 600; }
+.ps2-line { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; }
+.ps2-k { color: var(--muted); font-size: 12px; min-width: 64px; }
+.ps2-line select, .ps2-line input[type="date"] { flex: 1 1 140px; min-width: 0; }
+.ps2-presets { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ps2-sum { margin: 12px 0 4px; padding: 12px 14px; border-radius: 14px; border-left: 3px solid var(--income); background: var(--income-soft); }
+.ps2-sum-top b { font-family: var(--display); font-size: 20px; }
+.ps2-next { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.ps2-chip { font-size: 12px; padding: 4px 8px; border-radius: 99px; background: var(--surface); border: 1px solid var(--line); font-variant-numeric: tabular-nums; }

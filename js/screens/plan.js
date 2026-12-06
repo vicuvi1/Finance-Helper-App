@@ -1041,13 +1041,32 @@ export function view() {
 
 // ---------- Logging ----------
 
+// The record for one date of a rule. A rule in another currency than its account (a salary in
+// USD that lands on an MDL card) is saved in the account's currency, converted with today's
+// rate, and remembers what it was (`orig`, like a record typed in another currency). null = no rate.
+function txFor(rule, date, id) {
+  const accCur = M.account(ctx.state, rule.account)?.currency || rule.currency;
+  if (rule.currency === accCur) {
+    const rate = rule.currency === base() ? 1 : ctx.suggestedRate(rule.currency);
+    return rate ? R.makeTx(rule, date, { id, rate }) : null;
+  }
+  const e = R.effective(rule, date);
+  const amt = e && e.changed ? e.amount : rule.amount;
+  const conv = convert(amt, rule.currency, accCur, ctx.state.rates);
+  const rate = accCur === base() ? 1 : ctx.suggestedRate(accCur);
+  if (conv == null || !rate) return null;
+  const tx = R.makeTx({ ...rule, amount: conv, currency: accCur, overrides: undefined }, date, { id, rate });
+  tx.date = e ? e.on : date;
+  tx.orig = { amount: amt, currency: rule.currency, rate: Math.round((conv / amt) * 10000) / 10000 };
+  return tx;
+}
+
 function logNow(rule, date) {
   const { state } = ctx;
-  const rate = rule.currency === base() ? 1 : ctx.suggestedRate(rule.currency);
-  if (!rate) { logWithSheet(rule, date); return; }
   const id = txId(rule, date);
   if (!state.tx.some((t) => t.id === id)) {
-    const tx = R.makeTx(rule, date, { id, rate });
+    const tx = txFor(rule, date, id);
+    if (!tx) { logWithSheet(rule, date); return; }
     // Logged on purpose after it was taken back: newer than that deletion on every device (js/archive.js buried).
     if (state.deleted[id]) tx.updatedAt = Math.max(tx.updatedAt, state.deleted[id]) + 1;
     state.tx.push(tx);
@@ -1088,10 +1107,10 @@ export function runAuto() {
   const added = [];
   for (const { rule, date } of R.dueItems(state, todayISO())) {
     if (!rule.auto) continue;
-    const rate = rule.currency === base() ? 1 : ctx.suggestedRate(rule.currency);
-    if (!rate) continue;
     const id = txId(rule, date);
-    if (!state.tx.some((t) => t.id === id) && !state.deleted[id]) { state.tx.push(R.makeTx(rule, date, { id, rate })); added.push(id); n++; }
+    const tx = !state.tx.some((t) => t.id === id) && !state.deleted[id] ? txFor(rule, date, id) : null;
+    if (!state.tx.some((t) => t.id === id) && !state.deleted[id] && !tx) continue; // no rate yet: try again later
+    if (tx) { state.tx.push(tx); added.push(id); n++; }
     R.markDone(rule, date);
   }
   if (n) {

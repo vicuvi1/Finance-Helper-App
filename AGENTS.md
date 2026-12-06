@@ -314,6 +314,9 @@ Rules that keep three agents from tripping over each other:
   savings below zero), `quietAccount`, `checkProgress`, `flagWhy`; checkup.js `ACCT_EVERY` adds per-account 'never'
   ("Don't ask", due `NEVER_DUE`, left out of checkupDue/nextCheck); sheet `openEverySheet`. guardFlags moved to To check:
   inbox group `unusual` (kind 'unusual', "It's right" = markRight, bulk `ib-odd-all`; no Home nudge in nextsteps).
+- 1.179.0: Your pay sheet v2 (`openPaySheet`, classes `ps2-*`, keeps `.ps-row`/`data-f`): per-row currency chips
+  (independent of the account), live `≈ MDL`, presets `PRESETS`/`presetRows`, summary `payPreview` (payplan.js, tested).
+  plan.js `txFor`: a rule in another currency than its account is logged in the account's currency with `orig`.
 - Calculator: math in `js/calc.js` (pure, no eval), floating panel `js/screens/calc.js`
   (position, open state and tape in localStorage: device-only, never synced).
 - End-to-end: `npm run e2e` (`e2e/*.e2e.mjs`, Playwright; on Linux `xvfb-run -a npm run e2e`
