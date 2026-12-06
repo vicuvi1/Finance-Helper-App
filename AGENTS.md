@@ -296,6 +296,13 @@ Rules that keep three agents from tripping over each other:
   `js/billmatch.js` (bills linked to rules: `tx.recurring`+`recurDate`, `recurring.paidIds`), statement `closingBalance` →
   `reconcile.statementCheck`, `js/lastcheck.js` (one last-checked date), `js/movepairs.js`, `js/linkcheck.js` (To check
   "Link and tidy"), `planverdict` `balanceAge`/`freshRange`, field-by-field sync `js/fieldstamp.js` (`_f` on tx/recurring).
+- 1.174.0: Home v3 (`js/homeheading.js` pure: `headingTiles`, `milestoneProgress`, `weekAhead`, weekly
+  `meta.homeHeadingLog`, `meta.homeUse` → hide-unused step), milestone badges (`inWords`, `milestoneBadge`… in future.js;
+  charts.js marker `badge`), coach answers (`js/coachimpact.js` `impactOf` before→after, `js/coachedit.js`,
+  `js/coachlook.js`), coach tools (`js/coachtools.js`: simulate, solve, stress_test, deep_dive, subscriptions,
+  explain_change, fx_impact, tax), runner (`js/coachrun.js`: `routeModel`, `makeVerify`/`checkImpact` self-check wired in
+  coach.js, `reviewPlan` second opinion, `confidenceCap`, typed/expiring memory), app-wide (`js/coachlinks.js` SHOW tools
+  highlight/compare/plan_line, point-and-ask, #notebook `meta.notebook`, `js/coachtopics.js`).
 - Calculator: math in `js/calc.js` (pure, no eval), floating panel `js/screens/calc.js`
   (position, open state and tape in localStorage: device-only, never synced).
 - End-to-end: `npm run e2e` (`e2e/*.e2e.mjs`, Playwright; on Linux `xvfb-run -a npm run e2e`

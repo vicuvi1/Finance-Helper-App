@@ -6,6 +6,14 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.174.0', items: [
+    'A new Home: the month\'s verdict, Safe to spend (with why it\'s 0 and "Set your income days" when no income is set up), Where you\'re heading (next round number "in 1 month" with a bar, your goal, freedom months, and what changed since last week), the month in one row, the next 7 days with totals and invoices next to Do this next, then More on Home.',
+    'This year: each round number on the line has a badge that says when ("250k · in 1 mo"), and the sentences say "in about 1 year 4 months". Your next round number is also in Telegram /today, /plan and the Android widget.',
+    'Coach answers as decisions: the verdict first, the numbers, then "Why". Every suggestion shows what changes if you accept (Safe to spend, lowest point, goal date), you can change its amount or day before accepting, and sliders recalculate instantly. Rewrite chips: Shorter, Simpler, More numbers, In Romanian, As a checklist.',
+    'The coach calculates instead of guessing: several what-ifs at once, answers worked backwards ("most I can spend and still reach 2M by 2030", best month to buy), stress tests (a client stops paying, USD drops), a deep dive into a category or shop, subscriptions, why you have more or less than expected, the dollar\'s effect and taxes.',
+    'The coach checks its suggestions before you see them, a second model reviews big decisions, confidence follows how complete your data is, simple questions use cheaper models, and memory knows facts, preferences and notes that expire.',
+    'The coach across the app: right-click or long-press any amount, record, bill or chart point to ask about it, "Show me" opens and highlights the records it means, "Show on my plan" draws its idea on This year, side-by-side comparisons, a Money notebook (Reports) whose cards keep live numbers, and chats grouped by topic with search inside answers.',
+  ] },
   { v: '1.173.0', items: [
     'The AI coach sees all your app: monthly payments and incomes with their days, what looks regular, invoices, account roles and your money settings (never your PIN or keys). It can suggest any change you could make by hand, like income on the 1st and 15th, and nothing changes until you tap Accept. A button under its answer opens the right screen.',
     'A smarter coach: before each answer it reads a dated summary of your money and what is missing (e.g. no income set up), follows a short checklist for your kind of question, shows guesses as a range labelled estimate, and tries again if it ever says it can\'t see something.',
