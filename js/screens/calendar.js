@@ -10,6 +10,7 @@ import { todayISO, monthLabel, addMonths, dayLabel, DOW_SHORT, dowIndex, monthKe
 import { monthCalendar, floorOf, noSpendWords, dayColors } from '../moneycal.js';
 import { dailySpend } from '../forecast.js';
 import { applyFloor } from '../planmath.js';
+import * as Pay from './paysheet.js';
 import { findSubscriptions } from '../subs.js';
 
 const cal = { key: null };
@@ -114,12 +115,17 @@ function openDay(date) {
     </div>
     ${d.tight ? `<p class="mc-warn">Tight: money left would be under ${f(m.floor)}.</p>` : ''}
     ${d.noSpend ? '<p class="muted">A no-spend day: nothing was spent.</p>' : ''}
-    ${due.length ? `<h4 class="mc-h">Due this day</h4><div class="list">${due.map((x) => `<div class="tx"><span class="t"><b>${esc(x.label)}</b><span>${x.kind}${x.rule.every === 'once' ? ' · once' : ` · ${esc(x.rule.every === 'month' ? 'monthly' : x.rule.every)}`}${x.done ? ' · logged' : ''}</span></span><span class="v ${x.kind === 'Income' ? 'income' : 'expense'}">${x.kind === 'Income' ? '+' : '−'}${f(x.amount)}</span></div>`).join('')}</div>` : ''}
+    ${d.future || d.today ? `<div class="mc-expect"><button type="button" class="btn sm primary" data-mc-expect="income" data-testid="mc-expect">+ Money coming in</button><button type="button" class="btn sm" data-mc-expect="expense">+ A bill this day</button></div>` : ''}
+    ${due.length ? `<h4 class="mc-h">Due this day</h4><div class="list">${due.map((x) => `<div class="tx${x.done ? '' : ' mc-due-edit'}"${x.done ? '' : ` data-mc-pd="${esc(x.rule.id)}" data-slot="${esc(x.slot || x.date)}" role="button" tabindex="0" title="Change this one: another day, another amount, or skip"`}><span class="t"><b>${esc(x.label)}</b><span>${x.kind}${x.rule.every === 'once' ? ' · once' : ` · ${esc(x.rule.every === 'month' ? 'monthly' : x.rule.every)}`}${x.done ? ' · logged' : ''}${x.changed ? ' · changed for this date' : ''}${x.done ? '' : ' · tap to change'}</span></span><span class="v ${x.kind === 'Income' ? 'income' : 'expense'}">${x.kind === 'Income' ? '+' : '−'}${f(x.amount)}</span></div>`).join('')}</div>` : ''}
     <h4 class="mc-h">Records</h4>
     ${recs.length ? `<div class="list">${recs.map((t) => ctx.txRow(t)).join('')}</div>` : '<p class="muted">Nothing logged on this day.</p>'}`, (sheet) => {
     sheet.addEventListener('click', (e) => {
       const row = e.target.closest('[data-act="edit"]');
-      if (row) { ctx.closeSheet(); ctx.openTxSheet(ctx.state.tx.find((t) => t.id === row.dataset.id)); }
+      if (row) { ctx.closeSheet(); ctx.openTxSheet(ctx.state.tx.find((t) => t.id === row.dataset.id)); return; }
+      const ex = e.target.closest('[data-mc-expect]');
+      if (ex) { ctx.closeSheet(); Pay.openExpectSheet(date, ex.dataset.mcExpect); return; }
+      const pd = e.target.closest('[data-mc-pd]');
+      if (pd) { ctx.closeSheet(); Pay.openPaydaySheet(pd.dataset.mcPd, pd.dataset.slot); }
     });
   });
 }

@@ -6,6 +6,12 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.176.0', items: [
+    'Your pay: on Plan, say when you get paid and how much. Add a row for each payday (the 1st and the 15th can have different amounts, the last day of the month, every 2 weeks, or just once), and Plan, the calendar and Safe to spend count exactly that.',
+    '"Only count income I enter": the forecast stops guessing your income from your log and no longer suggests incomes, so only what you typed counts.',
+    'Change one payday only: tap it in Your pay, the Coming up list or the calendar to move it to another day, change the amount this time, or skip it. The usual schedule stays.',
+    'Tap a future day on the calendar to add money coming in (or a bill) on that day, once or every month. Pay yourself can split a twice-a-month salary your way.',
+  ] },
   { v: '1.175.2', items: ['The Android app builds again: the phone app and its widget (with your next round number) are back in each release.'] },
   { v: '1.175.0', items: [
     'Plan → Next 90 days is honest now: on each payday the forecast moves your usual share to savings, so your spending money rises and falls between paydays instead of climbing forever. Switch between Spending money and All money.',

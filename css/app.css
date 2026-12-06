@@ -8378,3 +8378,29 @@ input.coach-pf-in[inputmode="decimal"] { width: 110px; }
   .plan-agenda .ag-day { grid-template-columns: 58px minmax(0, 1fr); }
   .plan-agenda .ag-bal { grid-column: 2; text-align: left; }
 }
+
+/* Your pay (1.176): the line on Plan, the pay sheet rows, "Money coming in" from a calendar day. */
+.plan-pay { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 10px 0 0; border-left: 3px solid var(--income); }
+.plan-pay .pp-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.plan-pay .pp-k { color: var(--muted); font-size: 12px; }
+.plan-pay .pp-line { font-size: 15px; }
+.plan-pay .pp-line b { font-variant-numeric: tabular-nums; }
+.plan-pay .link-btn, .pp-main .link-btn { background: none; border: 0; padding: 0; color: var(--gold); cursor: pointer; font: inherit; text-decoration: underline dotted; text-underline-offset: 3px; }
+.pay-sheet .ps-row { display: grid; grid-template-columns: 1.3fr 1fr 1.2fr auto; grid-auto-flow: row dense; gap: 8px; align-items: end; padding: 10px 0; border-top: 1px solid var(--line); }
+.pay-sheet .ps-row .ps-del { grid-column: 4; grid-row: 1; }
+.pay-sheet .ps-row .ps-acc { grid-column: span 2; }
+.pay-sheet .ps-row .field { margin: 0; }
+.pay-sheet .ps-del { align-self: center; margin-top: 18px; }
+.pay-sheet .ps-hint { margin: 10px 0; }
+.pay-sheet [data-ps-add] { margin-top: 8px; }
+.mc-expect { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
+.mc-due-edit { cursor: pointer; border-radius: var(--radius-sm); }
+.mc-due-edit:hover, .mc-due-edit:focus-visible { background: var(--surface-2); }
+.plan-agenda .ag-item.tappable { cursor: pointer; border-radius: 6px; }
+.plan-agenda .ag-item.tappable:hover, .plan-agenda .ag-item.tappable:focus-visible { background: var(--surface-2); }
+@media (max-width: 760px) {
+  .plan-pay { flex-direction: column; align-items: stretch; }
+  .pay-sheet .ps-row { grid-template-columns: 1fr 1fr; }
+  .pay-sheet .ps-row .ps-del { grid-column: 2; grid-row: auto; justify-self: end; margin-top: 0; }
+  .pay-sheet .ps-row .ps-acc { grid-column: span 2; }
+}

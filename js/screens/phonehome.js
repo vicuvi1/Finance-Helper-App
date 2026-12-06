@@ -70,7 +70,7 @@ export function view(today, parts) {
       <p class="ph-q">Can I spend today?</p>
       <h1 class="ph-a ${yes ? '' : 'warn'}">${esc(answer)}</h1>
       ${state.tx.length ? `<p class="ph-sub">${esc(fm(t.spent))} of today's ${esc(fm(t.share))} spent${t.payday ? ` · payday ${esc(shortDay(t.payday))}` : ''}.</p>
-      ${parts.hint ? `<p class="sh-hint ph-hint" data-testid="sh-income-hint"><span>${esc(parts.hint.text)}</span><button type="button" class="btn sm" data-act="regular-open" data-testid="sh-income-days">Set your income days</button></p>` : ''}
+      ${parts.hint ? `<p class="sh-hint ph-hint" data-testid="sh-income-hint"><span>${esc(parts.hint.text)}</span><button type="button" class="btn sm" data-act="pay-open" data-testid="sh-income-days">Set your pay</button></p>` : ''}
       <div class="ph-center">${ring(t.used, `${Math.round(t.used * 100)}% of today's share used`, fm(Math.max(0, t.left)), !yes)}</div>
       ${t.bills.length ? `<div class="ph-box">${t.bills.map((x) => `<div class="ph-row"><span>${esc(x.rule.note || 'Bill')} · ${esc(shortDay(x.date))}</span><b>${esc(formatMoney(x.rule.amount, x.rule.currency))}</b></div>`).join('')}</div>` : ''}` : ''}
       <div class="ph-qa">${parts.quickAdd}</div>` },

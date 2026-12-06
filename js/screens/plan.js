@@ -12,6 +12,8 @@ import { forecast } from '../forecast.js';
 import { bigEvents, timeline, cycles, agenda, QUICK, quickScenario, isPayday } from '../timeline.js';
 import { FLOOR_CHIPS, floorPick, floorAmount, applyFloor } from '../planmath.js';
 import { accuracy, pastLine } from '../monthcheck.js';
+import { payParts, nextPaydays } from '../payplan.js';
+import * as Pay from './paysheet.js';
 import { lineChart } from '../charts.js';
 import { findSubscriptions, recurringFrom } from '../subs.js';
 import * as SubTable from './subtable.js';
@@ -549,11 +551,31 @@ function answersHTML(d, today) {
     <span class="pa-k">${esc(x.title)}</span><b class="pa-v">${ctx.money(lei(x.value))}</b>${x.sub ? `<span class="pa-s">${esc(x.sub)}</span>` : ''}</div>`).join('')}</div>`;
 }
 
+// Your pay: when and how much you get paid (typed by you, js/payplan.js), one line on top.
+function payCardHTML(d, today) {
+  const st = ctx.state;
+  const parts = payParts(st, today);
+  const next = nextPaydays(st, today, 3);
+  const amt = (p) => formatMoney(p.amount, p.currency || base(), { compact: p.amount >= 100000000 });
+  let line;
+  if (parts.length) {
+    const txt = parts.slice(0, 4).map((p) => `<b>${esc(amt(p))}</b> ${esc(p.when)}`).join(', ');
+    line = `You get paid ${txt}${parts.length > 4 ? ` and ${parts.length - 4} more` : ''}.`;
+  } else if (d.t.usual) {
+    line = `No paydays entered: guessing about <b>${esc(ctx.money(lei(d.t.usual.amount)))}</b> a month around the ${d.t.usual.days ? `${d.t.usual.days[0]} and ${d.t.usual.days[1]}` : d.t.usual.day}.`;
+  } else {
+    line = st.settings.incomeManual ? 'No income entered: the forecast counts no pay. Add your paydays.' : 'No paydays entered yet.';
+  }
+  const nextLine = next.length ? `<span class="muted small">Next: ${next.map((x) => `<button type="button" class="link-btn" data-act="pay-one" data-rule="${esc(x.rule)}" data-slot="${esc(x.slot)}" title="Change this payday only">${esc(shortDay(x.date))} ${esc(amt(x))}</button>`).join(' · ')}</span>` : '';
+  return `<section class="card plan-pay" data-testid="plan-pay"><div class="pp-main"><span class="pp-k">Your pay</span><span class="pp-line">${line}</span>${nextLine}</div>
+    <button class="btn ${parts.length ? '' : 'primary'}" data-act="pay-open" data-testid="plan-pay-open">${parts.length ? 'Change' : 'Set your pay'}</button></section>`;
+}
+
 // "Do now": up to 3 decisions with one button each.
 function doNowHTML(d, today) {
   const list = doNow(d.t, { floor: d.floor, today, cycles: d.cyc, fmt: (c) => ctx.money(lei(c)) });
   if (!list.length) return '';
-  const btn = (x) => (x.act === 'regular' ? '<button class="btn sm primary" data-act="regular-open">Confirm</button>'
+  const btn = (x) => (x.act === 'regular' ? '<button class="btn sm primary" data-act="pay-open">Set your pay</button>'
     : x.act === 'move' ? `<button class="btn sm" data-act="plan-move" data-amount="${x.amount || 0}">Move money</button>`
       : x.act === 'save' && x.date <= today ? `<button class="btn sm" data-act="step-save" data-amount="${x.amount || 0}">Move now</button>`
       : x.act === 'bills' ? '<button class="btn sm" data-act="plan-tab" data-tab="subtable">See bills</button>' : '');
@@ -626,7 +648,7 @@ function forecastCard(d, today) {
     </div>
     <div class="chips plan-whatif" role="group" aria-label="What if"><span class="muted small">What if:</span>${QUICK.map((q) => `<button class="chip" data-act="plan-whatif" data-id="${q.id}" aria-pressed="${whatIfs().has(q.id)}" data-testid="plan-whatif-${q.id}">${esc(q.label)}</button>`).join('')}</div>
     ${floorChipsHTML(d)}
-    ${t.usual ? `<p class="fc-note small">No regular income is set up, so this guesses your usual income: about <b>${ctx.money(lei(t.usual.amount))}</b> a month ${t.usual.days ? `in two parts, around the ${t.usual.days[0]} and ${t.usual.days[1]}` : `around day ${t.usual.day}`}. Hollow dots are guesses. <button class="btn sm" data-act="regular-open">Confirm regular income</button></p>` : ''}
+    ${t.usual ? `<p class="fc-note small">No regular income is set up, so this guesses your usual income: about <b>${ctx.money(lei(t.usual.amount))}</b> a month ${t.usual.days ? `in two parts, around the ${t.usual.days[0]} and ${t.usual.days[1]}` : `around day ${t.usual.day}`}. Hollow dots are guesses. <button class="btn sm" data-act="pay-open">Set your pay</button></p>` : ''}
     <p class="muted small" style="margin-bottom:0">${mode === 'spend' ? `Cards and cash you live from. ${t.saveRate > 0 ? `On each payday ${Math.round(t.saveRate * 100)}% moves to savings, as you usually do. ` : ''}` : 'Everything you have, savings and crypto included. '}About ${ctx.money(lei(t.daily))} a day of everyday spending (your last 90 days). The dotted line is a bad case: estimated income 30% smaller and a week late.${t.fresh ? ' The range is wider because your balances weren\'t compared with the bank lately.' : ''}</p>
   </section>`;
 }
@@ -662,7 +684,8 @@ function agendaHTML(d) {
     const v = x.amount || x.all || 0;
     const orig = x.orig ? ` <span class="muted small">${esc(formatMoney(x.orig.amount * Math.sign(v || 1), x.orig.currency))}</span>` : '';
     const tag = x.kind === 'usual' ? ' <span class="pill">estimate</span>' : x.kind === 'save' ? ' <span class="pill">plan</span>' : '';
-    return `<div class="ag-item ag-${esc(x.kind)}"><span>${esc(x.label)}${tag}</span><b class="${v > 0 ? 'income' : x.kind === 'save' ? '' : 'expense'}">${ctx.money(lei(v), { sign: true })}${orig}</b></div>`;
+    const tap = x.rule ? ` data-act="pay-one" data-rule="${esc(x.rule)}" data-slot="${esc(x.slot)}" role="button" tabindex="0" title="Change this one only: another day, another amount, or skip"` : '';
+    return `<div class="ag-item ag-${esc(x.kind)}${x.rule ? ' tappable' : ''}"${tap}><span>${esc(x.label)}${tag}</span><b class="${v > 0 ? 'income' : x.kind === 'save' ? '' : 'expense'}">${ctx.money(lei(v), { sign: true })}${orig}</b></div>`;
   };
   return `<section class="card plan-agenda" data-testid="plan-agenda"><h2>Coming up <span class="right muted small">${d.days} days</span></h2>
     ${days.slice(0, limit).map((g) => `<div class="ag-day${g.balance != null && g.balance < d.floor ? ' tight' : ''}">
@@ -772,7 +795,7 @@ export function openRegularSheet() {
   const { state } = ctx;
   const today = todayISO();
   const list = R.regularCandidates(state, today);
-  if (!list.length) { editRule(null, { type: 'income', note: 'Salary' }); return; }
+  if (!list.length) { Pay.openPaySheet(); return; }
   const row = (c, i) => `<div class="reg-row" data-key="${esc(c.key)}">
       <input type="checkbox" id="reg-${i}" ${c.type === 'income' || c.months >= 4 ? 'checked' : ''} aria-label="Regular: ${esc(c.note || catOf(c.category).name)}">
       <label for="reg-${i}" class="reg-t"><span class="av" style="--c:${ctx.catColor(c.category)}" aria-hidden="true">${initial(catOf(c.category).name)}</span>
@@ -902,7 +925,7 @@ function comingTab(state, today, due, up, sugg) {
         <span class="t"><b>${esc(x.tx.note)}</b><span>${x.months} of the last 4 months · ${formatMoney(x.tx.amount, x.tx.currency || base())}</span></span>
         <button class="btn sm" data-act="rec-from" data-id="${esc(x.tx.id)}">Make recurring</button></div>`).join('')}</div>
     </section>` : ''}`;
-  return `${verdictLine(state, today)}${answersHTML(d, today)}${doNowHTML(d, today)}<div class="plan-coming">
+  return `${verdictLine(state, today)}${payCardHTML(d, today)}${answersHTML(d, today)}${doNowHTML(d, today)}<div class="plan-coming">
     <div class="plan-coming-main">${forecastCard(d, today)}${agendaHTML(d)}</div>
     <div class="plan-coming-side">${side}</div>
   </div>${calendarCard({ small: true })}`;
@@ -916,7 +939,7 @@ export function view() {
   const all = [...(state.recurring || [])];
   const scheduled = all.filter((r) => r.every === 'once' && !r.lastDone).sort((a, b) => a.start.localeCompare(b.start));
   const rules = all.filter((r) => r.every !== 'once').sort((a, b) => Number(a.paused) - Number(b.paused) || a.type.localeCompare(b.type) || b.amount - a.amount);
-  const sugg = R.suggestions(state, today).slice(0, 5);
+  const sugg = R.suggestions(state, today).filter((x) => !(state.settings.incomeManual && x.tx.type === 'income')).slice(0, 5);
 
   SubTable.init();
   Planned.init();
@@ -966,6 +989,7 @@ export function view() {
       <div class="top-actions">
         <details class="plan-add" data-testid="plan-add"><summary class="btn primary">+ Add</summary>
           <div class="plan-add-menu" role="menu">
+            <button class="btn" role="menuitem" data-act="pay-open">Your pay (when and how much)</button>
             <button class="btn" role="menuitem" data-act="rec-new">Repeating bill or income</button>
             <button class="btn" role="menuitem" data-act="rec-once">One payment on a date</button>
             <button class="btn" role="menuitem" data-act="regular-open">Confirm what's regular</button>
@@ -1341,6 +1365,8 @@ export function onClick(act, el) {
   if (act === 'plan-open-repeating') { ctx.ui.planTab = 'repeating'; if (location.hash === '#plan') ctx.render(); else location.hash = '#plan'; return true; }
   if (act === 'rec-new') { editRule(); return true; }
   if (act === 'regular-open') { openRegularSheet(); return true; }
+  if (act === 'pay-open') { Pay.openPaySheet(); return true; }
+  if (act === 'pay-one') { Pay.openPaydaySheet(el.dataset.rule, el.dataset.slot); return true; }
   if (act === 'rec-once') { editRule(null, { every: 'once', auto: true }); return true; }
   if (act === 'rec-edit') { const r = findRule(el.dataset.id); if (r) editRule(r); return true; }
   if (act === 'rec-log') { const r = findRule(el.dataset.id); if (r) logNow(r, el.dataset.date); return true; }

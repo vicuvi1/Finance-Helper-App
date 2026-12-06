@@ -110,3 +110,11 @@ test('"Only count income I enter": no guess and no income suggestions', () => {
   const t = timeline(s, TODAY, { days: 60 });
   assert.equal(t.events.filter((e) => e.amount > 0).length, 0);
 });
+
+test('Pay yourself twice a month with your own split', async () => {
+  const { partAmount } = await import('../js/payyourself.js');
+  assert.equal(partAmount({ amount: 5000000, days: [1, 15] }, 0), 2500000);
+  assert.equal(partAmount({ amount: 5000000, days: [1, 15], amounts: [2000000, 3000000] }, 0), 2000000);
+  assert.equal(partAmount({ amount: 5000000, days: [1, 15], amounts: [2000000, 3000000] }, 1), 3000000);
+  assert.equal(partAmount({ amount: 5000000, day: 1, amounts: [2000000, 3000000] }, 0), 5000000);
+});

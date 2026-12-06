@@ -1300,7 +1300,11 @@ function ruleView(state, r, today) {
 /** recurring_rules: every rule, incomes first. */
 function recurringTool(state, today) {
   const all = state.recurring || [];
-  const rules = all.filter((r) => r.every !== 'once').map((r) => ruleView(state, r, today));
+  const extra = (r) => ({
+    ...(r.pay ? { your_pay: true } : {}),
+    ...(r.overrides && Object.keys(r.overrides).length ? { changed_dates: Object.entries(r.overrides).map(([date, o]) => (o.skip ? { date, skipped: true } : { date, ...(o.date ? { moved_to: o.date } : {}), ...(o.amount ? { amount: n(o.amount) } : {}) })) } : {}),
+  });
+  const rules = all.filter((r) => r.every !== 'once').map((r) => ({ ...ruleView(state, r, today), ...extra(r) }));
   const incomes = rules.filter((r) => r.type === 'income');
   return {
     currency: state.settings.currency,
@@ -1308,7 +1312,8 @@ function recurringTool(state, today) {
     bills: rules.filter((r) => r.type !== 'income'),
     scheduled_once: all.filter((r) => r.every === 'once' && !r.lastDone).map((r) => ruleView(state, r, today)),
     ...(incomes.some((r) => !r.paused) ? {} : { note: 'No regular income rule: Safe to spend and the forecast don\'t know the payday. Check regular_candidates, then propose_confirm_regular or propose_recurring.' }),
-    where: 'Plan → Next 90 days → Bills & subscriptions → All repeating (route plan/repeating)',
+    income_typed_by_hand: !!state.settings.incomeManual, // "Only count income I enter": no guessing, the forecast counts only these
+    where: 'Plan → Next 90 days → Your pay (when and how much you get paid); bills: Bills & subscriptions → All repeating (route plan/repeating)',
   };
 }
 
