@@ -79,7 +79,7 @@ export const HELP = [
   '',
   '<b>Your AI coach</b>: <code>/ask how was my week?</code> (changes come as ✓ buttons; nothing changes until you tap)',
   '',
-  '/today · /month · /balance · /last · /undo',
+  '/plan (next 30 days) · /week · /today · /month · /balance · /last · /undo',
 ].join('\n')
 
 const LOCKED = '🔒 Your data is locked with a password: ask in the app.'

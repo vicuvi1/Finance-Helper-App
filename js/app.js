@@ -4273,7 +4273,6 @@ const SCREENS = {
   tags: TagsReport,
   receipts: ReceiptsScreen,
   future: ThisYear,
-  lifeevents: { view: LifeEvents.view }, // #lifeevents: no menu link; its cards move into Plan → This year
   tocheck: ToCheck,
   changes: ChangesScreen,
   reality: RealityScreen,

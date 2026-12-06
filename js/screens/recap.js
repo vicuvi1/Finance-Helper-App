@@ -247,5 +247,5 @@ export function openYearStory(year) {
   closeRecap();
   const y = yearReview(state, Number(year), todayISO());
   if (!y.records) { ctx.toast(`Nothing logged in ${year}.`); return; }
-  play(yearSlides(y, planVsActual(state, Number(year), todayISO())), `Your ${year} in review`);
+  play(yearSlides(y, planVsActual(state, Number(year), todayISO(), { extraPlans: (state.settings.lifeEvents || []).length })), `Your ${year} in review`);
 }

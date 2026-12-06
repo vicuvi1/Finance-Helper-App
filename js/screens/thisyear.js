@@ -1,7 +1,7 @@
 // Plan → This year (#future), top to bottom:
 //   the 12-month line and plans side by side (js/screens/future.js view()),
 //   Year so far and Your long view (js/screens/yearlife.js, numbers js/yearplan.js),
-//   [life events: the spot marked below],
+//   Life events and "Can I afford it?" (js/screens/lifeevents.js),
 //   Big plans (planned big expenses, the future planner, debts: js/screens/plannedui.js,
 //   lifeplan.js, debtsui.js), the planned buys (the wishlist, js/screens/wishlist.js),
 //   then the investing starter (future.js investView()).
@@ -10,6 +10,7 @@
 import { ctx, esc } from '../ctx.js';
 import * as Future from './future.js';
 import * as YearLife from './yearlife.js';
+import * as LifeEvents from './lifeevents.js';
 import * as Wishlist from './wishlist.js';
 import * as Planned from './plannedui.js';
 import * as Life from './lifeplan.js';
@@ -42,7 +43,7 @@ export function view() {
     ${withoutHeader(Future.view())}
     ${YearLife.yearHTML()}
     ${YearLife.longHTML()}
-    <!-- life events: mount js/screens/lifeevents.js here (between Your long view and Big plans) -->
+    ${LifeEvents.sectionHTML()}${LifeEvents.affordHTML()}
     ${bigPlansHTML()}
     ${Wishlist.plannedBuysHTML()}
     ${Future.investView()}`;
