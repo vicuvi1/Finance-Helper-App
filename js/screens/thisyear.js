@@ -1,11 +1,15 @@
-// Plan → This year (#future): where your money goes over the next 12 months
-// (js/screens/future.js, used as it is), then the big things ahead (planned big
-// expenses, the future planner, debts: js/screens/plannedui.js, lifeplan.js,
-// debtsui.js) and the planned buys (the wishlist, js/screens/wishlist.js).
+// Plan → This year (#future), top to bottom:
+//   the 12-month line and plans side by side (js/screens/future.js view()),
+//   Year so far and Your long view (js/screens/yearlife.js, numbers js/yearplan.js),
+//   [life events: the spot marked below],
+//   Big plans (planned big expenses, the future planner, debts: js/screens/plannedui.js,
+//   lifeplan.js, debtsui.js), the planned buys (the wishlist, js/screens/wishlist.js),
+//   then the investing starter (future.js investView()).
 // Old links: #wishlist lands on the planned buys, Plan's "Big plans" tabs here.
 
 import { ctx, esc } from '../ctx.js';
 import * as Future from './future.js';
+import * as YearLife from './yearlife.js';
 import * as Wishlist from './wishlist.js';
 import * as Planned from './plannedui.js';
 import * as Life from './lifeplan.js';
@@ -34,10 +38,14 @@ export function view() {
   Planned.init();
   Debts.init();
   Life.init();
-  return `<header class="top"><div><h1>Plan</h1><div class="sub">This year: where your money is heading, the big things ahead and what you want to buy · trying ideas changes no record</div></div></header>
+  return `<header class="top"><div><h1>Plan</h1><div class="sub">This year: where your money is heading, the year so far, the long view, the big things ahead and what you want to buy · trying ideas changes no record</div></div></header>
     ${withoutHeader(Future.view())}
+    ${YearLife.yearHTML()}
+    ${YearLife.longHTML()}
+    <!-- life events: mount js/screens/lifeevents.js here (between Your long view and Big plans) -->
     ${bigPlansHTML()}
-    ${Wishlist.plannedBuysHTML()}`;
+    ${Wishlist.plannedBuysHTML()}
+    ${Future.investView()}`;
 }
 
 export function onClick(act, el) {

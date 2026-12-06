@@ -1,7 +1,8 @@
 // Plan → Future (#future): all your money for the next 12 months (the same forecast as
 // Plan's cash-flow forecast, js/timeline.js: bills and income on their dates, planned buys), and up
 // to two plans side by side ("What if I earn 3 000 more?", "What if I buy a car in
-// May?"), drawn on one chart. Under it, the investing starter. Numbers: js/future.js.
+// May?"), drawn on one chart. The investing starter (investView) is shown further down
+// This year (js/screens/thisyear.js), after Big plans and Planned buys. Numbers: js/future.js.
 // The plans are this device's own (meta.scenarios): trying ideas changes no record.
 
 import { ctx, esc } from '../ctx.js';
@@ -9,6 +10,7 @@ import { formatMoney, evalAmount, centsToPlain } from '../money.js';
 import { todayISO, monthLabel, addMonths, monthKey, monthsBetween } from '../dates.js';
 import { multiLineChart } from '../charts.js';
 import { compareScenarios, investPlan } from '../future.js';
+import { taxRow } from '../yearplan.js';
 import { bigEvents } from '../timeline.js';
 
 const COLORS = ['var(--gold)', 'var(--income)', 'var(--info, #6aa7ff)'];
@@ -46,7 +48,8 @@ function planCard(s, i, line, today) {
   </section>`;
 }
 
-function investHTML(today) {
+/** The investing starter card (This year shows it after Big plans and Planned buys). */
+export function investView(today = todayISO()) {
   const p = investPlan(ctx.state, today);
   const cur = ctx.state.settings.currency;
   const f = (c) => formatMoney(c, cur);
@@ -76,8 +79,15 @@ function futureMarkers(c, today) {
     const have = byMonth.get(i);
     if (!have || Math.abs(e.all) > Math.abs(have.all)) byMonth.set(i, e);
   }
-  return [...byMonth].sort((a, b) => a[0] - b[0])
+  const out = [...byMonth].sort((a, b) => a[0] - b[0])
     .map(([i, e]) => ({ i, label: `${e.label} ${e.all > 0 ? '+' : '−'}${short(Math.abs(e.all))}`, kind: e.mark }));
+  // The next tax deadline (once you picked a tax situation), as a bill mark in its month.
+  const tax = taxRow(ctx.state, today);
+  if (tax?.next) {
+    const i = Math.max(1, monthsBetween(key, monthKey(tax.next.date)));
+    if (i <= 12) out.push({ i, label: `${tax.next.label}: about ${short(tax.byDeadline)}`, kind: 'bill' });
+  }
+  return out;
 }
 
 export function view() {
@@ -104,8 +114,7 @@ export function view() {
     <div class="fu-plans">
       ${c.scenarios.map((s, i) => planCard(list[i], i, s, today)).join('')}
       ${list.length < 2 ? `<button type="button" class="card fu-add" data-act="fu-add" data-testid="fu-add"><b>+ Try a plan</b><span>Earn more, spend less, a big buy… and see it next to "as now"</span></button>` : ''}
-    </div>
-    ${investHTML(today)}`;
+    </div>`;
 }
 
 export function onClick(act, el) {

@@ -8003,3 +8003,51 @@ html[data-vt="right"]::view-transition-old(page) { animation-name: vt-page-out-r
 .dupe-warn p { margin: 0 0 8px; color: var(--text); }
 .dupe-btns { display: flex; flex-wrap: wrap; gap: 8px; }
 .cat-guess { margin-top: 8px; }
+
+
+/* ---------- Plan → This year: Year so far and Your long view (js/screens/yearlife.js) ---------- */
+.ty-sec { margin-top: 24px; }
+.yl-stats { display: flex; flex-wrap: wrap; gap: 14px 30px; }
+.yl-stats span { display: flex; flex-direction: column; gap: 2px; min-width: 96px; }
+.yl-stats small { color: var(--muted); font-size: .78rem; }
+.yl-stats b { font-family: var(--display); font-size: 1.45rem; font-weight: 500; color: var(--text); }
+.yl-words { margin: 12px 0 14px; font-size: .98rem; line-height: 1.5; color: var(--text); }
+.yl-bars { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; height: 120px; align-items: end; }
+.yl-bars span { position: relative; display: flex; align-items: flex-end; justify-content: center; gap: 2px; height: 100%; padding-bottom: 18px; }
+.yl-bars i { display: block; width: min(40%, 14px); height: var(--h); min-height: 2px; border-radius: 3px 3px 0 0; }
+.yl-bars i.in { background: var(--income); }
+.yl-bars i.out { background: var(--expense); }
+.yl-bars span.ahead i { opacity: .35; }
+.yl-bars em { position: absolute; bottom: 0; left: 0; right: 0; text-align: center; font-style: normal; font-size: .72rem; color: var(--muted); }
+.yl-key { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 8px 0 14px; font-size: .78rem; color: var(--muted); }
+.yl-key span { display: inline-flex; align-items: center; gap: 6px; }
+.yl-key i { width: 10px; height: 10px; border-radius: 3px; }
+.yl-key i.in { background: var(--income); }
+.yl-key i.out { background: var(--expense); }
+.yl-key i.ahead { background: var(--faint); opacity: .5; }
+.yl-plan { padding-top: 12px; border-top: 1px solid var(--line); }
+.yl-plan-h { display: flex; justify-content: space-between; gap: 12px; font-size: .9rem; color: var(--muted); }
+.yl-plan-h b { color: var(--text); font-weight: 600; }
+.yl-plan p, .yl-free p { margin: 8px 0 0; color: var(--muted); }
+.yl-meter { position: relative; height: 8px; margin-top: 8px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
+.yl-meter i { position: absolute; inset: 0 auto 0 0; width: var(--w); border-radius: 99px; }
+.yl-meter i.pace { background: var(--gold-soft); border-right: 2px solid var(--gold); }
+.yl-meter i.so { background: var(--gold); }
+.yl-plan.over .yl-meter i.pace { background: var(--expense-soft); border-right-color: var(--expense); }
+.yl-tax { display: flex; gap: 8px; align-items: baseline; margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: .9rem; color: var(--muted); }
+.yl-tax b { color: var(--text); font-weight: 600; }
+.yl-long { display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap: 16px; align-items: start; }
+.yl-ahead .fu-legend { margin-top: 14px; }
+.yl-ahead .chart { width: 100%; height: auto; }
+.yl-free-h { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.yl-free-h span { display: flex; flex-direction: column; gap: 2px; }
+.yl-free-h small { color: var(--muted); font-size: .78rem; }
+.yl-free-h b { font-family: var(--display); font-size: 1.6rem; font-weight: 500; color: var(--text); }
+.yl-free p b { color: var(--text); }
+@media (max-width: 900px) { .yl-long { grid-template-columns: 1fr; } }
+@media (max-width: 600px) {
+  .yl-stats { gap: 12px 20px; }
+  .yl-stats span { min-width: calc(50% - 10px); }
+  .yl-stats b { font-size: 1.2rem; }
+  .yl-bars { gap: 3px; height: 100px; }
+}
