@@ -52,7 +52,7 @@ const goalRing = (g) => {
   return `<div class="ph-goal"><svg viewBox="0 0 76 76" width="64" height="64" role="img" aria-label="${esc(g.name)} ${Math.round(g.pct * 100)}%"><circle cx="38" cy="38" r="30" class="ph-ring-bg sm"></circle><circle cx="38" cy="38" r="30" class="ph-ring-fg sm" stroke-dasharray="${(g.pct * C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 38 38)"></circle><text x="38" y="43" text-anchor="middle" class="ph-goal-p">${Math.round(g.pct * 100)}%</text></svg><span><b>${esc(g.name)}</b><small>${esc(ctx.money(g.current))} of ${esc(ctx.money(g.target, { compact: true }))}</small></span></div>`;
 };
 
-/** The phone Home. `parts`: { steps (HTML), quickAdd (HTML), coming (HTML) } from app.js. */
+/** The phone Home. `parts`: { steps, quickAdd, coming, heading (HTML), ahead (the next milestone in words, or null), hint ({ text } | null) } from app.js. */
 export function view(today, parts) {
   const { state } = ctx;
   const d = phoneHomeData(state, today);
@@ -70,6 +70,7 @@ export function view(today, parts) {
       <p class="ph-q">Can I spend today?</p>
       <h1 class="ph-a ${yes ? '' : 'warn'}">${esc(answer)}</h1>
       ${state.tx.length ? `<p class="ph-sub">${esc(fm(t.spent))} of today's ${esc(fm(t.share))} spent${t.payday ? ` · payday ${esc(shortDay(t.payday))}` : ''}.</p>
+      ${parts.hint ? `<p class="sh-hint ph-hint" data-testid="sh-income-hint"><span>${esc(parts.hint.text)}</span><button type="button" class="btn sm" data-act="regular-open" data-testid="sh-income-days">Set your income days</button></p>` : ''}
       <div class="ph-center">${ring(t.used, `${Math.round(t.used * 100)}% of today's share used`, fm(Math.max(0, t.left)), !yes)}</div>
       ${t.bills.length ? `<div class="ph-box">${t.bills.map((x) => `<div class="ph-row"><span>${esc(x.rule.note || 'Bill')} · ${esc(shortDay(x.date))}</span><b>${esc(formatMoney(x.rule.amount, x.rule.currency))}</b></div>`).join('')}</div>` : ''}` : ''}
       <div class="ph-qa">${parts.quickAdd}</div>` },
@@ -80,11 +81,12 @@ export function view(today, parts) {
       <div class="ph-box">${monthChart(m)}<p class="ph-legend"><span><i class="ph-k line"></i>${esc(monthName)}</span> <span><i class="ph-k usual"></i>a usual month</span></p></div>
       <div class="ph-trio"><div><small>In</small><b class="income">${esc(ctx.money(m.income, { compact: true }))}</b></div><div><small>Out</small><b class="expense">${esc(ctx.money(m.spent, { compact: true }))}</b></div><div><small>Kept</small><b>${esc(ctx.money(m.kept, { compact: true }))}</b></div></div>
       ${m.top.length ? `<div class="ph-bar" role="img" aria-label="Where it went">${m.top.map((c, i) => `<i class="c${i}" style="flex:${Math.max(1, Math.round(c.share * 100))}"></i>`).join('')}</div><p class="ph-legend">${m.top.map((c, i) => `<span><i class="ph-k c${i}"></i>${esc(c.name)} ${esc(ctx.money(c.amount, { compact: true }))}</span>`).join(' ')}</p>` : ''}` },
-    { id: 'safety', label: 'Safety', html: `
-      <p class="ph-q">How safe am I?</p>
-      <h1 class="ph-a">${esc(safeAnswer)}</h1>
+    { id: 'safety', label: 'Ahead', html: `
+      <p class="ph-q">How safe am I, and where am I heading?</p>
+      <h1 class="ph-a">${esc(sa.months == null && parts.ahead ? parts.ahead : safeAnswer)}</h1>
       ${sa.months != null ? `<p class="ph-sub">${sa.months >= 6 ? 'Past the 6-month safety line.' : sa.months >= 3 ? 'Good. 6 months is the safety line.' : 'Build a few months of cover first.'}</p>
       <div class="ph-box"><div class="ph-ruler" role="img" aria-label="${esc(safeAnswer)} of 12"><i style="width:${Math.min(100, (sa.months / 12) * 100).toFixed(1)}%"></i><span class="ph-line6"></span></div><p class="ph-legend"><span>0</span><span>6 months</span><span>12</span></p></div>` : ''}
+      ${parts.heading || ''}
       ${sa.goals.length ? `<div class="ph-goals">${sa.goals.map(goalRing).join('')}</div>` : '<p class="ph-sub">Add a goal in Goals to see it here.</p>'}
       <button type="button" class="btn" data-go="goals">Goals</button>` },
     { id: 'next', label: "What's next", html: `

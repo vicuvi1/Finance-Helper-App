@@ -99,9 +99,11 @@ import { planSplit, splitTransfers, splitPrefs, isSplit } from './split.js';
 import { openBankImport, rowsFromFile, decodeText, openPasteStatement } from './screens/bankimport.js';
 import { guessMapping } from './bank.js';
 import { forecast, spendingIds, spentFrom } from './forecast.js';
-import { futureLine, pace as futurePace } from './future.js';
+import { inWords } from './future.js';
+import { headingTiles, goalWords, incomeHint } from './homeheading.js';
+import { inboxItems } from './inbox.js';
 import { bindTilt, cardHTML } from './cards.js';
-import { FREQS, markDone, dueItems } from './recurring.js';
+import { FREQS, markDone, dueItems, upcomingItems } from './recurring.js';
 import { invoiceStatus } from './invoices.js';
 import { tableHTML, calendarHTML, dayLabelHTML, accountOptionsHTML, accountDisplayName } from './logviews.js';
 import { sheetHTML, monthTabs } from './sheetview.js';
@@ -797,27 +799,45 @@ function jarsCard(key) {
 }
 
 
-// Home's month strip (look B): earned, spent, kept, and the savings rate.
-// Home's month strip: YOUR money (what came in for you, what you lived on,
-// what you kept). The work's own numbers are in the line under it.
-function homeStrip(s, key) {
+// Home's month row: YOUR money this month (what came in for you, what you lived on, what you
+// kept, the savings rate) and the spending limit's pace, in one compact row. The work's own
+// numbers are in the line under it.
+function homeStrip(s, key, sf) {
   const p = M.personalMonth(state, key);
   const target = M.savingsJar(state)?.pct ?? 0;
   const w = p.personalSpent ? workText(state, p.personalSpent, todayISO()) : '';
   const r = Math.max(0, Math.min(1, p.rate || 0));
-  const diff = Math.round((p.rate || 0) * 100) - target;
-  const rate = p.personalIncome > 0 ? `<div class="ms-cell ms-rate"><span class="k"><span>Savings rate</span><span>goal ${target}%</span></span>
-      <div class="bar ${diff < 0 ? 'over' : ''}"><i style="width:${(r * 100).toFixed(1)}%"></i><span class="mark" style="left:${target}%"></span></div>
-      <p class="${diff < 0 ? 'bad' : ''}">${p.kept < 0 ? `${money(-p.kept)} more than came in for you` : diff >= 0 ? `${diff} points above your goal` : `${-diff} points below your goal`}</p></div>` : '';
+  const pct = Math.round((p.rate || 0) * 100);
+  const diff = pct - target;
+  const rate = p.personalIncome > 0 ? `<div class="mr-cell mr-rate"><span class="k">Savings rate</span><b class="${diff < 0 ? 'expense' : 'gold'}">${p.kept < 0 ? '−' : ''}${Math.abs(pct)}%</b>
+      <div class="bar ${diff < 0 ? 'over' : ''}" role="img" aria-label="${pct}% kept, goal ${target}%"><i style="width:${(r * 100).toFixed(1)}%"></i><span class="mark" style="left:${target}%"></span></div>
+      <span class="mr-sub ${diff < 0 ? 'bad' : ''}">${p.kept < 0 ? `${money(-p.kept, { compact: true })} more than came in` : diff >= 0 ? `${diff} points above your ${target}% goal` : `${-diff} points below your ${target}% goal`}</span></div>` : '';
   const inSub = p.pay ? (p.salary ? 'your salary' : 'salary not paid yet') + (p.otherIncome ? ` + ${money(p.otherIncome, { compact: true })} other` : '')
     : p.workIncome ? 'work profit + other income' : '';
-  return `<section class="m-strip" aria-label="${esc(monthLabel(key))}: your money">
-    <div class="ms-cell"><span class="k">Came in for you</span><b class="${p.personalIncome > 0 ? 'income' : ''}">${countUp(p.personalIncome, 'm-in')}</b>${fxLine(p.personalIncome)}${inSub ? `<span class="work-time">${esc(inSub)}</span>` : ''}</div>
-    <div class="ms-cell"><span class="k">You lived on</span><b class="${p.personalSpent ? 'expense' : ''}">${countUp(p.personalSpent, 'm-out')}</b>${fxLine(p.personalSpent)}${w ? `<span class="work-time" title="What it cost in your work time (Settings → Your hour)">≈ ${w} of your work</span>` : p.workCosts ? '<span class="work-time">work costs not included</span>' : ''}</div>
-    <div class="ms-cell"><span class="k">Kept${whyBtn('kept')}</span><b>${countUp(p.kept, 'm-net')}</b>${fxLine(p.kept)}</div>
-    ${rate}
-  </section>
-  ${workLine(p)}`;
+  return `<section class="m-row" aria-label="${esc(monthLabel(key))}: your money" data-testid="home-month">
+    <div class="hm-h"><h2>${esc(monthLabel(key).split(' ')[0])} so far</h2><button type="button" class="card-link" data-go="reports">Reports →</button></div>
+    <div class="mr-cells">
+      <div class="mr-cell"><span class="k">Came in for you</span><b class="${p.personalIncome > 0 ? 'income' : ''}">${countUp(p.personalIncome, 'm-in')}</b>${inSub ? `<span class="mr-sub">${esc(inSub)}</span>` : fxLine(p.personalIncome)}</div>
+      <div class="mr-cell"><span class="k">You lived on</span><b class="${p.personalSpent ? 'expense' : ''}">${countUp(p.personalSpent, 'm-out')}</b>${w ? `<span class="mr-sub" title="What it cost in your work time (Settings → Your hour)">≈ ${w} of your work</span>` : p.workCosts ? '<span class="mr-sub">work costs not included</span>' : fxLine(p.personalSpent)}</div>
+      <div class="mr-cell"><span class="k">Kept${whyBtn('kept')}</span><b>${countUp(p.kept, 'm-net')}</b>${fxLine(p.kept)}</div>
+      ${rate}
+      <div class="mr-cell mr-limit">${limitRow(sf)}</div>
+    </div>
+    ${workLine(p)}
+  </section>`;
+}
+
+// The month's spending limit: spent of the limit and the pace (Home's month row, or the
+// Safe to spend hero when the month row is hidden). Off: one link to set it.
+function limitRow(sf) {
+  const lim = sf?.limit;
+  return lim
+    ? `<button type="button" class="sh-limit ${lim.left < 0 ? 'over' : lim.projected > lim.amount ? 'pace' : ''}" data-act="limit-setup" title="Change your spending limit">
+        <span class="shl-top"><span>Month limit</span><span><b>${money(lim.spent)}</b> of ${money(lim.amount)} · ${lim.left >= 0 ? `${money(lim.left)} left` : `${money(-lim.left)} over`}</span></span>
+        <span class="sh-meter"><i style="width:${Math.min(100, lim.ratio * 100).toFixed(1)}%"></i></span>
+        ${lim.left >= 0 && lim.projected > lim.amount ? `<span class="shl-pace">At this pace: ${money(lim.projected)} by the end of the month</span>` : `<span class="shl-pace ok">${lim.left >= 0 ? `${money(lim.perDay)} a day for the rest of the month` : 'Over for this month'}</span>`}
+      </button>`
+    : '<span class="k">Spending limit</span><button type="button" class="card-link sh-setlimit" data-act="limit-setup">Set a monthly limit →</button><span class="mr-sub">Optional</span>';
 }
 
 // The work, on its own line: what clients paid, what the work cost, profit.
@@ -1073,7 +1093,7 @@ function wallet(sf) {
     ${state.settings.accounts.some((a) => !a.archived && a.currency !== state.settings.currency) ? ratesLine() : ''}</div>`;
 }
 
-function safeCard(today) {
+function safeCard(today, { limit = false } = {}) {
   if (!state.tx.length) return '';
   const sf = safeToSpend(state, today);
   const cur = state.settings.currency;
@@ -1127,15 +1147,7 @@ function safeCard(today) {
         ? `Spent <b>${money(sf.spentToday)}</b> of today's <b>${money(sf.perDay)}</b> · your limit decides today`
         : `Spent <b>${money(sf.spentToday)}</b> of today's <b>${money(sf.perDay)}</b> · <b>${money(whole(Math.max(0, sf.pool)))}</b> for ${sf.days} day${sf.days === 1 ? '' : 's'}, until ${esc(shortDay(sf.payday))}`;
   if (sf.planned > 0) sub += ` · <b>${money(sf.planned)}</b> kept aside for planned expenses`;
-  const lim = sf.limit;
-  const limitRow = lim
-    ? `<button type="button" class="sh-limit ${lim.left < 0 ? 'over' : lim.projected > lim.amount ? 'pace' : ''}" data-act="limit-setup" title="Change your spending limit">
-        <span class="shl-top"><span>Month limit</span><span><b>${money(lim.spent)}</b> of ${money(lim.amount)} · ${lim.left >= 0 ? `${money(lim.left)} left` : `${money(-lim.left)} over`}</span></span>
-        <span class="sh-meter"><i style="width:${Math.min(100, lim.ratio * 100).toFixed(1)}%"></i></span>
-        ${lim.left >= 0 && lim.projected > lim.amount ? `<span class="shl-pace">At this pace: ${money(lim.projected)} by the end of the month</span>` : ''}
-      </button>`
-    : '<button type="button" class="card-link sh-setlimit" data-act="limit-setup">Set a monthly spending limit →</button>';
-
+  const hint = incomeHint(state, sf);
   return `<section class="card safe-hero sh-${tone}" aria-label="Safe to spend today">
     <div class="sh-main">
       <div class="sh-k">Safe to spend today <span class="sh-chip">${statusLabel}</span>${whyBtn('safe')}</div>
@@ -1143,8 +1155,9 @@ function safeCard(today) {
       <div class="sh-meter" role="img" aria-label="${Math.round(used)}% of today's share spent"><i style="width:${used.toFixed(1)}%"></i></div>
       <p class="sh-sub">${sub}</p>
       ${savingFirst ? `<div class="sh-acts"><button type="button" class="btn sm primary" data-act="step-save" data-amount="${sf.savingsLeft}" data-testid="sh-move-save">Move ${esc(money(sf.savingsLeft))} to savings</button><button type="button" class="btn sm" data-act="jars-pct" data-testid="sh-change-plan">Change the plan</button></div>` : ''}
+      ${hint ? `<p class="sh-hint" data-testid="sh-income-hint"><span>${esc(hint.text)}</span><button type="button" class="btn sm" data-act="regular-open" data-testid="sh-income-days">Set your income days</button></p>` : ''}
       ${spendFromLine()}
-      ${limitRow}
+      ${limit ? limitRow(sf) : ''}
     </div>
     <div class="sh-week">
       <div class="sh-week-k"><span>Last 7 days</span><span>${money(whole(avg), { compact: true })} a day on average${!shareFits && sf.perDay > 0 ? ` · your share ${money(sf.perDay, { compact: true })}` : ''}</span></div>
@@ -1161,15 +1174,15 @@ function quickRow() {
   return `<div class="picks home-picks" role="group" aria-label="Quick add"><span class="label">Quick add</span>${picks.map((p, i) => `<button type="button" class="pick" data-act="quick-pick" data-i="${i}">${p.fav ? '<span class="gold">★</span> ' : ''}${esc(p.note || catOf(p.category).name)} <b class="${p.type === 'income' ? 'income' : ''}">${formatMoney(p.amount, p.currency, { compact: true })}</b></button>`).join('')}</div>`;
 }
 
-// "Do this next": up to three things worth doing today (js/nextsteps.js).
+// "Do this next": up to three things worth doing today (js/nextsteps.js), as compact rows.
 function stepsCard(today) {
   if (!state.tx.length) return '';
   const steps = nextSteps(state, today, { hidden: state.meta.stepsHidden || {}, demo: DEMO, coach: Coach.ready() });
   if (!steps.length) return '';
   const attrs = (x) => (x.go ? `data-go="${esc(x.go)}"` : `data-act="${esc(x.act)}"${Object.entries(x.data || {}).map(([k, val]) => ` data-${k}="${esc(String(val))}"`).join('')}`);
-  return `<section class="steps" aria-label="Do this next">
-    <h2 class="steps-h">Do this next</h2>
-    <div class="steps-grid">${steps.map((x, i) => `<article class="step lvl-${x.level}" style="--i:${i}">
+  return `<section class="steps hm-card" aria-label="Do this next" data-testid="home-steps">
+    <div class="hm-h"><h2 class="steps-h">Do this next</h2></div>
+    <div class="steps-list">${steps.map((x, i) => `<article class="step lvl-${x.level}" style="--i:${i}">
       <span class="step-ic" aria-hidden="true">${esc(x.icon)}</span>
       <div class="step-t"><b>${esc(x.title)}</b><p>${esc(x.text)}</p></div>
       <div class="step-btns"><button type="button" class="btn sm ${x.level === 'nice' ? '' : 'primary'}" ${attrs(x)}>${esc(x.btn)}</button>${x.alt ? `<button type="button" class="btn sm" data-act="${esc(x.alt.act)}">${esc(x.alt.btn)}</button>` : ''}<button type="button" class="step-later" data-act="step-later" data-id="${esc(x.id)}">Later</button></div>
@@ -1177,32 +1190,75 @@ function stepsCard(today) {
   </section>`;
 }
 
-// Home's third question, "Am I on track?": the cash-flow forecast (forecast.js) and where
-// all your money is heading in 12 months (future.js futureLine). Read-only, one card.
-function planLine(today) {
-  if (!state.tx.length) return '';
+const monthsShort = (n) => (n >= 10 ? String(Math.round(n)) : (Math.round(n * 10) / 10).toString().replace('.', ','));
+
+// "Where you're heading": three tiles, each a link to Plan → This year. The next round number
+// and when you get there ("in 4 months"), your money goal, and the freedom number. Numbers from
+// js/homeheading.js (the same calls as This year). When the 60-day forecast dips below zero,
+// one line on top says when.
+function headingStrip(today, h = state.tx.length ? headingTiles(state, today) : null) {
+  if (!h?.known) return '';
+  const c = (v) => money(Math.round(v / 100) * 100, { compact: true });
+  const tile = ({ id, k, fig, badge, tone = '', sub = '' }) => `<button type="button" class="hd-tile ${tone ? `hd-${tone}` : ''}" data-go="future" data-testid="${id}">
+      <span class="hd-k">${k}</span><span class="hd-fig">${fig}</span>${badge ? `<span class="hd-badge">${esc(badge)}</span>` : ''}${sub ? `<span class="hd-sub">${sub}</span>` : ''}</button>`;
+  const m = h.milestone;
+  const pace = `${h.perMonth >= 0 ? '+' : '−'}${c(Math.abs(h.perMonth))} a month`;
+  const tiles = [
+    m ? tile({ id: 'hd-milestone', k: 'Next milestone', fig: c(m.amount), badge: m.words || 'not within 10 years', tone: m.words ? 'good' : 'muted',
+      sub: m.key ? `About ${esc(monthLabel(m.key, true))} at your pace (${esc(pace)})` : h.perMonth > 0 ? `At your pace (${esc(pace)})` : 'Keep a little each month to get there' }) : '',
+    h.goal
+      ? tile({ id: 'hd-goal', k: 'Your goal', fig: `${c(h.goal.amount)} <small>by ${esc(monthLabel(h.goal.date, true))}</small>`, badge: goalWords(h.goal),
+        tone: ['done', 'ahead', 'on'].includes(h.goal.status) ? 'good' : 'warn',
+        sub: h.goal.status === 'done' ? 'All your money is past it' : h.goal.perMonth > 0 ? `About ${esc(c(h.goal.perMonth))} more kept a month would make it` : h.goal.reach ? `There in ${esc(monthLabel(h.goal.reach))} at your pace` : '' })
+      : tile({ id: 'hd-goal', k: 'Your goal', fig: '<span class="hd-set">Set a goal</span>', tone: 'muted', sub: 'A target and a date, e.g. 2 million by 2030' }),
+    h.freedom ? (() => {
+      const f = h.freedom;
+      const n = monthsShort(f.months);
+      const r = f.reach;
+      const badge = r?.reached ? `past ${f.target} months` : r?.months ? `${f.target} months ${inWords(r.months, { short: true })}` : r?.never ? 'not growing yet' : '';
+      return tile({ id: 'hd-freedom', k: 'Freedom', fig: `${n} <small>month${n === '1' ? '' : 's'}</small>`, badge, tone: r?.reached || f.months >= 6 ? 'good' : f.months < 3 ? 'warn' : '', sub: 'How long your money lasts without any income' });
+    })() : '',
+  ].join('');
+  let tight = '';
   const f = forecast(state, today, { days: 60 });
-  const round = (c) => Math.round(c / 100) * 100;
-  const endDay = f.points.at(-1)?.date || today;
-  const tight = !!f.belowZero;
-  const head = tight
-    ? `Money gets tight around <b>${esc(shortDay(f.belowZero))}</b>`
-    : `You're fine until <b>${esc(shortDay(endDay))}</b>`;
-  const sub = tight
-    ? `Cards and cash would be at ${money(round(f.low.value))} on ${esc(shortDay(f.low.date))}, with your bills and usual spending. Move some from savings or spend less before then.`
-    : `As far as the 60-day forecast looks, with your bills, income and usual spending. Lowest point ${money(round(f.low.value))} on ${esc(shortDay(f.low.date))}.`;
-  const p = futurePace(state, today);
-  let dir = '';
-  if (p.months || p.partial) {
-    const line = futureLine(state, today);
-    const last = line.points.at(-1);
-    dir = `<div class="pl-dir" data-testid="home-plan-dir"><span class="k">In 12 months</span><span class="pl-head">By ${esc(monthLabel(last.key, true))} about <b>${money(round(line.end), { compact: true })}</b> at this pace</span>
-      <span class="muted small">${line.perMonth >= 0 ? '+' : '−'}${money(round(Math.abs(line.perMonth)), { compact: true })} a month · all your money</span></div>`;
+  if (f.belowZero) {
+    tight = `<button type="button" class="hd-tight" data-go="plan" data-testid="home-plan">Money gets tight around <b>${esc(shortDay(f.belowZero))}</b>: cards and cash at ${money(whole(f.low.value))} on ${esc(shortDay(f.low.date))}, with your bills and usual spending. <span class="card-link">Plan →</span></button>`;
   }
-  return `<section class="card plan-line pl-${tight ? 'watch' : 'ok'}" aria-label="Am I on track for my plan?" data-testid="home-plan">
-    <div class="pl-now"><span class="k">On track?</span><span class="pl-head">${head}</span><span class="muted small">${sub}</span></div>
-    ${dir}
-    <div class="pl-links"><button type="button" class="card-link" data-go="plan">Plan →</button><button type="button" class="card-link" data-go="future">Future →</button></div>
+  return `<section class="hd" aria-label="Where you're heading" data-testid="home-heading">
+    <div class="hm-h"><h2>Where you're heading</h2><button type="button" class="card-link" data-go="future">This year →</button></div>
+    ${tight}
+    <div class="hd-tiles">${tiles}</div>
+  </section>`;
+}
+
+// The next 7 days: bills and income from Plan with their dates (late ones first).
+function comingWeek(today) {
+  if (!state.tx.length) return '';
+  const rules = state.recurring || [];
+  const late = dueItems(state, today).map((x) => ({ ...x, late: true }));
+  const rows = [...late, ...upcomingItems(state, today, 7)];
+  const list = rows.slice(0, 5);
+  const more = rows.length - list.length;
+  const when = (x) => {
+    if (x.late) return { d: Number(x.date.slice(8)), w: 'late' };
+    if (x.date === addDays(today, 1)) return { d: Number(x.date.slice(8)), w: 'Tmrw' };
+    return { d: Number(x.date.slice(8)), w: DOW_SHORT[dowIndex(x.date)] };
+  };
+  const row = (x) => {
+    const w = when(x);
+    const inc = x.rule.type === 'income';
+    const name = x.rule.note || catOf(x.rule.category).name;
+    return `<button type="button" class="cw-row${x.late ? ' late' : ''}" data-go="plan">
+      <span class="cw-d"><b>${w.d}</b><small>${esc(w.w)}</small></span>
+      <span class="cw-t"><b>${esc(name)}</b><small>${x.late ? `Due since ${esc(shortDay(x.date))}` : `${esc(catOf(x.rule.category).name)}${inc ? ' · coming in' : ''}`}</small></span>
+      <b class="cw-amt ${inc ? 'income' : ''}">${inc ? '+' : ''}${formatMoney(x.rule.amount, x.rule.currency)}</b></button>`;
+  };
+  const body = list.length ? `<div class="cw-list">${list.map(row).join('')}</div>${more > 0 ? `<button type="button" class="card-link cw-more" data-go="plan">${more} more in Plan →</button>` : ''}`
+    : rules.length ? '<p class="cw-empty">Nothing due in the next 7 days.</p>'
+      : '<p class="cw-empty">Your bills and income will show here with their dates.</p><button type="button" class="btn sm" data-act="regular-open">Set up what\'s regular</button>';
+  return `<section class="cw hm-card" aria-label="The next 7 days" data-testid="home-coming">
+    <div class="hm-h"><h2>Next 7 days</h2><button type="button" class="card-link" data-go="plan">Plan →</button></div>
+    ${body}
   </section>`;
 }
 
@@ -1219,12 +1275,15 @@ function viewHome() {
   const today = todayISO();
   // On a phone: four swipe screens, one question each (js/screens/phonehome.js).
   if (PhoneHome.active() && state.tx.length) {
-    return PhoneHome.view(today, { steps: stepsCard(today), quickAdd: MoneyB.topHTML(), coming: Plan.homeCard() });
+    const h = headingTiles(state, today);
+    const m = h.known && h.milestone?.words ? `${money(h.milestone.amount, { compact: true })} ${h.milestone.words}` : null;
+    return PhoneHome.view(today, { steps: stepsCard(today), quickAdd: MoneyB.topHTML(), coming: Plan.homeCard(), heading: headingStrip(today, h), ahead: m, hint: incomeHint(state, safeToSpend(state, today)) });
   }
   const key = monthKey(today);
   const s = M.monthSummary(state, key);
+  const sf = state.tx.length ? safeToSpend(state, today) : null;
   const recent = M.sortTx(state.tx).slice(0, 5);
-  // The forecast's "money may run short" lives in Home's "On track?" card now (planLine).
+  // The forecast's "money may run short" is a line on top of "Where you're heading" (headingStrip).
   const tips = M.insights(state, key, today).filter((t) => t.level !== 'info').slice(0, 2);
   const hour = new Date().getHours();
   const hello = hour < 5 ? 'Good night' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
@@ -1241,45 +1300,56 @@ function viewHome() {
   </section>`;
 
   const on = (id) => HomeCards.showOnHome(state, id);
-  // The month in detail, under the three questions and "Do this next" (folded).
-  const more = [
-    on('spending') ? Spending.spendingCard({ key: 'home', period: ui.spendPeriod }) : '',
-    on('goal') && !(on('emergency') && isEmergencyGoal(M.mainGoal(state)) && Money3.emergencyCard()) ? Goals.homeCard({ featured: true }) : '',
-    on('emergency') ? Money3.emergencyCard() : '',
-    on('compare') ? monthComparison(today) : '',
-    on('favs') ? Money3.favsCard() || quickRow() : '',
-    on('cash') ? CashCount.card(today) : '',
+  // "To check" is a count chip next to the date (the inbox is its own screen).
+  const nCheck = state.tx.length ? inboxItems(state, today).length : 0;
+  const checkChip = nCheck ? `<a class="hm-chip" href="#tocheck" data-testid="home-tocheck">${nCheck} to check →</a>` : '';
+  // Pay yourself: on Home itself while the salary is due, else in the fold.
+  const payDue = on('pay') && state.tx.length > 0 && !!Pay.payStatus(state, today).due;
+  // Everything else, as the owner picked it (Show on Home), folded under "More on Home".
+  const labels = [];
+  const pick = (label, html) => (html && html.trim() ? (label && labels.push(label), html) : '');
+  const top = [
+    pick('', on('afford') ? Afford.homeRow() : ''),
+    pick('pay yourself', on('pay') && !payDue ? payCard(today) : ''),
+    pick('where your money goes', on('spending') ? Spending.spendingCard({ key: 'home', period: ui.spendPeriod }) : ''),
+    pick('your main goal', on('goal') && !(on('emergency') && isEmergencyGoal(M.mainGoal(state)) && Money3.emergencyCard()) ? Goals.homeCard({ featured: true }) : ''),
+    pick('emergency fund', on('emergency') ? Money3.emergencyCard() : ''),
+    pick('against last month', on('compare') ? monthComparison(today) : ''),
+    pick('favourites', on('favs') ? Money3.favsCard() || quickRow() : ''),
+    pick('cash count', on('cash') ? CashCount.card(today) : ''),
   ].join('');
-  const main = on('recent') && recent.length ? `<section class="card"><h2>Recent <button class="card-link right" data-go="log">Open log</button></h2><div class="list">${recent.map((t) => txRow(t, { showDate: true })).join('')}</div></section>` : '';
+  const main = pick('recent records', on('recent') && recent.length ? `<section class="card"><h2>Recent <button class="card-link right" data-go="log">Open log</button></h2><div class="list">${recent.map((t) => txRow(t, { showDate: true })).join('')}</div></section>` : '');
   const side = [
-    on('goals') ? Goals.otherGoalsCard() : '',
-    on('plan') ? Plan.homeCard() : '',
-    on('networth') ? MoneyB2.netWorthCard(today) : '',
-    on('tips') && tips.length ? `<section class="card"><h2>Heads up <button class="card-link right" data-go="reports">Reports</button></h2>${tips.map(tipCard).join('')}</section>` : '',
-    on('jars') ? jarsCard(key) : '',
+    pick('other goals', on('goals') ? Goals.otherGoalsCard() : ''),
+    pick('to confirm and coming up', on('plan') ? Plan.homeCard() : ''),
+    pick('net worth', on('networth') ? MoneyB2.netWorthCard(today) : ''),
+    pick('heads up', on('tips') && tips.length ? `<section class="card"><h2>Heads up <button class="card-link right" data-go="reports">Reports</button></h2>${tips.map(tipCard).join('')}</section>` : ''),
+    pick('jars', on('jars') ? jarsCard(key) : ''),
   ].join('');
-  const fold = more.trim() || main || side.trim() ? `<details class="home-more" id="home-more" data-testid="home-more"${homeMoreOpen() ? ' open' : ''}>
-    <summary><span class="hm-t">More on this month</span><span class="muted small">Where your money goes, goals, recent records, coming up, jars…</span></summary>
-    ${more}
+  const what = labels.length > 4 ? `${labels.slice(0, 4).join(', ')} and ${labels.length - 4} more` : labels.join(', ');
+  const fold = top || main || side ? `<details class="home-more" id="home-more" data-testid="home-more"${homeMoreOpen() ? ' open' : ''}>
+    <summary><span class="hm-t">More on Home</span>${what ? `<span class="muted small">${esc(what.replace(/^./, (c) => c.toUpperCase()))}</span>` : ''}</summary>
+    ${top}
     <div class="dash"><div class="dash-main">${main}</div><div class="dash-side">${side}</div></div>
   </details>` : '';
 
-  // Home answers three questions first: can I spend today, how is my month, am I on track.
-  return `<header class="top home-top v-${v.tone}"><div><div class="eyebrow">${esc(monthLabel(key))} · ${hello}</div><h1>${esc(v.title)}</h1><div class="sub home-verdict">${esc(v.sub)}</div></div><div class="sub">${dayLabel(today)}</div></header>
+  const coming = comingWeek(today);
+  const steps = stepsCard(today);
+  // Home answers three questions first: can I spend today, how is my month, where am I heading.
+  return `<header class="top home-top v-${v.tone}"><div><div class="eyebrow">${esc(monthLabel(key))} · ${hello}</div><h1>${esc(v.title)}</h1><div class="sub home-verdict">${esc(v.sub)}</div></div><div class="hm-side"><span class="sub">${dayLabel(today)}</span>${checkChip}</div></header>
   ${Updates.updateBanner()}
   ${DEMO ? '<div class="banner"><p>Live preview with <b>example data</b> (a made-up month). What you add here stays in this browser only.</p></div>' : ''}
   ${Telegram.alertBanner()}
   ${Reprice.banner()}
   ${welcome}
-  ${safeCard(today)}
-  ${on('strip') ? homeStrip(s, key) : ''}
-  ${planLine(today)}
-  ${stepsCard(today)}
-  ${MoneyB.topHTML()}
-  ${on('pay') ? payCard(today) : ''}
+  ${safeCard(today, { limit: !on('strip') })}
+  ${payDue ? payCard(today) : ''}
+  ${headingStrip(today)}
+  ${on('strip') && sf ? homeStrip(s, key, sf) : ''}
   ${MoneyB2.reviewCard(today)}
+  ${coming || steps ? `<div class="hm-grid${coming && steps ? '' : ' one'}">${coming}${steps}</div>` : ''}
+  <div class="hm-qa">${MoneyB.topHTML()}</div>
   ${Coach.pinnedHome()}
-  ${on('afford') ? Afford.homeRow() : ''}
   ${fold}
   <p class="home-pick-link"><button type="button" class="linkish" data-act="home-pick" data-testid="home-pick-open">Choose what Home shows</button>${window.matchMedia?.('(max-width: 600px)').matches ? ' · <button type="button" class="linkish" data-act="phone-home-new">The phone Home</button>' : ''}</p>`;
 }

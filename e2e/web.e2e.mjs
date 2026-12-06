@@ -697,6 +697,10 @@ test('Home: a verdict, a spending limit that sets Safe to spend, and the month r
   await page.click('.sheet button[type=submit]');
   await page.waitForSelector('.safe-hero');
   assert.match(await page.textContent('.home-top h1'), /month|today|limit|first until/i, 'the title is a verdict');
+  // Where you're heading: three tiles that open This year; the month in one row.
+  await page.waitForSelector('[data-testid="home-heading"] [data-testid="hd-goal"]');
+  assert.match(await page.textContent('[data-testid="hd-goal"]'), /Set a goal/);
+  assert.ok(await page.$('[data-testid="home-month"]'), 'the month row is on Home');
 
   // Set a limit from the hero: 3 000 a month.
   await page.click('.sh-setlimit');
