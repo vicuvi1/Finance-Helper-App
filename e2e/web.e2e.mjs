@@ -266,7 +266,8 @@ test('One name for each shop: tidy a shop written two ways', async () => {
     const st = JSON.parse(globalThis.__fhStore.getItem('finance-helper.state'));
     const acc = st.settings.accounts.find((a) => !a.archived).id;
     const d = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10); // today here, not in UTC
-    for (const [id, note] of [['sn1', 'Madeupmart'], ['sn2', 'MADEUPMART SRL 123']]) st.tx.push({ id, date: d, type: 'expense', amount: 2000, currency: st.settings.currency || 'MDL', account: acc, category: 'other', note, createdAt: Date.now(), updatedAt: Date.now() });
+    for (const [id, note, amount] of [['sn1', 'Madeupmart', 2000], ['sn2', 'MADEUPMART SRL 123', 2650]]) st.tx.push({ id, date: d, type: 'expense', amount, // two amounts: the same amount would be a likely double (js/dupes.js)
+      currency: st.settings.currency || 'MDL', account: acc, category: 'other', note, createdAt: Date.now(), updatedAt: Date.now() });
     globalThis.__fhStore.setItem('finance-helper.state', JSON.stringify(st));
   });
   await page.reload();

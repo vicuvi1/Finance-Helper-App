@@ -106,6 +106,7 @@ import { invoiceStatus } from './invoices.js';
 import { tableHTML, calendarHTML, dayLabelHTML, accountOptionsHTML, accountDisplayName } from './logviews.js';
 import { sheetHTML, monthTabs } from './sheetview.js';
 import { toCheckIn } from './logcheck.js';
+import { staleRateText, rateDate } from './ratedate.js';
 import { createHistory } from './history.js';
 import { mergeLocal } from './sync.js';
 import { settingsBase, stampSettings } from './settingstamp.js';
@@ -1299,7 +1300,7 @@ function logRecords() {
   // "Include archived years" (js/archive.js) lets the search read them too.
   let list = q ? searchTx(ui.archived ? withArchive(state) : state, q, todayISO()) : M.txInMonth(state, ui.month);
   if (ui.filter === 'loan') list = list.filter((t) => t.loan);
-  else if (ui.filter === 'check') list = toCheckIn(state, list);
+  else if (ui.filter === 'check') list = toCheckIn(state, list, todayISO());
   else if (ui.filter !== 'all') list = list.filter((t) => t.type === ui.filter);
   return list;
 }
@@ -1657,7 +1658,7 @@ function logBar(s) {
   const nowKey = monthKey(todayISO());
   const target = M.savingsJar(state)?.pct ?? 0;
   const kept = s.income > 0 ? Math.round(s.savingsRate * 100) : null;
-  const nCheck = toCheckIn(state, M.txInMonth(state, ui.month)).length;
+  const nCheck = toCheckIn(state, M.txInMonth(state, ui.month), todayISO()).length;
   return `<section class="log-bar" data-testid="log-bar">
     <div class="lb-month">
       <button class="icon-btn" data-act="month" data-step="-1" aria-label="Previous month" title="Previous month (←)">‹</button>
@@ -2453,6 +2454,7 @@ function openTxSheet(existing = null, preset = {}) {
       <div class="calc-hint" id="calc-hint">${isT ? 'Move money between your accounts' : 'Tip: type 120+45 and it adds up'}</div>
       ${entryOn() ? `<label class="field fx-row"><span>Rate</span><span class="fx-line">1 ${esc(entryCur)} = <input id="tx-erate" type="text" inputmode="decimal" value="${esc(entryRateText)}" placeholder="?" aria-label="Rate from ${esc(entryCur)} to ${esc(cur)}"> ${esc(cur)}</span></label>` : ''}
       ${!isT && cur !== baseCur ? `<label class="field fx-row"><span>Rate</span><span class="fx-line">1 ${esc(cur)} = <input id="tx-rate" type="text" inputmode="decimal" value="${esc(rateText)}" placeholder="?" aria-label="Rate to ${esc(baseCur)}"> ${esc(baseCur)}</span></label>` : ''}
+      ${(entryOn() || (!isT && cur !== baseCur) || cross) && staleRateText(state.rates, todayISO()) ? `<p class="muted small fx-stale" data-testid="fx-stale">⚠ ${esc(staleRateText(state.rates, todayISO()))}</p>` : ''}
       ${cross ? `<label class="field"><span>Arrives as (${esc(toCur())})</span><input id="tx-to-amount" type="text" inputmode="decimal" value="${esc(toText)}" placeholder="0"></label>` : ''}
       <label class="field"><span>${isT ? 'Note (optional)' : 'What for?'}</span>
         <input id="tx-note" type="text" list="note-list" autocomplete="off" value="${esc(draft.note)}" placeholder="${draft.type === 'income' ? 'e.g. salary, project for a client' : isT ? 'e.g. to the safe' : 'e.g. groceries, taxi, rent'}"></label>
@@ -2708,6 +2710,8 @@ function openTxSheet(existing = null, preset = {}) {
         rate,
         base: Math.round(entry.amount * rate),
         ...(entry.orig ? { orig: entry.orig } : {}),
+        // The day of the exchange rates the app had when a foreign amount was saved (js/ratedate.js).
+        ...((cur !== baseCur || entry.orig) && rateDate(state.rates) ? { rateDate: existing?.rateDate || rateDate(state.rates) } : {}),
         ...(entry.debt ? { debt: entry.debt } : {}),
         ...(personId ? { person: personId } : {}),
         ...(personId && draft.loan && !draft.refund ? { loan: true } : {}),

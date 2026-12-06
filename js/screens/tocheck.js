@@ -1,6 +1,7 @@
 // "To check" (#tocheck): the one inbox for everything waiting for your eye: records that came in
-// by themselves (phone, quick tile, bot), statement rows not in the app yet, possible duplicates
-// and balances not compared with the bank for a week. One tap each; every tap is a normal edit
+// by themselves (phone, quick tile, bot), statement rows not in the app yet, possible duplicates,
+// numbers to fix (the data doctor, js/doctor.js, and stale rates) and balances not compared with
+// the bank for a week. One tap each; every tap is a normal edit
 // (Undo, Change history, sync). Logic: js/inbox.js. `open()` is what every "To check" button
 // calls (Home step, check-in, palette).
 
@@ -14,7 +15,7 @@ import * as Reconcile from './reconcile.js';
 const g = { focus: null };
 const BULK_FROM = 3; // "Mark all as right" once this many records wait
 
-/** Opens the inbox; `group` ('records' | 'statement' | 'duplicates' | 'balances') scrolls to it. */
+/** Opens the inbox; `group` ('records' | 'statement' | 'duplicates' | 'data' | 'balances') scrolls to it. */
 export function open(opts = {}) {
   const group = typeof opts === 'string' ? opts : opts?.group;
   g.focus = GROUPS.includes(group) ? group : null;
@@ -25,7 +26,7 @@ export function open(opts = {}) {
   if (location.hash === '#tocheck') { if (document.querySelector('.sheet')) ctx.closeSheet(); ctx.render(); } else location.hash = '#tocheck';
 }
 
-const amountHTML = (x) => `<b class="ib-amt money ${x.amount > 0 && x.kind !== 'balance' ? 'income' : ''}">${esc(x.kind === 'balance' ? formatMoney(x.amount, x.currency) : formatMoney(x.amount, x.currency, { sign: x.amount > 0 }))}</b>`;
+const amountHTML = (x) => (x.amount == null ? '' : `<b class="ib-amt money ${x.amount > 0 && x.kind !== 'balance' ? 'income' : ''}">${esc(x.kind === 'balance' ? formatMoney(x.amount, x.currency) : formatMoney(x.amount, x.currency, { sign: x.amount > 0 }))}</b>`);
 
 function catSelect(st, type, value, attr) {
   const cats = st.settings.categories.filter((c) => !c.archived && (c.type || 'expense') === (type === 'income' ? 'income' : 'expense'));
@@ -33,7 +34,7 @@ function catSelect(st, type, value, attr) {
 }
 
 const btns = (x) => x.actions.map((a) => {
-  if (a.id === 'delete') return `<button type="button" class="icon-btn" data-act="ib" data-id="${esc(x.id)}" data-a="delete" aria-label="Delete" title="Delete">🗑️</button>`;
+  if (a.id === 'delete' && !a.text) return `<button type="button" class="icon-btn" data-act="ib" data-id="${esc(x.id)}" data-a="delete" aria-label="Delete" title="Delete">🗑️</button>`;
   const test = x.kind === 'record' && a.id === 'ok' ? ' data-testid="tc-ok"' : ` data-testid="ib-${a.id}"`;
   return `<button type="button" class="btn sm${a.primary ? ' primary' : ''}" data-act="ib" data-id="${esc(x.id)}" data-a="${esc(a.id)}"${test}>${esc(a.label)}</button>`;
 }).join('');
@@ -45,6 +46,7 @@ function rowHTML(st, x) {
     const accs = M.activeAccounts(st).filter((a) => (a.currency || st.settings.currency) === t.currency || a.id === t.account);
     return `<div class="tc-row ib-row" data-testid="tc-row" data-id="${esc(x.id)}">${top}
       <div class="muted small">${esc(dayLabel(x.date))} · ${esc(x.detail)}</div>
+      ${x.twin ? `<div class="ib-why small" data-testid="ib-twin">Maybe logged already: "${esc(x.twin.note || 'no note')}" on ${esc(dayLabel(x.twin.date))}${x.twin.account ? ` · ${esc(x.twin.account)}` : ''}</div>` : ''}
       <div class="tc-edit">${t.type === 'transfer' ? '' : `${catSelect(st, t.type, t.category, 'data-ib="category"')}<select data-ib="account" aria-label="Card">${accs.map((a) => `<option value="${esc(a.id)}" ${a.id === t.account ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select>`}
       <span class="ib-btns">${btns(x)}</span></div></div>`;
   }
@@ -57,6 +59,19 @@ function rowHTML(st, x) {
   if (x.kind === 'duplicate') {
     return `<div class="tc-row ib-row" data-testid="ib-row" data-id="${esc(x.id)}">${top}
       <ul class="ib-recs">${x.records.map((t) => `<li><span class="muted">${esc(dayLabel(t.date))}</span> <span>${esc(t.note || 'no note')}</span>${t.id === x.keep ? ' <span class="ib-keep small">kept</span>' : ''}</li>`).join('')}</ul>
+      <div class="muted small">${esc(x.detail)}</div>
+      <div class="tc-edit"><span class="ib-btns">${btns(x)}</span></div></div>`;
+  }
+  if (x.kind === 'doctor') {
+    const pick = x.issue === 'noaccount'
+      ? `<select data-ib="account" aria-label="Account">${M.activeAccounts(st).filter((a) => a.kind !== 'crypto').map((a) => `<option value="${esc(a.id)}" ${a.id === x.suggest ? 'selected' : ''}>${esc(`${a.name} (${a.currency || st.settings.currency})`)}</option>`).join('')}</select>`
+      : '';
+    return `<div class="tc-row ib-row" data-testid="ib-row" data-id="${esc(x.id)}" data-issue="${esc(x.issue)}">${top}
+      <div class="muted small">${esc(dayLabel(x.date))} · ${esc(x.detail)}</div>
+      <div class="tc-edit">${pick}<span class="ib-btns">${btns(x)}</span></div></div>`;
+  }
+  if (x.kind === 'rates') {
+    return `<div class="tc-row ib-row" data-testid="ib-row" data-id="${esc(x.id)}">${top}
       <div class="muted small">${esc(x.detail)}</div>
       <div class="tc-edit"><span class="ib-btns">${btns(x)}</span></div></div>`;
   }
@@ -91,7 +106,8 @@ export function view() {
     const lead = {
       records: 'They already count everywhere. Right category and card? What you pick is what the next payment at the same shop gets.',
       statement: 'On the statement, not in the app. Add it, or say which record it already is.',
-      duplicates: 'Same amount, a day apart, a similar note. Keep both if they really happened twice.',
+      duplicates: 'Same amount, a day apart, a similar note (or a phone payment and the same one on your card). Keep both if they really happened twice.',
+      data: 'These records make a balance or a total wrong. One tap fixes each; Undo puts it back.',
       balances: 'Open your bank app and compare. If it differs, the next window explains it or fixes it with one adjustment.',
     }[k];
     return `<section class="card ib-group" id="ib-${k}" data-testid="ib-${k}">
@@ -125,6 +141,7 @@ export function onClick(act, el) {
   const row = el.closest('.ib-row');
   if (item.kind === 'balance') st.meta.balanceWeek = weekOf(today);
   if (a === 'edit') { ctx.openTxSheet(st.tx.find((t) => t.id === item.txId)); return true; }
+  if (item.kind === 'rates') { ctx.updateRates?.({ force: true, announce: true }); return true; }
   if (a === 'check') { Reconcile.open(item.accountId); return true; }
   const patch = {};
   const cat = row?.querySelector('[data-ib="category"]')?.value;

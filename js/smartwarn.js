@@ -14,8 +14,8 @@ import { dueItems } from './recurring.js';
 import { isSubscription } from './subtable.js';
 import { moneyLine, floorOf } from './moneycal.js';
 import { shortDay } from './safespend.js';
+import { samePayment, dupeContext } from './dupes.js';
 
-const fold = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
 
 /** Categories well ahead of a usual month (top first). */
 export function categoryPace(state, today) {
@@ -62,9 +62,14 @@ export function priceRises(state, today) {
   return out;
 }
 
-/** Pairs that look like the same thing logged twice (last 14 days). */
+/**
+ * Pairs that look like the same thing logged twice (last 14 days): the one duplicate rule
+ * (js/dupes.js samePayment), so "Keep both" in To check (`notDupe`) quiets this too, and
+ * split parts and corrections are never paired.
+ */
 export function duplicates(state, today) {
   const from = addDays(today, -14);
+  const opts = dupeContext(state);
   const list = (state.tx || []).filter((t) => t.type === 'expense' && t.date >= from && t.date <= today && !t.loan);
   const out = [];
   const seen = new Set();
@@ -72,10 +77,7 @@ export function duplicates(state, today) {
     for (let j = i + 1; j < list.length; j++) {
       const a = list[i];
       const b = list[j];
-      if (a.date !== b.date || a.amount !== b.amount || a.currency !== b.currency) continue;
-      if (a.recurring && a.recurring === b.recurring) continue;
-      const sameWhat = fold(a.note) && fold(a.note) === fold(b.note) ? true : !fold(a.note) && !fold(b.note) && a.category === b.category;
-      if (!sameWhat) continue;
+      if (!samePayment(a, b, opts)) continue;
       if (state.settings?.notDuplicates?.[`${a.id}|${b.id}`] || state.settings?.notDuplicates?.[`${b.id}|${a.id}`]) continue;
       const later = (b.createdAt || 0) >= (a.createdAt || 0) ? b : a;
       if (seen.has(later.id)) continue;
@@ -118,7 +120,7 @@ export function smartSteps(state, today) {
   const fmt = (c, x = cur) => formatMoney(Math.round(c / 100) * 100, x);
   const steps = [];
   for (const d of duplicates(state, today).slice(0, 2)) {
-    steps.push({ id: `dup:${d.later.id}`, level: 'warn', icon: '👯', title: `Logged twice? ${formatMoney(d.a.amount, d.a.currency)}${d.a.note ? ` · ${d.a.note}` : ''}`, text: `Two records on the same day with the same amount${d.a.note ? ' and note' : ''}. Open the newer one to delete it if it's a repeat.`, btn: 'Open it', act: 'edit', data: { id: d.later.id } });
+    steps.push({ id: `dup:${d.later.id}`, level: 'warn', icon: '👯', title: `Logged twice? ${formatMoney(d.a.amount, d.a.currency)}${d.a.note ? ` · ${d.a.note}` : ''}`, text: `Two records ${d.a.date === d.b.date ? 'on the same day' : 'a day or two apart'} with the same amount${d.a.note ? ' and a similar note' : ''}. Open the newer one to delete it if it's a repeat, or choose Keep both in To check.`, btn: 'Open it', act: 'edit', data: { id: d.later.id } });
   }
   const low = lowestPoint(state, today);
   if (low) steps.push({ id: `low:${low.date}`, level: 'warn', icon: '📉', title: `Money runs low around ${shortDay(low.date)}`, text: `After the bills due by then, your cards and cash would be at about ${fmt(low.left)}${low.floor ? ` (you want to keep ${fmt(low.floor)})` : ''}. Move money in or wait with bigger buys.`, btn: 'See the calendar', go: 'calendar' });
