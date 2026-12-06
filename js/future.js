@@ -11,13 +11,25 @@
 //                and what it could grow to (an example rate, never advice).
 //   taxPlan      this year's tax so far (js/tax.js estimate), the monthly amount to put
 //                aside for it, and the next deadline.
+//   extendLine / longCompare  the line over 1, 3 or 10 years: the first 12 months are the
+//                forecast, after that your pace a month (+ a plan's change), invested
+//                money growing at an example 6% a year (the same as Your long view), a
+//                range that widens the further it looks.
+//   milestones   when the line first reaches the next round numbers ("1 million in Aug 2027").
+//   layerPoints  the line split by what the money is for (js/layers.js roles).
+//   cleanGoal / goalProgress  a money target by a date (settings.wealthGoal): ahead, behind,
+//                on track, and how much more a month would make it.
+//   readyPlans   one-tap "what if" plans (a car, a bigger flat, a raise, spend less, a trip).
 // Money in bani, main currency. Months are 'YYYY-MM'.
 
 import * as M from './model.js';
-import { addMonths, monthKey, daysBetween, daysInMonth } from './dates.js';
+import { addMonths, monthKey, daysBetween, daysInMonth, monthsBetween } from './dates.js';
 import { countsAsIncome } from './catshare.js';
 import { taxYear } from './tax.js';
 import { timeline, cleanScenario } from './timeline.js';
+import { moneyLayers, LAYERS } from './layers.js';
+import { grownTo } from './freedom.js';
+import { convert } from './fx.js';
 
 const avg = (xs) => (xs.length ? Math.round(xs.reduce((a, x) => a + x, 0) / xs.length) : 0);
 
@@ -153,4 +165,169 @@ export function taxPlan(state, today) {
 function deadlinesNext(state, year, today) {
   const ty = taxYear(state, year);
   return ty.deadlines.filter((d) => d.date && d.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0] || null;
+}
+
+// ---------- Longer spans, milestones, layers, a goal, ready-made plans ----------
+
+export const SPANS = [1, 3, 10];
+export const EXAMPLE_RATE = 6; // % a year: the Investing starter's and Your long view's example rate
+
+/**
+ * A 12-month line (futureLine) carried on to `years` years, month by month.
+ * Up to month 12: the forecast as it is. After that: `perMonth` more every month.
+ * With `ratePct` and `invested`, invested money grows on top (monthly compounding
+ * from month 1, as yearplan.js longView does), kept per point as `growth`.
+ * The likely range widens: the forecast's range grows with √time, plus 15% of what
+ * the pace adds after the first year, plus half of the growth (returns vary).
+ * → { points: [{ key, value, low, high, growth }], end, perMonth, years }
+ */
+export function extendLine(line, { years = 1, perMonth = 0, invested = 0, ratePct = 0 } = {}) {
+  const pts = line.points;
+  const first = pts[0].key;
+  const n = Math.max(1, Math.round(years)) * 12;
+  const lastI = Math.min(12, pts.length - 1);
+  const last = pts[lastI];
+  const drift0 = Math.max(0, ((last.high ?? last.value) - (last.low ?? last.value)) / 2);
+  const growth = (i) => (ratePct > 0 && invested > 0 ? grownTo(invested, 0, ratePct, i) - invested : 0);
+  const out = [];
+  for (let i = 0; i <= n; i++) {
+    const g = growth(i);
+    if (i <= lastI) {
+      const p = pts[i];
+      out.push({ key: p.key, value: p.value + g, low: (p.low ?? p.value) + Math.round(g / 2), high: (p.high ?? p.value) + Math.round(g * 1.5), growth: g });
+      continue;
+    }
+    const value = last.value + perMonth * (i - lastI) + g;
+    const drift = Math.round(drift0 * Math.sqrt(i / Math.max(1, lastI)) + Math.abs(perMonth) * (i - lastI) * 0.15 + g / 2);
+    out.push({ key: addMonths(first, i), value, low: value - drift, high: value + drift, growth: g });
+  }
+  return { points: out, end: out.at(-1).value, perMonth, years: n / 12 };
+}
+
+/** What a plan changes a month once it has started (its income change minus its spending change). */
+const planMonthly = (s) => (s ? (Number(s.income) || 0) - (Number(s.spend) || 0) : 0);
+
+/**
+ * compareScenarios over `years` (1, 3 or 10), plus the 10-year "as now" line (`far`)
+ * for milestones and the goal. 1 year = the forecast as it is (no growth).
+ * → { pace, years, invested, ratePct, base, scenarios: [{ ..., vsBase }], far, layersNow, monthlySpend }
+ */
+export function longCompare(state, today, scenarios = [], { years = 1, ratePct = EXAMPLE_RATE } = {}) {
+  const c = compareScenarios(state, today, scenarios);
+  const y = SPANS.includes(years) ? years : 1;
+  const L = moneyLayers(state, today);
+  const layersNow = Object.fromEntries(L.layers.map((l) => [l.id, l.amount]));
+  const invested = Math.max(0, layersNow.invest || 0);
+  const kept = c.pace.kept;
+  const ext = (line, yy, extra = 0) => extendLine(line, { years: yy, perMonth: kept + extra, invested, ratePct: yy > 1 ? ratePct : 0 });
+  const flat = (line) => ({ ...line, points: line.points.map((p) => ({ ...p, growth: 0 })) });
+  const far = ext(c.base, 10);
+  const base = y === 1 ? flat(c.base) : { ...c.base, ...ext(c.base, y) };
+  const rest = c.scenarios.map((s) => {
+    const line = y === 1 ? flat(s) : { ...s, ...ext(s, y, planMonthly(s.scenario)) };
+    return { ...line, vsBase: line.end - base.end };
+  });
+  // A month of spending, as Your long view counts it for the freedom number (layers.js, else your pace).
+  const monthlySpend = L.monthly > 0 ? L.monthly : Math.max(0, c.pace.spent);
+  return { pace: c.pace, years: y, invested, ratePct, base, scenarios: rest, far, layersNow, monthlySpend };
+}
+
+/** A round step for milestones: 1, 2, 2.5 or 5 × a power of ten, at most half of what you have (at least 10 000). */
+export function roundStep(have, perMonth = 0) {
+  const size = Math.max(Math.abs(have) / 2, Math.abs(perMonth) * 6, 1000000);
+  const mag = 10 ** Math.floor(Math.log10(size));
+  const k = size / mag;
+  return (k >= 5 ? 5 : k >= 2.5 ? 2.5 : k >= 2 ? 2 : 1) * mag;
+}
+
+/**
+ * When the line first reaches the next `count` round numbers above where it starts.
+ * points: [{ key, value }] (index 0 = now). `upTo`: the highest value the chart shows,
+ * so a longer span gets bigger steps (about a third of the climb, never smaller than roundStep).
+ * → [{ amount, key, i }] (key/i null = not within the line).
+ */
+export function milestones(points, { count = 3, step = null, perMonth = 0, upTo = null } = {}) {
+  if (!points?.length) return [];
+  const have = points[0].value;
+  const climb = Number.isFinite(upTo) && upTo > have ? roundStep(((upTo - have) * 2) / 3) : 0;
+  const st = step || Math.max(roundStep(have, perMonth), climb);
+  const first = Math.floor(have / st + 1e-9) * st + st;
+  return Array.from({ length: count }, (_, k) => {
+    const amount = Math.round(first + k * st);
+    const i = points.findIndex((p) => p.value >= amount);
+    return { amount, key: i >= 0 ? points[i].key : null, i: i >= 0 ? i : null };
+  });
+}
+
+/**
+ * The line split by what the money is for (layers.js). Business, safety and goals stay
+ * as they are now (the forecast holds them flat), invested money adds its growth, and
+ * spending money takes the rest, so the layers always add up to the line.
+ * → [{ key, spending, safety, goals, invest, business }]
+ */
+export function layerPoints(points, now = {}) {
+  const v = (id) => Math.round(Number(now[id]) || 0);
+  return points.map((p) => {
+    const row = { key: p.key, safety: v('safety'), goals: v('goals'), invest: v('invest') + Math.round(p.growth || 0), business: v('business') };
+    row.spending = p.value - row.safety - row.goals - row.invest - row.business;
+    return row;
+  });
+}
+export const LAYER_IDS = LAYERS.map((l) => l.id);
+
+/** A money goal, tidied: { amount (bani > 0), date 'YYYY-MM', years? (freedom: years of spending), updatedAt } or null. */
+export function cleanGoal(g) {
+  if (!g || typeof g !== 'object') return null;
+  const amount = Math.round(Number(g.amount) || 0);
+  const date = typeof g.date === 'string' && /^\d{4}-(0[1-9]|1[0-2])/.test(g.date) ? g.date.slice(0, 7) : null;
+  if (!(amount > 0) || !date) return null;
+  const years = Number(g.years) > 0 ? Math.round(Number(g.years) * 10) / 10 : null;
+  return { amount, date, ...(years ? { years } : {}), updatedAt: Number(g.updatedAt) || 0 };
+}
+
+/**
+ * How the line does against a goal. points: monthly [{ key, value }] from this month (the 10-year line).
+ * → { status: 'done' | 'ahead' | 'on' | 'behind' | 'never', months (ahead or behind by),
+ *     reach (the month the line gets there, or null), at (the line in the goal's month, or null),
+ *     perMonth (more kept a month that would make it by the date; 0 when it already does) } | null
+ */
+export function goalProgress(points, goal) {
+  const g = cleanGoal(goal);
+  if (!g || !points?.length) return null;
+  const now = points[0];
+  if (now.value >= g.amount) return { status: 'done', months: 0, reach: now.key, at: now.value, perMonth: 0 };
+  const hit = points.find((p) => p.value >= g.amount);
+  const reach = hit ? hit.key : null;
+  const atP = points.find((p) => p.key === g.date);
+  const at = atP ? atP.value : null;
+  const left = monthsBetween(now.key, g.date);
+  const gap = at != null ? g.amount - at : null;
+  const perMonth = gap != null && gap > 0 && left > 0 ? Math.ceil(gap / left / 10000) * 10000 : 0;
+  if (!reach) return { status: 'never', months: null, reach: null, at, perMonth };
+  const diff = monthsBetween(reach, g.date);
+  return { status: diff > 0 ? 'ahead' : diff < 0 ? 'behind' : 'on', months: Math.abs(diff), reach, at, perMonth: diff < 0 ? perMonth : 0 };
+}
+
+const MDL = (n) => Math.round(n * 100);
+const roundTo = (c, step) => Math.round(c / step) * step;
+
+/**
+ * Ready-made "what if" plans, one tap each (they become plans in meta.scenarios).
+ * Made-up starting amounts the owner can change in the plan card. The car is priced
+ * in euros through the app's rates when it has them (else 150 000 in your currency).
+ * → [{ id, label, scenario }]
+ */
+export function readyPlans(state, today, rates = null) {
+  const p = pace(state, today);
+  const base = state.settings.currency || 'MDL';
+  const eur = base === 'EUR' ? MDL(15000) : rates ? convert(MDL(15000), 'EUR', base, rates) : null;
+  const car = eur ? roundTo(eur, MDL(1000)) : MDL(150000);
+  const out = [
+    { id: 'car', label: eur ? 'Buy a car (15 000 €)' : 'Buy a car (150 000)', scenario: { name: 'Buy a car', spend: MDL(3000), from: 6, oneOff: [{ month: 6, amount: car, label: 'Car' }] } },
+    { id: 'flat', label: 'Bigger flat (+5 000 a month)', scenario: { name: 'Bigger flat', spend: MDL(5000), from: 2, oneOff: [{ month: 2, amount: MDL(5000), label: 'Moving' }] } },
+  ];
+  if (p.income > 0) out.push({ id: 'raise', label: 'Salary +20%', scenario: { name: 'Salary +20%', income: roundTo(p.income * 0.2, MDL(100)), from: 1, oneOff: [] } });
+  if (p.spent > 0) out.push({ id: 'less', label: 'Spend 10% less', scenario: { name: 'Spend 10% less', spend: -roundTo(p.spent * 0.1, MDL(100)), from: 1, oneOff: [] } });
+  out.push({ id: 'trip', label: 'A trip (30 000)', scenario: { name: 'A trip', from: 1, oneOff: [{ month: 7, amount: MDL(30000), label: 'Trip' }] } });
+  return out;
 }

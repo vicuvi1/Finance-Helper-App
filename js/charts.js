@@ -114,8 +114,9 @@ function niceTicks(min, max, count) {
   return out.length > 1 ? out : [lo, lo + step];
 }
 const okBand = (b) => b && Number.isFinite(b.low) && Number.isFinite(b.high);
-const KIND_COLOR = { income: 'var(--income)', bill: 'var(--expense)', event: 'var(--muted)' };
-const KIND_ORDER = ['bill', 'income', 'buy', 'event'];
+const KIND_COLOR = { income: 'var(--income)', bill: 'var(--expense)', event: 'var(--muted)', goal: 'var(--text)', milestone: 'var(--surface)' };
+const KIND_ORDER = ['goal', 'milestone', 'bill', 'income', 'buy', 'event'];
+const FIRST = new Set(['goal', 'milestone']); // always drawn (a round number reached, your goal's month)
 const MAX_MARKERS = 8;
 // Markers on the same point become one (all labels kept); at most 8 are drawn,
 // the ones with the most labels first. Every label still shows in the hover card.
@@ -128,7 +129,7 @@ function groupMarkers(markers, n) {
     byPoint.get(i).push({ label: String(m.label), kind: KIND_ORDER.includes(m.kind) ? m.kind : 'event' });
   }
   const drawn = [...byPoint.entries()]
-    .sort((a, b) => b[1].length - a[1].length || a[0] - b[0])
+    .sort((a, b) => Number(b[1].some((x) => FIRST.has(x.kind))) - Number(a[1].some((x) => FIRST.has(x.kind))) || b[1].length - a[1].length || a[0] - b[0])
     .slice(0, MAX_MARKERS)
     .sort((a, b) => a[0] - b[0])
     .map(([i, list]) => ({ i, list, kind: KIND_ORDER.find((k) => list.some((x) => x.kind === k)) }));
@@ -163,16 +164,32 @@ function hoverCard(x, W, rows, f) {
 // One drawing for lineChart and multiLineChart: round grid, optional range band,
 // solid actual line then dashed forecast (after `split`), a Today tick, event
 // markers and a hover card per point (mouse or keyboard focus).
-function plotLines(list, fmt, { W, H, top, bottom, label, axis, split, markers, single }) {
+function plotLines(list, fmt, { W, H, top, bottom, label, axis, split, markers, single, zero = true, target = null, stack = false }) {
   const f = (v) => v.toFixed(1);
   const n = list[0].points.length;
   const plotH = H - top - bottom;
   const base = top + plotH;
+  // Stacked: each series sits on the ones before it (areas between); the hover shows its own value.
+  if (stack) {
+    const sum = new Array(n).fill(0);
+    list = list.map((s) => {
+      const under = sum.slice();
+      const points = s.points.map((p, i) => { sum[i] += Number.isFinite(p.value) ? p.value : 0; return { ...p, own: p.value, value: sum[i] }; });
+      return { ...s, points, under, band: null, dash: false };
+    });
+  }
+  const tgt = target && Number.isFinite(target.value) ? target : null;
   const vals = list.flatMap((s) => [
     ...s.points.map((p) => p.value),
     ...(Array.isArray(s.band) ? s.band.filter(okBand).flatMap((b) => [b.low, b.high]) : []),
-  ]).filter(Number.isFinite);
-  const ticks = niceTicks(Math.min(0, ...vals), Math.max(1, ...vals), plotH < 130 ? 3 : 4);
+  ]).concat(tgt ? [tgt.value] : []).filter(Number.isFinite);
+  // zero: 'auto' starts the scale near the line when it is far above 0 (so a climb shows);
+  // it keeps 0 when the line comes near or under it. Stacked areas always start at 0.
+  const vMin = Math.min(...vals);
+  const vMax = Math.max(1, ...vals);
+  const far = zero === 'auto' && !stack && vMin > 0 && vMin > (vMax - vMin) * 1.5;
+  const pad = Math.max((vMax - vMin) * 0.12, vMax * 0.01);
+  const ticks = niceTicks(far ? vMin - pad : Math.min(0, vMin), far ? vMax + pad / 2 : vMax, plotH < 130 ? 3 : 4);
   const lo = ticks[0];
   const span = ticks.at(-1) - lo || 1;
   const step = n > 1 ? (W - 8) / (n - 1) : W;
@@ -211,15 +228,19 @@ function plotLines(list, fmt, { W, H, top, bottom, label, axis, split, markers, 
     // Solid where it happened, dashed where it is a forecast or an estimate.
     const dashedAt = (i) => (sp !== null && i >= sp) || s.points[i].snap === false || s.points[i + 1].snap === false;
     const dash = s.dash ? '6 5' : '5 4';
-    const width = single ? 2.25 : s.dash ? 2 : 2.5;
+    const width = single ? 2.25 : stack ? 1.5 : s.dash ? 2 : 2.5;
     const runs = [];
     segs.forEach((sg, i) => {
-      const d = Boolean(s.dash) || dashedAt(i);
+      const d = !stack && (Boolean(s.dash) || dashedAt(i));
       if (runs.length && runs.at(-1).d === d) runs.at(-1).segs.push(sg);
       else runs.push({ d, segs: [sg] });
     });
     const lines = runs.map((r) => `<path class="lc-line${r.d && !s.dash ? ' lc-fc' : ''}" d="M${f(r.segs[0][0][0])} ${f(r.segs[0][0][1])} ${r.segs.map(curve).join(' ')}" style="fill:none;stroke:${s.color};stroke-width:${width};stroke-linecap:round;${r.d ? `stroke-dasharray:${dash};` : ''}"/>`).join('');
     let area = '';
+    if (stack && segs.length) {
+      const down = s.under.map((u, i) => [X(i), Y(u)]).reverse();
+      area = `<path class="lc-stack" d="M${f(xy[0][0])} ${f(xy[0][1])} ${segs.map(curve).join(' ')} L${f(down[0][0])} ${f(down[0][1])} ${monotone(down).map(curve).join(' ')} Z" style="fill:${s.color}"/>`;
+    }
     if (single && segs.length) {
       gid = `lc${++lineId}`;
       const floor = f(Y(Math.max(0, lo))); // down to the zero line when the scale goes below zero
@@ -229,18 +250,33 @@ function plotLines(list, fmt, { W, H, top, bottom, label, axis, split, markers, 
     const end = single
       ? `<circle cx="${f(lx)}" cy="${f(ly)}" r="9" class="lc-halo" style="fill:${s.color}"/><circle cx="${f(lx)}" cy="${f(ly)}" r="4.5" style="fill:${s.color}"/>`
         + `<text class="lc-last" x="${f(Math.min(lx, W - 4))}" y="${f(Math.max(14, ly - 14))}" text-anchor="${n === 1 ? 'middle' : 'end'}">${escapeText(fmt(s.points.at(-1).value))}</text>`
-      : `<circle cx="${f(lx)}" cy="${f(ly)}" r="4" style="fill:${s.color}"/>`;
+      : stack ? '' : `<circle cx="${f(lx)}" cy="${f(ly)}" r="4" style="fill:${s.color}"/>`;
     return { band, area, lines, end };
   });
 
   const mk = groupMarkers(markers, n);
   const lead = list[0];
-  const kindColor = (k) => KIND_COLOR[k] || lead.color;
-  const marks = mk.drawn.map((m) => `<circle class="lc-marker" cx="${f(X(m.i))}" cy="${f(Y(lead.points[m.i].value))}" r="4" style="fill:${kindColor(m.kind)}"><title>${escapeText(m.list.map((x) => x.label).join(' · '))}</title></circle>`).join('');
+  const top1 = stack ? list.at(-1) : lead; // markers sit on the top line
+  const kindColor = (k) => (k === 'milestone' ? 'var(--gold)' : KIND_COLOR[k] || lead.color);
+  const marks = mk.drawn.map((m) => `<circle class="lc-marker${FIRST.has(m.kind) ? ` lc-m-${m.kind}` : ''}" cx="${f(X(m.i))}" cy="${f(Y(top1.points[m.i].value))}" r="${FIRST.has(m.kind) ? 5 : 4}" style="fill:${KIND_COLOR[m.kind] || lead.color}"><title>${escapeText(m.list.map((x) => x.label).join(' · '))}</title></circle>`).join('');
+  // A target: a dashed level line with its name at the right end.
+  const goal = tgt && tgt.value >= lo && tgt.value <= ticks.at(-1)
+    ? `<line class="lc-target" x1="0" x2="${W}" y1="${f(Y(tgt.value))}" y2="${f(Y(tgt.value))}"/>${tgt.label ? `<text class="lc-target-t" x="${W - 4}" y="${f(Y(tgt.value) - 5)}" text-anchor="end">${escapeText(tgt.label)}</text>` : ''}` : '';
 
-  const every = Math.ceil(n / Math.max(2, Math.min(6, Math.floor(W / 95)))); // a label per ~95 px
-  const labels = lead.points.map((p, i) => ((i % every === 0 && n - 1 - i >= every / 2) || i === n - 1
-    ? `<text class="lc-x" x="${f(X(i))}" y="${H - 5}" text-anchor="${n === 1 ? 'middle' : i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}">${escapeText(p.label)}</text>` : '')).join('');
+  // x labels: every few points; or, when points carry `tick` (e.g. "2028", "Jul"), only
+  // those, thinned to fit (the ones marked `major` first), never overlapping.
+  const fits = Math.max(2, Math.min(n > 30 ? 12 : 6, Math.floor(W / (n > 30 ? 62 : 95))));
+  let show;
+  if (lead.points.some((p) => p.tick)) {
+    let cand = lead.points.map((p, i) => (p.tick ? i : -1)).filter((i) => i >= 0);
+    if (cand.length > fits) cand = cand.filter((i) => lead.points[i].major);
+    const k = Math.ceil(cand.length / fits);
+    show = new Map(cand.filter((_, j) => j % k === 0).map((i) => [i, lead.points[i].tick]));
+  } else {
+    const every = Math.ceil(n / fits); // a label per ~95 px
+    show = new Map(lead.points.map((p, i) => [i, p.label]).filter(([i]) => (i % every === 0 && n - 1 - i >= every / 2) || i === n - 1));
+  }
+  const labels = [...show].map(([i, text]) => `<text class="lc-x" x="${f(X(i))}" y="${H - 5}" text-anchor="${n === 1 ? 'middle' : i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}">${escapeText(text)}</text>`).join('');
 
   const range = (b) => `likely ${fmt(Math.min(b.low, b.high))} – ${fmt(Math.max(b.low, b.high))}`;
   const hovers = lead.points.map((p, i) => {
@@ -258,12 +294,14 @@ function plotLines(list, fmt, { W, H, top, bottom, label, axis, split, markers, 
       tip = `${when}: ${fmt(p.value)}${snap}${b ? ` · ${range(b)}` : ''}`;
     } else {
       const here = list.filter((s) => s.points[i] && Number.isFinite(s.points[i].value));
+      const own = (s) => (stack ? s.points[i].own : s.points[i].value);
       rows = [{ t: 'date', text: `${when}${est}` }];
-      for (const s of here) {
-        rows.push({ t: 'series', name: s.name, value: fmt(s.points[i].value), color: s.color });
+      for (const s of (stack ? here.slice().reverse() : here)) {
+        rows.push({ t: 'series', name: s.name, value: fmt(own(s)), color: s.color });
         if (okBand(s.band?.[i])) rows.push({ t: 'note', text: range(s.band[i]), color: 'transparent' });
       }
-      tip = `${when}: ${here.map((s) => `${s.name} ${fmt(s.points[i].value)}${okBand(s.band?.[i]) ? ` (${range(s.band[i])})` : ''}`).join(' · ')}`;
+      if (stack) rows.push({ t: 'series', name: 'All', value: fmt(top1.points[i].value), color: 'transparent' });
+      tip = `${when}: ${here.map((s) => `${s.name} ${fmt(own(s))}${okBand(s.band?.[i]) ? ` (${range(s.band[i])})` : ''}`).join(' · ')}`;
     }
     rows.push(...notes);
     if (notes.length) tip += ` · ${notes.map((m) => m.text).join(' · ')}`;
@@ -274,7 +312,7 @@ function plotLines(list, fmt, { W, H, top, bottom, label, axis, split, markers, 
 
   const defs = gid ? `<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${lead.color};stop-opacity:.3"/><stop offset="1" style="stop-color:${lead.color};stop-opacity:0"/></linearGradient></defs>` : '';
   return `<svg class="chart line-chart${single ? '' : ' multi-line'}" viewBox="0 0 ${W} ${H}" data-fit="${escapeText(label)}" role="group" aria-label="${escapeText(label)}">${defs}${future}${grid}${today}`
-    + `${drawn.map((d) => d.band).join('')}${drawn.map((d) => d.area).join('')}${drawn.map((d) => d.lines).join('')}${marks}${drawn.map((d) => d.end).join('')}${labels}${hovers}</svg>`;
+    + `${drawn.map((d) => d.band).join('')}${drawn.map((d) => d.area).join('')}${goal}${drawn.map((d) => d.lines).join('')}${marks}${drawn.map((d) => d.end).join('')}${labels}${hovers}</svg>`;
 }
 
 // A value over time (e.g. savings at the end of each month): a smooth line over a
@@ -294,12 +332,16 @@ export function lineChart(points, fmt, { color = 'var(--gold)', label = 'Savings
 
 // Several lines over the same months (Plan → Future: as now and up to two plans).
 // series: [{ name, color, points: [{ label, value, date? }], dash, band? }], all the same length.
-// Same options as lineChart (label, width, height, axis, split, markers; markers sit on the first line).
-export function multiLineChart(series, fmt, { width = 760, height = 220, label = 'Lines over time', axis = null, split = null, markers = null } = {}) {
+// Same options as lineChart (label, width, height, axis, split, markers; markers sit on the first line), plus:
+//   zero    true (default): the scale includes 0; 'auto': starts near the lines when they are far above 0
+//   target  { value, label }: a dashed level line (e.g. your money goal)
+//   stack   true: each series is stacked on the ones before (areas), markers on the top edge;
+//           points may carry `tick` (x label text) and `major` (kept first when thinning)
+export function multiLineChart(series, fmt, { width = 760, height = 220, label = 'Lines over time', axis = null, split = null, markers = null, zero = true, target = null, stack = false } = {}) {
   const list = (series || []).filter((x) => x.points?.length);
   if (!list.length) return '';
   const [W, H] = fitSize(label, width, height);
-  return plotLines(list, fmt, { W, H, top: 22, bottom: 22, label, axis, split, markers, single: false });
+  return plotLines(list, fmt, { W, H, top: 22, bottom: 22, label, axis, split, markers, single: false, zero, target, stack });
 }
 
 // Interactive Cash Flow Sankey Diagram.

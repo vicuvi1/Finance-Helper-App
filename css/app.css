@@ -7854,6 +7854,34 @@ body.coach-resizing { cursor: ew-resize; user-select: none; }
 @keyframes ry-up { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 .yr-play { white-space: nowrap; }
 @media (max-width: 600px) { .fu-plans { grid-template-columns: 1fr; } .fu-res b, .tax-aside-k b { font-size: 1.1rem; } }
+/* Future 1.173: span and view switches, milestones, the goal row, ready-made plans; chart targets, stacked layers. */
+.fu-bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.fu-seg { margin: 0; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: auto; }
+.fu-seg button { padding: 6px 12px; font-size: 13px; white-space: nowrap; }
+.fu-legend small { font-size: .78rem; }
+.fu-legend .fu-goal-i { width: 14px; height: 0; border-top: 2px dashed var(--muted); border-radius: 0; }
+.fu-ms { margin: 10px 0 0; font-size: .95rem; color: var(--muted); }
+.fu-ms b { color: var(--gold); font-weight: 650; }
+.fu-goal { display: flex; align-items: center; justify-content: space-between; gap: 10px 14px; margin: 12px 0 4px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); border-left: 3px solid var(--line-strong); }
+.fu-goal.good { border-left-color: var(--income); }
+.fu-goal.behind { border-left-color: var(--warn, var(--expense)); }
+.fu-goal span { display: grid; gap: 2px; min-width: 0; }
+.fu-goal small { color: var(--muted); font-size: .78rem; }
+.fu-goal b { font-weight: 600; font-size: .92rem; }
+.fu-goal .btn { flex: none; }
+section.fu-add { cursor: default; min-height: 0; }
+.fu-ready { flex-wrap: wrap; overflow: visible; margin: 6px 0 4px; }
+.fu-ready .pick { cursor: pointer; color: var(--text); }
+.fu-ready .pick:hover { border-color: var(--gold); }
+.fu-goal-chips { flex-wrap: wrap; overflow: visible; }
+.fu-goal-chips .pick { cursor: pointer; color: var(--text); }
+.fu-goal-when { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.line-chart .lc-target { stroke: var(--text); stroke-width: 1.25; stroke-dasharray: 6 4; opacity: .55; }
+.line-chart .lc-target-t { fill: var(--text); font-size: 11px; font-weight: 600; paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.line-chart .lc-stack { fill-opacity: .55; stroke: none; }
+.line-chart .lc-marker.lc-m-milestone { stroke: var(--gold); stroke-width: 2.5; }
+.line-chart .lc-marker.lc-m-goal { stroke: var(--surface); stroke-width: 2.5; }
+@media (max-width: 600px) { .fu-bar { justify-content: flex-start; } .fu-seg button { padding: 6px 9px; } .fu-goal { flex-wrap: wrap; } .fu-legend { gap: 8px 16px; } .fu-legend span { flex-wrap: wrap; } .fu-legend small { flex-basis: 100%; padding-left: 19px; } }
 .cl-share-rows span { display: inline-flex; align-items: center; gap: 6px; } .cl-share-rows i { width: 9px; height: 9px; border-radius: 50%; }
 
 /* Smooth page changes 1.169.0: only the page moves; tabs of one screen slide in their order. */

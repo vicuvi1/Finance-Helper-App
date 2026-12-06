@@ -522,6 +522,35 @@ test('Plan has two tabs; old #calendar and #wishlist links land on their part', 
   await context.close();
 });
 
+test('Future: 3 years, a ready-made plan in one tap, by what it is for, a money goal saved in settings', async () => {
+  const { page, errors, context } = await openPage(browser, server.url);
+  await page.goto(`${server.url}#future`);
+  await page.waitForSelector('[data-testid="future"]');
+  await page.click('[data-testid="fu-span-3"]');
+  await page.waitForSelector('[data-testid="fu-span-3"][aria-pressed="true"]');
+  await page.click('[data-testid="fu-ready-trip"]');
+  await page.waitForSelector('[data-testid="fu-plan"]');
+  assert.equal(await page.inputValue('[data-testid="fu-plan"] [data-fu="oneAmount"]'), '30000');
+  await page.click('[data-testid="fu-mode-layers"]');
+  await page.waitForSelector('[data-testid="fu-mode-layers"][aria-pressed="true"]');
+  const meta = await page.evaluate(() => JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).meta);
+  assert.equal(meta.futureSpan, 3);
+  assert.equal(meta.futureMode, 'layers');
+  assert.equal(meta.scenarios[0].name, 'A trip');
+  await page.click('[data-testid="fu-goal-set"]');
+  await page.fill('#fu-goal-amount', '2000000');
+  await page.selectOption('#fu-goal-year', String(new Date().getFullYear() + 4));
+  await page.click('[data-testid="fu-goal-save"]');
+  await page.waitForSelector('[data-testid="fu-goal"] [data-act="fu-goal"]:not([data-testid])');
+  const goal = await page.evaluate(() => JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).settings.wealthGoal);
+  assert.equal(goal.amount, 200000000);
+  assert.match(goal.date, /^\d{4}-\d{2}$/);
+  assert.ok(goal.updatedAt > 0);
+  assert.match(await page.textContent('[data-testid="fu-goal"]'), /Your goal/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('Plan → This year → Planned: add a big expense, it is spread over the months', async () => {
   const { page, errors, context } = await openPage(browser, server.url);
   await page.goto(`${server.url}#future`);
