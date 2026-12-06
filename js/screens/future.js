@@ -1,13 +1,15 @@
-// Plan → Future (#future): all your money for the next 12 months at your pace, and up
+// Plan → Future (#future): all your money for the next 12 months (the same forecast as
+// Plan's cash-flow forecast, js/timeline.js: bills and income on their dates, planned buys), and up
 // to two plans side by side ("What if I earn 3 000 more?", "What if I buy a car in
 // May?"), drawn on one chart. Under it, the investing starter. Numbers: js/future.js.
 // The plans are this device's own (meta.scenarios): trying ideas changes no record.
 
 import { ctx, esc } from '../ctx.js';
 import { formatMoney, evalAmount, centsToPlain } from '../money.js';
-import { todayISO, monthLabel, addMonths, monthKey } from '../dates.js';
+import { todayISO, monthLabel, addMonths, monthKey, monthsBetween } from '../dates.js';
 import { multiLineChart } from '../charts.js';
 import { compareScenarios, investPlan } from '../future.js';
+import { bigEvents } from '../timeline.js';
 
 const COLORS = ['var(--gold)', 'var(--income)', 'var(--info, #6aa7ff)'];
 const blank = (i) => ({ name: i ? 'Plan B' : 'Plan A', income: 0, spend: 0, from: 1, oneOff: [] });
@@ -61,6 +63,23 @@ function investHTML(today) {
   </section>`;
 }
 
+function futureMarkers(c, today) {
+  const key = monthKey(today);
+  const seen = new Set();
+  const list = [c.base, ...c.scenarios].flatMap((line) => bigEvents(line.events || [], c.base.start))
+    .filter((e) => e.kind !== 'usual' && e.every !== 'month' && e.kind !== 'scenario')
+    .filter((e) => { const k = `${e.date}|${e.label}|${e.all}`; if (seen.has(k)) return false; seen.add(k); return true; });
+  const byMonth = new Map();
+  for (const e of list) {
+    const i = Math.max(1, monthsBetween(key, monthKey(e.date))); // the rest of this month shows in next month's point
+    if (i > 12) continue;
+    const have = byMonth.get(i);
+    if (!have || Math.abs(e.all) > Math.abs(have.all)) byMonth.set(i, e);
+  }
+  return [...byMonth].sort((a, b) => a[0] - b[0])
+    .map(([i, e]) => ({ i, label: `${e.label} ${e.all > 0 ? '+' : '−'}${short(Math.abs(e.all))}`, kind: e.mark }));
+}
+
 export function view() {
   const { state } = ctx;
   const today = todayISO();
@@ -71,11 +90,16 @@ export function view() {
     ...c.scenarios.map((s, i) => ({ name: s.name, color: COLORS[i + 1], dash: true, points: s.points.map((p) => ({ label: lbl(p.key), value: p.value })) }))];
   const fmt = (v) => short(v);
   const pace = c.pace;
+  // The likely range of "as now" (a band), and one mark per month for its biggest one-off:
+  // a planned or "what if" buy, a yearly bill, an invoice (not the salary and rent every month).
+  series[0].band = c.base.points.map((p) => ({ low: p.low ?? p.value, high: p.high ?? p.value }));
+  const markers = futureMarkers(c, today);
   return `<header class="top"><div><h1>Future</h1><div class="sub">All your money for the next 12 months · try plans side by side · nothing here changes your records</div></div></header>
     <section class="card fu-main" data-testid="future">
       <div class="fu-legend">${series.map((x) => `<span><i style="background:${x.color}"></i>${esc(x.name)} <b>${esc(short(x.points.at(-1).value))}</b></span>`).join('')}</div>
-      ${pace.months || pace.partial ? multiLineChart(series, fmt, { label: 'Your money over the next 12 months', axis: (v) => short(v) }) : '<div class="empty"><b>Not enough months yet</b>Log at least one full month to see where your money is heading.</div>'}
+      ${pace.months || pace.partial ? multiLineChart(series, fmt, { label: 'Your money over the next 12 months', axis: (v) => short(v), split: 0, markers }) : '<div class="empty"><b>Not enough months yet</b>Log at least one full month to see where your money is heading.</div>'}
       <p class="muted small">${pace.partial ? 'At this month\'s pace so far (spending stretched to the whole month):' : `At your pace of the last ${pace.months} month${pace.months === 1 ? '' : 's'}:`} ${esc(short(pace.income))} in, ${esc(short(pace.spent))} out, <b>${pace.kept >= 0 ? '+' : '−'}${esc(short(Math.abs(pace.kept)))}</b> a month.</p>
+      <p class="muted small">The line is the same forecast as Plan's cash flow: your regular bills and income on their dates${c.base.events?.some((e) => e.kind === 'usual') ? ' (your usual income as an estimate, since no regular income is set up)' : ''}, unpaid invoices, planned big expenses and your everyday spending. Savings and crypto stay as they are. The likely range widens the further ahead it looks.</p>
     </section>
     <div class="fu-plans">
       ${c.scenarios.map((s, i) => planCard(list[i], i, s, today)).join('')}

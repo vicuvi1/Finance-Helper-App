@@ -9,6 +9,7 @@ import { todayISO, dayLabel, daysBetween, addDays, monthKey, monthLabel, daysInM
 import { evalAmount, formatMoney, centsToPlain } from '../money.js';
 import { convert } from '../fx.js';
 import { forecast } from '../forecast.js';
+import { bigEvents } from '../timeline.js';
 import { lineChart } from '../charts.js';
 import { findSubscriptions, recurringFrom } from '../subs.js';
 import * as SubTable from './subtable.js';
@@ -525,18 +526,25 @@ function forecastCard({ events = true } = {}) {
   const chip = (n) => `<button class="chip" aria-pressed="${days === n}" data-act="fc-days" data-n="${n}">${n} days</button>`;
   const short = f.low.value < 0;
   const next = events ? f.events.slice(0, 6) : [];
+  const today = f.points[0].date;
+  const compact = (c) => formatMoney(lei(c), ctx.state.settings.currency, { compact: true });
+  // The likely range (a band) and the big days (incomes, big bills, planned buys) as marks; all of it is ahead (split 0).
+  const band = f.points.map((p) => ({ low: lei(p.low), high: lei(p.high) }));
+  const markers = bigEvents(f.events, f.start).map((e) => ({ i: daysBetween(today, e.date), label: `${e.label} ${e.amount > 0 ? '+' : '−'}${compact(Math.abs(e.amount))}`, kind: e.mark }))
+    .filter((m) => m.i >= 0 && m.i < f.points.length);
+  const endP = f.points.at(-1);
   return `<section class="card"><h2>Cash-flow forecast <span class="right">${chip(30)}${chip(60)}${chip(90)}</span></h2>
     <div class="fc-stats">
       <div><span class="k">Spending money now</span><b>${ctx.money(lei(f.start))}</b></div>
-      <div><span class="k">In ${days} days</span><b class="${f.end < 0 ? 'expense' : ''}">${ctx.money(lei(f.end))}</b></div>
+      <div><span class="k">In ${days} days</span><b class="${f.end < 0 ? 'expense' : ''}">${ctx.money(lei(f.end))}</b>${endP.high > endP.low ? `<span class="muted small">likely ${esc(compact(endP.low))} to ${esc(compact(endP.high))}</span>` : ''}</div>
       <div><span class="k">Lowest</span><b class="${short ? 'expense' : ''}">${ctx.money(lei(f.low.value))}</b><span class="muted small">${esc(shortDay(f.low.date))}</span></div>
     </div>
     ${short ? `<p class="fc-warn">Money runs short around <b>${esc(dayLabel(f.low.date))}</b>. Move some from savings before then, or plan smaller spending.</p>` : ''}
-    ${lineChart(f.points.map((p) => ({ label: shortDay(p.date), value: lei(p.value) })), (c) => ctx.money(c), { color: short ? 'var(--expense)' : 'var(--gold)', label: `Cash-flow forecast, ${days} days` })}
+    ${lineChart(f.points.map((p) => ({ label: shortDay(p.date), value: lei(p.value) })), (c) => ctx.money(c), { color: short ? 'var(--expense)' : 'var(--gold)', label: `Cash-flow forecast, ${days} days`, band, split: 0, markers })}
     ${next.length ? `<div class="fc-events">${next.map((e) => `<div class="kv"><span>${esc(shortDay(e.date))} · ${esc(e.label)}${e.late ? ' <span class="pill pill-out">late</span>' : ''}</span><b class="${e.amount > 0 ? 'income' : ''}">${ctx.money(lei(e.amount), { sign: true })}</b></div>`).join('')}</div>` : ''}
     ${f.usual ? `<p class="fc-note small">No regular income is set up, so this counts your usual income: about <b>${ctx.money(lei(f.usual.amount))}</b> a month around day ${f.usual.day} (your last ${f.usual.months === 1 ? 'month' : `${f.usual.months} months`}). Add it as a repeating income for exact dates.
       <button class="btn sm" data-act="regular-open">Confirm regular income</button></p>` : ''}
-    <p class="muted small" style="margin-bottom:0">Cards and cash only (not savings or crypto). Counts your recurring bills and income, unpaid invoices, and about ${ctx.money(lei(f.daily))} a day of everyday spending (your last 90 days).</p>
+    <p class="muted small" style="margin-bottom:0">Cards and cash only (not savings or crypto). Counts your recurring bills and income, unpaid invoices, planned big expenses, and about ${ctx.money(lei(f.daily))} a day of everyday spending (your last 90 days). The likely range widens the further ahead it looks, because everyday spending changes from day to day.</p>
   </section>`;
 }
 
