@@ -280,6 +280,27 @@ test('One name for each shop: tidy a shop written two ways', async () => {
   await context.close();
 });
 
+test('Past & future: the line, a slider draws your change, links go deeper', async () => {
+  const { page, errors, context } = await openPage(browser, server.url);
+  await page.goto(server.url);
+  await page.waitForSelector('#app header.top');
+  await page.click('[data-testid="nav-journey"]');
+  await page.waitForSelector('[data-testid="jr-main"]');
+  assert.match(await page.textContent('[data-testid="jr-main"]'), /If you go on like this/);
+  assert.match(await page.textContent('[data-testid="jr-result"]'), /Move a slider/);
+  await page.$eval('[data-testid="jr-spend"]', (el) => { el.value = el.min; el.dispatchEvent(new Event('change', { bubbles: true })); });
+  await page.waitForSelector('[data-testid="jr-reset"]');
+  assert.match(await page.textContent('[data-testid="jr-result"]'), /more than going on like this/);
+  await page.click('[data-testid="jr-span-3"]');
+  await page.waitForSelector('[data-testid="jr-span-3"][aria-pressed="true"]');
+  await page.click('[data-testid="jr-reset"]');
+  await page.waitForSelector('[data-testid="jr-reset"]', { state: 'detached' });
+  await page.click('[data-act="jr-more"][data-id="wishlist"]');
+  await page.waitForSelector('[data-testid="wishlist"]');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('Freedom number in Long view; the return can be changed', async () => {
   const { page, errors, context } = await openPage(browser, server.url);
   await page.goto(server.url);
