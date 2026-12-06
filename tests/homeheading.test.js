@@ -5,7 +5,12 @@ import assert from 'node:assert/strict';
 import { defaultState } from '../js/model.js';
 import { longCompare, milestones, goalProgress } from '../js/future.js';
 import { longView } from '../js/yearplan.js';
-import { headingTiles, goalWords, incomeHint } from '../js/homeheading.js';
+import { nextMilestone } from '../js/future.js';
+import {
+  headingTiles, goalWords, incomeHint, milestoneProgress, headingLine, weekAhead,
+  weekStart, headingSnap, logHeading, sinceLastWeek, changeWords,
+} from '../js/homeheading.js';
+import { todayText } from '../js/telegram.js';
 
 const TODAY = '2026-11-15';
 let n = 0;
@@ -83,4 +88,78 @@ test('incomeHint: only when Safe to spend is low because the payday fell back to
   assert.equal(incomeHint(s, low).kind, 'none-soon');
   s.recurring[0].paused = true;
   assert.equal(incomeHint(s, low).kind, 'no-rule');
+});
+
+test('milestone progress: from the last round number passed to the next', () => {
+  assert.equal(milestoneProgress(9000000, 10000000, 5000000), 0.8); // 90k of 50k → 100k
+  assert.equal(milestoneProgress(5000000, 10000000, 5000000), 0);
+  assert.equal(milestoneProgress(4000000, 10000000, 5000000), 0); // never below 0
+  assert.equal(milestoneProgress(12000000, 10000000, 5000000), 1); // never above 1
+  assert.equal(milestoneProgress(9000000, 10000000, 0), 0); // no step known
+  const h = headingTiles(state(), TODAY);
+  const m = h.milestone;
+  assert.ok(m.step > 0);
+  assert.equal(m.from, m.amount - m.step);
+  assert.equal(m.progress, milestoneProgress(h.now, m.amount, m.step));
+  assert.ok(m.progress >= 0 && m.progress <= 1);
+});
+
+test('heading line for the bot and the widget: the next round number "in about" its time', () => {
+  const s = state();
+  const m = nextMilestone(s, TODAY);
+  const line = headingLine(s, TODAY, (c) => `${c / 100}`);
+  assert.equal(line, `🎯 Next: ${m.amount / 100} in about ${m.months} month${m.months === 1 ? '' : 's'}`);
+  assert.equal(headingLine(defaultState(), TODAY, String), null);
+  assert.equal(headingLine({ ...s, _sealed: true }, TODAY, String), null);
+  // /today ends with it (the always-on bot and the snapshot reuse todayText).
+  assert.match(todayText(s, TODAY), /\n🎯 Next: .+ in about \d+ months?$/);
+});
+
+test('next 7 days: bills, income and client invoices with totals, late first', () => {
+  const s = state();
+  s.recurring = [
+    { id: 'net', type: 'expense', amount: 27000, currency: 'MDL', account: 'card', category: 'home', note: 'Made-up internet', every: 'month', start: '2026-10-18', lastDone: '2026-10-18' },
+    { id: 'old', type: 'expense', amount: 10000, currency: 'MDL', account: 'card', category: 'home', note: 'Made-up late bill', every: 'month', start: '2026-10-12', lastDone: '2026-10-12' },
+    { id: 'pay', type: 'income', amount: 2400000, currency: 'MDL', account: 'card', category: 'work', note: 'Made-up pay', every: 'month', start: '2026-10-20', lastDone: '2026-10-20' },
+  ];
+  s.people = [{ id: 'p1', name: 'Made-up client' }];
+  s.invoices = [
+    { id: 'i1', number: 'INV-1', client: 'p1', currency: 'MDL', sent: true, due: '2026-11-19', items: [{ amount: 500000 }] },
+    { id: 'i2', number: 'INV-2', client: 'p1', currency: 'MDL', sent: true, due: '2026-12-30', items: [{ amount: 900000 }] }, // later than 7 days
+    { id: 'i3', number: 'INV-3', client: 'p1', currency: 'MDL', sent: false, due: '2026-11-17', items: [{ amount: 100 }] }, // a draft
+    { id: 'i4', number: 'INV-4', client: 'p1', currency: 'MDL', sent: true, due: '2026-11-01', items: [{ amount: 300000 }] }, // late
+  ];
+  const w = weekAhead(s, TODAY);
+  assert.equal(w.bills, 37000);
+  assert.equal(w.income, 2400000);
+  assert.equal(w.invoices, 800000);
+  assert.deepEqual(w.rows.map((r) => [r.kind, r.late]), [['invoice', true], ['bill', true], ['bill', false], ['invoice', false], ['income', false]]);
+  assert.equal(w.rows.find((r) => r.kind === 'invoice').name, 'Made-up client');
+});
+
+test('since last week: weekly snapshots (first of the week stays, 8 kept) and the change in words', () => {
+  assert.equal(weekStart('2026-11-15'), '2026-11-09'); // a Sunday → its Monday
+  assert.equal(weekStart('2026-11-09'), '2026-11-09');
+  const h = { known: true, now: 10000000, goal: { status: 'ahead', months: 2 }, freedom: { months: 6.04 } };
+  const snap = headingSnap(h, '2026-11-15');
+  assert.deepEqual(snap, { week: '2026-11-09', now: 10000000, ahead: 2, freedom: 6 });
+  assert.equal(headingSnap({ known: false }, '2026-11-15'), null);
+  let log = logHeading([], snap);
+  assert.equal(log.length, 1);
+  assert.equal(logHeading(log, { ...snap, now: 1 })[0].now, 10000000); // the week's first stays
+  for (let i = 1; i <= 9; i++) log = logHeading(log, { ...snap, week: `2027-01-${String(i).padStart(2, '0')}` });
+  assert.equal(log.length, 8);
+  // A week later: +12k, one more month ahead, +0,3 months of freedom.
+  const prev = [{ week: '2026-11-02', now: 8800000, ahead: 1, freedom: 5.7 }];
+  const ch = sinceLastWeek(prev, h, '2026-11-15');
+  assert.deepEqual(ch, { days: 7, now: 1200000, ahead: 1, freedom: 0.3 });
+  assert.equal(sinceLastWeek([{ week: '2026-10-05', now: 1 }], h, '2026-11-15'), null); // too old
+  assert.equal(sinceLastWeek([snap], h, '2026-11-15'), null); // only this week's
+  assert.equal(changeWords('now', 1200000, (v) => `${v / 100000}k`), '+12k since last week');
+  assert.equal(changeWords('now', -500000, (v) => `${v / 100000}k`), '−5k since last week');
+  assert.equal(changeWords('ahead', 1), '+1 month ahead since last week');
+  assert.equal(changeWords('ahead', -2), '2 months back since last week');
+  assert.equal(changeWords('freedom', 0.3), '+0,3 months since last week');
+  assert.equal(changeWords('now', 0), null);
+  assert.equal(changeWords('ahead', null), null);
 });

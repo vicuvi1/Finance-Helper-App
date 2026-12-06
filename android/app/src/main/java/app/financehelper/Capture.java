@@ -167,11 +167,16 @@ final class Capture {
 
   private static void trim(JSONArray q) { while (q.length() > 50) q.remove(0); }
 
-  /** Today's Safe to spend line from the server (for the widget). */
+  /** Today's Safe to spend line from the server (for the widget), then "🎯 Next: …" when there is one. */
   static String safeLine(Context ctx) {
     String url = new Store(ctx).capture();
     if (url.isEmpty()) return null;
     JSONObject r = post(url + (url.contains("?") ? "&" : "?") + "q=safe", "{}", "application/json");
-    return r == null ? null : r.optString("line", null);
+    if (r == null) return null;
+    String line = r.optString("line", "");
+    String heading = r.optString("heading", "");
+    if (r.has("heading")) new Store(ctx).setWidgetHeading(heading); // "" clears an old one
+    if (line.isEmpty() && heading.isEmpty()) return null;
+    return heading.isEmpty() ? line : line + "\n" + heading;
   }
 }

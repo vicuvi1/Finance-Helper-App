@@ -5,7 +5,7 @@
 //   POST /api/capture?k=<secret> {quick: '120 lunch', at} → records it like Quick add (the Android tile)
 //   POST /api/capture?k=<secret>&q=preview {text, at} → what it would save, your categories and cards (asks first)
 //   POST /api/capture?k=<secret> {text, at, confirm: true, category, account, note, amount_set} → saves what you confirmed
-//   POST /api/capture?k=<secret>&q=safe → {line: 'Safe to spend today: 412 MDL'} (the Android widget)
+//   POST /api/capture?k=<secret>&q=safe → {line: 'Safe to spend today: 412 MDL', heading: '🎯 Next: 500k MDL in about 4 months' | ''} (the Android widget)
 //   POST /api/capture {op:'link'|'reset'}  (Bearer session) → {url}   reset: the old link stops working
 // The record goes into Money's copy on the server (the apps get it on their next sync) and, when
 // the always-on bot is set up, Telegram says what was saved with an Undo button.
@@ -19,6 +19,7 @@ import { formatMoney } from '../js/money.js'
 import { safeLine } from '../js/safespend.js'
 import { loggedText } from '../js/telegram.js'
 import { trayLine } from '../js/trayline.js'
+import { headingLine } from '../js/homeheading.js'
 import { phoneAlerts } from '../js/phonealerts.js'
 import { parseQuick } from '../js/quickadd.js'
 import { createHash } from 'node:crypto'
@@ -127,7 +128,9 @@ export default async function handler(req, res) {
     try {
       const cur = await readValue(cfg)
       const st = normalizeState({ ...(cur.value?.data || {}), version: SCHEMA_VERSION })
-      return send(res, 200, { ok: true, line: trayLine(st, today).line, today })
+      let heading = ''
+      try { heading = headingLine(st, today, (c) => formatMoney(c, st.settings.currency || 'MDL', { compact: true, reveal: true })) || '' } catch { /* not critical */ }
+      return send(res, 200, { ok: true, line: trayLine(st, today).line, heading, today })
     } catch (e) {
       return send(res, 503, { error: e.message || 'Try again' })
     }
