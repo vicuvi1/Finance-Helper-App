@@ -6,6 +6,11 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.187.0', items: [
+    'AI coach checks your balance after an exchange: "Does maib card show the same balance as here?" One tap if it matches; if not, type what the bank shows and the amount that arrived is corrected so the account matches.',
+    '"Undo that" or "the fee was 120, not 100": tell the coach in plain words and it finds what it did for you and proposes the fix (also the lei that arrived in an exchange).',
+    'Simple records in the chat, instant and free: "cafea 35, taxi 60, linella 412" becomes cards to accept in under a second, without asking the AI.',
+  ] },
   { v: '1.186.1', items: [
     'Always-on Telegram Google script: added locking across API calls, token validation before saving, POST-only setup, safe HTML escaping, photo captions, edited-message updates, and offline /pending and /undo commands.',
   ] },

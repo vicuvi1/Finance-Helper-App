@@ -47,3 +47,52 @@ test('the amount that arrived is edited as money, and the coach hears what chang
   assert.match(words, /to: MDL card → EUR cash/);
   assert.equal(correctionText(entry), '');
 });
+
+import { quickRecords, fixArrived, markChecked } from '../js/coachplus.js';
+import { parseQuick } from '../js/telegram.js';
+import { accountBalances } from '../js/model.js';
+
+test('simple records are read without the AI; questions and stories are not', () => {
+  const s = made();
+  const r = quickRecords('cafea 35, taxi 60 and linella 412', s, parseQuick);
+  assert.deepEqual(r.map((f) => [f.amount, f.note]), [[3500, 'cafea'], [6000, 'taxi'], [41200, 'linella']]);
+  assert.equal(quickRecords('kebab 120+45 ieri', s, parseQuick)[0].amount, 16500);
+  assert.equal(quickRecords('kebab 120 ieri', s, parseQuick)[0].daysAgo, 1);
+  for (const q of ['how much on taxi this month?', 'am convertit 4800 usd in lei', 'Top-up was 300', 'iphone 15 1200', 'taxi', 'cât am cheltuit pe taxi', 'eu azi am scos 4500 euro din bancomat si am platit 100 de lei comision'])
+    assert.equal(quickRecords(q, s, parseQuick), null, q);
+});
+
+test('a balance check turns the estimated exchange into the exact one', () => {
+  const s = made();
+  const c = AI.checkProposal(s, 'propose_move_money', { from: 'USD card', to: 'MDL card', amount: 100, date: DAY, reason: 'r' }, { rateOf });
+  const r = AI.applyProposal(s, c.proposal, 5);
+  const t = s.tx.find((x) => x.id === r.txId);
+  assert.equal(t.toAmount, 170000);
+  // The bank shows 2 680 lei on the MDL card (1 000 before + 1 680 that really arrived).
+  const fix = fixArrived(s, t.id, 268000, 9);
+  assert.deepEqual([fix.ok, fix.changed, fix.before, fix.after], [true, true, 170000, 168000]);
+  assert.equal(accountBalances(s).mdl, 268000);
+  assert.equal(t.updatedAt, 9);
+  assert.equal(fixArrived(s, t.id, 268000).changed, false);
+  assert.equal(fixArrived(s, t.id, 0).ok, false, 'never less than nothing arrived');
+  markChecked(s, 'mdl', DAY);
+  assert.equal(s.settings.checkupLast.mdl, DAY);
+});
+
+test('"that was wrong": the coach finds what it did and can fix the amount that arrived', () => {
+  const s = made();
+  const c = AI.checkProposal(s, 'propose_move_money', { from: 'USD card', to: 'MDL card', amount: 100, received: 1700, date: DAY, reason: 'r' }, { rateOf });
+  const id = AI.applyProposal(s, c.proposal, Date.parse(`${DAY}T10:00:00Z`)).txId;
+  s.tx.push({ id: 'mine', type: 'expense', amount: 500, date: DAY, category: 'other', account: 'mdl', createdAt: 1, updatedAt: 1 });
+  const got = AI.runReadTool(s, 'my_recent_changes', {}, DAY);
+  assert.deepEqual(got.records.map((x) => x.id), [id]);
+  assert.equal(got.records[0].arrived, '1700');
+  assert.equal(got.records[0].how, 'added by you');
+  const e = AI.checkProposal(s, 'propose_edit_record', { id, received: 1690, reason: 'the bank gave 1 690' }, { rateOf });
+  assert.ok(e.ok, e.error);
+  assert.match(e.lines.join(' '), /Arrived: 1700 → 1690 MDL/);
+  AI.applyProposal(s, e.proposal, 20);
+  assert.equal(s.tx.find((x) => x.id === id).toAmount, 169000);
+  assert.equal(AI.checkProposal(s, 'propose_edit_record', { id: 'mine', received: 5, reason: 'r' }).ok, false);
+  assert.match(AI.runReadTool(s, 'my_recent_changes', { days: 1 }, '2027-01-30').note, /find_records/);
+});
