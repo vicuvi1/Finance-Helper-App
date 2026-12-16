@@ -62,8 +62,9 @@ test('index.html and app.js include telegram navigation and shortcuts', () => {
   const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const appJs = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
 
-  assert.ok(indexHtml.includes('href="#telegram" data-tab="telegram" data-key="8"'), 'index.html must have telegram link with key 8');
-  assert.ok(indexHtml.includes('Telegram bot</span>'), 'index.html must label tab Telegram bot');
+  // Since the five areas (Phase 13) the bot is a tab next to Settings; key 8 still opens it.
+  assert.ok(!indexHtml.includes('href="#telegram"'), 'no own sidebar link');
+  assert.ok(/id: 'settings', tabs: \[[^\n]*\['telegram', 'Telegram bot'/.test(appJs), 'Settings area has the Telegram bot tab');
   assert.ok(appJs.includes('8: \'telegram\''), 'app.js shortcut map must map 8 to telegram');
   assert.ok(appJs.includes('telegram: TelegramHub'), 'app.js SCREENS must register telegram');
   assert.ok(!appJs.includes('📥 From Telegram</button>'), 'app.js must not clutter Log toolbar with From Telegram');

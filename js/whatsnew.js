@@ -6,6 +6,9 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.193.0', items: [
+    'A simpler menu: five areas, Home, Money, Plan, Insights and AI coach (Settings below). Each area\'s other screens are tabs under the title: Money has Log, Accounts, Reality check, To check and People; Plan has Plan and Goals; Insights has Past & future and Reports; Home has Control center; the Telegram bot sits next to Settings. Badges (Overdue, how many today) show on the tabs. The number keys and search still go anywhere.',
+  ] },
   { v: '1.192.0', items: [
     'The plan learns from its misses: when less income came in than planned (or you spent more) every month for the last 2-3 months, Home says so once, with the average gap, and one button to fix it (Check your pay, or Set a limit). No AI needed.',
   ] },

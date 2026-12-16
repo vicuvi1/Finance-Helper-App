@@ -645,10 +645,10 @@ function renderSidebar() {
     body?.classList.add('bump');
   }
   const badge = (tab, text, kind = '') => {
-    const el = document.querySelector(`.tabbar [data-badge="${tab}"]`);
-    if (!el) return;
-    el.textContent = text || '';
-    el.className = `nb${text ? ` on ${kind}` : ''}`;
+    for (const el of document.querySelectorAll(`.tabbar [data-badge="${tab}"], .area-tabs [data-badge="${tab}"]`)) {
+      el.textContent = text || '';
+      el.className = `nb${text ? ` on ${kind}` : ''}`;
+    }
   };
   const due = dueItems(state, today).length;
   const overdue = (state.invoices || []).filter((i) => invoiceStatus(i, today) === 'overdue').length;
@@ -2278,10 +2278,16 @@ function render({ enter = false } = {}) {
   app.innerHTML = (SCREENS[ui.tab] || SCREENS.home).view() + Coach.dockHTML(ui.tab);
   // Sections that share a sidebar item get tabs under their title.
   const group = SUB_TABS.find((g) => g.some((x) => x.tab === ui.tab));
-  if (group) app.querySelector('header.top')?.insertAdjacentHTML('afterend', `<nav class="subtabs" aria-label="Sections">${group.map((x) => `<a href="#${x.tab}"${x.tab === ui.tab ? ' aria-current="page"' : ''}>${x.label}</a>`).join('')}</nav>`);
+  const area = areaOf(ui.tab);
+  const lit = NAV_PARENT[ui.tab] || ui.tab;
+  const areaRow = area && area.tabs.length > 1
+    ? `<nav class="subtabs area-tabs" aria-label="${esc(area.id === 'settings' ? 'Settings' : area.tabs[0][1])} sections" data-testid="area-tabs">${area.tabs.map(([t, label, b]) => `<a href="#${t}" data-tab="${t}"${t === lit ? ' aria-current="page"' : ''}>${esc(label)}${b ? `<span class="nb" data-badge="${b}"></span>` : ''}</a>`).join('')}</nav>`
+    : '';
+  const subRow = group ? `<nav class="subtabs${areaRow ? ' sub2' : ''}" aria-label="Sections">${group.map((x) => `<a href="#${x.tab}"${x.tab === ui.tab ? ' aria-current="page"' : ''}>${x.label}</a>`).join('')}</nav>` : '';
+  if (areaRow || subRow) app.querySelector('header.top')?.insertAdjacentHTML('afterend', areaRow + subRow);
   // One dismissible tip under the title (js/tips.js; off with Settings -> Tips).
   const tip = ui.tab === 'home' || ui.tab === 'plan' ? '' : Tips.tipHTML(ui.tab); // Home folds its tip into one line (viewHome)
-  if (tip) (app.querySelector('.subtabs') || app.querySelector('header.top'))?.insertAdjacentHTML('afterend', tip);
+  if (tip) ([...app.querySelectorAll('.subtabs')].at(-1) || app.querySelector('header.top'))?.insertAdjacentHTML('afterend', tip);
   if (enter) {
     shownCounts.clear();
     playEnter();
@@ -2303,9 +2309,12 @@ function render({ enter = false } = {}) {
     ui.flashId = null;
   }
   // A screen with its own sidebar link (Past & future) lights that link, not its parent.
-  const ownLink = !!document.querySelector(`.tabbar a[data-tab="${ui.tab}"]`);
+  const inArea = areaOf(ui.tab)?.id;
   for (const a of document.querySelectorAll('.tabbar a, .more-list a, .life-tabs a')) {
-    if (a.dataset.tab === (ownLink && a.closest('.tabbar') ? ui.tab : NAV_PARENT[ui.tab] || ui.tab)) a.setAttribute('aria-current', 'page');
+    const on = a.dataset.area && a.closest('.tabbar')
+      ? a.dataset.area === inArea && !(a.dataset.tab === 'log' && ['accounts', 'rates'].includes(ui.tab) && matchMedia('(max-width: 719px)').matches)
+      : a.dataset.tab === (NAV_PARENT[ui.tab] || ui.tab);
+    if (on) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   }
   if (ui.tab === 'settings') updateJarSum();
@@ -4047,13 +4056,6 @@ document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]');
   if (el && !el.closest('.sheet')) {
     const act = el.dataset.act;
-    if (act === 'nav-compact') {
-      const compact = document.body.classList.toggle('simple-menu');
-      el.setAttribute('aria-pressed', String(compact));
-      el.textContent = compact ? 'Show all sections' : 'Compact menu';
-      try { localStorage.setItem('fh-simple-menu', compact ? '1' : '0'); } catch {}
-      return;
-    }
     if (act === 'toggle-mask') { Privacy.toggle(); return; }
     if (act === 'cmd-palette') {
       searchEverywhere();
@@ -4497,7 +4499,19 @@ const SUB_TABS = [
   [{ tab: 'reports', label: 'Reports' }, { tab: 'review', label: 'Year in review' }, { tab: 'longview', label: 'You over time' }, { tab: 'taxes', label: 'Taxes' }, { tab: 'tags', label: 'Tags' }, { tab: 'receipts', label: 'Receipts' }, { tab: 'notebook', label: 'Notebook' }],
   [{ tab: 'plan', label: 'Next 90 days' }, { tab: 'future', label: 'This year' }],
 ];
-const NAV_PARENT = { rates: 'accounts', clients: 'people', review: 'reports', longview: 'reports', taxes: 'reports', tags: 'reports', receipts: 'reports', notebook: 'reports', future: 'plan' };
+// The menu: five areas (Phase 13) plus Settings. Each area's first screen is its sidebar link; the others
+// are tabs under the title (areaRow). Screens in NAV_PARENT belong to their parent's area.
+// [tab, label, badge?] (badge: the sidebar badge it shows, js renderSidebar badge()).
+const AREAS = [
+  { id: 'home', tabs: [['home', 'Today'], ['control', 'Control center']] },
+  { id: 'money', tabs: [['log', 'Log', 'log'], ['accounts', 'Accounts'], ['reality', 'Reality check', 'reality'], ['tocheck', 'To check'], ['people', 'People', 'people']] },
+  { id: 'plan', tabs: [['plan', 'Plan', 'plan'], ['goals', 'Goals', 'goals']] },
+  { id: 'insights', tabs: [['journey', 'Past & future'], ['reports', 'Reports']] },
+  { id: 'coach', tabs: [['coach', 'AI coach']] },
+  { id: 'settings', tabs: [['settings', 'Settings'], ['telegram', 'Telegram bot', 'telegram'], ['changes', 'Change history']] },
+];
+const areaOf = (tab) => AREAS.find((a) => a.tabs.some(([t]) => t === tab || t === NAV_PARENT[tab])) || null;
+const NAV_PARENT = { bot: 'telegram', rates: 'accounts', clients: 'people', review: 'reports', longview: 'reports', taxes: 'reports', tags: 'reports', receipts: 'reports', notebook: 'reports', future: 'plan' };
 // Pages that became a part of Plan's two tabs: old links land on that part.
 const MOVED = { calendar: { to: 'plan', id: 'money-calendar' }, wishlist: { to: 'future', id: 'planned-buys' } };
 
@@ -4914,14 +4928,7 @@ Binance.initBinance();
 Sync.initSync();
 Backups.initBackups();
 Plan.initPlan();
-try {
-  if (localStorage.getItem('fh-simple-menu') === '1') {
-    const toggle = document.querySelector('[data-act="nav-compact"]');
-    document.body.classList.add('simple-menu');
-    toggle.setAttribute('aria-pressed', 'true');
-    toggle.textContent = 'Show all sections';
-  }
-} catch {}
+try { localStorage.removeItem('fh-simple-menu'); } catch {} // the old Compact menu switch (before the five areas)
 Telegram.initTelegram();
 Motion.initMotion();
 Flow.initFlow();

@@ -342,3 +342,9 @@ Rules that keep three agents from tripping over each other:
   ships. The desktop test uses `FH_USER_DATA` (unpackaged only) for a throwaway data folder.
 - Tests: `node --test`. `tests/fixtures/sample-month.csv` is a made-up month
   in the owner's old Google Sheet format (24 465 earned / 6 605 spent).
+- 1.193.0: the menu is five areas (Phase 13): Home, Money, Plan, Insights, AI coach, plus Settings at the bottom
+  (index.html links carry `data-area`). `AREAS` in js/app.js lists each area's screens; they show as a tab row
+  under the title (`.area-tabs`, with the sidebar badges), a screen's own `SUB_TABS` become a second, lighter
+  row (`.subtabs.sub2`), and `NAV_PARENT` screens belong to their parent's area. A new screen goes into an area
+  in `AREAS`, never as its own sidebar link. The phone bar is unchanged (Home, Log, +, Accounts, More; the Money
+  link reads "Log" there). The old Compact menu switch is gone.

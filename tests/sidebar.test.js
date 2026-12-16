@@ -18,10 +18,11 @@ test('index.html: modern executive sidebar markup', () => {
   // New record CTA with keyboard hint
   assert.ok(html.includes('class="fab-kbd" aria-hidden="true">N</kbd>'), 'index.html has N key badge in FAB');
 
-  // Section headers
-  assert.ok(html.includes('<span class="nav-h">Overview</span>'), 'index.html has Overview header');
-  assert.ok(html.includes('<span class="nav-h">Money</span>'), 'index.html has Money header');
-  assert.ok(html.includes('<span class="nav-h">Insights</span>'), 'index.html has Insights header');
+  // The menu is five areas (Phase 13): Home, Money, Plan, Insights, Coach; no group headers.
+  const areas = [...html.matchAll(/<a href="#(\w+)" data-tab="\w+"[^>]*? data-area="(\w+)"/g)].map((m) => m[2]);
+  assert.deepEqual(areas, ['home', 'money', 'plan', 'insights', 'coach', 'settings'], 'five areas, then Settings');
+  assert.ok(!html.includes('class="nav-h"'), 'no group headers');
+  assert.ok(html.includes('<span class="nl nl-wide">Money</span><span class="nl nl-phone">Log</span>'), 'Money on the desktop, Log on the phone bar');
 
   // Foot actions
   assert.ok(html.includes('class="side-foot-actions"'), 'index.html has side-foot-actions container');

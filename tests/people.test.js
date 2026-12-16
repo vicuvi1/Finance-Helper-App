@@ -50,11 +50,12 @@ test('debts you owe: negative owes indicates you owe them', () => {
 
 test('navigation: people is primary tab over clients', () => {
   const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(indexHtml, /href="#people"[^>]*data-tab="people"[^>]*data-key="6"/);
-  assert.match(indexHtml, /<span class="nl">People<\/span>/);
+  // Since the five areas (Phase 13), People is a tab in Money, not a sidebar link; key 6 still opens it.
+  assert.ok(!/href="#people"/.test(indexHtml), 'no own sidebar link');
 
   const appJs = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
   assert.match(appJs, /6:\s*'people'/);
+  assert.match(appJs, /id: 'money', tabs: \[[^\n]*\['people', 'People'/);
   assert.match(appJs, /SUB_TABS\s*=\s*\[[\s\S]*?tab:\s*'people'[\s\S]*?tab:\s*'clients'/);
   assert.match(appJs, /NAV_PARENT\s*=\s*\{[^}]*clients:\s*'people'/);
 });

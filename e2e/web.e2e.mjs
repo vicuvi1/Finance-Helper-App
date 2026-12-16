@@ -284,8 +284,12 @@ test('Past & future: the line, a slider draws your change, links go deeper', asy
   const { page, errors, context } = await openPage(browser, server.url);
   await page.goto(server.url);
   await page.waitForSelector('#app header.top');
+  // Five areas in the sidebar; Insights opens Past & future with Reports as a tab next to it.
+  assert.deepEqual(await page.$$eval('.tabbar > a[data-area]', (as) => as.filter((a) => !a.hidden).map((a) => a.dataset.area)), ['home', 'money', 'plan', 'insights', 'coach']);
   await page.click('[data-testid="nav-journey"]');
   await page.waitForSelector('[data-testid="jr-main"]');
+  assert.deepEqual(await page.$$eval('.area-tabs a', (as) => as.map((a) => a.textContent.trim())), ['Past & future', 'Reports']);
+  assert.equal(await page.getAttribute('[data-testid="nav-journey"]', 'aria-current'), 'page');
   assert.match(await page.textContent('[data-testid="jr-main"]'), /If you go on like this/);
   assert.match(await page.textContent('[data-testid="jr-result"]'), /Move a slider/);
   // While dragging (input events only), the green line and the result already follow.
@@ -524,7 +528,9 @@ test('Plan has two tabs; old #calendar and #wishlist links land on their part', 
   const { page, errors, context } = await openPage(browser, server.url);
   await page.goto(`${server.url}#plan`);
   await page.waitForSelector('.subtabs');
-  assert.deepEqual(await page.$$eval('.subtabs a', (as) => as.map((a) => a.textContent)), ['Next 90 days', 'This year']);
+  // The Plan area (Plan, Goals), then Plan's own two tabs.
+  assert.deepEqual(await page.$$eval('.area-tabs a', (as) => as.map((a) => a.textContent.trim())), ['Plan', 'Goals']);
+  assert.deepEqual(await page.$$eval('.subtabs.sub2 a', (as) => as.map((a) => a.textContent)), ['Next 90 days', 'This year']);
   await page.waitForSelector('[data-testid="money-calendar"]');
   // The money calendar's taps work here: a day opens its sheet.
   await page.click('[data-testid="mc-day"]');
