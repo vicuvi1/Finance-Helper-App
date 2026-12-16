@@ -6,6 +6,9 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.189.0', items: [
+    'Your missing exchange is added for you: when a card went far below zero this month and all the money in another currency would cover it, the app adds the exchange by itself once (estimated at that day\'s rate, with Undo). Check the amount with your bank and fix it in Log if it differs.',
+  ] },
   { v: '1.188.0', items: [
     'Catches a missing exchange: when a card falls far below zero (1 000+) while another account in a different currency still holds the money, Home shows "an exchange may be missing" first, and the coach mentions it too.',
     'One tap on "Add the exchange" opens the coach with it ready: the amount estimated at that day\'s rate, before/after balances, and after you accept, a check against your bank.',

@@ -9,6 +9,7 @@ import { formatMoney, evalAmount, centsToPlain } from './money.js';
 import * as Privacy from './privacy.js';
 import { todayISO, monthKey, monthLabel, addMonths, daysInMonth, dayLabel, dowIndex, DOW_LONG, DOW_SHORT, MONTHS, addDays } from './dates.js';
 import { convert, pairRate, formatRate, rateToBase } from './fx.js';
+import * as FxGap from './fxgap.js';
 import { parseCSV, toCSV } from './csv.js';
 import { importRows, importWorkbook, importCheck, exportRows, toTSV, monthSheet, overviewSheet, detectColumns, fillRate, fillKnownRates, skipNoRate, previewTotal } from './importer.js';
 import { readWorkbook } from './xlsx-read.js';
@@ -2211,6 +2212,16 @@ function render({ enter = false } = {}) {
   if (!DEMO && !state._sealed && BudgetAuto.runBudgetAuto(state, todayISO())) { persist({ quiet: true }); Sync.changed(); }
   // This month's forecast, remembered once (js/monthcheck.js) for next month's "plan vs what happened".
   if (!DEMO && !state._sealed && recordForecast(state, todayISO())) { persist({ quiet: true }); Sync.changed(); }
+  // A missing exchange (js/fxgap.js): until mid-January the app adds the clear case itself, with Undo.
+  if (!DEMO && !state._sealed) {
+    const fixed = FxGap.autoFixGaps(state, todayISO());
+    if (fixed.length) {
+      persist();
+      Sync.changed();
+      const { gap: g, tx } = fixed[0];
+      setTimeout(() => toast(`Added the missing exchange: ${formatMoney(tx.amount, g.fromCurrency)} from ${g.fromName} → ≈ ${formatMoney(tx.toAmount, g.currency)} into ${g.accountName}. Check it with your bank and fix the amount in Log if it differs.`, 'Undo', () => undoRedo(-1)), 800);
+    }
+  }
   // Once: work costs ("Work fees", "Taxes") leave the personal jars.
   if (!state._sealed && !state.meta.workJarsMoved) {
     state.meta.workJarsMoved = 1;

@@ -65,3 +65,41 @@ function sinceDay(state, id, today) {
   for (const d of days) if ((accountBalances(state, d)[id] || 0) < 0) return d;
   return today;
 }
+
+// ---------- Once, after 1.189.0: the owner asked the app to add their missing exchange itself ----------
+
+export const AUTO_UNTIL = '2027-01-15'; // after this day the app only shows the Home step, it never adds by itself
+const AUTO_FROM = '2026-12-01';
+
+/** The id of the exchange added for a gap: the same on every device, so sync keeps one copy. */
+export const autoId = (g) => `fxfix-${g.account}-${g.since}`;
+
+/**
+ * Adds the missing exchange for each gap where all of the other account was changed (the clear case),
+ * estimated at that day's rate, marked to check with the bank. Never twice: not when the record is
+ * there, was deleted (Undo, on any device) or was already added once on this device (`meta.fxAuto`).
+ * Changes `state`; returns the records added.
+ */
+export function autoFixGaps(state, today, now = Date.now()) {
+  if (!today || today > AUTO_UNTIL || today < AUTO_FROM) return [];
+  const main = state.settings.currency || 'MDL';
+  const seen = new Set(Array.isArray(state.meta?.fxAuto) ? state.meta.fxAuto : []);
+  const added = [];
+  for (const g of fxGaps(state, today)) {
+    if (!g.all || g.since < AUTO_FROM) continue;
+    const id = autoId(g);
+    if (seen.has(id) || state.deleted?.[id] || state.tx.some((t) => t.id === id)) continue;
+    const rate = g.fromCurrency === main ? 1 : Number(rateOnDay(state, g.fromCurrency, g.since)) || 0;
+    if (!(rate > 0)) continue;
+    const tx = {
+      id, createdAt: now, updatedAt: now, type: 'transfer', date: g.since, from: g.from, to: g.account,
+      amount: g.amount, toAmount: g.received, currency: g.fromCurrency, rate, base: Math.round(g.amount * rate),
+      note: `Exchange ${g.fromCurrency} → ${g.currency} (added by the app, estimated: check with the bank)`, by: 'app',
+    };
+    state.tx.push(tx);
+    seen.add(id);
+    added.push({ tx, gap: g });
+  }
+  if (added.length) state.meta = { ...(state.meta || {}), fxAuto: [...seen].slice(-20) };
+  return added;
+}

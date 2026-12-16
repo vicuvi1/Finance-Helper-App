@@ -90,3 +90,36 @@ test('euros that just came from an exchange are not offered to cover another car
   s.tx.push({ id: 'e', type: 'expense', account: 'virt', amount: 300000, currency: 'MDL', rate: 1, base: 300000, category: 'other', date: DAY, createdAt: 1, updatedAt: 1 });
   assert.deepEqual(fxGaps(s, DAY), []);
 });
+
+import { autoFixGaps, autoId } from '../js/fxgap.js';
+import { accountBalances } from '../js/model.js';
+
+test('the app adds the clear missing exchange itself, once, and never after Undo', () => {
+  const s = made();
+  withdraw(s);
+  const [one] = autoFixGaps(s, DAY, 7);
+  assert.equal(one.tx.id, 'fxfix-mdl-2026-12-16');
+  assert.deepEqual([one.tx.from, one.tx.to, one.tx.amount, one.tx.toAmount, one.tx.currency, one.tx.date], ['usd', 'mdl', 480000, 8880000, 'USD', DAY]);
+  assert.match(one.tx.note, /estimated: check with the bank/);
+  assert.equal(accountBalances(s).usd, 0);
+  assert.ok(accountBalances(s).mdl > 0, 'the lei card is back above zero');
+  assert.deepEqual(autoFixGaps(s, DAY), [], 'nothing left to add');
+  // Undo (a deletion marker) on any device: never added again.
+  const again = made();
+  withdraw(again);
+  again.deleted = { [autoId({ account: 'mdl', since: DAY })]: 9 };
+  assert.deepEqual(autoFixGaps(again, DAY), []);
+  // Added once on this device, then removed some other way: not again either.
+  s.tx = s.tx.filter((t) => t.id !== one.tx.id);
+  assert.deepEqual(autoFixGaps(s, DAY), []);
+});
+
+test('only the clear case, and only around this release', () => {
+  const s = made();
+  s.settings.accounts[0].start = 5000000; // far more dollars than the gap: which part? The owner decides (Home step)
+  withdraw(s);
+  assert.deepEqual(autoFixGaps(s, DAY), []);
+  const late = made();
+  withdraw(late, '2027-02-01');
+  assert.deepEqual(autoFixGaps(late, '2027-02-01'), [], 'after mid-January only the Home step');
+});
