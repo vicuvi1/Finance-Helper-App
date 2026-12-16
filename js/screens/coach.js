@@ -813,7 +813,8 @@ export function mdLite(text) {
   const lines = esc(text).split('\n');
   let out = '';
   const stack = []; // open list depths
-  const close = (to = -1) => { while (stack.length && stack.at(-1) > to) { out += '</li></ul>'; stack.pop(); } };
+  const tags = []; // 'ul' or 'ol' for each open list
+  const close = (to = -1) => { while (stack.length && stack.at(-1) > to) { out += `</li></${tags.pop()}>`; stack.pop(); } };
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i];
     // A table: | a | b | lines, the second one dashes.
@@ -824,15 +825,23 @@ export function mdLite(text) {
       i += 1;
       const rows = [];
       while (i + 1 < lines.length && /^\s*\|.*\|\s*$/.test(lines[i + 1])) rows.push(cells(lines[++i]));
-      out += `<div class="coach-table"><table><thead><tr>${head.map((c) => `<th>${c}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+      // Money and numbers line up on the right, like a statement.
+      const td = (c) => `<td${/^(<b>)?[−+-]?\d[\d\s.,  ]*(\s?([A-Z]{3}|lei|%))?(<\/b>)?$/.test(c.trim()) ? ' class="num"' : ''}>${c}</td>`;
+      out += `<div class="coach-table"><table><thead><tr>${head.map((c) => `<th>${c}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map(td).join('')}</tr>`).join('')}</tbody></table></div>`;
       continue;
     }
-    const m = l.match(/^(\s*)(?:[-*•]|\d+[.)])\s+(.*)$/);
+    const m = l.match(/^(\s*)([-*•]|\d+[.)])\s+(.*)$/);
     if (m) {
       const depth = Math.min(3, Math.floor(m[1].replace(/\t/g, '  ').length / 2));
-      if (!stack.length || depth > stack.at(-1)) { out += '<ul>'; stack.push(depth); }
-      else { close(depth); if (stack.at(-1) === depth) out += '</li>'; else { out += '<ul>'; stack.push(depth); } }
-      out += `<li>${inline(m[2])}`;
+      const tag = /\d/.test(m[2]) ? 'ol' : 'ul';
+      const open = () => { out += `<${tag}>`; stack.push(depth); tags.push(tag); };
+      if (!stack.length || depth > stack.at(-1)) open();
+      else {
+        close(depth);
+        if (stack.at(-1) === depth && tags.at(-1) === tag) out += '</li>';
+        else { if (stack.at(-1) === depth) { out += `</li></${tags.pop()}>`; stack.pop(); } open(); }
+      }
+      out += `<li>${inline(m[3])}`;
       continue;
     }
     close();
@@ -1071,11 +1080,12 @@ function messageHTML(m, i, last) {
   // "numbers" tiles sit under the first line (the verdict); other cards come after the answer.
   const nums = (m.cards || []).map((c, k) => (c.kind === 'numbers' ? cardHTML(c, `${i}.${k}`) : '')).join('');
   const cards = (m.cards || []).map((c, k) => (c.kind === 'numbers' ? '' : cardHTML(c, `${i}.${k}`))).join('');
-  // A long answer is a decision card: the verdict, the tiles, the cards, the buttons; the rest under "Why".
+  // A long answer is a decision card: the verdict, the tiles, then the whole answer in view
+  // (tables, steps, headings), then the cards and the buttons. Nothing hides behind a fold.
   const dec = decisionParts(m.text);
-  const fold = dec ? `<div class="coach-verdict-big" data-testid="coach-verdict">${linkNumbers(mdLite(dec.verdict))}</div>${nums}` : '';
-  const why = dec ? `<details class="coach-why" data-testid="coach-why"><summary>Why</summary><div class="coach-why-b">${linkNumbers(mdLite(dec.rest))}</div></details>` : '';
-  const long = !fold && m.text.length > 1100 && !m.open;
+  const fold = dec ? `<div class="coach-verdict-big" data-testid="coach-verdict">${linkNumbers(mdLite(dec.verdict))}</div>${nums}<div class="coach-body" data-testid="coach-body">${linkNumbers(mdLite(dec.rest))}</div>` : '';
+  const why = '';
+  const long = m.text.length > 2400 && !m.open;
   const props = C.proposals.filter((x) => x.turn === i);
   const warn = m.unchecked?.length ? `<p class="coach-warn" data-testid="coach-unchecked">⚠ Not found in your records: ${m.unchecked.map(esc).join(', ')}. They may be suggestions or estimates: check before you act.</p>` : '';
   // open_screen: buttons to the place in the app the answer talks about (stay on older answers too).

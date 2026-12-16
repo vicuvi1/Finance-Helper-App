@@ -6,6 +6,10 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.185.0', items: [
+    'AI coach: it can now record a currency exchange (USD → MDL, MDL → EUR cash) and proposes every record of one event together (exchange, cash, fee) for one tap, instead of asking you to add the rest in Log.',
+    'AI coach answers are laid out better: a bold headline, then the whole answer in view with headings, numbered steps and tables (amounts lined up on the right). Nothing hides behind "Why" any more.',
+  ] },
   { v: '1.184.0', items: [
     'Past & future: the line now moves while you drag a slider (earn, spend, one big buy), with the result under it, so you see the effect as you go.',
   ] },

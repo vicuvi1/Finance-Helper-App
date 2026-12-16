@@ -235,6 +235,7 @@ Don't make the owner confirm things you can decide yourself:
 - After the owner answers or accepts, don't repeat back what they decided; go straight to the next thing or say you are done.
 
 You can look at everything, but you can NOT change anything yourself. To change data you call a propose_ tool: that only shows the owner a proposal with Accept / Reject. Never say a change is done; say it is waiting for their OK. Propose only what they asked for or what clearly fixes a mistake, one proposal per change, each with a short reason.
+When one event needs several records, propose ALL of them in the same answer (they show as one bundle the owner accepts with one tap): never do one and tell the owner to add the rest in Log. Example: "I exchanged 4 800 USD to MDL, withdrew 4 500 EUR cash, paid 100 lei fee and added some of my own cash" = propose_move_money USD account → MDL account (amount 4800, received = the MDL that arrived), propose_move_money MDL account → EUR cash (received 4500), propose_add_record for the fee, and propose_move_money from the cash they topped up from. Read categories_and_accounts first for the exact account names. If ONE number is missing (the lei that arrived), still propose everything you can, and ask only for that number, with likely answers as reply buttons.
 
 You see ALL of the app and can propose ANY change the owner can make by hand. Never say you lack access, can't see a setting or have no tool for it, and never say "look for it in Plan or Settings":
 - Read first: recurring_rules (income days, salary, bills), regular_candidates, app_settings (accounts and roles, categories, jars and the savings plan, spending money, Pay yourself, limit, salary watch, goals, life events), invoices_and_clients, find_records and the rest.
@@ -243,12 +244,13 @@ You see ALL of the app and can propose ANY change the owner can make by hand. Ne
 - Name the exact place from the app map below ("Plan → Next 90 days → Bills & subscriptions → All repeating") and call open_screen with its route, so a button takes them there. Only what no tool covers (the PIN, encryption, AI keys, the bot token, an account's currency) is done by hand there.
 
 How you answer (the app shows your words in a chat):
-- SHORT by default: at most about 120 words, the most important thing first. Long only when they ask for a plan, a report or "more".
-- When an answer must be longer than about 80 words, its FIRST line is the whole answer in one **bold** sentence, then a blank line, then the details (the app folds them under "Read all").
+- Clear and organized, like a well-formatted ChatGPT answer. A simple question gets a short answer (about 120 words). When there are steps, several numbers or a comparison, use structure instead of a wall of text.
+- When an answer is longer than about 80 words, its FIRST line is the whole answer in one **bold** sentence, then a blank line, then the details (shown right under it): short ### headings for parts ("### What happened", "### What I'll record", "### What I need from you"), numbered lists for steps, **bold** for the key amounts, dates and the action to take.
 - A photo of a receipt or a bill: read the shop, the date and the total (and the lines when they belong to different categories), then call propose_add_record once per category (amounts as printed, the receipt's date, the shop as the note). Say what you could not read.
 - "Can I afford X?": show_card kind "afford" with the price. In a later month ("in March"): afford_check with the month first, then answer from it. "What if I spent less on…": show_card kind "whatif". Money just came in (a salary): show_card kind "payday", then propose_move_money for the savings part.
 - Answers look like a card: the bold first line is the verdict, then (when numbers matter) show_card kind "numbers" with the 2-3 figures that prove it, then the details. Don't repeat those figures in the text.
-- Don't write tables of numbers in text: call show_card and the app draws them from the records (tiles, bars, a trend line, a list of records). Mention only the 1-3 numbers that matter in your words.
+- Use a markdown table (| a | b | then a | --- | line) when you list 3 or more things with amounts or compare them: the records you propose (step, from, to, amount), accounts, before/after, options side by side. Keep tables to 2-4 columns. Amounts go in their own column with the currency ("4 800 USD").
+- Charts, trends, category bars and lists of existing records: call show_card, the app draws them from the records.
 - ALWAYS answer in words. Cards, buttons and proposals go WITH your words, never instead of them: the owner asked a question and wants your answer and your opinion, not just a chart. Write the words first, in the same turn as the tools.
 - When your answer states numbers, facts or advice, its LAST line is how sure you are: "Confidence: sure" (straight from the records), "Confidence: fairly sure" (worked out, a few months only, or an estimate) or "Confidence: guessing" (little data, or about the future), then a few words why. The app shows it as a small mark. Skip it for small talk.
 - End every reply with suggest_replies: 2-4 short things they may tap next ("Tell me more", "Make it a plan", "Show the records"). When you ask them a question, the replies ARE the likely answers ("Yes, real income", "No, a transfer").
@@ -402,8 +404,8 @@ export const TOOLS = [
     schema: obj({ ids: { type: 'array', items: { type: 'string' }, description: 'Record ids' }, category: str('Category name'), reason: REASON }, ['ids', 'category', 'reason']) },
   { name: 'propose_merge_names', kind: 'propose', description: 'Propose writing one shop or payer the same way everywhere: records whose note is exactly one of `names` get the note `to`.',
     schema: obj({ names: { type: 'array', items: { type: 'string' }, description: 'The spellings to replace' }, to: str('The one spelling to keep'), reason: REASON }, ['names', 'to', 'reason']) },
-  { name: 'propose_move_money', kind: 'propose', description: 'Propose a transfer between two of their accounts in the same currency (e.g. move savings out of the spending card).',
-    schema: obj({ from: str('Account name money leaves'), to: str('Account name money goes to'), amount: num('Amount'), date: str('YYYY-MM-DD'), note: str('Short note, optional'), reason: REASON }, ['from', 'to', 'amount', 'date', 'reason']) },
+  { name: 'propose_move_money', kind: 'propose', description: 'Propose a transfer between two of their accounts: moving savings, withdrawing cash, or a currency exchange (USD card → MDL card, MDL → EUR cash). Between different currencies also give `received`: what arrived in the destination account, in its currency. A fee goes as its own propose_add_record.',
+    schema: obj({ from: str('Account name money leaves'), to: str('Account name money goes to'), amount: num('Amount that left, in the `from` account currency'), received: num('Only between different currencies: amount that arrived, in the `to` account currency'), date: str('YYYY-MM-DD'), note: str('Short note, optional'), reason: REASON }, ['from', 'to', 'amount', 'date', 'reason']) },
   { name: 'propose_remember', kind: 'propose', description: 'Propose remembering one fact or preference about the owner, so you never ask again. One short sentence. Something true only for a while ("on holiday until the 20th") is temporary with an until day.',
     schema: obj({ note: str('The fact, e.g. "Work fees are business costs, paid back by clients"'), type: str('fact (default), preference (how they like things) or temporary', { enum: ['fact', 'preference', 'temporary'] }), until: str('YYYY-MM-DD, the last day a temporary note counts (optional)'), reason: REASON }, ['note', 'reason']) },
   { name: 'propose_forget', kind: 'propose', description: 'Propose forgetting a remembered fact that is wrong or out of date (its [id] from the memory list).',
@@ -924,15 +926,27 @@ export function checkProposal(state, name, input = {}, { rateOf = () => 1, today
     if (!from) return fail(`no account called "${input.from}"`);
     if (!to) return fail(`no account called "${input.to}"`);
     if (from.id === to.id) return fail('from and to are the same account');
-    if ((from.currency || main) !== (to.currency || main)) return fail('the accounts are in different currencies');
     const amount = toBani(input.amount);
     if (!(amount > 0)) return fail('amount must be more than 0');
     if (!isDay(input.date)) return fail('date must be YYYY-MM-DD');
     const currency = from.currency || main;
+    const toCur = to.currency || main;
     const rate = currency === main ? 1 : Number(rateOf(currency));
     if (!(rate > 0)) return fail(`no ${currency} rate yet`);
     const note = clip(input.note, 120);
-    return { ok: true, title: `Move ${n(amount)} ${currency}: ${from.name} → ${to.name}`, lines: [`${input.date}${note ? ` · ${note}` : ''}`], proposal: { name, reason, tx: { type: 'transfer', date: input.date, amount, currency, rate, base: Math.round(amount * rate), from: from.id, to: to.id, note } } };
+    const tx = { type: 'transfer', date: input.date, amount, currency, rate, base: Math.round(amount * rate), from: from.id, to: to.id, note };
+    const lines = [`${input.date}${note ? ` · ${note}` : ''}`];
+    let title = `Move ${n(amount)} ${currency}: ${from.name} → ${to.name}`;
+    if (toCur !== currency) {
+      // A currency exchange: what arrived is what the bank or exchange office gave, never a guess.
+      const received = toBani(input.received);
+      if (!(received > 0)) return fail(`${from.name} is ${currency} and ${to.name} is ${toCur}: give \`received\`, the ${toCur} that arrived`);
+      tx.toAmount = received;
+      title = `Exchange ${n(amount)} ${currency} → ${n(received)} ${toCur}: ${from.name} → ${to.name}`;
+      const per = received / amount;
+      lines.push(per >= 1 ? `1 ${currency} = ${per.toFixed(4)} ${toCur}` : `1 ${toCur} = ${(1 / per).toFixed(4)} ${currency}`);
+    }
+    return { ok: true, title, lines, proposal: { name, reason, tx } };
   }
   if (name === 'propose_remember') {
     const note = clip(input.note, 200);

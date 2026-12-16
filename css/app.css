@@ -7182,9 +7182,15 @@ tr.week-row b.bad { color: var(--expense); } tr.week-row b.good { color: var(--i
 .coach-msg ul ul { margin: 2px 0 2px; }
 .coach-msg li { margin: 2px 0; }
 .coach-msg code { font-size: 12px; padding: 1px 5px; border-radius: 5px; background: var(--surface); }
-.coach-table { overflow-x: auto; margin: 6px 0; }
-.coach-table table { border-collapse: collapse; font-size: 13px; }
-.coach-table th, .coach-table td { padding: 5px 10px; border-bottom: 1px solid var(--line); text-align: left; }
+.coach-table { overflow-x: auto; margin: 10px 0; border-radius: var(--radius-sm); background: var(--surface-2); }
+.coach-table table { border-collapse: collapse; font-size: 13.5px; width: 100%; }
+.coach-table th, .coach-table td { padding: 8px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.coach-table th { font-size: 12px; font-weight: 600; color: var(--muted); background: var(--surface); }
+.coach-table tr:last-child td { border-bottom: 0; }
+.coach-table td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.coach-body { margin-top: 10px; font-size: 14px; line-height: 1.6; color: var(--text); }
+.coach-body h4, .coach-msg h4 { font-size: 14.5px; }
+.coach-body ol, .coach-body ul { padding-left: 20px; }
 .coach-msg.long { max-height: 340px; overflow: hidden; position: relative; }
 .coach-msg.long::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 80px; background: linear-gradient(transparent, var(--surface-2)); pointer-events: none; }
 .coach-more { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); z-index: 1; font: inherit; font-size: 12px; font-weight: 600; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--gold); background: var(--surface); color: var(--gold); cursor: pointer; }

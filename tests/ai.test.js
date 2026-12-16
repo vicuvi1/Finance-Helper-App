@@ -712,3 +712,35 @@ test('a planned buy in a turn is only a proposal (with today\'s month checked)',
   assert.ok(sent[1].messages.at(-1).content.some((x) => x.tool_use_id === 'c' && x.is_error), 'the past month came back as an error');
   assert.equal(JSON.stringify(s), before, 'nothing changed in the data');
 });
+
+test('the coach can propose a currency exchange and the whole event at once', () => {
+  const s = normalizeState(defaultState());
+  s.settings.accounts = [
+    { id: 'usd', name: 'USD card', currency: 'USD', kind: 'card' },
+    { id: 'mdl', name: 'MDL card', currency: 'MDL', kind: 'card' },
+    { id: 'eur', name: 'EUR cash', currency: 'EUR', kind: 'cash' },
+  ];
+  const rateOf = (c) => ({ USD: 17, EUR: 19.5 }[c] || null);
+  const day = '2026-12-16';
+  // Between currencies the arrived amount is required, never guessed.
+  const miss = AI.checkProposal(s, 'propose_move_money', { from: 'USD card', to: 'MDL card', amount: 4800, date: day, reason: 'r' }, { rateOf });
+  assert.equal(miss.ok, false);
+  assert.match(miss.error, /received/);
+  const ex = AI.checkProposal(s, 'propose_move_money', { from: 'USD card', to: 'MDL card', amount: 4800, received: 81600, date: day, reason: 'r' }, { rateOf });
+  assert.ok(ex.ok, ex.error);
+  assert.match(ex.title, /^Exchange 4[  ]?800 USD → 81[  ]?600 MDL/);
+  assert.equal(ex.proposal.tx.amount, 480000);
+  assert.equal(ex.proposal.tx.toAmount, 8160000);
+  assert.equal(ex.proposal.tx.currency, 'USD');
+  assert.equal(ex.proposal.tx.base, 480000 * 17);
+  const cash = AI.checkProposal(s, 'propose_move_money', { from: 'MDL card', to: 'EUR cash', amount: 87750, received: 4500, date: day, reason: 'r' }, { rateOf });
+  assert.ok(cash.ok, cash.error);
+  AI.applyProposal(s, ex.proposal, 10);
+  AI.applyProposal(s, cash.proposal, 11);
+  const [a, b] = s.tx.slice(-2);
+  assert.equal(a.toAmount, 8160000);
+  assert.equal(b.to, 'eur');
+  assert.equal(b.toAmount, 450000);
+  // The system prompt tells the coach to propose every record of one event together.
+  assert.match(AI.systemPrompt(s, day), /propose ALL of them in the same answer/);
+});

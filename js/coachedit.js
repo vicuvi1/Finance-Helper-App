@@ -37,7 +37,7 @@ export function inputOf(state, entry) {
     }
     case 'propose_move_money': {
       const t = p.tx || {};
-      return { ...base, from: accName(state, t.from), to: accName(state, t.to), amount: units(t.amount), date: t.date, note: t.note || '' };
+      return { ...base, from: accName(state, t.from), to: accName(state, t.to), amount: units(t.amount), ...(Number.isInteger(t.toAmount) ? { received: units(t.toAmount) } : {}), date: t.date, note: t.note || '' };
     }
     case 'propose_spending_limit': return { ...base, amount: units(p.amount) };
     case 'propose_budget': return { ...base, category: catName(state, p.category), amount: units(p.amount) };
@@ -82,7 +82,7 @@ const F = {
 const KIND_FIELDS = {
   propose_add_record: [F.amount, F.date, F.category, F.account],
   propose_edit_record: [F.amount, F.date, F.category, F.account],
-  propose_move_money: [F.amount, F.date, { key: 'from', label: 'From', type: 'account' }, { key: 'to', label: 'To', type: 'account' }],
+  propose_move_money: [F.amount, { key: 'received', label: 'Arrives', type: 'amount' }, F.date, { key: 'from', label: 'From', type: 'account' }, { key: 'to', label: 'To', type: 'account' }],
   propose_spending_limit: [{ key: 'amount', label: 'A month', type: 'amount', zero: true }],
   propose_budget: [{ key: 'amount', label: 'A month', type: 'amount', zero: true }, F.category],
   propose_goal: [{ key: 'target', label: 'Target', type: 'amount' }, { key: 'deadline', label: 'By', type: 'date', optional: true }],
