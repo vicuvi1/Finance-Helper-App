@@ -402,7 +402,7 @@ function plotLines(list, fmt, { W, H, top, bottom, label, axis, split, markers, 
     show = new Map(cand.filter((_, j) => j % k === 0).map((i) => [i, lead.points[i].tick]));
   } else {
     const every = Math.ceil(n / fits); // a label per ~95 px
-    show = new Map(lead.points.map((p, i) => [i, p.label]).filter(([i]) => (i % every === 0 && n - 1 - i >= every / 2) || i === n - 1));
+    show = new Map(lead.points.map((p, i) => [i, p.label]).filter(([i]) => (i % every === 0 && n - 1 - i >= every * 0.8) || i === n - 1));
   }
   const labels = [...show].map(([i, text]) => `<text class="lc-x" x="${f(X(i))}" y="${H - 5}" text-anchor="${n === 1 ? 'middle' : i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}">${escapeText(text)}</text>`).join('');
 
@@ -439,7 +439,8 @@ function plotLines(list, fmt, { W, H, top, bottom, label, axis, split, markers, 
     if (notes.length) tip += ` · ${notes.map((m) => m.text).join(' · ')}`;
     const pts = (single ? [lead] : list).filter((s) => s.points[i] && Number.isFinite(s.points[i].value))
       .map((s) => `<circle class="point-mark" cx="${f(x)}" cy="${f(Y(s.points[i].value))}" r="${single ? 5 : 4.5}" style="fill:${s.color}"/>`).join('');
-    return `<g class="chart-point" tabindex="0" aria-label="${escapeText(tip)}"><rect class="point-hit" x="${f(Math.max(0, x - step / 2))}" y="0" width="${f(Math.min(step, W))}" height="${f(base)}" fill="transparent"/><line class="point-guide" x1="${f(x)}" x2="${f(x)}" y1="${top - 4}" y2="${f(base)}"/>${pts}${hoverCard(x, W, rows, f)}</g>`;
+    const inspect = p.inspect ? `tabindex="-1" data-act="fc-pick" data-n="${i}"${p.picked ? ' data-picked' : ''}${p.danger ? ' data-danger' : ''}` : 'tabindex="0"';
+    return `<g class="chart-point" ${inspect} aria-label="${escapeText(tip)}"><rect class="point-hit" x="${f(Math.max(0, x - step / 2))}" y="0" width="${f(Math.min(step, W))}" height="${f(base)}" fill="transparent"/><line class="point-guide" x1="${f(x)}" x2="${f(x)}" y1="${top - 4}" y2="${f(base)}"/>${pts}${hoverCard(x, W, rows, f)}</g>`;
   }).join('');
 
   const defs = gid ? `<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${lead.color};stop-opacity:.3"/><stop offset="1" style="stop-color:${lead.color};stop-opacity:0"/></linearGradient></defs>` : '';

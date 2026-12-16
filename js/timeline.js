@@ -148,7 +148,7 @@ const saveAmount = (target, available) => Math.max(0, Math.floor(Math.min(target
  * the likely range).
  * Events from a rule or invoice in another currency keep `orig: { amount, currency }`.
  */
-export function timeline(state, today, { days = 365, months = null, scenario = null, save = null, shift = null, incomeScale = 1, keep = null } = {}) {
+export function timeline(state, today, { days = 365, months = null, scenario = null, save = null, shift = null, incomeScale = 1, keep = null, purchase = null } = {}) {
   const key = monthKey(today);
   if (months != null) days = daysBetween(today, lastDay(addMonths(key, months)));
   days = Math.max(0, Math.min(MAX_DAYS, Math.round(days)));
@@ -242,6 +242,10 @@ export function timeline(state, today, { days = 365, months = null, scenario = n
       if (date <= end) add({ date, amount: -o.amount, label: o.label || 'One-off buy', kind: 'buy' });
     }
   }
+
+  // A temporary purchase on an exact date, before deciding how much can be saved.
+  if (Number.isSafeInteger(purchase?.amount) && purchase.amount > 0 && purchase.date >= today && purchase.date <= end)
+    add({ date: purchase.date, amount: -purchase.amount, label: 'Trial purchase', kind: 'buy' });
 
   // Savings moves (see above).
   const rate = saveRateOf(state, today).rate;

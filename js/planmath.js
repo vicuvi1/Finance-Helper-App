@@ -116,3 +116,17 @@ export function doNow(t, { floor = 0, today = null, cycles = null, fmt = null } 
   }
   return out.slice(0, 3);
 }
+
+// Reconcile one end-of-day point with the preceding close. Transfers only
+// affect the spending view. The daily allowance isn't a separate event.
+export function forecastDay(t, index, all = false) {
+  const key = all ? 'total' : 'value';
+  const point = t.points[index];
+  const opening = index ? t.points[index - 1][key] : t.start + (all ? t.other : 0);
+  const closing = point[key];
+  const rows = t.events.filter(e => e.date === point.date)
+    .map(e => ({ ...e, amount: all ? e.all : e.amount })).filter(e => e.amount);
+  const daily = closing - opening - rows.reduce((sum, e) => sum + e.amount, 0);
+  if (daily) rows.unshift({ kind: 'daily', label: 'Everyday spending (estimate)', amount: daily });
+  return { date: point.date, opening, closing, rows };
+}

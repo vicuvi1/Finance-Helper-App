@@ -8518,3 +8518,47 @@ input.coach-pf-in[inputmode="decimal"] { width: 110px; }
 .tg-heads-set.off { opacity: 0.5; }
 .tg-side > .card { margin: 0; }
 .tg-heads-set > div > span { min-width: 74px; }
+
+/* Interactive forecast. The range control is the keyboard alternative to picking a dot. */
+.plan-fc h2 { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
+.plan-chart .chart-point { cursor:crosshair; }
+.plan-chart :is(.point-guide,.point-mark) { pointer-events:none; }
+.plan-chart .chart-point[data-picked] :is(.point-guide,.point-mark) { visibility:visible; }
+.plan-chart .chart-point[data-picked] .point-guide { stroke:var(--gold); stroke-opacity:.85; }
+.plan-chart .chart-point[data-danger] .point-hit { fill:color-mix(in srgb,var(--expense) 9%,transparent); }
+.fd-reader { padding:16px; border-radius:var(--radius); background:var(--surface-2); font-size:14px; font-variant-numeric:tabular-nums; }
+.fd-nav,.fd-track,.fd-head,.fd-lines>div,.fd-buy>div { display:flex; align-items:center; gap:8px; }
+.fd-nav,.fd-buy>div { flex-wrap:wrap; }
+.fd-nav .chip { background:var(--surface); }
+.fd-track { margin:8px 0 12px; }
+.fd-track input { flex:1; min-width:0; padding:0; accent-color:var(--gold); cursor:pointer; }
+.fd-track button { font-size:21px; width:36px; height:36px; padding:0; }
+.fd-head,.fd-lines>div { justify-content:space-between; }
+.fd-head { padding:4px 0 12px; flex-wrap:wrap; }
+.fd-head span,.fd-buy label { display:block; font-size:12px; color:var(--muted); margin-bottom:4px; }
+.fd-head strong { font:600 clamp(22px,3vw,30px) var(--display); }
+.fd-head>div:last-child { text-align:right; margin-left:auto; }
+.fd-lines { padding-block:8px; border-block:1px solid var(--line-strong); }
+.fd-lines>div { padding:4px 0; color:var(--muted); overflow-wrap:anywhere; }
+.fd-lines b { color:var(--text); flex-shrink:0; }
+.fd-reader .fd-in { color:var(--income); }
+.fd-reader .fd-out { color:var(--expense); }
+.fd-reader .fd-trial b { color:var(--info); }
+.fd-buy summary { padding-top:12px; color:var(--gold); cursor:pointer; font-weight:600; }
+.fd-buy>div { margin-top:12px; align-items:end; }
+.fd-buy label { flex:1 1 134px; min-width:0; margin:0; }
+.fd-buy input { display:block; width:100%; min-width:0; margin-top:4px; }
+.fd-buy p { margin:10px 0 0; }
+@media(max-width:540px) { .fd-reader { padding:12px; font-size:13px; } .plan-fc .plan-fc-chips { margin:0; } }
+
+.plan-fc .plan-fc-chips { margin-left:auto; gap:4px; }
+.plan-fc .plan-fc-chips button { padding-inline:10px; }
+.plan-fc .plan-mode { max-width:none; }
+.fd-hint { font-size:12px; color:var(--muted); margin:10px 0; }
+.fd-buy input { background:var(--surface); color:var(--text); border:1px solid var(--line-strong); padding:8px; height:40px; border-radius:9px; font:inherit; font-size:16px; }
+.fd-reader { margin-top:10px; }
+.fd-reader .chip { min-height:34px; }
+@media(max-width:540px) { .plan-fc .plan-fc-chips { margin-left:0; } .fd-buy label { flex-basis:100%; } }
+.plan-chart .chart-point[data-picked]:not(:hover) .point-card { visibility:hidden; }
+.plan-chart .line-chart:not(:has(.chart-point:hover)) .lc-last { opacity:1; }
+.fd-nav .chip:focus-visible,.fd-track .chip:focus-visible { outline:2px solid var(--gold); }
