@@ -10,7 +10,7 @@
 import { B, knownRates } from './model.js';
 import { spendingIds } from './forecast.js';
 import { safeToSpend, isEveryday } from './safespend.js';
-import { dueItems, upcomingItems, occurrences, paidIds, recId, effective } from './recurring.js';
+import { dueItems, upcomingItems, slots, paidIds, recId, effective } from './recurring.js';
 import { countsAsSpending, signed } from './catshare.js';
 import { linesOf } from './splits.js';
 import { invoiceStatus } from './invoices.js';
@@ -47,7 +47,7 @@ export function moneyLine(state, today, to) {
   for (const x of due) missed.set(x.rule.id, (missed.get(x.rule.id) || 0) + 1);
   const since = addDays(today, -31);
   for (const x of due) {
-    if (missed.get(x.rule.id) >= 3 || (x.date && x.date < since)) continue;
+    if (missed.get(x.rule.id) >= 3 || (x.on || x.date) < since) continue;
     const v = toBase(x.amount ?? x.rule.amount, x.rule.currency);
     if (x.rule.type === 'income') left += v; else if (x.rule.type === 'expense') left -= v;
   }
@@ -119,7 +119,7 @@ export function monthCalendar(state, today, key) {
   const paid = paidIds(state); // logged another way and linked to the rule counts as paid too
   for (const rule of (state.recurring || []).filter((r) => !r.paused)) {
     if (rule.type !== 'income' && rule.type !== 'expense') continue;
-    for (const slot of occurrences(rule, addDays(first, -31), addDays(last, 31), 200)) {
+    for (const slot of slots(rule, first, last)) {
       const e = effective(rule, slot); // a date changed by hand shows on its new day, with its new amount
       if (!e || !byDate.has(e.on)) continue;
       const date = e.on;
@@ -176,7 +176,7 @@ export function dayColors(state, key, today, daily) {
   const last = `${key}-${pad(n)}`;
   const paid = paidIds(state);
   for (const rule of (state.recurring || []).filter((r) => !r.paused && (r.type === 'income' || r.type === 'expense'))) {
-    for (const date of occurrences(rule, addDays(first, -31), addDays(last, 31), 200)) {
+    for (const date of slots(rule, first, last)) {
       const e = effective(rule, date);
       if (e && e.on >= first && e.on <= last && !paid.has(recId(rule, date))) events.add(e.on);
     }

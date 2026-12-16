@@ -1052,13 +1052,12 @@ function txFor(rule, date, id) {
     return rate ? R.makeTx(rule, date, { id, rate }) : null;
   }
   const e = R.effective(rule, date);
-  const amt = e && e.changed ? e.amount : rule.amount;
+  const amt = e?.amount ?? rule.amount;
   const raw = convert(amt, rule.currency, accCur, ctx.state.rates);
   const conv = raw == null ? null : withFee(raw, fxFee(ctx.state), rule.type === 'income'); // the bank's conversion fee (js/fees.js)
   const rate = accCur === base() ? 1 : ctx.suggestedRate(accCur);
   if (conv == null || !rate) return null;
-  const tx = R.makeTx({ ...rule, amount: conv, currency: accCur, overrides: undefined }, date, { id, rate });
-  tx.date = e ? e.on : date;
+  const tx = R.makeTx({ ...rule, currency: accCur }, date, { id, rate, accountAmount: conv });
   tx.orig = { amount: amt, currency: rule.currency, rate: Math.round((conv / amt) * 10000) / 10000 };
   return tx;
 }
