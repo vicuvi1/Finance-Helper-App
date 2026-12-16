@@ -103,7 +103,7 @@ export function saveRateOf(state, today) {
     n++;
   }
   const kept = n ? Math.max(0, Math.min(1, (inc - out) / inc)) : null;
-  return { plan, kept, rate: kept == null ? 0 : Math.min(plan, Math.floor(kept * 100) / 100) };
+  return { plan, kept, rate: kept == null ? 0 : Math.min(plan, Math.max(0, Math.floor((inc - out) * 100 / inc)) / 100) };
 }
 
 // This month's savings plan not moved yet (the same sum as Safe to spend's `savingsLeft`):
@@ -111,7 +111,7 @@ export function saveRateOf(state, today) {
 // spending money to other accounts this month.
 function savingsLeftNow(state, today, spend, rate) {
   const key = monthKey(today);
-  const plan = Math.round((personalMonth(state, key).personalIncome * rate) / 100) * 100;
+  const plan = Math.round(personalMonth(state, key).personalIncome * rate);
   let moved = 0;
   for (const t of state.tx) {
     if (t.type !== 'transfer' || monthKey(t.date) !== key || t.date > today) continue;
@@ -121,7 +121,7 @@ function savingsLeftNow(state, today, spend, rate) {
   return Math.max(0, plan - moved);
 }
 
-const r100 = (c) => Math.round(c / 100) * 100;
+const saveAmount = (target, available) => Math.max(0, Math.floor(Math.min(target, available) / 10000) * 10000);
 
 /**
  * timeline(state, today, opts). Options (all optional):
@@ -266,7 +266,7 @@ export function timeline(state, today, { days = 365, months = null, scenario = n
     const withSaves = nowLeft > 0 ? [{ date: today, amount: -nowLeft, all: 0, label: "Move to savings (this month's plan)", kind: 'save', late: false }] : [];
     for (const e of out) {
       withSaves.push(e);
-      const x = e.income && e.amount > 0 ? r100(e.amount * saveRate) : 0;
+      const x = e.income && e.amount > 0 ? Math.round(e.amount * saveRate) : 0;
       if (x > 0) withSaves.push({ date: e.date, amount: -x, all: 0, label: 'Move to savings (plan)', kind: 'save', late: false });
     }
     return withSaves;
@@ -308,14 +308,14 @@ export function timeline(state, today, { days = 365, months = null, scenario = n
       const e = list[j];
       // A savings move only takes what is above your floor: never "move to savings" and
       // "move money back from savings" on the same plan.
-      if (e.kind === 'save') e.amount = -Math.min(-e.amount, Math.max(0, Math.floor((v - floorKeep) / 10000) * 10000));
+      if (e.kind === 'save') e.amount = -saveAmount(-e.amount, v - floorKeep);
       v += e.amount;
       all += e.all;
       if (e.kind === 'usual') usualSoFar += e.amount;
     }
     for (; k < badList.length && badList[k].date <= date; k++) {
       const e = badList[k];
-      if (e.kind === 'save') e.amount = -Math.min(-e.amount, Math.max(0, Math.floor((bv - floorKeep) / 10000) * 10000));
+      if (e.kind === 'save') e.amount = -saveAmount(-e.amount, bv - floorKeep);
       bv += e.amount;
     }
     const drift = Math.round(spread * Math.sqrt(d) + usualSoFar * 0.1);
