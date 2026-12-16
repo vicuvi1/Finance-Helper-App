@@ -220,7 +220,12 @@ ipcMain.handle('drive-snap-delete', (_e, id) => drive.deleteSnapshot(String(id))
 // ---------- Sync through a folder (the Google Drive folder on this PC) ----------
 
 const folder = createFolderSync({ getPref: (k) => prefs()[k], setPref: (k, v) => savePrefs({ [k]: v }), dialog, shell, win: () => BrowserWindow.getAllWindows()[0] });
-ipcMain.handle('folder-status', () => folder.status());
+// A test profile must never suggest the machine's mounted Drive.
+const testDrive = !app.isPackaged && process.env.FH_USER_DATA && process.env.FH_TEST_DRIVE;
+ipcMain.handle('folder-status', () => {
+  const status = folder.status();
+  return testDrive && !status.connected ? { ...status, suggested: testDrive } : status;
+});
 ipcMain.handle('folder-use', (_e, p) => folder.use(String(p)));
 ipcMain.handle('folder-pick', () => folder.pick());
 ipcMain.handle('folder-off', () => folder.disconnect());
