@@ -15,6 +15,10 @@ export function loadRelay({ key = 'test-key', telegram, now = () => Date.now() }
     getScriptProperties: () => ({
       getProperty: (k) => (store.has(k) ? store.get(k) : null),
       setProperty: (k, v) => { store.set(k, String(v)); },
+      setProperties: (obj, deleteAllOthers) => {
+        if (deleteAllOthers) store.clear();
+        for (const [k, v] of Object.entries(obj || {})) store.set(k, String(v));
+      },
       deleteProperty: (k) => { store.delete(k); },
       getProperties: () => Object.fromEntries(store),
       deleteAllProperties: () => store.clear(),
