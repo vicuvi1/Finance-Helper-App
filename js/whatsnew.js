@@ -6,6 +6,9 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.191.0', items: [
+    'Safe to spend has a "How?" button (Home, and on the phone): your spending money, minus bills before payday, minus savings not moved yet, shared over the days left. Every line adds up to the number on Home, no AI needed.',
+  ] },
   { v: '1.190.0', items: [
     'Your missing exchange is added for you: when a card went far below zero this month and all the money in another currency would cover it, the app adds the exchange by itself once (estimated at that day\'s rate, with Undo). Check the amount with your bank and fix it in Log if it differs.',
   ] },

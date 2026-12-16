@@ -7537,6 +7537,17 @@ body:has(.coach-app.focus) .app { margin-left: 0; }
 /* Why? next to a figure */
 .why-btn { margin-left: 6px; font: inherit; font-size: 11px; font-weight: 500; letter-spacing: 0; text-transform: none; padding: 1px 8px; border-radius: 999px; border: 0; background: var(--gold-soft); color: var(--text); cursor: pointer; vertical-align: middle; opacity: .8; transition: opacity .15s, background .15s; }
 .why-btn:hover { opacity: 1; background: var(--btn-bg); color: var(--btn-ink); }
+/* "How?" sheet on Safe to spend: lines that add up (js/safewhy.js). */
+.sw-lines { margin: 8px 0 10px; }
+.sw-lines .kv b { font-variant-numeric: tabular-nums; }
+.sw-total { font-weight: 600; }
+.sw-total span { color: var(--text); }
+.sw-line > summary { cursor: pointer; list-style: none; }
+.sw-line > summary::-webkit-details-marker { display: none; }
+.sw-line > summary span::after { content: ' \203A'; color: var(--muted); }
+.sw-line[open] > summary span::after { content: ' \2304'; }
+.sw-sub { padding-left: 14px; font-size: 13px; }
+.sw-sub .kv { padding: 4px 0; }
 /* The ✦ on every page and the coach beside it */
 .coach-dock { position: fixed; z-index: 17; right: 18px; bottom: calc(env(safe-area-inset-bottom, 0px) + 86px); width: 46px; height: 46px; border-radius: 50%; border: 0; cursor: pointer;
   background: var(--btn-bg); color: var(--btn-ink); font-size: 20px; box-shadow: 0 8px 24px rgba(0,0,0,.28); transition: transform .18s ease, box-shadow .18s; }

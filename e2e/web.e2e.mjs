@@ -740,6 +740,19 @@ test('Home: a verdict, a spending limit that sets Safe to spend, and the month r
   assert.deepEqual(lim, { on: true, amount: 300000 });
   assert.match(await page.textContent('.sh-limit'), /200\sMDL of 3\s000/);
 
+  // "How?" shows Safe to spend as lines that add up, without the AI.
+  const shown = (await page.textContent('.sh-fig')).replace(/\D/g, '');
+  await page.click('[data-testid="safe-how"]');
+  await page.waitForSelector('[data-testid="safe-how-lines"]');
+  assert.ok(await page.$('[data-testid="safe-how-accounts"]'), 'starts from your spending money');
+  assert.match(await page.textContent('[data-testid="safe-how-lines"]'), /Spent today/);
+  assert.match(await page.textContent('[data-testid="safe-how-lines"]'), /monthly limit/);
+  assert.equal((await page.textContent('[data-testid="safe-how-left"] b')).replace(/\D/g, ''), shown, 'ends at the number on Home');
+  await page.click('[data-sw="limit"]');
+  await page.waitForSelector('#limit-amount');
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => document.querySelector('.sheet-backdrop')?.click());
+
   // The recap: opens from Reports, moves with the arrow keys, closes with Esc.
   await page.evaluate(() => { location.hash = 'reports'; });
   await page.waitForSelector('[data-act="recap-open"]');

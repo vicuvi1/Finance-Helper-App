@@ -124,6 +124,7 @@ import { searchTx, searchSummary, SEARCH_HINT, savedFilters, saveFilter, removeF
 import { chipsHTML, withoutTerm } from './searchchips.js';
 import * as Money3 from './screens/money3.js';
 import { safeToSpend, shortDay, limitStatus, suggestLimit, everydaySpent } from './safespend.js';
+import { safeSteps } from './safewhy.js';
 import { verdict, nextSteps } from './nextsteps.js';
 import { openRecap } from './screens/recap.js';
 import * as Pay from './payyourself.js';
@@ -1012,6 +1013,40 @@ function limitSettingsCard() {
     <button class="btn block" data-act="limit-setup">${lim ? 'Change' : 'Set a limit'}</button></section>`;
 }
 
+// "How?" on Safe to spend: the same numbers as the card, as lines that add up (js/safewhy.js). No AI.
+function openSafeHowSheet() {
+  const today = todayISO();
+  const w = safeSteps(safeToSpend(state, today));
+  if (!w) return;
+  const signed = (c) => money(c, { sign: true });
+  const sub = (list, cls = '') => (list?.length ? `<div class="sw-sub${cls}">${list.map((x) => `<div class="kv"><span>${esc(x.label)}${x.date ? ` · ${esc(shortDay(x.date))}` : ''}</span><b>${signed(x.amount)}</b></div>`).join('')}</div>` : '');
+  const line = (x) => (x.list?.length > 1 || x.id === 'bills'
+    ? `<details class="sw-line" data-testid="safe-how-${x.id}"><summary class="kv"><span>${esc(x.id === 'bills' ? `Bills before ${shortDay(w.payday)}` : x.label)}</span><b>${signed(x.amount)}</b></summary>${sub(x.list)}</details>`
+    : `<div class="kv" data-testid="safe-how-${x.id}"><span>${esc(x.id === 'accounts' && x.list?.length === 1 ? `${x.label} (${x.list[0].label})` : x.label)}</span><b>${signed(x.amount)}</b></div>`);
+  openSheet(`<h3>How Safe to spend is worked out <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></h3>
+    <p class="muted small" style="margin-top:0">${esc(w.words.replace(w.payday, shortDay(w.payday)))}</p>
+    <div class="sw-lines" data-testid="safe-how-lines">
+      ${w.add.map(line).join('')}
+      <div class="kv sw-total"><span>Money for the days ahead</span><b>${money(w.pool)}</b></div>
+      <div class="kv"><span>÷ ${w.days} day${w.days === 1 ? '' : 's'} until ${esc(shortDay(w.payday))}${w.paydayFrom ? ` (${esc(w.paydayFrom)})` : ''}</span><b>${money(w.moneyShare)} a day</b></div>
+      ${w.limitShare != null ? `<div class="kv"><span>Your monthly limit allows</span><b>${money(w.limitShare)} a day</b></div>` : ''}
+      <div class="kv sw-total"><span>Today's share${w.byLimit ? ' (the limit is smaller)' : ''}</span><b>${money(w.perDay)}</b></div>
+      ${w.spentToday ? `<div class="kv"><span>Spent today</span><b>${signed(-w.spentToday)}</b></div>` : ''}
+      <div class="kv sw-total" data-testid="safe-how-left"><span>Safe to spend today</span><b>${money(Math.max(0, w.left))}</b></div>
+    </div>
+    <p class="muted small">Bills and repeating payments don't count as today's spending: they are taken out above. Whole lei, rounded down.</p>
+    <div class="btns"><button type="button" class="btn" data-sw="spend">Which accounts count</button><button type="button" class="btn" data-sw="limit">${w.limitShare != null ? 'Change the limit' : 'Set a limit'}</button>${Coach.ready() ? '<button type="button" class="btn" data-sw="coach" data-what="safe">Ask the coach</button>' : ''}</div>`, (sheet) => {
+    sheet.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-sw]');
+      if (!b) return;
+      const k = b.dataset.sw;
+      closeSheet();
+      // The next sheet opens after this one has gone (closeSheet removes it a moment later).
+      setTimeout(() => (k === 'spend' ? openSpendSheet() : k === 'limit' ? openLimitSheet() : Coach.onClick('coach-why', b)), 200);
+    });
+  });
+}
+
 function openLimitSheet() {
   const today = todayISO();
   const key = monthKey(today);
@@ -1165,7 +1200,7 @@ function safeCard(today, { limit = false } = {}) {
   const hint = incomeHint(state, sf);
   return `<section class="card safe-hero sh-${tone}" aria-label="Safe to spend today">
     <div class="sh-main">
-      <div class="sh-k">Safe to spend today <span class="sh-chip">${statusLabel}</span>${whyBtn('safe')}</div>
+      <div class="sh-k">Safe to spend today <span class="sh-chip">${statusLabel}</span><button type="button" class="why-btn" data-act="safe-how" title="How this number is worked out" data-testid="safe-how">How?</button>${whyBtn('safe')}</div>
       <b class="sh-fig">${formatMoney(fig, '')}<small>${esc(cur)}</small></b>
       <div class="sh-meter" role="img" aria-label="${Math.round(used)}% of today's share spent"><i style="width:${used.toFixed(1)}%"></i></div>
       <p class="sh-sub">${sub}</p>
@@ -4075,6 +4110,7 @@ document.addEventListener('click', (e) => {
   else if (act === 'calc') Calc.toggle();
   else if (act === 'pay-setup') openPaySheet();
   else if (act === 'limit-setup') openLimitSheet();
+  else if (act === 'safe-how') openSafeHowSheet();
   else if (act === 'spend-setup') openSpendSheet();
   else if (act === 'tocheck-open') ToCheck.open(el.dataset);
   else if (act === 'phone-home-classic') { PhoneHome.setClassic(true); render(); toast('Classic Home on this phone', 'Undo', () => { PhoneHome.setClassic(false); render(); }); }

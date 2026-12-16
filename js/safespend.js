@@ -72,7 +72,9 @@ export function safeToSpend(state, today) {
   const liquidIds = new Set(accs.filter(spendable).map((a) => a.id));
   // Money on hand today: records dated later (logged ahead) are not here yet.
   const bal = accountBalances(state, today);
-  const liquid = accs.filter(spendable).reduce((a, acc) => a + (toBase(bal[acc.id] || 0, acc.currency) || 0), 0);
+  // Each spending account in your currency (for the "How?" breakdown); liquid is their sum.
+  const parts = accs.filter(spendable).map((acc) => ({ id: acc.id, name: acc.name || acc.id, currency: acc.currency || base, amount: toBase(bal[acc.id] || 0, acc.currency) || 0 }));
+  const liquid = parts.reduce((a, x) => a + x.amount, 0);
 
   // Next income: your next salary, or the next recurring income after today,
   // else the 1st of next month.
@@ -126,7 +128,7 @@ export function safeToSpend(state, today) {
   // the bills are covered, and this is what a day would get by saving less.
   const ifSaveLess = pool <= 0 && savingsLeft > 0 && pool + savingsLeft > 0 ? lei((pool + savingsLeft) / days) : 0;
   return {
-    liquid, bills, billsTotal, plan, moved, savingsLeft, planned, spentToday, pool, perDay, leftToday, tomorrow,
+    liquid, parts, bills, billsTotal, plan, moved, savingsLeft, planned, spentToday, pool, perDay, leftToday, tomorrow,
     payday, days, paydayFrom: pay ? 'salary' : inc ? inc.rule.note || 'Income' : null,
     short: pool <= 0 ? -pool : 0, moneyPerDay, limit, byLimit,
     billsCovered: pool + savingsLeft > 0, ifSaveLess,
