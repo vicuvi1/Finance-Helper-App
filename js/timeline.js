@@ -30,7 +30,7 @@
 // months: the end of this month and each month ahead inside the horizon;
 // low/high there are for all your money. Money in bani, main currency.
 
-import { fxFee, withFee } from './fees.js';
+import { ruleValue } from './fees.js';
 import { accountBalances, totalBalance, knownRates, savingsJar, personalMonth, monthSummary, payOn, B } from './model.js';
 import { salaryDates } from './payyourself.js';
 import { dueItems, upcomingItems } from './recurring.js';
@@ -166,18 +166,14 @@ export function timeline(state, today, { days = 365, months = null, scenario = n
   const events = [];
   const add = (e) => events.push({ all: e.amount, late: false, ...e });
   const orig = (amount, currency) => (currency && currency !== base ? { orig: { amount, currency } } : {});
-  const fee = fxFee(state);
 
   // Recurring rules: what is due and not logged yet (today), then every date ahead.
   // (dates changed by hand count on their new day with their new amount: recurring.effective)
   const ahead = upcomingItems(state, today, daysBetween(today, end));
   for (const { rule, date, on, amount: amt } of [...dueItems(state, today), ...ahead]) {
     const income = rule.type === 'income';
-    let v = toBase(amt ?? rule.amount, rule.currency);
+    const v = ruleValue(state, rule, amt ?? rule.amount, rates);
     if (v == null) continue;
-    // Changing currency on the way into (or out of) its account: the bank keeps its fee (js/fees.js).
-    const accCur = rule.account && state.settings.accounts.find((x) => x.id === rule.account)?.currency;
-    if (fee && accCur && accCur !== rule.currency && rule.type !== 'transfer') v = withFee(v, fee, income);
     const day = on || date;
     const amount = income ? v : -v;
     // Pay yourself: an income paid into the buffer (any account that isn't spending money) waits there.

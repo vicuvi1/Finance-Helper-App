@@ -14,7 +14,7 @@ import { dueItems, upcomingItems, slots, paidIds, recId, effective } from './rec
 import { countsAsSpending, signed } from './catshare.js';
 import { linesOf } from './splits.js';
 import { invoiceStatus } from './invoices.js';
-import { convert } from './fx.js';
+import { ruleValue } from './fees.js';
 import { addDays, addMonths, daysBetween, daysInMonth, monthKey } from './dates.js';
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -25,9 +25,8 @@ export const BIG_BUY = 100000;
 export const floorOf = (state) => Math.max(0, Math.round(Number(state.settings?.moneyFloor) || 0));
 
 const baseConverter = (state) => {
-  const base = state.settings.currency;
   const rates = knownRates(state);
-  return (c, cur) => (!cur || cur === base ? c : convert(c, cur, base, rates)) || 0;
+  return (amount, rule) => ruleValue(state, rule, amount, rates) ?? 0;
 };
 
 // What came in and went out on each day after today, up to `to`, and the
@@ -48,13 +47,13 @@ export function moneyLine(state, today, to) {
   const since = addDays(today, -31);
   for (const x of due) {
     if (missed.get(x.rule.id) >= 3 || (x.on || x.date) < since) continue;
-    const v = toBase(x.amount ?? x.rule.amount, x.rule.currency);
+    const v = toBase(x.amount ?? x.rule.amount, x.rule);
     if (x.rule.type === 'income') left += v; else if (x.rule.type === 'expense') left -= v;
   }
   const step = new Map();
   const at = (d) => { if (!step.has(d)) step.set(d, { in: 0, out: 0 }); return step.get(d); };
   for (const x of upcomingItems(state, today, days)) {
-    const v = toBase(x.amount ?? x.rule.amount, x.rule.currency);
+    const v = toBase(x.amount ?? x.rule.amount, x.rule);
     const d = x.on || x.date;
     if (x.rule.type === 'income') at(d).in += v; else if (x.rule.type === 'expense') at(d).out += v;
   }
@@ -124,7 +123,7 @@ export function monthCalendar(state, today, key) {
       if (!e || !byDate.has(e.on)) continue;
       const date = e.on;
       const done = (!!rule.lastDone && slot <= rule.lastDone) || paid.has(recId(rule, slot));
-      const item = { rule, date, slot, label: rule.note || (rule.type === 'income' ? 'Income' : 'Bill'), amount: toBase(e.amount, rule.currency), done, changed: e.changed, status: done ? 'paid' : date < today ? 'late' : 'due' };
+      const item = { rule, date, slot, label: rule.note || (rule.type === 'income' ? 'Income' : 'Bill'), amount: toBase(e.amount, rule), done, changed: e.changed, status: done ? 'paid' : date < today ? 'late' : 'due' };
       byDate.get(date)[rule.type === 'income' ? 'income' : 'bills'].push(item);
     }
   }

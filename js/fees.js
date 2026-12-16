@@ -6,12 +6,30 @@
 //     arrives after the fee; a bill in USD paid from an MDL card costs the fee more;
 //   - logging such a rule (js/screens/plan.js txFor) records what really arrived.
 
+import { spec } from './recurring.js';
+import { convert } from './fx.js';
+
 const MAX = 10;
 
 /** The conversion fee as a fraction (0.015 for 1.5%). */
 export function fxFee(state) {
   const v = Number(state?.settings?.fees?.fx);
   return Number.isFinite(v) && v > 0 ? Math.min(MAX, v) / 100 : 0;
+}
+
+// Round in the account currency, as when logging a payment.
+export function ruleValue(state, rule, amount, rates) {
+  const base = state.settings.currency;
+  const cur = rule.currency || base;
+  const account = state.settings.accounts.find(a => a.id === rule.account)?.currency || cur;
+  const raw = convert(amount, cur, account, rates);
+  if (raw == null) {
+    // Keep a known bill in the forecast even if only the account's rate is missing.
+    const gross = convert(amount, cur, base, rates);
+    return gross == null || rule.type === 'transfer' ? gross : withFee(gross, fxFee(state), rule.type === 'income');
+  }
+  const net = cur === account || rule.type === 'transfer' ? raw : withFee(raw, fxFee(state), rule.type === 'income');
+  return convert(net, account, base, rates);
 }
 
 /** Saves the fee in percent (changes state). Returns the percent kept. */
@@ -25,7 +43,8 @@ export function setFxFee(state, pct, now = Date.now()) {
 /** An amount after the conversion fee: money coming in shrinks, money going out costs more. */
 export function withFee(amount, fee, income = true) {
   if (!fee) return amount;
-  return Math.round(amount * (income ? 1 - fee : 1 + fee));
+  const points = Math.round(fee * 10000);
+  return Math.round(amount * (10000 + (income ? -points : points)) / 10000);
 }
 
 /**
@@ -41,10 +60,15 @@ export function feeCost(state, rules, toBase) {
   for (const r of rules) {
     const cur = accCur(r.account);
     if (!cur || cur === r.currency) continue;
-    const v = toBase(r.amount, r.currency);
+    const raw = convert(r.amount, r.currency, cur, state.rates);
+    const v = raw ?? toBase(r.amount, r.currency);
     if (v == null) continue;
-    const times = r.every === 'once' ? 0 : r.every === '2weeks' ? 26 : r.every === 'week' ? 52 : r.every === 'twice' ? 24 : 12;
-    year += Math.round(v * fee) * times;
+    const s = spec(r);
+    if (!s) continue;
+    const times = { day: 365, week: 52, twice: 24, month: 12, year: 1 }[s.unit] / s.n;
+    const charge = Math.abs(v - withFee(v, fee, r.type !== 'expense'));
+    const cost = raw == null ? charge : toBase(charge, cur);
+    if (cost != null) year += Math.round(cost * times);
   }
   return { perMonth: Math.round(year / 12), perYear: year };
 }
