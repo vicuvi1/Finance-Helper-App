@@ -7,32 +7,60 @@
 //                             (future.js longCompare: the one forecast for 12 months,
 //                             then your pace, over 1, 3 or 10 years).
 //   3. What if I change it?   earn more or less a month, spend more or less a month,
-//                             one big buy: a second line, and the difference at the end.
+//                             one big buy, some months with no income (a lost job): a
+//                             second line, the difference at the end and its lowest point.
 // Nothing here changes a record. Money in bani, main currency. Months 'YYYY-MM'.
 
 import { netWorthHistory } from './longview.js';
 import { yearSoFar } from './yearplan.js';
-import { longCompare, SPANS } from './future.js';
+import { longCompare, milestones, pace as paceOf, SPANS } from './future.js';
 import { monthLabel } from './dates.js';
 
 const int = (v) => Math.round(Number(v) || 0);
 
-/** A change, cleaned: income/spend a month (+ or −), a big buy (≥ 0) in month 1–12. */
+/** The longest stretch with no income the page offers (a scenario holds 6 one-offs: these and the buy). */
+export const GAP_MAX = 5;
+
+/** A change, cleaned: income/spend a month (+ or −), a big buy (≥ 0) in month 1–12, months with no income (0–5, from next month). */
 export function cleanChange(c = {}) {
   return {
     income: int(c.income),
     spend: int(c.spend),
     buy: Math.max(0, int(c.buy)),
     buyIn: Math.max(1, Math.min(12, int(c.buyIn) || 3)),
+    gap: Math.max(0, Math.min(GAP_MAX, int(c.gap))),
   };
 }
 
-export const isChanged = (c) => !!(c && (int(c.income) || int(c.spend) || int(c.buy) > 0));
+export const isChanged = (c) => !!(c && (int(c.income) || int(c.spend) || int(c.buy) > 0 || int(c.gap) > 0));
 
-/** The change as a future.js / timeline.js scenario. */
-export function toScenario(c) {
+/**
+ * The change as a future.js / timeline.js scenario. Months with no income are one-offs the
+ * size of a usual month's income (`monthIncome`, bani), one in each of the next `gap` months.
+ */
+export function toScenario(c, monthIncome = 0) {
   const x = cleanChange(c);
-  return { name: 'With your change', income: x.income, spend: x.spend, oneOff: x.buy ? [{ month: x.buyIn, amount: x.buy, label: 'Big buy' }] : [] };
+  const lost = Math.max(0, int(monthIncome));
+  const gap = lost ? Array.from({ length: x.gap }, (_, k) => ({ month: k + 1, amount: lost, label: 'No income' })) : [];
+  return { name: 'With your change', income: x.income, spend: x.spend, oneOff: [...(x.buy ? [{ month: x.buyIn, amount: x.buy, label: 'Big buy' }] : []), ...gap] };
+}
+
+/**
+ * Ready-made changes for one tap, sized from your usual month (`pace`: { income, spent }).
+ * → [{ id, label, change }]
+ */
+export function presets(pace) {
+  const inc = Math.max(0, int(pace?.income));
+  const sp = Math.max(0, int(pace?.spent));
+  const pct = (v, p) => Math.round((v * p) / 100 / 10000) * 10000; // whole hundreds of lei
+  const base = { income: 0, spend: 0, buy: 0, gap: 0 };
+  return [
+    inc ? { id: 'jobless', label: 'Lose my job for 3 months', change: { ...base, gap: 3 } } : null,
+    inc ? { id: 'raise', label: 'A 10% raise', change: { ...base, income: pct(inc, 10) } } : null,
+    inc ? { id: 'paycut', label: 'Earn 20% less', change: { ...base, income: -pct(inc, 20) } } : null,
+    sp ? { id: 'frugal', label: 'Spend 10% less', change: { ...base, spend: -pct(sp, 10) } } : null,
+    sp ? { id: 'lifestyle', label: 'Spend 20% more', change: { ...base, spend: pct(sp, 20) } } : null,
+  ].filter((x) => x && (x.change.gap || x.change.income || x.change.spend));
 }
 
 /** How far each slider goes: half your usual month (at least 5 000), rounded up to 1 000. Bani. */
@@ -46,7 +74,9 @@ export function sliderRange(pace) {
  * → { past: [{ key, value }] (month ends before this month, up to `back`),
  *     now, ahead: [{ key, value, low, high }] (this month first), changed: [...] | null,
  *     end, endChanged, diff, endKey, years, pace, change,
- *     year: { year, earned, spent, kept, rate, months: [{ key, income, spent }] },
+ *     year: { year, earned, spent, kept, rate, months: [{ key, income, spent, kept }], count (months with records),
+ *             avg, best, worst, end (the year at your pace), lastYear },
+ *     milestones: [{ amount, key, months, i }], low, lowChanged: { key, value } (the lowest month),
  *     from: { key, value } | null (the first past point) }
  */
 export function journey(state, today, { change = {}, years = 1, back = 12 } = {}) {
@@ -54,10 +84,18 @@ export function journey(state, today, { change = {}, years = 1, back = 12 } = {}
   const past = nw.months.slice(0, -1).slice(-back).map((m) => ({ key: m.key, value: m.total }));
   const c = cleanChange(change);
   const y = SPANS.includes(years) ? years : 1;
-  const lc = longCompare(state, today, isChanged(c) ? [toScenario(c)] : [], { years: y });
+  const usual = isChanged(c) && c.gap ? Math.max(0, paceOf(state, today).income) : 0;
+  const lc = longCompare(state, today, isChanged(c) ? [toScenario(c, usual)] : [], { years: y });
   const ahead = lc.base.points.map((p) => ({ key: p.key, value: p.value, low: p.low, high: p.high }));
   const mine = lc.scenarios[0] || null;
   const ys = yearSoFar(state, today);
+  const lowest = (pts) => pts.reduce((a, p) => (p.value < a.value ? { key: p.key, value: p.value } : a), { key: pts[0].key, value: pts[0].value });
+  // Round numbers the line passes (future.js milestones, as This year draws them): i = the point ahead.
+  const marks = milestones(lc.far.points, { perMonth: lc.pace.kept, upTo: Math.max(...ahead.map((p) => p.value)) })
+    .map((m) => ({ amount: m.amount, key: m.key, months: m.months, i: m.i != null && m.i < ahead.length ? m.i : null }));
+  const rows = ys.months.map((m) => ({ key: m.key, income: m.income, spent: m.spent, kept: m.income - m.spent }));
+  const used = rows.filter((m) => m.income || m.spent);
+  const pick = (cmp) => (used.length > 1 ? used.reduce((a, m) => (cmp(m.kept, a.kept) ? m : a)) : null);
   return {
     past,
     now: ahead[0].value,
@@ -70,7 +108,18 @@ export function journey(state, today, { change = {}, years = 1, back = 12 } = {}
     years: lc.years,
     pace: lc.pace,
     change: c,
-    year: { year: ys.year, earned: ys.earned, spent: ys.spent, kept: ys.kept, rate: ys.rate, months: ys.months.map((m) => ({ key: m.key, income: m.income, spent: m.spent })) },
+    year: {
+      year: ys.year, earned: ys.earned, spent: ys.spent, kept: ys.kept, rate: ys.rate, months: rows,
+      count: used.length,
+      avg: used.length ? { income: Math.round(ys.earned / used.length), spent: Math.round(ys.spent / used.length), kept: Math.round(ys.kept / used.length) } : null,
+      best: pick((a, b) => a > b), worst: pick((a, b) => a < b),
+      end: ys.end ? { earned: ys.end.earned, spent: ys.end.spent, kept: ys.end.kept } : null,
+      lastYear: ys.lastYear ? { earned: ys.lastYear.earned, spent: ys.lastYear.spent, kept: ys.lastYear.kept } : null,
+    },
+    milestones: marks,
+    low: lowest(ahead),
+    lowChanged: mine ? lowest(mine.points) : null,
+    usualIncome: usual,
     from: past[0] || null,
   };
 }

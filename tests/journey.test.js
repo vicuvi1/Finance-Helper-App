@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { defaultState } from '../js/model.js';
-import { journey, journeyWords, cleanChange, isChanged, toScenario, sliderRange } from '../js/journey.js';
+import { journey, journeyWords, cleanChange, isChanged, toScenario, sliderRange, presets, GAP_MAX } from '../js/journey.js';
 import { futureLine } from '../js/future.js';
 
 const TODAY = '2026-11-15';
@@ -21,7 +21,7 @@ function state() {
 const f = (c) => `${Math.round(c / 100)}`;
 
 test('cleanChange keeps numbers sane and the buy in month 1-12', () => {
-  assert.deepEqual(cleanChange({ income: '1200.4', spend: -300, buy: -5, buyIn: 40 }), { income: 1200, spend: -300, buy: 0, buyIn: 12 });
+  assert.deepEqual(cleanChange({ income: '1200.4', spend: -300, buy: -5, buyIn: 40 }), { income: 1200, spend: -300, buy: 0, buyIn: 12, gap: 0 });
   assert.equal(cleanChange({}).buyIn, 3);
   assert.equal(isChanged({}), false);
   assert.equal(isChanged({ buy: 0, buyIn: 5 }), false);
@@ -81,4 +81,37 @@ test('the words say how it went, where it heads, and what the change does', () =
   const empty = journeyWords(journey(defaultState(), TODAY), f);
   assert.equal(empty.year, 'Nothing logged in 2026 yet.');
   assert.match(empty.past, /^You have 0 today/);
+});
+
+test('months with no income: one-offs the size of a usual month, a lower line and its lowest point', () => {
+  assert.equal(cleanChange({ gap: 99 }).gap, GAP_MAX);
+  assert.equal(isChanged({ gap: 2 }), true);
+  assert.deepEqual(toScenario({ gap: 2, buy: 500, buyIn: 4 }, 2000000).oneOff, [
+    { month: 4, amount: 500, label: 'Big buy' },
+    { month: 1, amount: 2000000, label: 'No income' },
+    { month: 2, amount: 2000000, label: 'No income' },
+  ]);
+  assert.deepEqual(toScenario({ gap: 3 }, 0).oneOff, []); // no usual income known: nothing to take away
+  const s = state();
+  const base = journey(s, TODAY);
+  const j = journey(s, TODAY, { change: { gap: 3 } });
+  assert.equal(j.usualIncome, 2000000);
+  assert.equal(j.diff, -3 * 2000000);
+  assert.equal(j.endChanged, base.end - 3 * 2000000);
+  assert.ok(j.lowChanged.value < base.low.value);
+  assert.equal(base.lowChanged, null);
+});
+
+test('ready-made changes are sized from your usual month; milestones and the year in detail', () => {
+  const j = journey(state(), TODAY);
+  const p = presets(j.pace);
+  assert.deepEqual(p.map((x) => x.id), ['jobless', 'raise', 'paycut', 'frugal', 'lifestyle']);
+  assert.equal(p.find((x) => x.id === 'raise').change.income, 200000); // 10% of 20 000
+  assert.equal(p.find((x) => x.id === 'frugal').change.spend, -150000); // 10% of 15 000
+  assert.deepEqual(presets({ income: 0, spent: 0 }), []);
+  assert.ok(j.milestones.length && j.milestones.every((m) => m.amount > j.now));
+  assert.ok(j.milestones.filter((m) => m.i != null).every((m) => j.ahead[m.i].value >= m.amount));
+  assert.equal(j.year.count, 3);
+  assert.deepEqual(j.year.avg, { income: 2000000, spent: 1500000, kept: 500000 });
+  assert.equal(j.year.months.find((m) => m.key === '2026-09').kept, 500000);
 });
