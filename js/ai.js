@@ -26,7 +26,7 @@ import * as R from './recurring.js';
 import { ROLES, roleOf, ownRole, setRoles } from './layers.js';
 import { spendingIds } from './forecast.js';
 import { newInvoice, invoiceStatus, invoiceTotal } from './invoices.js';
-import { daysInMonth } from './dates.js';
+import { daysInMonth, isValidISO } from './dates.js';
 import { withBrief, withPlaybook, retryNote, knownGaps, ownWords } from './coachbrain.js';
 import { routeModel, verifyNote, wantsReview, reviewBody, readReview, confidenceCap, capLine, clampConfidence, noteMeta, notesByType, noteType } from './coachrun.js';
 import { COACH_TOOLS, COACH_TOOL_NAMES, runCoachTool, coachStepLabel } from './coachtools.js';
@@ -932,6 +932,7 @@ export function checkProposal(state, name, input = {}, { rateOf = () => 1, today
     const amount = toBani(input.amount);
     if (!(amount > 0)) return fail('amount must be more than 0');
     if (!isDay(input.date)) return fail('date must be YYYY-MM-DD');
+    if (!isValidISO(input.date)) return fail('date must be a real day');
     const currency = from.currency || main;
     const toCur = to.currency || main;
     const rate = currency === main ? 1 : Number(rateOf(currency));
