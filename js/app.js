@@ -129,7 +129,7 @@ import * as Pay from './payyourself.js';
 import { sound } from './audio.js';
 import { AmbientMusic } from './ambient.js';
 import { openPalette, closePalette, isPaletteOpen } from './palette.js';
-import { bindSankeyHover, noteChartWidth } from './charts.js';
+import { bindLineReader, bindSankeyHover, noteChartWidth } from './charts.js';
 import { APP_VERSION } from './version.js';
 import { countsAsSpending, countsAsIncome, signed, isRefund, isNotCounted } from './catshare.js';
 import * as E from './everyday.js';
@@ -4847,6 +4847,7 @@ Privacy.subscribe((hidden) => {
 
 Spending.bindHover(app);
 bindSankeyHover(app);
+bindLineReader(app);
 bindTilt(document);
 requestPersistence();
 if (!DEMO) Security.initLock();

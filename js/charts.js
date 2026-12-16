@@ -264,7 +264,7 @@ function plotLines(list, fmt, { W, H, top, bottom, label, axis, split, markers, 
     + (yAxis ? ticks.map((v) => `<text class="lc-axis ch-tick" x="2" y="${f(Y(v) - 4)}">${escapeText(tickText(v))}</text>`).join('') : '')
     + (lo < 0 ? `<line class="lc-zero" x1="0" x2="${W}" y1="${f(Y(0))}" y2="${f(Y(0))}"/>` : '');
   const today = future
-    ? `<line class="lc-today-line" x1="${f(X(sp))}" x2="${f(X(sp))}" y1="${top - 4}" y2="${f(base)}"/><text class="lc-today" x="${f(X(sp))}" y="${top - 8}" text-anchor="middle">Today</text>` : '';
+    ? `<line class="lc-today-line" x1="${f(X(sp))}" x2="${f(X(sp))}" y1="${top - 4}" y2="${f(base)}"/><text class="lc-today" x="${f(Math.max(24, Math.min(W - 24, X(sp))))}" y="${yAxis ? 11 : top - 8}" text-anchor="middle">Today</text>` : '';
 
   // Today: the point with that date (or the last one before it); points without dates: the first.
   let ti = null;
@@ -279,7 +279,7 @@ function plotLines(list, fmt, { W, H, top, bottom, label, axis, split, markers, 
   const tdx = ti !== null ? X(ti) : 0;
   const tdAnchor = tdx < 24 ? 'start' : tdx > W - 24 ? 'end' : 'middle';
   const todayMark = ti !== null
-    ? `<g class="ch-today"><line class="ch-today-line" x1="${f(tdx)}" x2="${f(tdx)}" y1="${top - 4}" y2="${f(base)}"/><text class="ch-today-t" x="${f(tdx)}" y="${top - 8}" text-anchor="${tdAnchor}">Today</text></g>` : '';
+    ? `<g class="ch-today"><line class="ch-today-line" x1="${f(tdx)}" x2="${f(tdx)}" y1="${top - 4}" y2="${f(base)}"/><text class="ch-today-t" x="${f(tdx)}" y="${yAxis ? 11 : top - 8}" text-anchor="${tdAnchor}">Today</text></g>` : '';
   // Floor: a dashed level with the area under it tinted, named at the right end.
   let floorZone = '';
   let floorLine = '';
@@ -931,3 +931,59 @@ export function bindSankeyHover(root) {
   });
 }
 
+
+// Delegate so charts replaced by sliders and route changes work immediately.
+// Plan has its own detailed reader and range control.
+export function bindLineReader(root) {
+  const pointFor = target => target.closest('.line-chart .chart-point:not([data-act])');
+  function read(point) {
+    const chart = point.closest('svg');
+    for (const p of chart.querySelectorAll('.chart-point')) {
+      p.setAttribute('tabindex', p === point ? '0' : '-1');
+      p.toggleAttribute('data-reading', p === point);
+    }
+    let reader = chart.nextElementSibling;
+    if (!reader?.matches('.line-reader')) {
+      reader = document.createElement('div');
+      reader.className = 'line-reader';
+      reader.innerHTML = '<button type="button" aria-label="Previous point">‹</button><output></output><button type="button" aria-label="Next point">›</button><button type="button" aria-label="Close chart details">×</button>';
+      chart.after(reader);
+      reader.addEventListener('click', e => {
+        const active = chart.querySelector('[data-reading]');
+        const btn = e.target.closest('button');
+        if (!btn || !active) return;
+        if (btn === reader.lastElementChild) { close(active); return; }
+        const next = btn === reader.firstElementChild ? active.previousElementSibling : active.nextElementSibling;
+        if (next?.matches('.chart-point')) read(next);
+      });
+    }
+    reader.querySelector('output').textContent = point.getAttribute('aria-label');
+    reader.firstElementChild.disabled = !point.previousElementSibling?.matches('.chart-point');
+    reader.querySelectorAll('button')[1].disabled = !point.nextElementSibling?.matches('.chart-point');
+  }
+  function close(point) {
+    const reader = point.closest('svg').nextElementSibling;
+    if (reader?.matches('.line-reader')) reader.remove();
+    point.removeAttribute('data-reading');
+    point.blur();
+  }
+  root.addEventListener('click', e => {
+    const p = pointFor(e.target);
+    if (p) read(p);
+  });
+  root.addEventListener('focusin', e => {
+    const p = pointFor(e.target);
+    if (p) read(p);
+  });
+  root.addEventListener('keydown', e => {
+    const p = pointFor(e.target);
+    if (!p || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End', 'Escape'].includes(e.key)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.key === 'Escape') { close(p); return; }
+    const points = [...p.closest('svg').querySelectorAll('.chart-point')];
+    const index = e.key === 'Home' ? 0 : e.key === 'End' ? points.length - 1 : points.indexOf(p) + (e.key === 'ArrowLeft' ? -1 : 1);
+    points[index]?.focus({ preventScroll: true });
+  });
+}

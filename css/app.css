@@ -8572,3 +8572,11 @@ input.coach-pf-in[inputmode="decimal"] { width: 110px; }
   .simple-menu .tabbar > a[data-tab] { min-height:44px; }
 }
 .cmd-item .cmd-text { min-width:0; overflow-wrap:anywhere; }
+
+.line-reader { display:flex; align-items:center; gap:6px; padding:8px; margin-block:10px; background:var(--surface-2); border-radius:12px; font-size:13px; }
+.line-reader output { flex:1; min-width:0; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.line-reader button { flex:none; min-width:34px; min-height:38px; font-size:20px; border:0; cursor:pointer; background:var(--surface-3); color:var(--text); border-radius:9px; }
+.line-reader button:disabled { opacity:.35; cursor:default; }
+.line-chart .chart-point[data-reading] :is(.point-guide,.point-mark) { visibility:visible; }
+.line-chart .chart-point[data-reading]:not(:hover) .point-card { visibility:hidden; }
+.line-chart :is(.point-guide,.point-mark) { pointer-events:none; }
