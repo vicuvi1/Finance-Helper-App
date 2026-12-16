@@ -211,6 +211,7 @@ export function recordView(state, t) {
   if (t.currency && t.currency !== state.settings.currency && Number.isInteger(t.base)) v.value_in_main = n(t.base);
   if (t.type === 'transfer') { v.from = accName(state, t.from); v.to = accName(state, t.to); } else { v.category = catName(state, t.category); v.account = accName(state, t.account); }
   if (t.note) v.note = clip(t.note, 120);
+  if (t.type === 'transfer' && Number.isInteger(t.toAmount)) v.arrived = n(t.toAmount);
   if (t.recurring) v.repeating = true;
   if (t.review) v.waiting_for_check = true;
   if (t.notSpending || t.notIncome) v.not_counted = true;
@@ -252,6 +253,7 @@ How you answer (the app shows your words in a chat):
 - Clear and organized, like a well-formatted ChatGPT answer. A simple question gets a short answer (about 120 words). When there are steps, several numbers or a comparison, use structure instead of a wall of text.
 - When an answer is longer than about 80 words, its FIRST line is the whole answer in one **bold** sentence, then a blank line, then the details (shown right under it): short ### headings for parts ("### What happened", "### What I'll record", "### What I need from you"), numbered lists for steps, **bold** for the key amounts, dates and the action to take.
 - A photo of an exchange or ATM slip (bank receipt, "schimb valutar", "обмен"): read the amount given, the amount received, the rate, the fee and the date, then propose_move_money with received as printed plus propose_add_record for the fee. Say what you could not read.
+- "Undo that", "that was wrong", "the fee was 120 not 100", "the lei that arrived were 81 000": call my_recent_changes, find the record, then propose_edit_record (amount, received for an exchange, category, account…) or propose_delete_record. Never tell them to fix it by hand.
 - When the owner changed your proposal before accepting it, the app tells you what they changed. If it looks like a lasting habit (the top-up cash comes from one wallet, a shop goes in one category), call propose_remember once so you get it right next time.
 - A photo of a receipt or a bill: read the shop, the date and the total (and the lines when they belong to different categories), then call propose_add_record once per category (amounts as printed, the receipt's date, the shop as the note). Say what you could not read.
 - For the first day to buy, use purchase_timing and give the delayed-income result, horizon and floor. Use afford_check for goal delay. Explain today's allowance with explain_spending. For missed forecasts, call forecast_review. Only suggest changing assumptions when repeated complete months support it. Never invent missing history.
@@ -398,7 +400,9 @@ export const TOOLS = [
   { name: 'propose_add_record', kind: 'propose', description: 'Propose a NEW record. Nothing is saved until the owner taps Accept.',
     schema: obj({ type: str('income or expense', { enum: ['income', 'expense'] }), date: str('YYYY-MM-DD'), amount: num('Amount, in the account currency'), account: str('Account name'), category: str('Category name'), note: str('Short note'), reason: REASON }, ['type', 'date', 'amount', 'category', 'reason']) },
   { name: 'propose_edit_record', kind: 'propose', description: 'Propose changing one record (only the fields you give change). Nothing is saved until the owner taps Accept.',
-    schema: obj({ id: str('The record id'), date: str('New day, YYYY-MM-DD'), amount: num('New amount'), category: str('New category name'), account: str('New account name'), note: str('New note'), reason: REASON }, ['id', 'reason']) },
+    schema: obj({ id: str('The record id'), date: str('New day, YYYY-MM-DD'), amount: num('New amount'), received: num('Only for an exchange: the amount that arrived, in the receiving account currency'), category: str('New category name'), account: str('New account name'), note: str('New note'), reason: REASON }, ['id', 'reason']) },
+  { name: 'my_recent_changes', kind: 'read', description: 'What the owner accepted from you lately (records you added or changed, newest first, with ids). For "undo that", "that was wrong", "the fee was 120 not 100": find the record here, then propose_edit_record or propose_delete_record.',
+    schema: obj({ days: num('How many days back, 1-30 (default 7)') }) },
   { name: 'propose_delete_record', kind: 'propose', description: 'Propose deleting one record (a duplicate, a test, something that never happened). Nothing is deleted until the owner taps Accept.',
     schema: obj({ id: str('The record id'), reason: REASON }, ['id', 'reason']) },
   { name: 'propose_monthly_bill', kind: 'propose', description: 'Propose making a record a monthly bill (Safe to spend then keeps it aside before each payday).',
@@ -485,6 +489,19 @@ const byName = (list, name) => {
 };
 const findCat = (state, name, type) => byName(state.settings.categories.filter((c) => !type || c.type === type || type === 'transfer'), name);
 const findAcc = (state, name) => byName(state.settings.accounts.filter((a) => !a.archived), name);
+
+/** Records the coach added (by: 'ai') or changed (aiOk stamp) in the last `days` days, newest first. */
+export function recentChanges(state, a = {}, today = null) {
+  const days = Math.max(1, Math.min(30, Math.round(Number(a.days) || 7)));
+  const since = (Date.parse(`${today || new Date().toISOString().slice(0, 10)}T00:00:00Z`) || Date.now()) - (days - 1) * 86400000;
+  const when = (t) => (t.by === 'ai' ? t.createdAt || 0 : Number(t.aiOk) || 0);
+  const list = state.tx.filter((t) => (t.by === 'ai' || Number(t.aiOk) > 0) && when(t) >= since).sort((x, y) => when(y) - when(x));
+  return {
+    days,
+    records: list.slice(0, 40).map((t) => ({ ...recordView(state, t), how: t.by === 'ai' ? 'added by you' : 'changed by you', at: new Date(when(t)).toISOString().slice(0, 16).replace('T', ' ') })),
+    ...(list.length ? {} : { note: 'Nothing from you in these days. The owner may mean a record they made: use find_records.' }),
+  };
+}
 
 function findRecords(state, a) {
   let list = state.tx.slice();
@@ -867,6 +884,14 @@ export function checkProposal(state, name, input = {}, { rateOf = cur => rateOnD
       if (acc.id !== t.account) { patch.account = acc.id; lines.push(`Account: ${accName(state, t.account)} → ${acc.name}`); }
     }
     if (input.note != null && clip(input.note, 120) !== (t.note || '')) { patch.note = clip(input.note, 120); lines.push(`Note: "${t.note || ''}" → "${patch.note}"`); }
+    if (input.received != null) {
+      // An exchange: what arrived in the other currency.
+      if (t.type !== 'transfer' || !Number.isInteger(t.toAmount)) return fail('`received` is only for an exchange between currencies');
+      const got = toBani(input.received);
+      if (!(got > 0)) return fail('received must be more than 0');
+      const cur = state.settings.accounts.find((a) => a.id === t.to)?.currency || main;
+      if (got !== t.toAmount) { patch.toAmount = got; lines.push(`Arrived: ${n(t.toAmount)} → ${n(got)} ${cur}`); }
+    }
     if (!lines.length) return fail('nothing would change');
     return { ok: true, title: `Change: ${t.note || catName(state, t.category)} (${n(t.amount)} ${t.currency || main}, ${t.date})`, lines, proposal: { name, reason, id: t.id, patch } };
   }
@@ -1497,6 +1522,7 @@ export function runReadTool(state, name, input = {}, today) {
   if (name === 'timeline_at') return timelineTool(state, today, input?.date);
   if (name === 'plan_summary') return { text: planText(state, today, { days: Math.max(7, Math.min(90, Math.round(Number(input?.days) || 30))) }) };
   if (name === 'find_records') return findRecords(state, input || {});
+  if (name === 'my_recent_changes') return recentChanges(state, input || {}, today);
   if (name === 'month_summary') return monthTool(state, input?.month);
   if (name === 'wealth_snapshot') return wealthTool(state, today);
   if (name === 'categories_and_accounts') return catsAndAccounts(state);
@@ -1877,6 +1903,7 @@ export function stepLabel(name, input = {}) {
   if (coachStepLabel(name)) return coachStepLabel(name);
   switch (name) {
     case 'find_records': return `Searching your records${i.text ? ` for "${clip(i.text, 30)}"` : i.category ? ` in ${clip(i.category, 30)}` : ''}`;
+    case 'my_recent_changes': return 'Looking at what you accepted lately';
     case 'month_summary': return `Looking at ${isMonth(i.month) ? monthWord(i.month) : 'the month'}`;
     case 'wealth_snapshot': return 'Checking your whole picture';
     case 'categories_and_accounts': return 'Reading your categories and accounts';

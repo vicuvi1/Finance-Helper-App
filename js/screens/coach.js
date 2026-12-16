@@ -15,7 +15,9 @@ import { markNotDuplicate } from '../dupes.js';
 import { nextSteps, verdict } from '../nextsteps.js';
 import { safeToSpend } from '../safespend.js';
 import { sound } from '../audio.js';
-import { todayISO, dayLabel, addMonths } from '../dates.js';
+import { todayISO, dayLabel, addMonths, addDays } from '../dates.js';
+import { parseQuick } from '../telegram.js';
+import { fxGaps } from '../fxgap.js';
 import { formatMoney, evalAmount, isMoneyHidden } from '../money.js';
 import { isEncrypted } from '../store.js';
 import { cloudEngine } from '../standalone.js';
@@ -389,12 +391,70 @@ function liveHTML() {
   return `<div class="coach-row"><span class="coach-ava thinking" aria-hidden="true">✦</span><div class="coach-turn">${(C.live?.text ? st : st.slice(0, -1)).length ? `<ul class="coach-steps-live">${(C.live?.text ? st : st.slice(0, -1)).map((x) => `<li class="done">${esc(x)}</li>`).join('')}</ul>` : ''}${C.live?.text ? `<div class="coach-msg coach">${mdLite(C.live.text)}</div>` : `<div class="coach-thinking" role="status"><span class="coach-thinking-t">${esc(st.length ? `${st.at(-1)}…` : 'Thinking…')}</span><span class="coach-thinking-s">${liveMeta()}</span></div>`}</div></div>`;
 }
 
+/** Simple records typed in the chat → cards to accept, without asking the AI. false = not that kind of message. */
+function quickLog(q) {
+  const list = P.quickRecords(q, ctx.state, parseQuick);
+  if (!list?.length) return false;
+  const day = today();
+  const props = [];
+  for (const f of list) {
+    const acc = M.account(ctx.state, f.account);
+    const cat = M.category(ctx.state, f.category);
+    const c = AI.checkProposal(ctx.state, 'propose_add_record', { type: f.type, date: f.daysAgo ? addDays(day, -f.daysAgo) : day, amount: f.amount / 100, account: acc?.name, category: cat?.name, note: f.note, reason: 'From your message' }, { today: day, rateOf: (cur) => ctx.suggestedRate?.(cur) || null });
+    if (!c.ok) return false;
+    if (f.sub && c.proposal.tx) c.proposal.tx.sub = f.sub;
+    props.push({ id: `q${Date.now().toString(36)}${props.length}`, title: c.title, lines: c.lines, reason: c.proposal.reason, proposal: c.proposal });
+  }
+  C.messages.push({ who: 'you', text: q, sent: q, h0: C.history.length, at: Date.now() });
+  if (!C.title) C.title = q.slice(0, 60);
+  const turn = C.messages.length;
+  const n = props.length;
+  C.messages.push({ who: 'coach', text: n === 1 ? 'Got it: one record, ready for your OK.' : `Got it: ${n} records, ready for your OK. Change any of them before you accept.`, quick: true, at: Date.now() });
+  for (const x of props) x.turn = turn;
+  C.proposals.push(...props);
+  tellModel(`(The owner typed "${q}" and the app read it as ${n} record${n === 1 ? '' : 's'} without you: ${props.map((x) => x.title).join('; ')}.)`);
+  C.draft = '';
+  follow = true;
+  keep();
+  ctx.render();
+  scrollChat();
+  return true;
+}
+
+/** After an estimated exchange is accepted: one question, does the bank show the same balance? */
+function askBalanceCheck(accepted) {
+  const est = accepted.filter((p) => p.proposal?.estimated && p.txId);
+  if (!est.length) return;
+  for (const p of est) {
+    const to = p.proposal.tx?.to;
+    const acc = to && M.account(ctx.state, to);
+    if (!acc) continue;
+    C.messages.push({ who: 'coach', text: `One check so the estimate becomes exact: open **${acc.name}** in your bank app. Does it show the same balance as here?`, check: { txId: p.txId, account: acc.id, done: '' }, quick: true, at: Date.now() });
+  }
+}
+function checkHTML(m, i) {
+  const c = m.check;
+  if (!c) return '';
+  const acc = M.account(ctx.state, c.account);
+  if (!acc) return '';
+  const cur = acc.currency || ctx.state.settings.currency;
+  if (c.done) return `<p class="coach-check-done" data-testid="coach-check-done">✓ ${esc(c.done)}</p>`;
+  const bal = M.accountBalances(ctx.state)[acc.id] || 0;
+  return `<div class="coach-check" data-testid="coach-check">
+    <div class="coach-check-bal"><span class="muted small">${esc(acc.name)} in the app</span><b>${esc(fm(bal, cur))}</b></div>
+    <div class="btns"><button type="button" class="btn sm primary" data-act="coach-bal-ok" data-i="${i}" data-testid="coach-bal-ok">Yes, it matches</button></div>
+    <label class="coach-check-fix"><span class="muted small">No, the bank shows</span><input type="text" inputmode="decimal" id="coach-bal-${i}" placeholder="${esc(cur)}" data-testid="coach-bal-input"><button type="button" class="btn sm" data-act="coach-bal-fix" data-i="${i}" data-testid="coach-bal-fix">Fix it</button></label>
+  </div>`;
+}
+
 async function ask(text, label = '', opt = {}) {
   const image = C.image || null;
   const q = String(text || '').trim() || (image ? 'Read this receipt photo and propose the records.' : '');
   if (image && !String(text || '').trim()) label = label || 'Receipt photo';
   // "Tell the coach…" fills in the question: sent without an answer, the coach would get nothing.
   if (/^About record .*\):$/s.test(q)) { ctx.toast('Type your answer after the colon first'); document.getElementById('coach-input')?.focus(); return; }
+  // "cafea 35, taxi 60": the app reads it itself, instantly and for free; the AI only for real questions.
+  if (q && !image && !C.busy && !ctx.state._sealed && !opt.noQuick && quickLog(q)) return;
   if (q && !ctx.DEMO && !route(prefs().provider) && !C.busy) { C.draft = label ? '' : q; openSetup(); return; }
   // What you decided since the last answer (accepted, rejected, answered) goes along, so the coach knows.
   const note = C.pendingNote ? `${C.pendingNote}\n\n` : '';
@@ -1105,7 +1165,7 @@ function messageHTML(m, i, last) {
   const steps = did.length ? `<details class="coach-did"><summary>${did.length} step${did.length === 1 ? '' : 's'}: ${esc(did.slice(0, 3).join(' · '))}${did.length > 3 ? '…' : ''}</summary><ul>${did.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>` : '';
   return `<div class="coach-row" id="coach-m-${i}"><span class="coach-ava${m.mood ? ` mood-${m.mood}` : ''}" aria-hidden="true" title="${{ good: 'Good news', warn: 'Worth a look', bad: 'Over your limit' }[m.mood] || ''}">✦</span><div class="coach-turn${m.fresh ? ' fresh' : ''}"${m.at ? ` data-at="${m.at}"` : ''}>${steps}
     <div class="coach-msg coach${long ? ' long' : ''}">${fold || (nums ? withNumbers(m.text, nums) : linkNumbers(mdLite(m.text)))}${long ? `<button type="button" class="coach-more" data-act="coach-open-msg" data-i="${i}">Show all</button>` : ''}</div>
-    ${confHTML(m.confidence)}${warn}${autoHTML(m.auto)}${cards ? `<div class="coach-cards">${cards}</div>` : ''}
+    ${checkHTML(m, i)}${confHTML(m.confidence)}${warn}${autoHTML(m.auto)}${cards ? `<div class="coach-cards">${cards}</div>` : ''}
     ${props.length ? proposalsBlock(props, i) : ''}
     ${links}${why}${acts}${last && !C.busy ? rewriteHTML(m) : ''}${replies}</div></div>`;
 }
@@ -1836,6 +1896,7 @@ function applyOne(p) {
   try {
     const r = AI.applyProposal(ctx.state, p.proposal);
     C.proposals = C.proposals.filter((x) => x.id !== p.id);
+    if (r.txId) p.txId = r.txId;
     return r.text;
   } catch (e) {
     C.proposals = C.proposals.filter((x) => x.id !== p.id);
@@ -1895,6 +1956,23 @@ export function onClick(act, el) {
   if (act === 'coach-dock-x') { C.dock = false; ctx.render(); return true; }
   if (act === 'coach-why') { const w = WHY[el.dataset.what]; if (w) askHere(w[1], w[0]); return true; }
   if (act === 'coach-ask') { askHere(el.dataset.prompt || '', el.dataset.label || ''); return true; }
+  if (act === 'coach-fx-gap') {
+    // A missing exchange (js/fxgap.js): a new chat with it ready to accept, no AI needed.
+    const g = fxGaps(ctx.state, today()).find((x) => x.account === el.dataset.acc && x.from === el.dataset.from);
+    if (!g) { ctx.render(); return true; }
+    const c = AI.checkProposal(ctx.state, 'propose_move_money', { from: g.fromName, to: g.accountName, amount: g.amount / 100, date: g.since, note: `Exchange ${g.fromCurrency} → ${g.currency}`, reason: `${g.accountName} went below zero while ${g.fromName} still held the money` }, { today: today(), rateOf: (cur) => ctx.suggestedRate?.(cur) || null });
+    if (!c.ok) { ctx.toast(c.error); return true; }
+    if (waitForAnswer()) return true;
+    newChat();
+    C.title = 'Missing exchange';
+    C.messages.push({ who: 'coach', text: `**${g.accountName} is at −${fm(g.deficit, g.currency)} since ${dayLabel(g.since)}, but ${g.fromName} still has ${fm(g.amount, g.fromCurrency)}.**\n\nMoney left ${g.accountName} and nothing came in, so the exchange ${g.fromCurrency} → ${g.currency} was probably never recorded. Here it is, with the ${g.currency} estimated at that day's rate: change **Arrives** to what the bank gave, then accept. Not what happened? Reject it and tell me what it was.`, quick: true, at: Date.now() });
+    C.proposals.push({ id: `fx${Date.now().toString(36)}`, turn: 0, title: c.title, lines: c.lines, reason: c.proposal.reason, proposal: c.proposal });
+    tellModel(`(The app found a missing exchange: ${g.accountName} at -${fm(g.deficit, g.currency)}, ${g.fromName} still holding ${fm(g.amount, g.fromCurrency)}; it proposed ${c.title}.)`);
+    keep();
+    C.dock = false;
+    if (ctx.ui.tab === 'coach') ctx.render(); else location.hash = '#coach';
+    return true;
+  }
   if (act === 'coach-bill-cover') {
     const b = P.billChecks(ctx.state, today()).find((x) => x.ruleId === el.dataset.rule && x.date === el.dataset.date);
     if (!b?.from) { ctx.render(); return true; }
@@ -1988,7 +2066,7 @@ export function onClick(act, el) {
   if (act === 'coach-pin-chat') { saveActive(); const c = C.chats.find((x) => x.id === el.dataset.id); if (c) { c.pinned = !c.pinned; keep(); ctx.render(); } return true; }
   if (act === 'coach-note-del') { AI.forgetNote(ctx.state, el.dataset.id); ctx.commit(); openMemory(); ctx.toast('Forgotten', 'Undo', ctx.undo); return true; }
   if (act === 'coach-plan-del') { AI.removePlan(ctx.state, el.dataset.id); ctx.commit(); ctx.toast('Plan deleted', 'Undo', ctx.undo); return true; }
-  if (act === 'coach-reply') { ask(el.dataset.text); return true; }
+  if (act === 'coach-reply') { ask(el.dataset.text, '', { noQuick: true }); return true; }
   if (act === 'coach-open-screen') { openScreen(el.dataset.route); return true; }
   if (act === 'coach-open-msg') { const m = C.messages[Number(el.dataset.i)]; if (m) { m.open = true; ctx.render(); } return true; }
   if (act === 'coach-expand') { C.expand = C.expand === el.dataset.k ? '' : el.dataset.k; ctx.render(); return true; }
@@ -2049,6 +2127,7 @@ export function onClick(act, el) {
     const p = C.proposals.find((x) => x.id === el.dataset.id);
     if (!p || C.editErr[p.id]) return true;
     const text = acceptTracked([p])[0] || '';
+    if (text) askBalanceCheck([p]);
     keep();
     ctx.commit();
     if (text) { cheer(); ctx.toast(text, 'Undo', ctx.undo); tellModel(`(Owner accepted${p.edited ? ` after changing it (${CE.correctionText(p) || 'details'})` : ''}: ${p.title}.)`); }
@@ -2065,6 +2144,31 @@ export function onClick(act, el) {
     document.querySelector(`[data-pid="${CSS.escape(el.dataset.id)}"] [data-pedit]`)?.focus();
     return true;
   }
+  if (act === 'coach-bal-ok' || act === 'coach-bal-fix') {
+    const m = C.messages[Number(el.dataset.i)];
+    const c = m?.check;
+    if (!c || c.done) return true;
+    const acc = M.account(ctx.state, c.account);
+    if (!acc) return true;
+    if (act === 'coach-bal-fix') {
+      const raw = document.getElementById(`coach-bal-${el.dataset.i}`)?.value || '';
+      const shown = evalAmount(raw);
+      if (shown == null || !Number.isFinite(shown)) { ctx.toast('Type the balance the bank shows'); return true; }
+      const r = P.fixArrived(ctx.state, c.txId, shown);
+      if (!r.ok) { ctx.toast(r.error); return true; }
+      const cur = acc.currency || ctx.state.settings.currency;
+      c.done = r.changed ? `Fixed: ${fm(r.before, cur)} → ${fm(r.after, cur)} arrived. ${acc.name} matches the bank now.` : `${acc.name} already matched the bank.`;
+      tellModel(`(Owner checked ${acc.name} with the bank: ${r.changed ? `the exchange brought ${fm(r.after, cur)}, not the estimated ${fm(r.before, cur)}; fixed` : 'it matched'}.)`);
+    } else {
+      c.done = `${acc.name} matches the bank.`;
+      tellModel(`(Owner checked ${acc.name} with the bank: it matches, the estimate was right.)`);
+    }
+    P.markChecked(ctx.state, acc.id, today());
+    keep();
+    ctx.commit();
+    if (act === 'coach-bal-fix') ctx.toast(c.done, 'Undo', ctx.undo);
+    return true;
+  }
   if (act === 'coach-accept-all') {
     const turn = el.dataset.turn != null ? Number(el.dataset.turn) : null;
     const mine = C.proposals.filter((x) => (turn == null ? x.turn == null || x.turn >= C.messages.length : x.turn === turn));
@@ -2072,6 +2176,7 @@ export function onClick(act, el) {
     const skipped = mine.filter((x) => C.off.has(x.id));
     if (all.length > 3) ctx.backupNow?.();
     const done = acceptTracked(all).length;
+    if (done) askBalanceCheck(all);
     if (skipped.length) { C.proposals = C.proposals.filter((x) => !skipped.includes(x)); tellModel(`(Owner rejected: ${skipped.map((x) => x.title).join('; ')}.)`); }
     for (const x of mine) C.off.delete(x.id);
     keep();

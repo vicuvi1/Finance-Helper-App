@@ -23,6 +23,7 @@ import { isDue as checkinDue, checkinData } from './checkin.js';
 import { suggestBudgets } from './budgetsuggest.js';
 import { roundDue, dueSteps } from './ai.js';
 import { paydayPlan, spikes, billChecks } from './coachplus.js';
+import { fxGaps } from './fxgap.js';
 import { taxPlan } from './future.js';
 import { checkinDue as planCheckDue } from './monthcheck.js';
 import { unusedCards } from './homecards.js';
@@ -256,6 +257,11 @@ export function nextSteps(state, today, { hidden = {}, max = 3, demo = false, co
   // 10e. A bill is due in the next 2 days and its card holds less: move the gap in one tap.
   for (const b of billChecks(state, today).slice(0, 1)) {
     add({ id: `billcover:${b.ruleId}:${b.date}`, level: 'warn', icon: '⚠️', title: `${b.note} needs ${formatMoney(b.amount, b.currency)} ${b.date === today ? 'today' : `on ${shortDay(b.date)}`}`, text: `${b.accountName} has ${formatMoney(Math.max(0, b.has), b.currency)}.${b.from ? ` Move ${formatMoney(b.short, b.currency)} from ${b.fromName}?` : ' Top it up before it hits.'}`, btn: b.from ? `Move ${formatMoney(b.short, b.currency)}` : 'Open accounts', ...(b.from ? { act: 'coach-bill-cover', data: { rule: b.ruleId, date: b.date } } : { go: 'accounts' }) });
+  }
+
+  // 10f. An account went far below zero while money in another currency would cover it: a missing exchange.
+  for (const g of fxGaps(state, today).slice(0, 1)) {
+    add({ id: `fxgap:${g.account}:${g.since}`, level: 'bad', icon: '💱', title: `${g.accountName} is at −${formatMoney(g.deficit, g.currency)}: an exchange may be missing`, text: `${g.fromName} still has ${formatMoney(g.amount, g.fromCurrency)}${g.all ? '' : ' that would cover it'}. Did you change it into ${g.currency}? One tap adds the exchange; then you check what arrived.`, btn: 'Add the exchange', act: 'coach-fx-gap', data: { acc: g.account, from: g.from } });
   }
 
   // 10g. A tax deadline in the next 14 days (only once you picked a tax situation).

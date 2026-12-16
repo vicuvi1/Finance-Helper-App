@@ -7195,6 +7195,13 @@ tr.week-row b.bad { color: var(--expense); } tr.week-row b.good { color: var(--i
 .coach-bal .pos { color: var(--income, var(--text)); }
 .coach-bal .neg { color: var(--expense, var(--text)); }
 .coach-bal p { margin: 0; padding: 6px 12px 10px; }
+.coach-check { margin-top: 10px; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--surface-2); display: grid; gap: 10px; }
+.coach-check-bal { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.coach-check-bal b { font-family: var(--display); font-size: 20px; }
+.coach-check .btns { margin: 0; }
+.coach-check-fix { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.coach-check-fix input { width: 140px; }
+.coach-check-done { margin: 8px 0 0; color: var(--income); font-size: 13.5px; }
 .coach-msg.long { max-height: 340px; overflow: hidden; position: relative; }
 .coach-msg.long::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 80px; background: linear-gradient(transparent, var(--surface-2)); pointer-events: none; }
 .coach-more { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); z-index: 1; font: inherit; font-size: 12px; font-weight: 600; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--gold); background: var(--surface); color: var(--gold); cursor: pointer; }

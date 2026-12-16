@@ -509,3 +509,62 @@ export function bundleBalances(state, proposals, apply) {
     .filter((a) => (before[a.id] || 0) !== (after[a.id] || 0))
     .map((a) => ({ id: a.id, name: a.name, currency: a.currency || main, before: before[a.id] || 0, after: after[a.id] || 0 }));
 }
+
+// ---------- Simple records without the AI ----------
+
+// Words that make a message a question or a story for the AI, not a list of records.
+const ASKY = /\?|\b(how|what|why|when|where|which|can|should|could|would|did|does|is|are|cum|ce|cat|cât|cand|când|unde|de ce|pot|am (?:schimbat|convertit|scos|platit|plătit|primit|retras)|как|что|сколько|почему|когда|где|можно|was|were|it's|its|that|this|not|este|era|sunt|nu|был|была|было|это|не)\b/i;
+const SEGMENT = /^\+?[\p{L}][\p{L}\s.'&-]{0,40}\s\(?\d[\d\s.,+*\/x×()-]*(?:\s?(?:lei|mdl))?$|^\+?\(?\d[\d\s.,+*\/x×()-]*(?:\s?(?:lei|mdl))?\s[\p{L}][\p{L}\s.'&-]{0,40}$/iu;
+
+/**
+ * "cafea 35, taxi 60, linella 412" → the records' fields, read by the app itself (no AI, free,
+ * instant), with `parse` = telegram.js parseQuick. null when it is anything else: a question,
+ * a story, more than 8 parts, or one part that isn't "words + amount".
+ */
+export function quickRecords(text, state, parse) {
+  const t = String(text || '').replace(/(^|\s)(yesterday|ieri|вчера)(?=\s|$)/gi, ' $2 ').trim();
+  if (!t || t.length > 200 || ASKY.test(t) || typeof parse !== 'function') return null;
+  const day = /(^|\s)(yesterday|ieri|вчера)(\s|$)/i.test(t);
+  const parts = t.replace(/(^|\s)(yesterday|ieri|вчера)(?=\s|$)/gi, ' ').split(/\s*(?:[,;\n]|\s(?:and|si|și|и)\s)\s*/i).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  if (!parts.length || parts.length > 8) return null;
+  const out = [];
+  for (const part of parts) {
+    if (!SEGMENT.test(part)) return null;
+    // Two numbers ("iphone 15 1200") are not one amount: the AI reads those. "1 200" (thousands) and "120+45" are.
+    const nums = part.replace(/(\d)\s*[+*\/x×-]\s*(?=\(?\d)/g, '$1').match(/\d[\d.,]*/g) || [];
+    if (nums.length > 1 && !nums.slice(1).every((x) => /^\d{3}(?:[.,]\d+)?$/.test(x))) return null;
+    const f = parse(part, state);
+    if (!f || !(f.amount > 0) || !f.note) return null;
+    out.push(day ? { ...f, daysAgo: 1 } : f);
+  }
+  return out;
+}
+
+// ---------- After an estimated exchange: does the bank show the same? ----------
+
+/**
+ * The owner read `shown` (bani) on the bank's screen for the account an exchange went to.
+ * The difference from the app's balance goes into what arrived (the estimate becomes exact).
+ * → { ok, changed, before, after, error? }; changes `state` (the caller commits, with Undo).
+ */
+export function fixArrived(state, txId, shown, now = Date.now()) {
+  const t = state.tx.find((x) => x.id === txId);
+  if (!t || t.type !== 'transfer' || !Number.isInteger(t.toAmount)) return { ok: false, error: 'That exchange is gone.' };
+  const v = Math.round(Number(shown));
+  if (!Number.isFinite(v)) return { ok: false, error: 'Type the amount the bank shows.' };
+  const bal = M.accountBalances(state)[t.to] || 0;
+  const diff = v - bal;
+  if (!diff) return { ok: true, changed: false, before: t.toAmount, after: t.toAmount };
+  const after = t.toAmount + diff;
+  if (!(after > 0)) return { ok: false, error: 'With that balance less than nothing would have arrived: check the account, or fix it in Log.' };
+  const before = t.toAmount;
+  t.toAmount = after;
+  M.touch(t, now);
+  return { ok: true, changed: true, before, after };
+}
+
+/** The account was compared with the bank today (the same mark as Reality check's "Matches";
+ * only the day: sync keeps the later day per account, the shared settings time is not touched). */
+export function markChecked(state, accountId, day) {
+  state.settings.checkupLast = { ...(state.settings.checkupLast || {}), [accountId]: day };
+}

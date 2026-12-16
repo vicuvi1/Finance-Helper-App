@@ -33,6 +33,7 @@ export function inputOf(state, entry) {
       if (x.category != null) out.category = catName(state, x.category);
       if (x.account != null) out.account = accName(state, x.account);
       if (x.note != null) out.note = x.note;
+      if (x.toAmount != null) out.received = units(x.toAmount);
       return out;
     }
     case 'propose_move_money': {
@@ -81,7 +82,7 @@ const F = {
 };
 const KIND_FIELDS = {
   propose_add_record: [F.amount, F.date, F.category, F.account],
-  propose_edit_record: [F.amount, F.date, F.category, F.account],
+  propose_edit_record: [F.amount, { key: 'received', label: 'Arrives', type: 'amount' }, F.date, F.category, F.account],
   propose_move_money: [F.amount, { key: 'received', label: 'Arrives', type: 'amount' }, F.date, { key: 'from', label: 'From', type: 'account' }, { key: 'to', label: 'To', type: 'account' }],
   propose_spending_limit: [{ key: 'amount', label: 'A month', type: 'amount', zero: true }],
   propose_budget: [{ key: 'amount', label: 'A month', type: 'amount', zero: true }, F.category],
