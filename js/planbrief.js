@@ -19,6 +19,7 @@ import { spendingIds } from './forecast.js';
 import { accountBalances, knownRates } from './model.js';
 import { convert } from './fx.js';
 import { formatMoney } from './money.js';
+import { forecastDay, floorAmount } from './planmath.js';
 import { shortDay } from './safespend.js';
 import { addDays, daysBetween, dowIndex, DOW_SHORT, monthLabel } from './dates.js';
 import { nextMilestone, aboutWords } from './future.js';
@@ -139,10 +140,13 @@ export function timelineAt(state, today, date) {
   const days = daysBetween(today, date);
   if (days < 0) return { error: 'that day is in the past: look at the records instead' };
   if (days > MAX_DAYS) return { error: `the forecast reaches ${MAX_DAYS} days ahead` };
-  const t = timeline(state, today, { days });
+  const t = timeline(state, today, { days, keep: floorAmount(state, today) });
+  const detail = forecastDay(t, days);
   const p = t.points[t.points.length - 1];
   return {
     date,
+    opening: detail.opening,
+    everyday: -(detail.rows.find(e => e.kind === 'daily')?.amount || 0),
     spending: p.value,
     total: p.total,
     low: p.low,

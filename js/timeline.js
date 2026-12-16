@@ -148,7 +148,7 @@ const saveAmount = (target, available) => Math.max(0, Math.floor(Math.min(target
  * the likely range).
  * Events from a rule or invoice in another currency keep `orig: { amount, currency }`.
  */
-export function timeline(state, today, { days = 365, months = null, scenario = null, save = null, shift = null, incomeScale = 1, keep = null, purchase = null } = {}) {
+export function timeline(state, today, { days = 365, months = null, scenario = null, save = null, shift = null, incomeScale = 1, keep = null, purchase = null, delayIncome = 0 } = {}) {
   const key = monthKey(today);
   if (months != null) days = daysBetween(today, lastDay(addMonths(key, months)));
   days = Math.max(0, Math.min(MAX_DAYS, Math.round(days)));
@@ -262,7 +262,7 @@ export function timeline(state, today, { days = 365, months = null, scenario = n
         if (m.scale != null && m.scale !== 1 && e.income && (!m.kinds || m.kinds.includes(e.kind))) {
           x = { ...x, amount: Math.round(x.amount * m.scale), all: Math.round(x.all * m.scale) };
         }
-        if (m.days && (m.kinds || []).includes(e.kind)) x = { ...x, date: addDays(x.date, m.days) };
+        if (m.days && (m.incomeOnly ? e.income || e.kind === 'salary' : (m.kinds || []).includes(e.kind))) x = { ...x, date: addDays(x.date, m.days) };
         return x;
       }).filter((e) => e.date <= end);
     }
@@ -276,7 +276,9 @@ export function timeline(state, today, { days = 365, months = null, scenario = n
     return withSaves;
   };
   const scale = Number(incomeScale);
+  // Stress-test incoming money without moving bills that share its recurrence kind.
   const mods = [
+    Number.isInteger(delayIncome) && delayIncome > 0 ? { days: delayIncome, incomeOnly: true } : null,
     Number.isFinite(scale) && scale !== 1 ? { scale: Math.max(0, scale) } : null,
     shift && Array.isArray(shift.kinds) && Math.round(Number(shift.days) || 0) ? { kinds: shift.kinds, days: Math.round(Number(shift.days)) } : null,
   ];
