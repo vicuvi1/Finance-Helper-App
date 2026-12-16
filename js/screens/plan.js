@@ -662,6 +662,60 @@ function dayReader(i, low, risk) {
     </details></div>`;
 }
 
+// Money in and out, day by day, under the forecast line: a bar up for what comes in, a bar
+// down for bills (red) and moves to savings (grey). Same days left to right as the line.
+function flowStripHTML(t, amtOf, today) {
+  const n = t.points.length;
+  if (n < 2) return '';
+  const by = new Map();
+  for (const e of t.events) {
+    const a = amtOf(e);
+    if (!a) continue;
+    const d = by.get(e.date) || { in: 0, out: 0, save: 0, labels: [] };
+    if (e.kind === 'save') d.save += -a; else if (a > 0) d.in += a; else d.out += -a;
+    d.labels.push(`${e.label} ${a > 0 ? '+' : '−'}${ctx.money(lei(Math.abs(a)))}`);
+    by.set(e.date, d);
+  }
+  if (!by.size) return '';
+  const max = Math.max(...[...by.values()].flatMap((d) => [d.in, d.out + d.save]), 1);
+  const h = (v) => (v ? Math.max(8, Math.round((v / max) * 100)) : 0);
+  const bars = [...by].map(([date, d]) => {
+    const i = daysBetween(today, date);
+    if (i < 0 || i >= n) return '';
+    return `<span class="pf-day" style="left:${((i / (n - 1)) * 100).toFixed(2)}%" title="${esc(`${shortDay(date)}: ${d.labels.join(', ')}`)}">
+      <i class="up" style="height:${h(d.in)}%"></i><span class="dn"><i class="out" style="height:${h(d.out)}%"></i><i class="save" style="height:${h(d.save)}%"></i></span></span>`;
+  }).join('');
+  return `<div class="plan-flow" data-testid="plan-flow" role="img" aria-label="Money in and out by day">
+    <div class="pf-bars${n > 120 ? ' dense' : ''}">${bars}</div>
+    <div class="pf-legend muted small"><span><i class="in"></i>Comes in</span><span><i class="out"></i>Bills and payments</span><span><i class="save"></i>To savings</span></div>
+  </div>`;
+}
+
+// From today's amount to the last day's, in parts that add up: what comes in, bills,
+// everyday spending (what is left of the change: the estimate) and moves to savings.
+function pathHTML(t, amtOf, startV, endV, days) {
+  let income = 0; let bills = 0; let saves = 0; let nIn = 0; let nBills = 0;
+  for (const e of t.events) {
+    const a = amtOf(e);
+    if (!a) continue;
+    if (e.kind === 'save') saves += a; else if (a > 0) { income += a; nIn += 1; } else { bills += a; nBills += 1; }
+  }
+  const everyday = endV - startV - income - bills - saves;
+  const m = (c) => ctx.money(lei(Math.abs(c)));
+  const part = (cls, sign, k, v, sub = '') => `<div class="pp ${cls}"><span class="pp-k">${esc(k)}</span><b class="pp-v">${sign}${m(v)}</b>${sub ? `<span class="pp-s">${esc(sub)}</span>` : ''}</div>`;
+  return `<div class="plan-path" data-testid="plan-path">
+    <h3>How you get there</h3>
+    <div class="pp-row">
+      ${part('start', '', 'Today', startV)}
+      ${part('in', '+', 'Comes in', income, nIn ? `${nIn} payment${nIn === 1 ? '' : 's'}` : 'nothing expected')}
+      ${part('out', '−', 'Bills and payments', bills, nBills ? `${nBills} on their dates` : 'none')}
+      ${part('out', everyday > 0 ? '+' : '−', 'Everyday spending', everyday, `about ${m(t.daily)} a day`)}
+      ${saves ? part('save', '−', 'To savings', saves, 'on paydays') : ''}
+      ${part(`end${endV < 0 ? ' bad' : ''}`, endV < 0 ? '−' : '', `In ${days} days`, endV)}
+    </div>
+  </div>`;
+}
+
 function forecastCard(d, today) {
   const { t, days, floor } = d;
   const mode = ctx.ui.planMode === 'all' ? 'all' : 'spend';
@@ -690,7 +744,9 @@ function forecastCard(d, today) {
   if (mode === 'spend') {
     for (const e of t.events.filter((x) => x.kind === 'save')) markers.push({ i: daysBetween(today, e.date), label: `${e.label} −${compactM(-e.amount)}`, kind: 'save' });
   }
-  const ms = markers.filter((m) => m.i >= 0 && m.i < pts.length);
+  // On the line: only money coming in and moves to savings. Bills are the bars under the chart.
+  const ms = markers.filter((m) => m.i >= 0 && m.i < pts.length && (m.kind === 'save' || m.label.includes(' +')));
+  const showBad = Boolean(ctx.ui.planFcMore) || whatIfs().size > 0;
   // What-ifs: each switched-on one is a second line on the same chart.
   const extra = [];
   if (trial) extra.push({ points: trial.points.map(val), label: 'With purchase', color: 'var(--info)', dash: true });
@@ -718,19 +774,23 @@ function forecastCard(d, today) {
   const acc = accuracy(ctx.state, today);
   const endP = t.points.at(-1);
   const chart = lineChart(pts, fmtChart, {
-    color: short ? 'var(--expense)' : 'var(--gold)',
+    color: 'var(--gold)',
     label: `${mode === 'all' ? 'All your money' : 'Spending money'}, next ${days} days`,
-    band, split: 0, markers: ms, yAxis: true, height: 320,
+    band, markers: ms, yAxis: true, height: 300,
     floor: mode === 'spend' && floor > 0 ? { value: floor, label: `Floor ${compactM(floor)}` } : null,
     lowest: mode === 'spend', lowestNote: lowNote,
     extra: extra.length ? extra : null,
-    bad: mode === 'spend' && t.usual ? t.points.map((p) => lei(p.bad ?? p.value)) : null,
+    bad: showBad && mode === 'spend' && t.usual ? t.points.map((p) => lei(p.bad ?? p.value)) : null,
   });
+  const amtOf = (e) => (all ? e.all ?? e.amount : e.amount) || 0;
+  const flow = flowStripHTML(t, amtOf, today);
+  const path = pathHTML(t, amtOf, all ? t.start + t.other : t.start, val(endP), days);
   return `<section class="card plan-fc" data-testid="plan-forecast">${head}
     <div class="seg two plan-mode" role="group" aria-label="Which money"><button type="button" data-act="plan-mode" data-m="spend" aria-pressed="${mode === 'spend'}">Spending money</button><button type="button" data-act="plan-mode" data-m="all" aria-pressed="${mode === 'all'}">All money</button></div>
     <div class="plan-fc-grid">
       <div class="plan-fc-left">
         <div class="plan-chart">${chart}</div>
+        ${flow}
         <div class="plan-fc-foot">
           <span class="muted small">In ${days} days: <b>${ctx.money(val(endP))}</b>${mode === 'spend' && endP.high > endP.low ? ` (likely ${esc(compactM(endP.low))} to ${esc(compactM(endP.high))})` : ''}</span>
           ${acc ? `<span class="pill plan-acc" data-testid="plan-accuracy" title="${esc(`Over the last ${acc.months} month${acc.months === 1 ? '' : 's'}: the forecast against where you really ended`)}">Forecast was ${acc.pct}% right</span>` : ''}
@@ -741,9 +801,10 @@ function forecastCard(d, today) {
         ${dayReader(selected, low, risk)}
       </div>
     </div>
+    ${path}
     <details class="plan-fc-more" data-testid="plan-fc-more"${ctx.ui.planFcMore || whatIfs().size ? ' open' : ''}><summary data-act="plan-fc-more">What if… and how this is worked out</summary>
     <div class="chips plan-whatif" role="group" aria-label="What if"><span class="muted small">What if:</span>${QUICK.map((q) => `<button class="chip" data-act="plan-whatif" data-id="${q.id}" aria-pressed="${whatIfs().has(q.id)}" data-testid="plan-whatif-${q.id}">${esc(q.label)}</button>`).join('')}</div>
-    <p class="muted small" style="margin-bottom:0">${t.usual ? `Your pay isn't entered, so this guesses about ${ctx.money(lei(t.usual.amount))} a month ${t.usual.days ? `around the ${t.usual.days[0]} and ${t.usual.days[1]}` : `around day ${t.usual.day}`}; hollow dots are guesses. ` : ''}${mode === 'spend' ? `Cards and cash you live from. ${t.saveRate > 0 ? `On each payday ${Math.round(t.saveRate * 100)}% moves to savings, as you usually do. ` : ''}` : 'Everything you have, savings and crypto included. '}About ${ctx.money(lei(t.daily))} a day of everyday spending (your last 90 days). The dotted line is a bad case: estimated income 30% smaller and a week late.${t.fresh ? ' The range is wider because your balances weren\'t compared with the bank lately.' : ''}</p>
+    <p class="muted small" style="margin-bottom:0">${t.usual ? `Your pay isn't entered, so this guesses about ${ctx.money(lei(t.usual.amount))} a month ${t.usual.days ? `around the ${t.usual.days[0]} and ${t.usual.days[1]}` : `around day ${t.usual.day}`}; hollow dots are guesses. ` : ''}${mode === 'spend' ? `Cards and cash you live from. ${t.saveRate > 0 ? `On each payday ${Math.round(t.saveRate * 100)}% moves to savings, as you usually do. ` : ''}` : 'Everything you have, savings and crypto included. '}About ${ctx.money(lei(t.daily))} a day of everyday spending (your last 90 days).${t.usual ? ' The dotted line is a bad case: estimated income 30% smaller and a week late.' : ''}${t.fresh ? ' The range is wider because your balances weren\'t compared with the bank lately.' : ''}</p>
     </details>
   </section>`;
 }
