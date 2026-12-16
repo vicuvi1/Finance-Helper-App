@@ -39,6 +39,29 @@ function sliderText(kind, v) {
   return `${money(Math.abs(v))} ${word} a month`;
 }
 
+// The top of the page: one figure (where the line ends), how far that is from today,
+// and three small facts. The sentence stays for screen readers.
+function heroHTML(j, w) {
+  const gain = j.end - j.now;
+  const k = j.pace.kept;
+  const hasPace = j.pace.months || j.pace.partial;
+  const since = j.from ? j.now - j.from.value : null;
+  const stat = (label, value, cls = '') => `<div class="jr-stat"><span>${esc(label)}</span><b class="${cls}">${esc(value)}</b></div>`;
+  return `<div class="jr-hero">
+    <div class="jr-head">
+      <span class="jr-eyebrow">If you go on like this · by ${esc(monthLabel(j.endKey))}</span>
+      <div class="jr-big" aria-hidden="true">${esc(money(j.end))}</div>
+      <span class="jr-delta ${gain >= 0 ? 'up' : 'down'}">${gain >= 0 ? '▲' : '▼'} ${esc(money(Math.abs(gain)))} ${gain >= 0 ? 'more' : 'less'} than today</span>
+      <p class="sr-only">${esc(w.ahead)}</p>
+    </div>
+    <div class="jr-stats">
+      ${stat('Today', money(j.now))}
+      ${hasPace ? stat(k >= 0 ? 'You keep a month' : 'Short a month', money(Math.abs(k)), k >= 0 ? 'income' : 'expense') : ''}
+      ${since == null ? '' : stat(`Since ${monthLabel(j.from.key, true)}`, signedMoney(since), since >= 0 ? 'income' : 'expense')}
+    </div>
+  </div>`;
+}
+
 function chartHTML(j) {
   const past = j.past.map((p) => ({ label: monthLabel(p.key, true), value: p.value }));
   const ahead = j.ahead.map((p) => ({ label: monthLabel(p.key, true), value: p.value }));
@@ -46,7 +69,7 @@ function chartHTML(j) {
   const band = [...past.map(() => null), ...j.ahead.map((p, i) => (i && Number.isFinite(p.low) ? { low: p.low, high: p.high } : null))];
   const extra = j.changed ? [{ points: [...j.past.map((p) => p.value), ...j.changed.map((p) => p.value)], label: 'With your change', color: 'var(--income)', dash: false }] : null;
   const opts = { label: 'Past and future', split: past.length, band, extra, yAxis: true, axis: short };
-  return `<div class="jr-live" data-jr-live="chart"><div class="jr-chart" data-testid="jr-chart">${lineChart(points, (v) => money(v), { ...opts, width: 1200, height: 280 })}</div>
+  return `<div class="jr-live" data-jr-live="chart"><div class="jr-chart" data-testid="jr-chart">${lineChart(points, (v) => money(v), { ...opts, width: 1200, height: 340 })}</div>
     <div class="jr-legend muted small"><span><i class="solid"></i>So far</span><span><i class="dash"></i>If you go on like this</span></div></div>`;
 }
 
@@ -63,7 +86,7 @@ function changeHTML(j, today) {
   const buyMax = Math.max(5000000, Math.ceil(Math.abs(j.now) / 100000) * 100000);
   const key = monthKey(today);
   const months = Array.from({ length: 12 }, (_, k) => k + 1).map((m) => `<option value="${m}"${m === c.buyIn ? ' selected' : ''}>${esc(monthLabel(addMonths(key, m)))}</option>`).join('');
-  return `<section class="card jr-change" data-testid="jr-change">
+  return `<div class="jr-change" data-testid="jr-change">
     <div class="jr-h"><h2>Change it and see</h2>${isChanged(c) ? '<button type="button" class="card-link" data-act="jr-reset" data-testid="jr-reset">Back to as now</button>' : ''}</div>
     <div class="jr-sliders">
       ${slider('income', 'Earn', -r.income, r.income, r.step, c.income)}
@@ -74,7 +97,7 @@ function changeHTML(j, today) {
       </div>
     </div>
     ${resultHTML(j)}
-  </section>`;
+  </div>`;
 }
 
 function resultHTML(j) {
@@ -93,36 +116,40 @@ function yearHTML(j) {
   const tile = (k, v, cls = '') => `<div class="jr-tile"><span class="k">${esc(k)}</span><b class="${cls}">${esc(v)}</b></div>`;
   const max = Math.max(1, ...y.months.flatMap((m) => [m.income, m.spent]));
   const bars = y.months.map((m) => `<div class="jr-bar" title="${esc(`${monthLabel(m.key)}: earned ${money(m.income)}, spent ${money(m.spent)}`)}"><div class="jr-bar-in"><i class="in" style="height:${((m.income / max) * 100).toFixed(1)}%"></i><i class="out" style="height:${((m.spent / max) * 100).toFixed(1)}%"></i></div><span>${esc(monthLabel(m.key, true).slice(0, 3))}</span></div>`).join('');
-  return `<section class="card jr-year" data-testid="jr-year">
+  const any = y.months.some((m) => m.income || m.spent);
+  return `<section class="card jr-year${any ? '' : ' flat'}" data-testid="jr-year">
     <div class="jr-h"><h2>${y.year} so far</h2><button type="button" class="card-link" data-go="reports">See it by category →</button></div>
-    <div class="jr-tiles">
-      ${tile('Earned', money(y.earned), 'income')}
-      ${tile('Spent', money(y.spent), 'expense')}
-      ${tile('Kept', money(y.kept), y.kept >= 0 ? 'income' : 'expense')}
-      ${tile('Savings rate', y.rate == null ? '–' : `${Math.round(y.rate * 100)}%`)}
+    <div class="jr-year-in">
+      <div class="jr-tiles">
+        ${tile('Earned', money(y.earned), 'income')}
+        ${tile('Spent', money(y.spent), 'expense')}
+        ${tile('Kept', money(y.kept), y.kept >= 0 ? 'income' : 'expense')}
+        ${tile('Savings rate', y.rate == null ? '–' : `${Math.round(y.rate * 100)}%`)}
+      </div>
+      ${any ? `<div class="jr-yr-chart"><div class="jr-bars" role="img" aria-label="Earned and spent each month">${bars}</div><div class="jr-legend muted small"><span><i class="b-in"></i>Earned</span><span><i class="b-out"></i>Spent</span></div></div>` : ''}
     </div>
-    ${y.months.some((m) => m.income || m.spent) ? `<div class="jr-bars" role="img" aria-label="Earned and spent each month">${bars}</div><div class="jr-legend muted small"><span><i class="b-in"></i>Earned</span><span><i class="b-out"></i>Spent</span></div>` : ''}
   </section>`;
 }
 
 const MORE = [
-  ['life-events', 'Life events', 'A move, a baby, a new job: what they do to the line'],
-  ['big-plans', 'Big plans', 'Planned big expenses, the future planner, debts'],
-  ['wishlist', 'Planned buys', 'Things you want to buy and when you can'],
-  ['fu-invest', 'Investing starter', 'Safety first, then a monthly amount'],
+  ['life-events', 'Life events', 'A move, a baby, a new job: what they do to the line', '🧭'],
+  ['big-plans', 'Big plans', 'Planned big expenses, the future planner, debts', '🏔️'],
+  ['wishlist', 'Planned buys', 'Things you want to buy and when you can', '🛍️'],
+  ['fu-invest', 'Investing starter', 'Safety first, then a monthly amount', '🌱'],
 ];
+const linkIn = (icon, title, sub) => `<i class="jr-ic" aria-hidden="true">${icon}</i><span class="jr-lt"><b>${esc(title)}</b><span>${esc(sub)}</span></span><i class="jr-arrow" aria-hidden="true">→</i>`;
 
 function linksHTML() {
-  const go = (tab, title, sub) => `<a class="jr-link" href="#${tab}"><b>${esc(title)}</b><span>${esc(sub)}</span></a>`;
+  const go = (tab, title, sub, icon) => `<a class="jr-link" href="#${tab}">${linkIn(icon, title, sub)}</a>`;
   return `<section class="jr-more" data-testid="jr-more">
     <h2>Go deeper</h2>
     <div class="jr-links">
-      ${go('reports', 'Reports', 'Any period, where the money went, export')}
-      ${go('longview', 'You over time', 'Net worth month by month, per account')}
-      ${go('plan', 'Plan · next 90 days', 'Bills, paydays, safe to spend')}
+      ${go('reports', 'Reports', 'Any period, where the money went, export', '📊')}
+      ${go('longview', 'You over time', 'Net worth month by month, per account', '📈')}
+      ${go('plan', 'Plan · next 90 days', 'Bills, paydays, safe to spend', '🗓️')}
     </div>
     <h2>More plans</h2>
-    <div class="jr-links">${MORE.map(([id, title, sub]) => `<button type="button" class="jr-link" data-act="jr-more" data-id="${id}"><b>${esc(title)}</b><span>${esc(sub)}</span></button>`).join('')}</div>
+    <div class="jr-links">${MORE.map(([id, title, sub, icon]) => `<button type="button" class="jr-link" data-act="jr-more" data-id="${id}">${linkIn(icon, title, sub)}</button>`).join('')}</div>
   </section>`;
 }
 
@@ -135,12 +162,14 @@ export function view() {
   return `<header class="top"><div><h1>Past &amp; future</h1><div class="sub">How you did so far, where you are heading, and what a change would do · trying changes no record</div></div>
     <div class="seg jr-span" role="group" aria-label="How far ahead" style="grid-template-columns:repeat(${SPANS.length},1fr)">${SPANS.map((y) => `<button type="button" data-act="jr-span" data-y="${y}" aria-pressed="${y === j.years}" data-testid="jr-span-${y}">${esc(spanWords(y))}</button>`).join('')}</div></header>
   <section class="card jr-main" data-testid="jr-main">
-    <p class="jr-lead"><b>${esc(w.ahead)}</b></p>
-    <p class="muted jr-sub">${esc(w.past)} ${esc(w.year)}</p>
+    ${heroHTML(j, w)}
     ${hasData ? chartHTML(j) : '<div class="empty"><b>Nothing logged yet</b>Add your first records and your line starts here.</div>'}
-    <p class="muted small jr-note">The first 12 months are the same forecast as Plan: your regular bills and income on their dates and your everyday spending. After that, your pace of the last 3 months. The shaded area is the likely range.</p>
+    ${changeHTML(j, today)}
+    <details class="jr-how"><summary>How this is worked out</summary>
+      <p class="muted small">${esc(w.past)} ${esc(w.year)}</p>
+      <p class="muted small">The first 12 months are the same forecast as Plan: your regular bills and income on their dates and your everyday spending. After that, your pace of the last 3 months. The shaded area is the likely range.</p>
+    </details>
   </section>
-  ${changeHTML(j, today)}
   ${yearHTML(j)}
   ${linksHTML()}`;
 }
