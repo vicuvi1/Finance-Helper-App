@@ -3,6 +3,7 @@
 // The PIN hash lives in state.meta (this device only). With encryption on,
 // locking also forgets the key and the data in memory (js/store.js).
 
+import { closePalette } from '../palette.js';
 import { ctx } from '../ctx.js';
 import { createLock, checkPin, validPin, waitAfter } from '../lock.js';
 import { isEncrypted, unlockStore, lockStore, enableEncryption, disableEncryption, load } from '../store.js';
@@ -20,6 +21,9 @@ export const isLocked = () => locked;
 export function lock() {
   if (!hasLock() || locked) return;
   locked = true;
+  closePalette();
+  delete ctx.ui.fcPurchase;
+  delete ctx.ui.fcView;
   ctx.closeSheet();
   document.body.classList.add('locked');
   const root = document.getElementById('lock-root');

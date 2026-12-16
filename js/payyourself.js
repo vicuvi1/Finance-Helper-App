@@ -44,7 +44,7 @@ export const partAmount = (p = {}, part = 0) => {
   if (n === 1) return p.amount || 0;
   // Your own split (pay.amounts = [first, second], adding up to the month's amount), else half each.
   const a = Array.isArray(p.amounts) ? p.amounts.map((x) => Math.round(Number(x) || 0)) : null;
-  if (a && a.length === 2 && a[0] > 0 && a[1] > 0) return part === 0 ? a[0] : a[1];
+  if (a && a.length === 2 && a[0] > 0 && a[1] > 0 && a[0] + a[1] === p.amount) return part === 0 ? a[0] : a[1];
   const half = Math.round((p.amount || 0) / 2);
   return part === 0 ? half : (p.amount || 0) - half;
 };

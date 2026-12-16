@@ -30,7 +30,7 @@
 // months: the end of this month and each month ahead inside the horizon;
 // low/high there are for all your money. Money in bani, main currency.
 
-import { fxFee, withFee } from './fees.js';
+import { ruleValue } from './fees.js';
 import { accountBalances, totalBalance, knownRates, savingsJar, personalMonth, monthSummary, payOn, B } from './model.js';
 import { salaryDates } from './payyourself.js';
 import { dueItems, upcomingItems } from './recurring.js';
@@ -103,7 +103,7 @@ export function saveRateOf(state, today) {
     n++;
   }
   const kept = n ? Math.max(0, Math.min(1, (inc - out) / inc)) : null;
-  return { plan, kept, rate: kept == null ? 0 : Math.min(plan, Math.floor(kept * 100) / 100) };
+  return { plan, kept, rate: kept == null ? 0 : Math.min(plan, Math.max(0, Math.floor((inc - out) * 100 / inc)) / 100) };
 }
 
 // This month's savings plan not moved yet (the same sum as Safe to spend's `savingsLeft`):
@@ -111,7 +111,7 @@ export function saveRateOf(state, today) {
 // spending money to other accounts this month.
 function savingsLeftNow(state, today, spend, rate) {
   const key = monthKey(today);
-  const plan = Math.round((personalMonth(state, key).personalIncome * rate) / 100) * 100;
+  const plan = Math.round(personalMonth(state, key).personalIncome * rate);
   let moved = 0;
   for (const t of state.tx) {
     if (t.type !== 'transfer' || monthKey(t.date) !== key || t.date > today) continue;
@@ -121,7 +121,7 @@ function savingsLeftNow(state, today, spend, rate) {
   return Math.max(0, plan - moved);
 }
 
-const r100 = (c) => Math.round(c / 100) * 100;
+const saveAmount = (target, available) => Math.max(0, Math.floor(Math.min(target, available) / 10000) * 10000);
 
 /**
  * timeline(state, today, opts). Options (all optional):
@@ -148,7 +148,7 @@ const r100 = (c) => Math.round(c / 100) * 100;
  * the likely range).
  * Events from a rule or invoice in another currency keep `orig: { amount, currency }`.
  */
-export function timeline(state, today, { days = 365, months = null, scenario = null, save = null, shift = null, incomeScale = 1, keep = null } = {}) {
+export function timeline(state, today, { days = 365, months = null, scenario = null, save = null, shift = null, incomeScale = 1, keep = null, purchase = null, delayIncome = 0 } = {}) {
   const key = monthKey(today);
   if (months != null) days = daysBetween(today, lastDay(addMonths(key, months)));
   days = Math.max(0, Math.min(MAX_DAYS, Math.round(days)));
@@ -166,18 +166,14 @@ export function timeline(state, today, { days = 365, months = null, scenario = n
   const events = [];
   const add = (e) => events.push({ all: e.amount, late: false, ...e });
   const orig = (amount, currency) => (currency && currency !== base ? { orig: { amount, currency } } : {});
-  const fee = fxFee(state);
 
   // Recurring rules: what is due and not logged yet (today), then every date ahead.
   // (dates changed by hand count on their new day with their new amount: recurring.effective)
   const ahead = upcomingItems(state, today, daysBetween(today, end));
   for (const { rule, date, on, amount: amt } of [...dueItems(state, today), ...ahead]) {
     const income = rule.type === 'income';
-    let v = toBase(amt ?? rule.amount, rule.currency);
+    const v = ruleValue(state, rule, amt ?? rule.amount, rates);
     if (v == null) continue;
-    // Changing currency on the way into (or out of) its account: the bank keeps its fee (js/fees.js).
-    const accCur = rule.account && state.settings.accounts.find((x) => x.id === rule.account)?.currency;
-    if (fee && accCur && accCur !== rule.currency && rule.type !== 'transfer') v = withFee(v, fee, income);
     const day = on || date;
     const amount = income ? v : -v;
     // Pay yourself: an income paid into the buffer (any account that isn't spending money) waits there.
@@ -247,6 +243,10 @@ export function timeline(state, today, { days = 365, months = null, scenario = n
     }
   }
 
+  // A temporary purchase on an exact date, before deciding how much can be saved.
+  if (Number.isSafeInteger(purchase?.amount) && purchase.amount > 0 && purchase.date >= today && purchase.date <= end)
+    add({ date: purchase.date, amount: -purchase.amount, label: 'Trial purchase', kind: 'buy' });
+
   // Savings moves (see above).
   const rate = saveRateOf(state, today).rate;
   const saving = !pay && rate > 0 && (save == null ? true : !!save);
@@ -262,7 +262,7 @@ export function timeline(state, today, { days = 365, months = null, scenario = n
         if (m.scale != null && m.scale !== 1 && e.income && (!m.kinds || m.kinds.includes(e.kind))) {
           x = { ...x, amount: Math.round(x.amount * m.scale), all: Math.round(x.all * m.scale) };
         }
-        if (m.days && (m.kinds || []).includes(e.kind)) x = { ...x, date: addDays(x.date, m.days) };
+        if (m.days && (m.incomeOnly ? e.income || e.kind === 'salary' : (m.kinds || []).includes(e.kind))) x = { ...x, date: addDays(x.date, m.days) };
         return x;
       }).filter((e) => e.date <= end);
     }
@@ -270,13 +270,15 @@ export function timeline(state, today, { days = 365, months = null, scenario = n
     const withSaves = nowLeft > 0 ? [{ date: today, amount: -nowLeft, all: 0, label: "Move to savings (this month's plan)", kind: 'save', late: false }] : [];
     for (const e of out) {
       withSaves.push(e);
-      const x = e.income && e.amount > 0 ? r100(e.amount * saveRate) : 0;
+      const x = e.income && e.amount > 0 ? Math.round(e.amount * saveRate) : 0;
       if (x > 0) withSaves.push({ date: e.date, amount: -x, all: 0, label: 'Move to savings (plan)', kind: 'save', late: false });
     }
     return withSaves;
   };
   const scale = Number(incomeScale);
+  // Stress-test incoming money without moving bills that share its recurrence kind.
   const mods = [
+    Number.isInteger(delayIncome) && delayIncome > 0 ? { days: delayIncome, incomeOnly: true } : null,
     Number.isFinite(scale) && scale !== 1 ? { scale: Math.max(0, scale) } : null,
     shift && Array.isArray(shift.kinds) && Math.round(Number(shift.days) || 0) ? { kinds: shift.kinds, days: Math.round(Number(shift.days)) } : null,
   ];
@@ -312,14 +314,14 @@ export function timeline(state, today, { days = 365, months = null, scenario = n
       const e = list[j];
       // A savings move only takes what is above your floor: never "move to savings" and
       // "move money back from savings" on the same plan.
-      if (e.kind === 'save') e.amount = -Math.min(-e.amount, Math.max(0, Math.floor((v - floorKeep) / 10000) * 10000));
+      if (e.kind === 'save') e.amount = -saveAmount(-e.amount, v - floorKeep);
       v += e.amount;
       all += e.all;
       if (e.kind === 'usual') usualSoFar += e.amount;
     }
     for (; k < badList.length && badList[k].date <= date; k++) {
       const e = badList[k];
-      if (e.kind === 'save') e.amount = -Math.min(-e.amount, Math.max(0, Math.floor((bv - floorKeep) / 10000) * 10000));
+      if (e.kind === 'save') e.amount = -saveAmount(-e.amount, bv - floorKeep);
       bv += e.amount;
     }
     const drift = Math.round(spread * Math.sqrt(d) + usualSoFar * 0.1);

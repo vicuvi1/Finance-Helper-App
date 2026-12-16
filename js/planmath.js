@@ -116,3 +116,30 @@ export function doNow(t, { floor = 0, today = null, cycles = null, fmt = null } 
   }
   return out.slice(0, 3);
 }
+
+// Reconcile one end-of-day point with the preceding close. Transfers only
+// affect the spending view. The daily allowance isn't a separate event.
+export function forecastDay(t, index, all = false) {
+  const key = all ? 'total' : 'value';
+  const point = t.points[index];
+  const opening = index ? t.points[index - 1][key] : t.start + (all ? t.other : 0);
+  const closing = point[key];
+  const rows = t.events.filter(e => e.date === point.date)
+    .map(e => ({ ...e, amount: all ? e.all : e.amount })).filter(e => e.amount);
+  const daily = closing - opening - rows.reduce((sum, e) => sum + e.amount, 0);
+  if (daily) rows.unshift({ kind: 'daily', label: 'Everyday spending (estimate)', amount: daily });
+  return { date: point.date, opening, closing, rows };
+}
+
+// Keep every planned savings move intact. A date qualifies only if all
+// subsequent closes clear the floor and at least 30 days remain to check.
+export function firstPurchaseDate(t, price, floor) {
+  let low = Infinity;
+  let first = null;
+  for (let i = t.points.length - 1; i >= 0; i--) {
+    low = Math.min(low, t.points[i].value - price);
+    if (low < floor) break;
+    if (i + 30 < t.points.length) first = { date: t.points[i].date, low };
+  }
+  return first;
+}

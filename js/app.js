@@ -130,7 +130,7 @@ import * as Pay from './payyourself.js';
 import { sound } from './audio.js';
 import { AmbientMusic } from './ambient.js';
 import { openPalette, closePalette, isPaletteOpen } from './palette.js';
-import { bindSankeyHover, noteChartWidth } from './charts.js';
+import { bindLineReader, bindSankeyHover, noteChartWidth } from './charts.js';
 import { APP_VERSION } from './version.js';
 import { countsAsSpending, countsAsIncome, signed, isRefund, isNotCounted } from './catshare.js';
 import * as E from './everyday.js';
@@ -4012,18 +4012,16 @@ document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]');
   if (el && !el.closest('.sheet')) {
     const act = el.dataset.act;
+    if (act === 'nav-compact') {
+      const compact = document.body.classList.toggle('simple-menu');
+      el.setAttribute('aria-pressed', String(compact));
+      el.textContent = compact ? 'Show all sections' : 'Compact menu';
+      try { localStorage.setItem('fh-simple-menu', compact ? '1' : '0'); } catch {}
+      return;
+    }
     if (act === 'toggle-mask') { Privacy.toggle(); return; }
     if (act === 'cmd-palette') {
-      openPalette({
-        state,
-        go: (tab) => { location.hash = `#${tab}`; },
-        askCoach: (q) => { if (q) Coach.askHere(q, ''); else Coach.onClick(ui.tab === 'coach' ? 'coach-new' : 'coach-dock', document.body); },
-        openNew: (draft = {}) => openTxSheet(draft),
-        openCalc: () => Calc.toggle(),
-        lock: () => { if (Security.hasLock()) Security.lock(); },
-        exportExcel: () => exportExcel(),
-        backupJSON: () => exportJSON(),
-      });
+      searchEverywhere();
       return;
     }
     if (act === 'lock-app') {
@@ -4370,6 +4368,30 @@ Money3.install();
 // Turning the phone or resizing past phone width: Home switches between the swipe screens and the long page.
 PhoneHome.onPhoneChange(() => { if (ui.tab === 'home') render(); });
 
+function searchEverywhere() {
+  openPalette({
+    state,
+    go: (tab) => { location.hash = `#${tab}`; },
+    askCoach: (q) => { if (q) Coach.askHere(q, ''); else Coach.onClick(ui.tab === 'coach' ? 'coach-new' : 'coach-dock', document.body); },
+    inspect: inspectSearch,
+    openNew: (draft = {}) => openTxSheet(null, { amountText: draft.amount ? centsToPlain(draft.amount) : '' }),
+    openCalc: () => Calc.toggle(),
+    lock: () => { if (Security.hasLock()) Security.lock(); },
+    exportExcel: () => exportExcel(),
+    backupJSON: () => exportJSON(),
+  });
+}
+
+function inspectSearch(kind, id) {
+  if (Security.isLocked() || state._sealed) return;
+  const el = { dataset: { id } };
+  if (kind === 'goal') return Goals.onClick('goal-open', el);
+  if (kind === 'account') return AccountsScreen.onClick('acc-open', el);
+  if (kind === 'rule') return Plan.onClick('rec-edit', el);
+  const record = state.tx.find(t => t.id === id);
+  if (record) openTxSheet(record);
+}
+
 // Desktop shortcuts: N = new record, / = search, 1-9 and 0 = sections, Esc = close.
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && isPaletteOpen()) { e.preventDefault(); closePalette(); return; }
@@ -4379,16 +4401,7 @@ document.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
     e.preventDefault();
     if (isPaletteOpen()) closePalette();
-    else openPalette({
-      state,
-      go: (tab) => { location.hash = `#${tab}`; },
-      askCoach: (q) => { if (q) Coach.askHere(q, ''); else Coach.onClick(ui.tab === 'coach' ? 'coach-new' : 'coach-dock', document.body); },
-      openNew: (draft = {}) => openTxSheet(draft),
-      openCalc: () => Calc.toggle(),
-      lock: () => { if (Security.hasLock()) Security.lock(); },
-      exportExcel: () => exportExcel(),
-      backupJSON: () => exportJSON(),
-    });
+    else searchEverywhere();
     return;
   }
   if (e.key === 'Escape' && sheetRoot.firstChild) { closeSheet(); return; }
@@ -4484,7 +4497,9 @@ const SCREENS = {
 function openMoreSheet() {
   const item = (tab, label, sub) => `<a href="#${tab}" class="tx more-item"><span class="t"><b>${label}</b><span>${sub}</span></span><span class="muted">›</span></a>`;
   openSheet(`<h3>More <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></h3>
+    <button class="btn block" data-find-any>Search records, accounts and bills</button>
     <div class="list more-list">
+      ${item('tocheck', 'To check', 'Review duplicates, imports and balances')}
       ${item('goals', 'Goals', 'What you are saving for, filling up by itself')}
       ${item('plan', 'Plan', 'Budgets, bills, subscriptions, regular income')}
       ${item('people', 'People & loans', 'Track who owes you, debts, IOUs & client invoices')}
@@ -4496,7 +4511,7 @@ function openMoreSheet() {
       ${item('changes', 'Change history', 'Every change on this device, with Put back')}
       ${item('settings', 'Settings', 'Goal, smart split, categories, backups')}
       <button type="button" class="tx more-item" data-act="shortcuts-help" data-testid="more-shortcuts"><span class="t"><b>Keyboard shortcuts</b><span>N, /, E, Ctrl+Z, G then a letter</span></span><span class="muted">›</span></button>
-    </div>`);
+    </div>`, sheet => sheet.querySelector('[data-find-any]').addEventListener('click', () => { closeSheet(); searchEverywhere(); }));
 }
 
 // ---------- Exchange rates ----------
@@ -4835,6 +4850,7 @@ document.body.classList.toggle('money-hidden', Privacy.isHidden());
 Privacy.start();
 document.addEventListener('keyup', Privacy.onKeyUp);
 Privacy.subscribe((hidden) => {
+  if (hidden) closePalette();
   document.body.classList.toggle('money-hidden', hidden);
   if (!state._sealed && !Security.isLocked()) { render(); renderSidebar(); }
   toast(hidden ? 'Amounts hidden' : 'Amounts shown');
@@ -4842,6 +4858,7 @@ Privacy.subscribe((hidden) => {
 
 Spending.bindHover(app);
 bindSankeyHover(app);
+bindLineReader(app);
 bindTilt(document);
 requestPersistence();
 if (!DEMO) Security.initLock();
@@ -4861,6 +4878,14 @@ Binance.initBinance();
 Sync.initSync();
 Backups.initBackups();
 Plan.initPlan();
+try {
+  if (localStorage.getItem('fh-simple-menu') === '1') {
+    const toggle = document.querySelector('[data-act="nav-compact"]');
+    document.body.classList.add('simple-menu');
+    toggle.setAttribute('aria-pressed', 'true');
+    toggle.textContent = 'Show all sections';
+  }
+} catch {}
 Telegram.initTelegram();
 Motion.initMotion();
 Flow.initFlow();

@@ -12,6 +12,7 @@ import { payStatus } from './payyourself.js';
 import { dueItems, upcomingItems } from './recurring.js';
 import { spendingIds } from './forecast.js';
 import { daysBetween, monthKey, addMonths, addDays, daysInMonth } from './dates.js';
+import { ruleValue } from './fees.js';
 import { convert } from './fx.js';
 import { countsAsSpending, signed } from './catshare.js';
 import { linesOf } from './splits.js';
@@ -83,7 +84,7 @@ export function safeToSpend(state, today) {
   // Bills still to pay before then (late ones too).
   const bills = [...dueItems(state, today), ...ahead.filter((x) => (x.on || x.date) < payday)]
     .filter((x) => x.rule.type !== 'income')
-    .map((x) => ({ label: x.rule.note || 'Bill', date: x.on || x.date, amount: toBase(x.amount ?? x.rule.amount, x.rule.currency) || 0 }));
+    .map((x) => ({ label: x.rule.note || 'Bill', date: x.on || x.date, amount: ruleValue(state, x.rule, x.amount ?? x.rule.amount, rates) || 0 }));
   const billsTotal = bills.reduce((a, b) => a + b.amount, 0);
 
   // This month's savings plan, minus what already went to savings accounts.

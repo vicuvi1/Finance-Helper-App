@@ -114,6 +114,7 @@ export function editFields(state, entry) {
   const out = [];
   for (const f of spec) {
     let value = input[f.key];
+    if (f.key === 'received' && entry.proposal.estimated) value = units(entry.proposal.tx.toAmount);
     if (f.key === 'day') {
       if (name === 'propose_recurring') {
         if (Array.isArray(input.days) && input.days.length > 1) continue; // two days a month: amount, category, account only
@@ -178,6 +179,7 @@ export function editProposal(state, entry, key, value, check, opts = {}) {
   const input = inputOf(state, entry);
   if (!name || !input) return { ok: false, error: 'this proposal can\'t be changed here' };
   const next = withField(input, key, value, name);
+  if (entry.proposal.estimated && key !== 'received') delete next.received;
   if (['amount', 'target'].includes(key) && !(next[key] > 0) && !(next[key] === 0 && ['propose_spending_limit', 'propose_budget'].includes(name))) return { ok: false, error: 'the amount must be more than 0' };
   const type = (KIND_FIELDS[name] || []).find((f) => f.key === key)?.type;
   if (type === 'date' && value && !isValidISO(String(value))) return { ok: false, error: 'the date must be a real day (YYYY-MM-DD)' };

@@ -19,6 +19,10 @@ import { buildPrompt } from './aiprompt.js';
 import { evalAmount } from './money.js';
 import { rateOnDay } from './fx.js';
 import { affordCard, whatIfMonth, paydayPlan, splitConfidence } from './coachplus.js';
+import { timeline } from './timeline.js';
+import { firstPurchaseDate, floorAmount } from './planmath.js';
+import { checkMonth } from './monthcheck.js';
+import { likelyDuplicate } from './dupes.js';
 import { planText, timelineAt } from './planbrief.js';
 import { addPlan } from './planned.js';
 import { affordCheck as affordAhead, lifeEvents, addEvent, kindDefaults, KINDS as LIFE_KINDS } from './lifeevents.js';
@@ -26,7 +30,7 @@ import * as R from './recurring.js';
 import { ROLES, roleOf, ownRole, setRoles } from './layers.js';
 import { spendingIds } from './forecast.js';
 import { newInvoice, invoiceStatus, invoiceTotal } from './invoices.js';
-import { daysInMonth } from './dates.js';
+import { daysInMonth, isValidISO } from './dates.js';
 import { withBrief, withPlaybook, retryNote, knownGaps, ownWords } from './coachbrain.js';
 import { routeModel, verifyNote, wantsReview, reviewBody, readReview, confidenceCap, capLine, clampConfidence, noteMeta, notesByType, noteType } from './coachrun.js';
 import { COACH_TOOLS, COACH_TOOL_NAMES, runCoachTool, coachStepLabel } from './coachtools.js';
@@ -252,6 +256,7 @@ How you answer (the app shows your words in a chat):
 - "Undo that", "that was wrong", "the fee was 120 not 100", "the lei that arrived were 81 000": call my_recent_changes, find the record, then propose_edit_record (amount, received for an exchange, category, account…) or propose_delete_record. Never tell them to fix it by hand.
 - When the owner changed your proposal before accepting it, the app tells you what they changed. If it looks like a lasting habit (the top-up cash comes from one wallet, a shop goes in one category), call propose_remember once so you get it right next time.
 - A photo of a receipt or a bill: read the shop, the date and the total (and the lines when they belong to different categories), then call propose_add_record once per category (amounts as printed, the receipt's date, the shop as the note). Say what you could not read.
+- For the first day to buy, use purchase_timing and give the delayed-income result, horizon and floor. Use afford_check for goal delay. Explain today's allowance with explain_spending. For missed forecasts, call forecast_review. Only suggest changing assumptions when repeated complete months support it. Never invent missing history.
 - "Can I afford X?": show_card kind "afford" with the price. In a later month ("in March"): afford_check with the month first, then answer from it. "What if I spent less on…": show_card kind "whatif". Money just came in (a salary): show_card kind "payday", then propose_move_money for the savings part.
 - Answers look like a card: the bold first line is the verdict, then (when numbers matter) show_card kind "numbers" with the 2-3 figures that prove it, then the details. Don't repeat those figures in the text.
 - Use a markdown table (| a | b | then a | --- | line) when you list 3 or more things with amounts or compare them: the records you propose (step, from, to, amount), accounts, before/after, options side by side. Keep tables to 2-4 columns. Amounts go in their own column with the currency ("4 800 USD").
@@ -387,6 +392,9 @@ export const TOOLS = [
     schema: obj({}) },
   { name: 'categories_and_accounts', kind: 'read', description: 'Every category (with type) and account (with currency and balance). Use the exact names in proposals.',
     schema: obj({}) },
+  { name: 'purchase_timing', kind: 'read', description: 'Earliest purchase day that preserves scheduled savings and the safety floor, plus a one-week income delay and buying now vs waiting 30 days.', schema: obj({ price: num('Price in main currency') }, ['price']) },
+  { name: 'explain_spending', kind: 'read', description: 'Show the exact Safe to spend calculation including bill rows, planned purchases, savings, daily limit and spending today.', schema: obj({}) },
+  { name: 'forecast_review', kind: 'read', description: 'Recorded forecasts versus real income, spending and ending balance for the previous six months, including differences.', schema: obj({}) },
   { name: 'afford_check', kind: 'read', description: 'Can they afford `price` in `month` (YYYY-MM, this month up to 12 months ahead)? Their money month by month for the next 12 months at their pace, with their life events that are switched on: ok, the lowest point before and after buying, the month the money would go under zero, how many weeks later the main goal is reached, the best month to buy, and one plain sentence. For "can I afford X in <month>?". It changes nothing.',
     schema: obj({ price: num('The price in the main currency'), month: str('YYYY-MM, when they would buy it (default this month)') }, ['price']) },
   { name: 'propose_add_record', kind: 'propose', description: 'Propose a NEW record. Nothing is saved until the owner taps Accept.',
@@ -411,7 +419,7 @@ export const TOOLS = [
     schema: obj({ ids: { type: 'array', items: { type: 'string' }, description: 'Record ids' }, category: str('Category name'), reason: REASON }, ['ids', 'category', 'reason']) },
   { name: 'propose_merge_names', kind: 'propose', description: 'Propose writing one shop or payer the same way everywhere: records whose note is exactly one of `names` get the note `to`.',
     schema: obj({ names: { type: 'array', items: { type: 'string' }, description: 'The spellings to replace' }, to: str('The one spelling to keep'), reason: REASON }, ['names', 'to', 'reason']) },
-  { name: 'propose_move_money', kind: 'propose', description: 'Propose a transfer between two of their accounts: moving savings, withdrawing cash, or a currency exchange (USD card → MDL card, MDL → EUR cash). Between different currencies also give `received`: what arrived in the destination account, in its currency. A fee goes as its own propose_add_record.',
+  { name: 'propose_move_money', kind: 'propose', description: 'Propose a transfer between two of their accounts: moving savings, withdrawing cash, or a currency exchange (USD card → MDL card, MDL → EUR cash). Give `received` only if the arrival amount is known, in the destination currency. Omit it for an estimate. A fee goes as its own propose_add_record.',
     schema: obj({ from: str('Account name money leaves'), to: str('Account name money goes to'), amount: num('Amount that left, in the `from` account currency'), received: num('Only between different currencies: amount that arrived, in the `to` account currency'), date: str('YYYY-MM-DD'), note: str('Short note, optional'), reason: REASON }, ['from', 'to', 'amount', 'date', 'reason']) },
   { name: 'propose_remember', kind: 'propose', description: 'Propose remembering one fact or preference about the owner, so you never ask again. One short sentence. Something true only for a while ("on holiday until the 20th") is temporary with an until day.',
     schema: obj({ note: str('The fact, e.g. "Work fees are business costs, paid back by clients"'), type: str('fact (default), preference (how they like things) or temporary', { enum: ['fact', 'preference', 'temporary'] }), until: str('YYYY-MM-DD, the last day a temporary note counts (optional)'), reason: REASON }, ['note', 'reason']) },
@@ -828,7 +836,7 @@ function checkSetting(state, input, { reason, fail }) {
  * where `proposal` is the cleaned version applyProposal uses (ids, bani, real categories).
  * `rateOf(currency)` gives the main-currency rate for another currency (null when unknown).
  */
-export function checkProposal(state, name, input = {}, { rateOf = () => 1, today = null } = {}) {
+export function checkProposal(state, name, input = {}, { rateOf = cur => rateOnDay(state, cur, input.date), today = null } = {}) {
   const fail = (error) => ({ ok: false, error });
   const reason = clip(input.reason, 240);
   const main = state.settings.currency;
@@ -836,7 +844,7 @@ export function checkProposal(state, name, input = {}, { rateOf = () => 1, today
   if (name === 'propose_add_record') {
     const type = input.type === 'income' ? 'income' : input.type === 'expense' ? 'expense' : null;
     if (!type) return fail('type must be income or expense');
-    if (!isDay(input.date)) return fail('date must be YYYY-MM-DD');
+    if (!isDay(input.date) || !isValidISO(input.date)) return fail('date must be a real day (YYYY-MM-DD)');
     const amount = toBani(input.amount);
     if (!(amount > 0)) return fail('amount must be more than 0');
     const cat = findCat(state, input.category, type);
@@ -847,15 +855,18 @@ export function checkProposal(state, name, input = {}, { rateOf = () => 1, today
     const rate = currency === main ? 1 : Number(rateOf(currency));
     if (!(rate > 0)) return fail(`no ${currency} rate yet`);
     const note = clip(input.note, 120);
-    return { ok: true, title: `Add ${type === 'income' ? 'income' : 'spending'}: ${n(amount)} ${currency}`, lines: [`${input.date} · ${cat.name} · ${acc.name}${note ? ` · ${note}` : ''}`],
-      proposal: { name, reason, tx: { type, date: input.date, amount, currency, rate, base: Math.round(amount * rate), account: acc.id, category: cat.id, note } } };
+    const tx = { type, date: input.date, amount, currency, rate, base: Math.round(amount * rate), account: acc.id, category: cat.id, note };
+    const lines = [`${input.date} · ${cat.name} · ${acc.name}${note ? ` · ${note}` : ''}`];
+    if (likelyDuplicate(state, tx)) lines.push('Check before accepting. A similar payment is already recorded.');
+    if (type === 'expense' && M.accountBalances(state)[acc.id] < amount) lines.push('This would leave the account negative.');
+    return { ok: true, title: `Add ${type === 'income' ? 'income' : 'spending'}: ${n(amount)} ${currency}`, lines, proposal: { name, reason, tx } };
   }
   if (name === 'propose_edit_record') {
     const t = txById(input.id);
     if (!t) return fail(`no record with id ${input.id}`);
     const patch = {};
     const lines = [];
-    if (input.date != null && input.date !== t.date) { if (!isDay(input.date)) return fail('date must be YYYY-MM-DD'); patch.date = input.date; lines.push(`Day: ${t.date} → ${input.date}`); }
+    if (input.date != null && input.date !== t.date) { if (!isDay(input.date) || !isValidISO(input.date)) return fail('date must be YYYY-MM-DD'); patch.date = input.date; lines.push(`Day: ${t.date} → ${input.date}`); }
     if (input.amount != null) {
       const amount = toBani(input.amount);
       if (!(amount > 0)) return fail('amount must be more than 0');
@@ -957,9 +968,10 @@ export function checkProposal(state, name, input = {}, { rateOf = () => 1, today
     const amount = toBani(input.amount);
     if (!(amount > 0)) return fail('amount must be more than 0');
     if (!isDay(input.date)) return fail('date must be YYYY-MM-DD');
+    if (!isValidISO(input.date)) return fail('date must be a real day');
     const currency = from.currency || main;
     const toCur = to.currency || main;
-    const rate = currency === main ? 1 : Number(rateOf(currency));
+    const rate = currency === main ? 1 : Number(rateOnDay(state, currency, input.date)) || Number(rateOf(currency));
     if (!(rate > 0)) return fail(`no ${currency} rate yet`);
     const note = clip(input.note, 120);
     const tx = { type: 'transfer', date: input.date, amount, currency, rate, base: Math.round(amount * rate), from: from.id, to: to.id, note };
@@ -970,20 +982,26 @@ export function checkProposal(state, name, input = {}, { rateOf = () => 1, today
       // A currency exchange: what arrived is what the bank gave. Not known yet: the app's rate of
       // that day fills it in, marked as an estimate the owner corrects on the card.
       let received = toBani(input.received);
-      if (!(received > 0)) {
-        const day = (c) => (c === main ? 1 : Number(rateOnDay(state, c, input.date)) || Number(rateOf(c)) || 0);
-        const rFrom = day(currency);
-        const rTo = day(toCur);
+      const day = c => c === main ? 1 : Number(rateOnDay(state, c, input.date)) || Number(rateOf(c)) || 0;
+      const rFrom = day(currency);
+      const rTo = day(toCur);
+      if (input.received == null || input.received === '') {
         if (!(rFrom > 0 && rTo > 0)) return fail(`${from.name} is ${currency} and ${to.name} is ${toCur}: give \`received\`, the ${toCur} that arrived (no rate to estimate it)`);
         received = Math.round((amount * rFrom) / rTo);
         estimated = true;
       }
+      if (!Number.isSafeInteger(received) || received <= 0) return fail('The amount received must be at least one cent.');
       tx.toAmount = received;
       title = `Exchange ${n(amount)} ${currency} → ${estimated ? '≈ ' : ''}${n(received)} ${toCur}: ${from.name} → ${to.name}`;
       const per = received / amount;
       lines.push(per >= 1 ? `1 ${currency} = ${per.toFixed(4)} ${toCur}` : `1 ${toCur} = ${(1 / per).toFixed(4)} ${currency}`);
       if (estimated) lines.push(`Estimated at the rate of ${input.date}: change "Arrives" if the bank gave a different amount`);
+      if (!estimated && rFrom > 0 && rTo > 0 && Math.abs(received * rTo - amount * rFrom) > amount * rFrom * 0.05)
+        lines.push('The exchange rate differs by over 5% from the reference. Check the direction and fees.');
     }
+    if (M.accountBalances(state)[from.id] < amount) lines.push('This would leave the source account negative.');
+    if (state.tx.some(t => t.type === 'transfer' && t.date === tx.date && t.from === tx.from && t.to === tx.to && t.amount === amount && (t.toAmount ?? t.amount) === (tx.toAmount ?? tx.amount)))
+      lines.push('An identical transfer is already recorded. Check before accepting.');
     return { ok: true, title, lines, proposal: { name, reason, tx, ...(estimated ? { estimated: true } : {}) } };
   }
   if (name === 'propose_remember') {
@@ -1296,9 +1314,10 @@ export function dueSteps(state, today) {
 
 /** timeline_at in the AI's units (whole units, not bani). */
 function timelineTool(state, today, date) {
+  if (!isValidISO(date)) return { error: 'Give a valid calendar date.' };
   const r = timelineAt(state, today, date);
   if (r.error) return r;
-  return { date: r.date, currency: state.settings.currency, spending_money: n(r.spending), all_money: n(r.total), likely_range: { low: n(r.low), high: n(r.high) },
+  return { date: r.date, opening: n(r.opening), everyday_spending: n(r.everyday), currency: state.settings.currency, spending_money: n(r.spending), all_money: n(r.total), likely_range: { low: n(r.low), high: n(r.high) },
     due_that_day: r.events.map((e) => ({ what: e.label, amount: n(e.amount || e.all), kind: e.kind })), lowest_until_then: { date: r.lowest.date, spending_money: n(r.lowest.value) } };
 }
 
@@ -1456,8 +1475,50 @@ function invoicesTool(state, today) {
   };
 }
 
+function spendingExplanation(state, today) {
+  const s = safeToSpend(state, today);
+  return {
+    currency: state.settings.currency, liquid: n(s.liquid), add_back_spent_today: n(s.spentToday),
+    bills: s.bills.map(b => ({ title: b.label, date: b.date, cost: n(b.amount) })),
+    bills_total: n(s.billsTotal), savings_remaining: n(s.savingsLeft), reserved_for_purchases: n(s.planned),
+    pool: n(s.pool), days: s.days, payday: s.payday, daily_rounded_down: n(s.moneyPerDay),
+    limited_by_budget: s.byLimit, budget_per_day: s.limit ? n(s.limit.perDay) : null,
+    per_day: n(s.perDay), spent_today: n(s.spentToday), left_today: n(s.leftToday),
+  };
+}
+
+function purchaseTiming(state, today, price) {
+  if (!Number.isSafeInteger(price) || price <= 0) return { error: 'Give a positive price in the main currency.' };
+  const floor = floorAmount(state, today);
+  const regular = timeline(state, today, { days: 365, keep: floor });
+  const late = timeline(state, today, { days: 365, keep: floor, delayIncome: 7 });
+  const normal = firstPurchaseDate(regular, price, floor);
+  const delayed = firstPurchaseDate(late, price, floor);
+  return {
+    currency: state.settings.currency, price: n(price), floor: n(floor), through: regular.points.at(-1).date,
+    earliest: normal?.date ?? null, low_after_purchase: normal ? n(normal.low) : null,
+    if_income_a_week_late: delayed?.date ?? null,
+    if_bought_today_low: n(Math.min(...regular.points.map(p => p.value)) - price),
+    waiting_30_days_low: n(Math.min(...regular.points.slice(30).map(p => p.value)) - price),
+    assumptions: 'End-of-day spending balances. Preserve scheduled savings. Allow at least 30 days after purchase. A null date means no qualifying day in this window. Check afford_check for monthly goal effects.',
+  };
+}
+
+function forecastReview(state, today) {
+  const amounts = x => ({ income: n(x.income), spent: n(x.spent), end: n(x.end) });
+  const months = [];
+  for (let i = 1; i <= 6; i++) {
+    const r = checkMonth(state, addMonths(monthKey(today), -i));
+    if (r) months.push({ month: r.month, partial: r.partial, planned: amounts(r.planned), actual: amounts(r.actual), difference: amounts(r.diff) });
+  }
+  return { currency: state.settings.currency, months, note: 'Actual minus forecast. Ignore partial months when looking for repeated misses.' };
+}
+
 /** Runs a READ tool. */
 export function runReadTool(state, name, input = {}, today) {
+  if (name === 'purchase_timing') return purchaseTiming(state, today, toBani(input?.price));
+  if (name === 'explain_spending') return spendingExplanation(state, today);
+  if (name === 'forecast_review') return forecastReview(state, today);
   if (name === 'timeline_at') return timelineTool(state, today, input?.date);
   if (name === 'plan_summary') return { text: planText(state, today, { days: Math.max(7, Math.min(90, Math.round(Number(input?.days) || 30))) }) };
   if (name === 'find_records') return findRecords(state, input || {});
@@ -1852,6 +1913,9 @@ export function stepLabel(name, input = {}) {
     case 'ask_about_record': return 'Noting a question about a record';
     case 'propose_remember': return 'Noting something to remember';
     case 'propose_plan': return 'Writing a plan';
+    case 'purchase_timing': return 'Checking purchase dates and delayed income';
+    case 'explain_spending': return 'Breaking down your daily allowance';
+    case 'forecast_review': return 'Comparing forecasts with actual months';
     case 'timeline_at': return `Looking ahead to ${isDay(i.date) ? i.date : 'that day'}`;
     case 'plan_summary': return 'Reading your plan';
     case 'propose_planned_buy': return 'Planning a buy';

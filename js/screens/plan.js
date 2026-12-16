@@ -6,12 +6,12 @@ import * as M from '../model.js';
 import * as T from '../cattree.js';
 import * as R from '../recurring.js';
 import { todayISO, dayLabel, daysBetween, addDays, monthKey, monthLabel, daysInMonth } from '../dates.js';
-import { evalAmount, formatMoney, centsToPlain } from '../money.js';
+import { isMoneyHidden, evalAmount, formatMoney, centsToPlain } from '../money.js';
 import { convert } from '../fx.js';
 import { fxFee, withFee } from '../fees.js';
 import { forecast } from '../forecast.js';
 import { bigEvents, timeline, cycles, agenda, QUICK, quickScenario, isPayday } from '../timeline.js';
-import { FLOOR_CHIPS, floorPick, floorAmount, applyFloor } from '../planmath.js';
+import { forecastDay, FLOOR_CHIPS, floorPick, floorAmount, applyFloor } from '../planmath.js';
 import { accuracy, pastLine } from '../monthcheck.js';
 import { payParts, nextPaydays } from '../payplan.js';
 import { planSetup, confirmSetup } from '../plansetup.js';
@@ -609,19 +609,80 @@ function doNowHTML(d, today) {
     ${list.map((x) => `<div class="dn-row dn-${esc(x.id)}"><span>${esc(x.text)}</span>${btn(x)}</div>`).join('')}</section>`;
 }
 
+// Selection and purchase previews stay in this device's open page only.
+
+function dayDetail(i) {
+  const { t, all, floor, trial } = ctx.ui.fcView;
+  const { date, opening, closing, rows } = forecastDay(t, i, all);
+  const row = (e) => {
+    const label = esc(e.label);
+    const link = e.rule && e.slot ? `<button class="card-link" data-act="pay-one" data-rule="${esc(e.rule)}" data-slot="${esc(e.slot)}" title="Review this payment">${label} ›</button>` : label;
+    return `<div><span>${link}</span><b class="${e.amount < 0 ? 'fd-out' : 'fd-in'}">${ctx.money(e.amount, { sign: true })}</b></div>`;
+  };
+  const delta = closing - opening;
+  const after = trial?.points[i];
+  return `<div class="fd-head"><div><span>${esc(dayLabel(date))} · Closing balance</span><strong>${ctx.money(closing)}</strong></div>
+    <div><span>${all ? 'Daily change' : closing === floor ? 'At floor' : closing < floor ? 'Below floor' : 'Above floor'}</span>
+    <b class="${(all ? delta : closing - floor) < 0 ? 'fd-out' : 'fd-in'}">${ctx.money(all ? delta : Math.abs(closing - floor), { sign: all })}</b></div></div>
+    <div class="fd-lines"><div><span>Opening balance</span><b>${ctx.money(opening)}</b></div>
+    ${rows.map(row).join('') || '<div>No expected movement</div>'}
+    ${after ? `<div class="fd-trial"><span>With purchase</span><b>${ctx.money(all ? after.total : after.value)}</b></div>` : ''}</div>`;
+}
+
+function chooseDay(control, index) {
+  const card = control.closest('.plan-fc');
+  const slider = card.querySelector('[data-fc-slider]');
+  const i = Math.min(Number(slider.max), Math.max(0, index));
+  ctx.ui.fcIndex = i;
+  slider.value = i;
+  if (!ctx.ui.fcView.trial) card.querySelector('[data-fc-date]').value = ctx.ui.fcView.t.points[i].date;
+  slider.setAttribute('aria-valuetext', dayLabel(ctx.ui.fcView.t.points[i].date));
+  card.querySelector('[data-fc-detail]').innerHTML = dayDetail(i);
+  card.querySelector('.chart-point[data-picked]')?.removeAttribute('data-picked');
+  card.querySelector(`.chart-point[data-n="${i}"]`)?.setAttribute('data-picked', '');
+}
+
+function dayReader(i, low, risk) {
+  const { t, trial, floor } = ctx.ui.fcView;
+  const day = t.points[i].date;
+  const jump = (n, text) => `<button type="button" class="chip" data-act="fc-pick" data-n="${n}">${text}</button>`;
+  const purchase = ctx.ui.fcPurchase;
+  const under = t.points.filter(p => p.value < floor).length;
+  return `<div class="fd-reader">
+    <div class="fd-nav">${jump(0, 'Today')}${jump(low, 'Lowest · ' + shortDay(t.points[low].date))}
+      ${risk >= 0 ? jump(risk, under + (under === 1 ? ' day' : ' days') + (floor ? ' below floor' : ' below zero')) : ''}
+      ${jump(t.points.length - 1, 'End')}</div>
+    <div class="fd-track"><button class="chip" aria-label="Previous day" data-act="fc-step" data-n="-1">‹</button><input type="range" min="0" max="${t.points.length - 1}" value="${i}" data-fc-slider aria-label="Explore forecast by day" aria-valuetext="${esc(dayLabel(day))}"><button class="chip" aria-label="Next day" data-act="fc-step" data-n="1">›</button></div>
+    <div data-fc-detail aria-live="polite">${dayDetail(i)}</div>
+    <details class="fd-buy"${trial ? ' open' : ''}><summary>Compare a purchase</summary>
+      <div><label>Price in ${esc(base())}<input data-fc-price inputmode="decimal" placeholder="Amount" value="${trial && !isMoneyHidden() ? esc(centsToPlain(purchase.amount)) : ''}"></label>
+      <label>Buy on<input data-fc-date type="date" min="${t.today}" max="${t.points.at(-1).date}" value="${trial ? purchase.date : day}"></label>
+      <button class="btn sm primary" data-act="fc-compare">Compare</button>${trial ? '<button class="btn sm" data-act="fc-clear">Clear</button>' : ''}</div>
+      <p class="muted small">${trial ? `With ${ctx.money(purchase.amount)} spent on ${shortDay(purchase.date)}, spending money reaches a low of ${ctx.money(trial.low.value)} on ${shortDay(trial.low.date)}. ${trial.low.value < floor ? ctx.money(floor - trial.low.value) + ' below your floor.' : 'Your floor holds.'}` : 'Preview only. No transaction will be saved.'}</p>
+    </details></div>`;
+}
+
 function forecastCard(d, today) {
   const { t, days, floor } = d;
   const mode = ctx.ui.planMode === 'all' ? 'all' : 'spend';
   const view = ctx.ui.planView === 'cycles' ? 'cycles' : 'line';
-  const chip = (n) => `<button class="chip" aria-pressed="${view === 'line' && days === n}" data-act="fc-days" data-n="${n}">${n} days</button>`;
-  const head = `<h2>Forecast <span class="right plan-fc-chips">${chip(30)}${chip(60)}${chip(90)}<button class="chip" aria-pressed="${view === 'cycles'}" data-act="plan-view" data-v="cycles" data-testid="plan-cycles-btn">Payday to payday</button></span></h2>`;
+  const chip = (n) => `<button class="chip" aria-pressed="${view === 'line' && days === n}" data-act="fc-days" aria-label="${n === 365 ? '1 year' : n + ' days'}" data-n="${n}">${n === 365 ? '1Y' : n + 'D'}</button>`;
+  const head = `<h2>Forecast <span class="right plan-fc-chips">${chip(7)}${chip(30)}${chip(60)}${chip(90)}${chip(365)}<button class="chip" aria-pressed="${view === 'cycles'}" data-act="plan-view" data-v="cycles" data-testid="plan-cycles-btn">Payday to payday</button></span></h2>`;
   if (view === 'cycles') return `<section class="card plan-fc">${head}${cyclesHTML(d)}</section>`;
 
-  const val = (p) => lei(mode === 'all' ? p.total : p.value);
-  const pts = t.points.map((p) => ({ label: shortDay(p.date), date: p.date, value: val(p) }));
+  const all = mode === 'all';
+  const val = p => all ? p.total : p.value;
+  const low = t.points.reduce((best, p, i) => val(p) < val(t.points[best]) ? i : best, 0);
+  const risk = all ? -1 : t.points.findIndex(p => p.value < floor);
+  const selected = Math.min(ctx.ui.fcIndex ?? low, days);
+  const purchase = ctx.ui.fcPurchase;
+  const trial = purchase && purchase.date >= today && purchase.date <= t.points.at(-1).date
+    ? timeline(ctx.state, today, { days, keep: floor, purchase }) : null;
+  ctx.ui.fcView = { t, all, floor, trial };
+  const pts = t.points.map((p, i) => ({ label: shortDay(p.date), date: p.date, value: val(p), inspect: true, picked: i === selected, danger: !all && p.value < floor }));
   const short = mode === 'spend' && t.low.value < 0;
   const band = mode === 'spend' ? t.points.map((p) => ({ low: lei(p.low), high: lei(p.high) })) : null;
-  const markers = bigEvents(t.events, t.start).map((e) => ({
+  const markers = bigEvents(all ? t.events.map(e => ({ ...e, amount: e.all })) : t.events, all ? t.start + t.other : t.start).map((e) => ({
     i: daysBetween(today, e.date),
     label: `${e.label} ${e.amount > 0 ? '+' : '−'}${compactM(Math.abs(e.amount || e.all))}`,
     kind: e.kind === 'usual' ? 'estimate' : e.mark,
@@ -632,12 +693,13 @@ function forecastCard(d, today) {
   const ms = markers.filter((m) => m.i >= 0 && m.i < pts.length);
   // What-ifs: each switched-on one is a second line on the same chart.
   const extra = [];
+  if (trial) extra.push({ points: trial.points.map(val), label: 'With purchase', color: 'var(--info)', dash: true });
   const colors = ['var(--info)', 'var(--income)', 'var(--expense)', 'var(--muted)'];
   QUICK.forEach((q, n) => {
     if (!whatIfs().has(q.id)) return;
     const o = quickScenario(q.id, ctx.state, today);
     if (!o) return;
-    const w = timeline(ctx.state, today, { days, ...o });
+    const w = timeline(ctx.state, today, { days, keep: floor, ...o });
     extra.push({ points: w.points.map((p) => val(p)), label: q.label, color: colors[n % colors.length], dash: true });
   });
   // Last month's forecast next to what happened (only once the log has its line).
@@ -658,7 +720,7 @@ function forecastCard(d, today) {
   const chart = lineChart(pts, fmtChart, {
     color: short ? 'var(--expense)' : 'var(--gold)',
     label: `${mode === 'all' ? 'All your money' : 'Spending money'}, next ${days} days`,
-    band, split: 0, markers: ms, yAxis: true, today, height: 260,
+    band, split: 0, markers: ms, yAxis: true, height: 275,
     floor: mode === 'spend' && floor > 0 ? { value: floor, label: `Floor ${compactM(floor)}` } : null,
     lowest: mode === 'spend', lowestNote: lowNote,
     extra: extra.length ? extra : null,
@@ -667,6 +729,8 @@ function forecastCard(d, today) {
   return `<section class="card plan-fc" data-testid="plan-forecast">${head}
     <div class="seg two plan-mode" role="group" aria-label="Which money"><button type="button" data-act="plan-mode" data-m="spend" aria-pressed="${mode === 'spend'}">Spending money</button><button type="button" data-act="plan-mode" data-m="all" aria-pressed="${mode === 'all'}">All money</button></div>
     <div class="plan-chart">${chart}</div>
+    <p class="fd-hint">Select a day on the line or drag below to see what changed.</p>
+    ${dayReader(selected, low, risk)}
     <div class="plan-fc-foot">
       <span class="muted small">In ${days} days: <b>${ctx.money(val(endP))}</b>${mode === 'spend' && endP.high > endP.low ? ` (likely ${esc(compactM(endP.low))} to ${esc(compactM(endP.high))})` : ''}</span>
       ${acc ? `<span class="pill plan-acc" data-testid="plan-accuracy" title="${esc(`Over the last ${acc.months} month${acc.months === 1 ? '' : 's'}: the forecast against where you really ended`)}">Forecast was ${acc.pct}% right</span>` : ''}
@@ -1052,13 +1116,12 @@ function txFor(rule, date, id) {
     return rate ? R.makeTx(rule, date, { id, rate }) : null;
   }
   const e = R.effective(rule, date);
-  const amt = e && e.changed ? e.amount : rule.amount;
+  const amt = e?.amount ?? rule.amount;
   const raw = convert(amt, rule.currency, accCur, ctx.state.rates);
   const conv = raw == null ? null : withFee(raw, fxFee(ctx.state), rule.type === 'income'); // the bank's conversion fee (js/fees.js)
   const rate = accCur === base() ? 1 : ctx.suggestedRate(accCur);
   if (conv == null || !rate) return null;
-  const tx = R.makeTx({ ...rule, amount: conv, currency: accCur, overrides: undefined }, date, { id, rate });
-  tx.date = e ? e.on : date;
+  const tx = R.makeTx({ ...rule, currency: accCur }, date, { id, rate, accountAmount: conv });
   tx.orig = { amount: amt, currency: rule.currency, rate: Math.round((conv / amt) * 10000) / 10000 };
   return tx;
 }
@@ -1402,7 +1465,26 @@ export function onClick(act, el) {
     return true;
   }
   if (act === 'budget-auto-off') { BudgetAuto.stopBudgetAuto(ctx.state); ctx.commit(); ctx.toast('Budgets stay as they are now'); return true; }
-  if (act === 'fc-days') { ctx.ui.fcDays = Number(el.dataset.n); ctx.ui.planView = 'line'; ctx.render(); return true; }
+  if (act === 'fc-pick' || act === 'fc-step') {
+    const offset = act === 'fc-step' ? Number(el.closest('.plan-fc').querySelector('[data-fc-slider]').value) : 0;
+    chooseDay(el, offset + Number(el.dataset.n));
+    return true;
+  }
+  if (act === 'fc-compare' || act === 'fc-clear') {
+    const card = el.closest('.plan-fc');
+    if (act === 'fc-clear') delete ctx.ui.fcPurchase;
+    else {
+      const amount = evalAmount(card.querySelector('[data-fc-price]').value);
+      const date = card.querySelector('[data-fc-date]').value;
+      const index = ctx.ui.fcView.t.points.findIndex(p => p.date === date);
+      if (!(amount > 0) || index < 0) { ctx.toast('Enter a price and a day inside the forecast.'); return true; }
+      ctx.ui.fcPurchase = { date, amount };
+      ctx.ui.fcIndex = index;
+    }
+    ctx.render();
+    return true;
+  }
+  if (act === 'fc-days') { delete ctx.ui.fcIndex; ctx.ui.fcDays = Number(el.dataset.n); ctx.ui.planView = 'line'; ctx.render(); return true; }
   if (act === 'plan-view') { ctx.ui.planView = el.dataset.v; ctx.render(); return true; }
   if (act === 'plan-mode') { ctx.ui.planMode = el.dataset.m; ctx.render(); return true; }
   if (act === 'plan-agenda-all') { ctx.ui.planAgendaAll = true; ctx.render(); return true; }
@@ -1439,6 +1521,7 @@ export function onClick(act, el) {
 }
 
 export function onInput(target) {
+  if (target.matches('[data-fc-slider]')) { chooseDay(target, Number(target.value)); return true; }
   if (target?.classList?.contains('preset-input-amt')) {
     const name = target.dataset.name;
     const item = target.closest('.sub-preset-edit-item');

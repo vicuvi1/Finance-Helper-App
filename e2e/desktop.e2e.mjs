@@ -72,10 +72,11 @@ test('desktop: sync through the Google Drive folder in one click', { skip: !canR
   const home = mkdtempSync(join(tmpdir(), 'fh-home-'));
   const drive = join(home, 'Google Drive');
   mkdirSync(drive);
+  let app;
   try {
-    const app = await electron.launch({
+    app = await electron.launch({
       args: [ROOT, '--no-sandbox', '--password-store=basic'],
-      env: { ...process.env, HOME: home, FH_USER_DATA: userData, FH_TG_TEST_MEMORY: '1', FH_TG_API: 'http://127.0.0.1:9' },
+      env: { ...process.env, HOME: home, FH_TEST_DRIVE: drive, FH_USER_DATA: userData, FH_TG_TEST_MEMORY: '1', FH_TG_API: 'http://127.0.0.1:9' },
     });
     const win = await app.firstWindow();
     const errors = [];
@@ -90,7 +91,7 @@ test('desktop: sync through the Google Drive folder in one click', { skip: !canR
     await win.evaluate(() => { location.hash = 'settings'; });
     await win.click('[data-act="set-tab"][data-sec="data"]');
     await win.waitForSelector('[data-act="sync-folder-use"]');
-    assert.match(await win.textContent('.sync-found'), /Google Drive/);
+    assert.equal(await win.textContent('.sync-found b'), drive, 'only use the temporary Drive');
     await win.click('[data-act="sync-folder-use"]');
     const file = join(drive, 'Finance Helper', 'finance-helper-sync.json');
     for (let i = 0; i < 40 && !existsSync(file); i++) await new Promise((r) => setTimeout(r, 250));
@@ -98,10 +99,9 @@ test('desktop: sync through the Google Drive folder in one click', { skip: !canR
     assert.match(readFileSync(file, 'utf8'), /folder sync e2e/);
     assert.match(await win.textContent('#sync-card'), /Connected/);
     assert.deepEqual(errors, []);
-    await app.evaluate(({ app: a }) => { a.quit(); });
-    await app.close().catch(() => {});
   } finally {
-    rmSync(userData, { recursive: true, force: true });
+    await app?.close().catch(() => {});
+    rmSync(userData, { recursive: true, force: true, maxRetries: 6 });
     rmSync(home, { recursive: true, force: true });
   }
 });
