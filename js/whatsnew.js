@@ -6,6 +6,12 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.187.0', items: [
+    'Plan: tap any day on the forecast to see how its balance is made, zoom 7 days to a year, jump to the lowest day, and try a purchase without logging it.',
+    'One search finds payments, accounts, goals and bills; an optional compact desktop menu.',
+    'AI coach explains Safe to spend, finds a safe date for a big purchase, checks a late salary, and warns about duplicates, odd exchange rates or a balance going negative before you accept.',
+    'Money fixes: salary splits never add a ban, moved and coinciding paydays are kept, conversion fees are counted the same everywhere, and savings moves stay in whole 100 lei above your floor.',
+  ] },
   { v: '1.186.1', items: [
     'Always-on Telegram Google script: added locking across API calls, token validation before saving, POST-only setup, safe HTML escaping, photo captions, edited-message updates, and offline /pending and /undo commands.',
   ] },
