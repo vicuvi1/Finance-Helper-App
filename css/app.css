@@ -8562,3 +8562,13 @@ input.coach-pf-in[inputmode="decimal"] { width: 110px; }
 .plan-chart .chart-point[data-picked]:not(:hover) .point-card { visibility:hidden; }
 .plan-chart .line-chart:not(:has(.chart-point:hover)) .lc-last { opacity:1; }
 .fd-nav .chip:focus-visible,.fd-track .chip:focus-visible { outline:2px solid var(--gold); }
+
+.simple-nav-switch { display:none; }
+@media(min-width:720px) {
+  .tabbar .simple-nav-switch { display:block; background:none; color:var(--muted); border:0; text-align:left; font-size:13px; padding:12px; cursor:pointer; }
+  .tabbar .simple-nav-switch:hover { color:var(--gold); }
+  .simple-menu .tabbar > .nav-h,
+  .simple-menu .tabbar > a[data-tab]:not([data-tab=home],[data-tab=log],[data-tab=plan],[data-tab=reports],[data-tab=coach],[aria-current=page]) { display:none; }
+  .simple-menu .tabbar > a[data-tab] { min-height:44px; }
+}
+.cmd-item .cmd-text { min-width:0; overflow-wrap:anywhere; }

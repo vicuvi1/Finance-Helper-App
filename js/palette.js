@@ -1,7 +1,7 @@
 // Pro Command Palette (Ctrl+K / Cmd+K): keyboard-first spotlight for fast
 // math, currency conversion, navigation and app actions.
 
-import { evalAmount, formatMoney as formatMoneyShown } from './money.js';
+import { isMoneyHidden, evalAmount, formatMoney as formatMoneyShown } from './money.js';
 
 // What you type in the box (a sum, a conversion) is shown as is.
 const formatMoney = (c, cur, o) => formatMoneyShown(c, cur, { ...o, reveal: true });
@@ -21,12 +21,18 @@ export function isPaletteOpen() {
 export function closePalette() {
   if (!paletteEl) return;
   paletteEl.classList.remove('open');
+  currentItems = [];
+  paletteEl.querySelector('#cmd-list').replaceChildren();
   const inp = paletteEl.querySelector('#cmd-input');
   if (inp) inp.value = '';
+  paletteEl.remove();
+  paletteEl = null;
 }
 
 export function openPalette(ctx) {
-  if (!paletteEl) initPalette(ctx);
+  if (document.body.classList.contains('locked') || ctx.state._sealed) return;
+  if (paletteEl) closePalette();
+  initPalette(ctx);
   paletteEl.classList.add('open');
   selectedIndex = 0;
   const inp = paletteEl.querySelector('#cmd-input');
@@ -43,9 +49,9 @@ function getCommands(ctx) {
     { id: 'add', icon: '➕', title: 'New record', shortcut: 'N', desc: 'Log an expense, income, or transfer', run: () => ctx.openNew() },
     { id: 'calc', icon: '🧮', title: 'Calculator', shortcut: '=', desc: 'Open floating desktop calculator', run: () => ctx.openCalc() },
     { id: 'home', icon: '🏠', title: 'Home', shortcut: '1', desc: 'Main dashboard and Safe-to-Spend', run: () => ctx.go('home') },
-    { id: 'accounts', icon: '💳', title: 'Accounts & Net Worth', shortcut: '2', desc: 'Cards, cash, balances and crypto', run: () => ctx.go('accounts') },
-    { id: 'goals', icon: '🎯', title: 'Goals', shortcut: '3', desc: 'Savings targets and progress', run: () => ctx.go('goals') },
-    { id: 'log', icon: '📋', title: 'Log', shortcut: '4', desc: 'All transactions, spreadsheet & table', run: () => ctx.go('log') },
+    { id: 'accounts', icon: '💳', title: 'Accounts & Net Worth', shortcut: '3', desc: 'Cards, cash, balances and crypto', run: () => ctx.go('accounts') },
+    { id: 'goals', icon: '🎯', title: 'Goals', shortcut: '4', desc: 'Savings targets and progress', run: () => ctx.go('goals') },
+    { id: 'log', icon: '📋', title: 'Log', shortcut: '2', desc: 'All transactions, spreadsheet & table', run: () => ctx.go('log') },
     { id: 'tocheck', icon: '✅', title: 'To check', desc: 'Phone and bot records, statement rows, duplicates, balances', run: () => ctx.go('tocheck') },
     { id: 'plan', icon: '✨', title: 'Plan & Subscriptions', shortcut: '5', desc: 'Subscriptions, AI tools, What-If simulator, and bills', run: () => ctx.go('plan') },
     { id: 'people', icon: '👥', title: 'People & Loans', shortcut: '6', desc: 'Track loans, debts, IOUs & contacts', run: () => ctx.go('people') },
@@ -58,6 +64,30 @@ function getCommands(ctx) {
     { id: 'export-json', icon: '💾', title: 'Backup JSON', desc: 'Download full encrypted device backup', run: () => ctx.backupJSON() },
     { id: 'lock', icon: '🔒', title: 'Lock application', shortcut: 'L', desc: 'Secure the app with your PIN', run: () => ctx.lock() },
   ];
+}
+
+// Search locally. Don't expose names or records when amounts are hidden.
+export function searchRecords(state, query) {
+  const fold = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const q = fold(query.trim());
+  if (q.length < 2 || isMoneyHidden() || state._sealed) return [];
+  const out = [];
+  const group = (kind, icon, list, title, desc) => {
+    let count = 0;
+    for (const item of list || []) {
+      if (item.archived || !fold(title(item) + ' ' + desc(item)).includes(q)) continue;
+      out.push({ kind, icon, id: item.id, title: title(item), desc: desc(item) });
+      if (++count === 4) break;
+    }
+  };
+  const value = t => formatMoneyShown(t.amount, t.currency || state.settings.currency);
+  group('account', '◉', state.settings.accounts, a => a.name, a => 'Account · ' + (a.currency || state.settings.currency));
+  group('goal', '◎', state.goals, g => g.name, () => 'Savings goal');
+  group('rule', '↻', state.recurring, r => r.note || 'Recurring payment', r => 'Recurring · ' + value(r));
+  const cats = new Map(state.settings.categories.map(c => [c.id, c.name]));
+  group('record', '↗', [...state.tx].sort((a, b) => b.date.localeCompare(a.date)),
+    t => t.note || cats.get(t.category) || t.type, t => [t.date, cats.get(t.category), value(t)].filter(Boolean).join(' · '));
+  return out;
 }
 
 function evaluateInput(query, ctx) {
@@ -111,7 +141,10 @@ function evaluateInput(query, ctx) {
     ? allCmds.filter((c) => c.title.toLowerCase().includes(q.toLowerCase()) || c.desc.toLowerCase().includes(q.toLowerCase()))
     : allCmds;
 
-  return [...items, ...matched];
+  const found = searchRecords(ctx.state, q).map(item => ({
+    ...item, run: () => ctx.inspect(item.kind, item.id),
+  }));
+  return [...items.filter(i => i.id !== 'ask-coach'), ...found, ...matched, ...items.filter(i => i.id === 'ask-coach')];
 }
 
 function renderResults(ctx, query) {
@@ -135,6 +168,7 @@ function renderResults(ctx, query) {
       ${item.shortcut ? `<span class="cmd-kbd">${esc(item.shortcut)}</span>` : ''}
     </div>
   `).join('');
+  listEl.querySelector('.selected')?.scrollIntoView({ block: 'nearest' });
 }
 
 function initPalette(ctx) {
@@ -145,7 +179,7 @@ function initPalette(ctx) {
     <div class="cmd-palette-dialog" role="dialog" aria-modal="true" aria-label="Command palette">
       <div class="cmd-palette-search">
         <span class="cmd-search-icon">⚡</span>
-        <input id="cmd-input" type="text" autocomplete="off" spellcheck="false" placeholder="Type a command, math (120+45), or currency (50 eur)..." />
+        <input id="cmd-input" type="text" autocomplete="off" spellcheck="false" placeholder="Search records, accounts, goals, bills or commands…" />
         <span class="cmd-kbd-esc">ESC</span>
       </div>
       <div id="cmd-list" class="cmd-palette-list"></div>

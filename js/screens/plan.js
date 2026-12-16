@@ -610,9 +610,9 @@ function doNowHTML(d, today) {
 }
 
 // Selection and purchase previews stay in this device's open page only.
-let forecastView;
+
 function dayDetail(i) {
-  const { t, all, floor, trial } = forecastView;
+  const { t, all, floor, trial } = ctx.ui.fcView;
   const { date, opening, closing, rows } = forecastDay(t, i, all);
   const row = (e) => {
     const label = esc(e.label);
@@ -635,15 +635,15 @@ function chooseDay(control, index) {
   const i = Math.min(Number(slider.max), Math.max(0, index));
   ctx.ui.fcIndex = i;
   slider.value = i;
-  if (!forecastView.trial) card.querySelector('[data-fc-date]').value = forecastView.t.points[i].date;
-  slider.setAttribute('aria-valuetext', dayLabel(forecastView.t.points[i].date));
+  if (!ctx.ui.fcView.trial) card.querySelector('[data-fc-date]').value = ctx.ui.fcView.t.points[i].date;
+  slider.setAttribute('aria-valuetext', dayLabel(ctx.ui.fcView.t.points[i].date));
   card.querySelector('[data-fc-detail]').innerHTML = dayDetail(i);
   card.querySelector('.chart-point[data-picked]')?.removeAttribute('data-picked');
   card.querySelector(`.chart-point[data-n="${i}"]`)?.setAttribute('data-picked', '');
 }
 
 function dayReader(i, low, risk) {
-  const { t, trial, floor } = forecastView;
+  const { t, trial, floor } = ctx.ui.fcView;
   const day = t.points[i].date;
   const jump = (n, text) => `<button type="button" class="chip" data-act="fc-pick" data-n="${n}">${text}</button>`;
   const purchase = ctx.ui.fcPurchase;
@@ -678,7 +678,7 @@ function forecastCard(d, today) {
   const purchase = ctx.ui.fcPurchase;
   const trial = purchase && purchase.date >= today && purchase.date <= t.points.at(-1).date
     ? timeline(ctx.state, today, { days, keep: floor, purchase }) : null;
-  forecastView = { t, all, floor, trial };
+  ctx.ui.fcView = { t, all, floor, trial };
   const pts = t.points.map((p, i) => ({ label: shortDay(p.date), date: p.date, value: val(p), inspect: true, picked: i === selected, danger: !all && p.value < floor }));
   const short = mode === 'spend' && t.low.value < 0;
   const band = mode === 'spend' ? t.points.map((p) => ({ low: lei(p.low), high: lei(p.high) })) : null;
@@ -1476,7 +1476,7 @@ export function onClick(act, el) {
     else {
       const amount = evalAmount(card.querySelector('[data-fc-price]').value);
       const date = card.querySelector('[data-fc-date]').value;
-      const index = forecastView.t.points.findIndex(p => p.date === date);
+      const index = ctx.ui.fcView.t.points.findIndex(p => p.date === date);
       if (!(amount > 0) || index < 0) { ctx.toast('Enter a price and a day inside the forecast.'); return true; }
       ctx.ui.fcPurchase = { date, amount };
       ctx.ui.fcIndex = index;
