@@ -6,6 +6,9 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.186.1', items: [
+    'Always-on Telegram Google script: added locking across API calls, token validation before saving, POST-only setup, safe HTML escaping, photo captions, edited-message updates, and offline /pending and /undo commands.',
+  ] },
   { v: '1.186.0', items: [
     'AI coach answers in the language you write in (Romanian, Russian, English).',
     'Exchanges without asking: when it doesn\'t know how many lei arrived, it fills in the rate of that day, marked ≈ estimated; correct "Arrives" on the card if the bank gave another amount.',
