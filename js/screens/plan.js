@@ -563,7 +563,7 @@ function setupCardHTML(d, today) {
   const head = s.complete
     ? `<div class="pset-head"><div><b>Your plan settings</b> <span class="muted small">All ${s.total} set. Change any of them here.</span></div><button class="btn sm" data-act="plan-setup-toggle" data-testid="plan-setup-toggle">${open ? 'Hide' : 'Show'}</button></div>`
     : `<div class="pset-head"><div><b>Set up your plan</b> <span class="muted small">${s.done} of ${s.total} done</span>
-        <p class="muted small pset-intro">The plan is only as good as these five answers. Until they're set, the numbers below are partly guesses. You can change any of them later here.</p></div>
+        <p class="muted small pset-intro">The plan is only as good as these five answers. Until they're set, the numbers on this page are partly guesses. You can change any of them later here.</p></div>
         <button class="btn sm" data-act="plan-setup-toggle" data-testid="plan-setup-toggle">${open ? 'Hide' : 'Show'}</button></div>
       <div class="pset-bar" aria-hidden="true"><span style="width:${Math.round((s.done / s.total) * 100)}%"></span></div>`;
   if (!open) return `<section class="card plan-setup${s.complete ? ' complete' : ''}" data-testid="plan-setup">${head}</section>`;
@@ -720,7 +720,7 @@ function forecastCard(d, today) {
   const chart = lineChart(pts, fmtChart, {
     color: short ? 'var(--expense)' : 'var(--gold)',
     label: `${mode === 'all' ? 'All your money' : 'Spending money'}, next ${days} days`,
-    band, split: 0, markers: ms, yAxis: true, height: 275,
+    band, split: 0, markers: ms, yAxis: true, height: 320,
     floor: mode === 'spend' && floor > 0 ? { value: floor, label: `Floor ${compactM(floor)}` } : null,
     lowest: mode === 'spend', lowestNote: lowNote,
     extra: extra.length ? extra : null,
@@ -728,12 +728,18 @@ function forecastCard(d, today) {
   });
   return `<section class="card plan-fc" data-testid="plan-forecast">${head}
     <div class="seg two plan-mode" role="group" aria-label="Which money"><button type="button" data-act="plan-mode" data-m="spend" aria-pressed="${mode === 'spend'}">Spending money</button><button type="button" data-act="plan-mode" data-m="all" aria-pressed="${mode === 'all'}">All money</button></div>
-    <div class="plan-chart">${chart}</div>
-    <p class="fd-hint">Select a day on the line or drag below to see what changed.</p>
-    ${dayReader(selected, low, risk)}
-    <div class="plan-fc-foot">
-      <span class="muted small">In ${days} days: <b>${ctx.money(val(endP))}</b>${mode === 'spend' && endP.high > endP.low ? ` (likely ${esc(compactM(endP.low))} to ${esc(compactM(endP.high))})` : ''}</span>
-      ${acc ? `<span class="pill plan-acc" data-testid="plan-accuracy" title="${esc(`Over the last ${acc.months} month${acc.months === 1 ? '' : 's'}: the forecast against where you really ended`)}">Forecast was ${acc.pct}% right</span>` : ''}
+    <div class="plan-fc-grid">
+      <div class="plan-fc-left">
+        <div class="plan-chart">${chart}</div>
+        <div class="plan-fc-foot">
+          <span class="muted small">In ${days} days: <b>${ctx.money(val(endP))}</b>${mode === 'spend' && endP.high > endP.low ? ` (likely ${esc(compactM(endP.low))} to ${esc(compactM(endP.high))})` : ''}</span>
+          ${acc ? `<span class="pill plan-acc" data-testid="plan-accuracy" title="${esc(`Over the last ${acc.months} month${acc.months === 1 ? '' : 's'}: the forecast against where you really ended`)}">Forecast was ${acc.pct}% right</span>` : ''}
+        </div>
+      </div>
+      <div class="plan-fc-right">
+        <p class="fd-hint">Pick a day on the line, or drag here, to see what changed.</p>
+        ${dayReader(selected, low, risk)}
+      </div>
     </div>
     <details class="plan-fc-more" data-testid="plan-fc-more"${ctx.ui.planFcMore || whatIfs().size ? ' open' : ''}><summary data-act="plan-fc-more">What if… and how this is worked out</summary>
     <div class="chips plan-whatif" role="group" aria-label="What if"><span class="muted small">What if:</span>${QUICK.map((q) => `<button class="chip" data-act="plan-whatif" data-id="${q.id}" aria-pressed="${whatIfs().has(q.id)}" data-testid="plan-whatif-${q.id}">${esc(q.label)}</button>`).join('')}</div>
@@ -1016,8 +1022,11 @@ function comingTab(state, today, due, up, sugg) {
     </section>` : ''}`;
   // One message on top: Do now when there is something to do, else the verdict line.
   const urgent = doNow(d.t, { floor: d.floor, today, cycles: d.cyc }).some((x) => x.act === 'move');
-  return `${urgent ? '' : verdictLine(state, today)}${setupCardHTML(d, today)}${doNowHTML(d, today)}${answersHTML(d, today)}<div class="plan-coming">
-    <div class="plan-coming-main">${forecastCard(d, today)}${agendaHTML(d)}</div>
+  // Top to bottom: the answer (verdict + three figures), what to do, the forecast across
+  // the page, the setup questions, then the list ahead beside what's due.
+  const hero = `${urgent ? '' : verdictLine(state, today)}${answersHTML(d, today)}`;
+  return `${hero ? `<section class="card plan-hero" data-testid="plan-hero">${hero}</section>` : ''}${doNowHTML(d, today)}${forecastCard(d, today)}${setupCardHTML(d, today)}<div class="plan-coming">
+    <div class="plan-coming-main">${agendaHTML(d)}</div>
     <div class="plan-coming-side">${side}</div>
   </div>${calendarCard({ small: true })}`;
 }

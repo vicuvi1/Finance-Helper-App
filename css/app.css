@@ -8608,3 +8608,54 @@ input.coach-pf-in[inputmode="decimal"] { width: 110px; }
 .line-chart .chart-point[data-reading] :is(.point-guide,.point-mark) { visibility:visible; }
 .line-chart .chart-point[data-reading]:not(:hover) .point-card { visibility:hidden; }
 .line-chart :is(.point-guide,.point-mark) { pointer-events:none; }
+
+/* Plan → Next 90 days, look v2: the answer first (verdict + three figures in one card),
+   the forecast across the page with the day reader beside the line. */
+.plan-hero { margin: 4px 0 16px; padding: 26px 28px;
+  background: radial-gradient(900px 300px at 0% 0%, color-mix(in srgb, var(--gold) 9%, transparent), transparent 70%), var(--surface); }
+.plan-hero .plan-verdict { position: relative; margin: 0 0 22px; padding: 0 0 0 26px; border: 0; font-size: clamp(22px, 2.5vw, 32px); line-height: 1.2; }
+.plan-hero .plan-verdict::before { content: ""; position: absolute; left: 4px; top: 0.6em; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; background: var(--income); box-shadow: 0 0 0 5px color-mix(in srgb, var(--income) 18%, transparent); }
+.plan-hero .plan-verdict.tone-warn::before { background: var(--warn); box-shadow: 0 0 0 5px color-mix(in srgb, var(--warn) 18%, transparent); }
+.plan-hero .plan-verdict.tone-bad::before { background: var(--expense); box-shadow: 0 0 0 5px color-mix(in srgb, var(--expense) 18%, transparent); }
+.plan-hero .plan-answers { margin: 0; gap: 0; }
+.plan-hero .plan-answers .pa { background: none; box-shadow: none; border: 0; border-left: 1px solid var(--line); border-radius: 0; padding: 2px 24px; gap: 6px; }
+.plan-hero .plan-answers .pa:first-child { border-left: 0; padding-left: 0; }
+.plan-hero .plan-answers .pa-v { font-size: clamp(24px, 2.4vw, 32px); }
+.plan-hero .plan-answers .pa.warn .pa-v { color: var(--warn); }
+.plan-hero .plan-answers .pa.bad .pa-v { color: var(--expense); }
+.plan-fc { padding: 22px 24px; margin-bottom: 16px; }
+.plan-fc-grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr); gap: 24px; align-items: start; }
+.plan-fc-right .fd-hint { margin: 0 0 8px; }
+.plan-fc-right .fd-reader { margin-top: 0; }
+.plan-fc .plan-mode { max-width: 340px; }
+.plan-setup { margin: 0 0 16px; }
+@media (max-width: 1100px) { .plan-fc-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) {
+  .plan-hero { padding: 18px; }
+  .plan-hero .plan-answers .pa { border-left: 0; border-top: 1px solid var(--line); padding: 12px 0 0; margin-top: 12px; }
+  .plan-hero .plan-answers .pa:first-child { border-top: 0; padding-top: 0; margin-top: 0; }
+  .plan-fc { padding: 16px; }
+}
+
+/* Reports, look v2: the same top as Plan and Past & future (one sentence, figures in a
+   row without boxes), and the small tables get room instead of being cut off. */
+.rep-sum { padding: 26px 28px 20px;
+  background: radial-gradient(900px 300px at 0% 0%, color-mix(in srgb, var(--gold) 9%, transparent), transparent 70%), var(--surface); }
+.rep-sum-line { font-size: clamp(22px, 2.5vw, 32px); line-height: 1.2; margin: 0 0 22px; }
+.rep-sum .rep-kpi-grid { gap: 0; }
+.rep-sum .rep-kpi-card, .rep-sum .rep-kpi-card:hover { background: none; border: 0; border-left: 1px solid var(--line); border-radius: 0; padding: 2px 24px; transform: none; align-content: start; }
+.rep-sum .rep-kpi-card:first-child { border-left: 0; padding-left: 0; }
+.rep-sum .rep-kpi-val { font-family: var(--display); font-weight: 600; font-size: clamp(22px, 2.2vw, 30px); }
+.rep-sum-foot { margin: 18px 0 0; }
+.rep-row-tables { grid-template-columns: minmax(0, 1fr); }
+.rep-sub-grid, .rep-col-right { grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; }
+.rep-sub-grid > .card, .rep-col-right > .card { margin-bottom: 0; }
+@media (max-width: 720px) {
+  .rep-sum { padding: 18px; }
+  .rep-sum .rep-kpi-grid { gap: 14px 0; }
+  .rep-sum .rep-kpi-card, .rep-sum .rep-kpi-card:hover { padding: 0 14px; }
+  .rep-sum .rep-kpi-card:nth-child(odd) { border-left: 0; padding-left: 0; }
+  .rep-sub-grid, .rep-col-right { grid-template-columns: minmax(0, 1fr); }
+}
+.rep-tips .rep-tips-list { gap: 0 28px; }
+.rep-tips .rep-tips-list .tip { border-top: 0; padding: 4px 0 10px; }
