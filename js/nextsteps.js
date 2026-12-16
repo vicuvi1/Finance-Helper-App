@@ -25,7 +25,7 @@ import { roundDue, dueSteps } from './ai.js';
 import { paydayPlan, spikes, billChecks } from './coachplus.js';
 import { fxGaps } from './fxgap.js';
 import { taxPlan } from './future.js';
-import { checkinDue as planCheckDue } from './monthcheck.js';
+import { checkinDue as planCheckDue, forecastBias } from './monthcheck.js';
 import { unusedCards } from './homecards.js';
 
 const pctOf = (a, b) => (b > 0 ? Math.round((a / b) * 100) : 0);
@@ -213,6 +213,15 @@ export function nextSteps(state, today, { hidden = {}, max = 3, demo = false, co
   const pc = planCheckDue(state, today);
   if (pc) {
     add({ id: `plancheck:${pc.month}`, level: 'nice', icon: '📐', title: `${monthLabel(pc.month).split(' ')[0]}: plan vs what happened`, text: pc.words, btn: 'See it', act: 'plancheck-open', data: { key: pc.month } });
+  }
+
+  // 6c. The forecast misses the same way month after month (monthcheck.js forecastBias): one fix.
+  const lean = forecastBias(state, today, fmt)[0];
+  if (lean) {
+    const lim = state.settings.limit?.on;
+    add(lean.kind === 'income'
+      ? { id: `bias:income:${lean.months.at(-1)}`, level: 'nice', icon: '🎯', title: 'Your plan expects more income than comes', text: lean.words, btn: 'Check your pay', act: 'pay-open' }
+      : { id: `bias:spend:${lean.months.at(-1)}`, level: 'nice', icon: '🎯', title: 'You spend more than the plan expects', text: lean.words, ...(lim ? { btn: 'See the plan', go: '#plan' } : { btn: 'Set a limit', act: 'limit-setup' }) });
   }
 
   // 7. Nothing logged for a while.

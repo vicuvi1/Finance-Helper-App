@@ -175,3 +175,33 @@ export function checkinDue(state, today) {
   if ((state.meta?.planCheckSeen || {})[c.month]) return null;
   return c;
 }
+
+/**
+ * The same miss, month after month (no AI): the last 3 finished months that have a remembered
+ * forecast (at least 2 of them), and EVERY one of them missed the same way by a clear amount.
+ *   income: less came in than planned by ≥ 500 lei and ≥ 5% → likely a pay amount set too high;
+ *   spend:  spending was over the plan by ≥ 500 lei and ≥ 10% → the plan's daily estimate runs low.
+ * → [{ kind: 'income' | 'spend', months: ['YYYY-MM', …], avg (bani a month, > 0, whole lei), words }]
+ *   (biggest first), or [] when the forecast has no steady lean.
+ */
+export function forecastBias(state, today, f = null) {
+  const key = monthKey(today);
+  const fmt = f || ((c) => formatMoney(r100(c), state.settings?.currency || 'MDL', { compact: true }));
+  const keys = forecastLog(state).map((x) => x.month).filter((m) => m < key).slice(-3);
+  const checks = keys.map((m) => checkMonth(state, m, (c) => String(c))).filter(Boolean);
+  if (checks.length < 2) return [];
+  const out = [];
+  const lean = (kind, miss, min, pct) => {
+    const gaps = checks.map((c) => miss(c));
+    if (!checks.every((c, i) => gaps[i] >= Math.max(min, Math.round(Math.abs(kind === 'income' ? c.planned.income : c.planned.spent) * pct)))) return;
+    const avg = r100(gaps.reduce((a, x) => a + x, 0) / gaps.length);
+    const n = checks.length;
+    const words = kind === 'income'
+      ? `Less came in than planned ${n} months running, about ${fmt(avg)} a month. If your pay changed, update it so the plan stops counting on money that doesn't come.`
+      : `You spent more than planned ${n} months running, about ${fmt(avg)} a month. The plan learns from your last 90 days, so it catches up slowly; a monthly limit keeps it honest.`;
+    out.push({ kind, months: checks.map((c) => c.month), avg, words });
+  };
+  lean('income', (c) => -c.diff.income, 50000, 0.05);
+  lean('spend', (c) => c.diff.spent, 50000, 0.1);
+  return out.sort((a, b) => b.avg - a.avg);
+}

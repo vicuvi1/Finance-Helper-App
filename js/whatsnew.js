@@ -6,6 +6,9 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.192.0', items: [
+    'The plan learns from its misses: when less income came in than planned (or you spent more) every month for the last 2-3 months, Home says so once, with the average gap, and one button to fix it (Check your pay, or Set a limit). No AI needed.',
+  ] },
   { v: '1.191.0', items: [
     'Safe to spend has a "How?" button (Home, and on the phone): your spending money, minus bills before payday, minus savings not moved yet, shared over the days left. Every line adds up to the number on Home, no AI needed.',
   ] },
