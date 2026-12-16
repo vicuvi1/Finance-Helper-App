@@ -722,10 +722,17 @@ test('the coach can propose a currency exchange and the whole event at once', ()
   ];
   const rateOf = (c) => ({ USD: 17, EUR: 19.5 }[c] || null);
   const day = '2026-12-16';
-  // Between currencies the arrived amount is required, never guessed.
-  const miss = AI.checkProposal(s, 'propose_move_money', { from: 'USD card', to: 'MDL card', amount: 4800, date: day, reason: 'r' }, { rateOf });
+  // Without the arrived amount the rate of that day fills it in, marked as an estimate.
+  const est = AI.checkProposal(s, 'propose_move_money', { from: 'USD card', to: 'EUR cash', amount: 195, date: day, reason: 'r' }, { rateOf });
+  assert.ok(est.ok, est.error);
+  assert.equal(est.proposal.estimated, true);
+  assert.equal(est.proposal.tx.toAmount, 17000); // 195 USD × 17 / 19.5 = 170 EUR
+  assert.match(est.title, /≈/);
+  assert.ok(est.lines.some((l) => /Estimated at the rate of 2026-12-16/.test(l)));
+  // No rate at all: then it has to ask.
+  const miss = AI.checkProposal(s, 'propose_move_money', { from: 'USD card', to: 'MDL card', amount: 4800, date: day, reason: 'r' }, { rateOf: () => null });
   assert.equal(miss.ok, false);
-  assert.match(miss.error, /received/);
+  assert.match(miss.error, /rate/);
   const ex = AI.checkProposal(s, 'propose_move_money', { from: 'USD card', to: 'MDL card', amount: 4800, received: 81600, date: day, reason: 'r' }, { rateOf });
   assert.ok(ex.ok, ex.error);
   assert.match(ex.title, /^Exchange 4[  ]?800 USD → 81[  ]?600 MDL/);
@@ -742,5 +749,9 @@ test('the coach can propose a currency exchange and the whole event at once', ()
   assert.equal(b.to, 'eur');
   assert.equal(b.toAmount, 450000);
   // The system prompt tells the coach to propose every record of one event together.
-  assert.match(AI.systemPrompt(s, day), /propose ALL of them in the same answer/);
+  const sys = AI.systemPrompt(s, day);
+  assert.match(sys, /propose ALL of them in the same answer/);
+  assert.match(sys, /Reply in the language of the owner's last message/);
+  assert.doesNotMatch(sys, /Reply in English/);
+  assert.match(sys, /exchange or ATM slip/);
 });

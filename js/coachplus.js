@@ -486,3 +486,26 @@ export function splitConfidence(text) {
   const m = all.at(-1);
   return { text: s.replace(re, '').replace(/\n{3,}/g, '\n\n').trim(), confidence: { level: CONF[m[1].toLowerCase()], why: m[2].replace(/^[\s(]+|[\s).*_]+$/g, '').slice(0, 120) } };
 }
+
+// ---------- Balances before → after a bundle of proposals ----------
+
+/**
+ * How each account's balance moves if the owner accepts these proposals: applied to a copy
+ * (`apply(state, proposal, now)` is ai.js applyProposal, passed in), never to the real data.
+ * → [{ id, name, currency, before, after }] (bani, in each account's currency), only the accounts that move.
+ */
+export function bundleBalances(state, proposals, apply) {
+  const list = (proposals || []).map((x) => x?.proposal || x).filter((p) => p && p.name);
+  if (!list.length || typeof apply !== 'function') return [];
+  const copy = JSON.parse(JSON.stringify(state));
+  let now = Date.now();
+  for (const p of list) {
+    try { apply(copy, JSON.parse(JSON.stringify(p)), now++); } catch { /* a proposal that no longer fits changes nothing */ }
+  }
+  const before = M.accountBalances(state);
+  const after = M.accountBalances(copy);
+  const main = state.settings.currency || 'MDL';
+  return state.settings.accounts
+    .filter((a) => (before[a.id] || 0) !== (after[a.id] || 0))
+    .map((a) => ({ id: a.id, name: a.name, currency: a.currency || main, before: before[a.id] || 0, after: after[a.id] || 0 }));
+}

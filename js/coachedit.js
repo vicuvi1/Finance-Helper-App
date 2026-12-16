@@ -158,7 +158,7 @@ export function withField(input, key, value, name = '') {
     else out.day = d;
     return out;
   }
-  if (['amount', 'target', 'monthly', 'one_off'].includes(key)) {
+  if (['amount', 'target', 'monthly', 'one_off', 'received'].includes(key)) {
     out[key] = Math.round(Number(value)) / 100;
     if (key === 'one_off' && !out.one_off_month && out.from) out.one_off_month = out.from;
     return out;
@@ -184,5 +184,25 @@ export function editProposal(state, entry, key, value, check, opts = {}) {
   if (key === 'day' && !(next.days?.[0] >= 1 && next.days[0] <= 31) && !(next.day >= 1 && next.day <= 31)) return { ok: false, error: 'the day must be 1–31' };
   const chk = check(state, name, next, opts);
   if (!chk?.ok) return { ok: false, error: chk?.error || 'that doesn\'t work' };
-  return { ok: true, entry: { ...entry, title: chk.title, lines: chk.lines, reason: chk.proposal.reason, proposal: chk.proposal, input: next, edited: true } };
+  return { ok: true, entry: { ...entry, title: chk.title, lines: chk.lines, reason: chk.proposal.reason, proposal: chk.proposal, input: next, orig: entry.orig || input, edited: true } };
+}
+
+const LABELS = { amount: 'amount', received: 'amount that arrived', date: 'date', account: 'account', category: 'category', from: 'from', to: 'to', note: 'note', target: 'target', deadline: 'by', month: 'month', day: 'day', days: 'day', start: 'first date', monthly: 'a month', one_off: 'one-off' };
+const shown = (v) => (Array.isArray(v) ? v.join(', ') : v == null || v === '' ? '(none)' : String(v));
+
+/**
+ * What the owner changed on a proposal before accepting it, in words for the coach:
+ * "account: Card → Cash MDL; amount: 100 → 120". '' when nothing changed.
+ */
+export function correctionText(entry) {
+  const a = entry?.orig;
+  const b = entry?.input;
+  if (!a || !b) return '';
+  const out = [];
+  for (const k of Object.keys(LABELS)) {
+    if (!(k in a) && !(k in b)) continue;
+    if (JSON.stringify(a[k] ?? null) === JSON.stringify(b[k] ?? null)) continue;
+    out.push(`${LABELS[k]}: ${shown(a[k])} → ${shown(b[k])}`);
+  }
+  return out.join('; ');
 }

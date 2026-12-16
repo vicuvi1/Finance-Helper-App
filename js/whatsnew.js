@@ -6,6 +6,13 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.186.0', items: [
+    'AI coach answers in the language you write in (Romanian, Russian, English).',
+    'Exchanges without asking: when it doesn\'t know how many lei arrived, it fills in the rate of that day, marked ≈ estimated; correct "Arrives" on the card if the bank gave another amount.',
+    'Before you accept: a small table shows each account now → after, so you see that it adds up.',
+    'Photos of exchange or ATM slips: it reads the amount given, the amount received, the rate and the fee, and proposes all of it.',
+    'It learns from your corrections: when you change its card before accepting, it hears what you changed and offers to remember the habit.',
+  ] },
   { v: '1.185.0', items: [
     'AI coach: it can now record a currency exchange (USD → MDL, MDL → EUR cash) and proposes every record of one event together (exchange, cash, fee) for one tap, instead of asking you to add the rest in Log.',
     'AI coach answers are laid out better: a bold headline, then the whole answer in view with headings, numbered steps and tables (amounts lined up on the right). Nothing hides behind "Why" any more.',

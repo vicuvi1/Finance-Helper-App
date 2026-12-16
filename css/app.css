@@ -7191,6 +7191,10 @@ tr.week-row b.bad { color: var(--expense); } tr.week-row b.good { color: var(--i
 .coach-body { margin-top: 10px; font-size: 14px; line-height: 1.6; color: var(--text); }
 .coach-body h4, .coach-msg h4 { font-size: 14.5px; }
 .coach-body ol, .coach-body ul { padding-left: 20px; }
+.coach-bal { margin-top: 12px; }
+.coach-bal .pos { color: var(--income, var(--text)); }
+.coach-bal .neg { color: var(--expense, var(--text)); }
+.coach-bal p { margin: 0; padding: 6px 12px 10px; }
 .coach-msg.long { max-height: 340px; overflow: hidden; position: relative; }
 .coach-msg.long::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 80px; background: linear-gradient(transparent, var(--surface-2)); pointer-events: none; }
 .coach-more { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); z-index: 1; font: inherit; font-size: 12px; font-weight: 600; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--gold); background: var(--surface); color: var(--gold); cursor: pointer; }

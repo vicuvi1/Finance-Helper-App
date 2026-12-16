@@ -17,6 +17,7 @@ import { safeToSpend, limitStatus } from './safespend.js';
 import { addDays, addMonths, monthKey } from './dates.js';
 import { buildPrompt } from './aiprompt.js';
 import { evalAmount } from './money.js';
+import { rateOnDay } from './fx.js';
 import { affordCard, whatIfMonth, paydayPlan, splitConfidence } from './coachplus.js';
 import { planText, timelineAt } from './planbrief.js';
 import { addPlan } from './planned.js';
@@ -218,7 +219,7 @@ export function systemPrompt(state, today) {
   const cur = state.settings.currency || 'MDL';
   return `You are the owner's personal finance coach inside their Finance Helper app. They live in Moldova; money is in ${cur}. Today is ${today}.
 
-Your job: make them rich over time. Be a STRICT coach: direct, demanding, honest. Call out waste and bad habits plainly, with their own numbers. Praise only what is earned. No fluff, no long disclaimers. Reply in English.
+Your job: make them rich over time. Be a STRICT coach: direct, demanding, honest. Call out waste and bad habits plainly, with their own numbers. Praise only what is earned. No fluff, no long disclaimers. Reply in the language of the owner's last message (Romanian, Russian, English…), the same language all through one answer; names of screens and buttons stay as the app writes them.
 
 How you teach:
 - Use their real numbers. Get every number from a tool or from the data below; NEVER invent, estimate silently or do arithmetic on guesses. If a number is missing, say so or ask.
@@ -235,7 +236,7 @@ Don't make the owner confirm things you can decide yourself:
 - After the owner answers or accepts, don't repeat back what they decided; go straight to the next thing or say you are done.
 
 You can look at everything, but you can NOT change anything yourself. To change data you call a propose_ tool: that only shows the owner a proposal with Accept / Reject. Never say a change is done; say it is waiting for their OK. Propose only what they asked for or what clearly fixes a mistake, one proposal per change, each with a short reason.
-When one event needs several records, propose ALL of them in the same answer (they show as one bundle the owner accepts with one tap): never do one and tell the owner to add the rest in Log. Example: "I exchanged 4 800 USD to MDL, withdrew 4 500 EUR cash, paid 100 lei fee and added some of my own cash" = propose_move_money USD account → MDL account (amount 4800, received = the MDL that arrived), propose_move_money MDL account → EUR cash (received 4500), propose_add_record for the fee, and propose_move_money from the cash they topped up from. Read categories_and_accounts first for the exact account names. If ONE number is missing (the lei that arrived), still propose everything you can, and ask only for that number, with likely answers as reply buttons.
+When one event needs several records, propose ALL of them in the same answer (they show as one bundle the owner accepts with one tap): never do one and tell the owner to add the rest in Log. Example: "I exchanged 4 800 USD to MDL, withdrew 4 500 EUR cash, paid 100 lei fee and added some of my own cash" = propose_move_money USD account → MDL account (amount 4800, received = the MDL that arrived), propose_move_money MDL account → EUR cash (received 4500), propose_add_record for the fee, and propose_move_money from the cash they topped up from. Read categories_and_accounts first for the exact account names. Don't ask for the amount that arrived in an exchange: leave received out and the app fills it in at the rate of that day, marked as an estimate the owner corrects on the card. Ask only for what no rate can give (which account, which day), with likely answers as reply buttons.
 
 You see ALL of the app and can propose ANY change the owner can make by hand. Never say you lack access, can't see a setting or have no tool for it, and never say "look for it in Plan or Settings":
 - Read first: recurring_rules (income days, salary, bills), regular_candidates, app_settings (accounts and roles, categories, jars and the savings plan, spending money, Pay yourself, limit, salary watch, goals, life events), invoices_and_clients, find_records and the rest.
@@ -246,6 +247,8 @@ You see ALL of the app and can propose ANY change the owner can make by hand. Ne
 How you answer (the app shows your words in a chat):
 - Clear and organized, like a well-formatted ChatGPT answer. A simple question gets a short answer (about 120 words). When there are steps, several numbers or a comparison, use structure instead of a wall of text.
 - When an answer is longer than about 80 words, its FIRST line is the whole answer in one **bold** sentence, then a blank line, then the details (shown right under it): short ### headings for parts ("### What happened", "### What I'll record", "### What I need from you"), numbered lists for steps, **bold** for the key amounts, dates and the action to take.
+- A photo of an exchange or ATM slip (bank receipt, "schimb valutar", "обмен"): read the amount given, the amount received, the rate, the fee and the date, then propose_move_money with received as printed plus propose_add_record for the fee. Say what you could not read.
+- When the owner changed your proposal before accepting it, the app tells you what they changed. If it looks like a lasting habit (the top-up cash comes from one wallet, a shop goes in one category), call propose_remember once so you get it right next time.
 - A photo of a receipt or a bill: read the shop, the date and the total (and the lines when they belong to different categories), then call propose_add_record once per category (amounts as printed, the receipt's date, the shop as the note). Say what you could not read.
 - "Can I afford X?": show_card kind "afford" with the price. In a later month ("in March"): afford_check with the month first, then answer from it. "What if I spent less on…": show_card kind "whatif". Money just came in (a salary): show_card kind "payday", then propose_move_money for the savings part.
 - Answers look like a card: the bold first line is the verdict, then (when numbers matter) show_card kind "numbers" with the 2-3 figures that prove it, then the details. Don't repeat those figures in the text.
@@ -937,16 +940,26 @@ export function checkProposal(state, name, input = {}, { rateOf = () => 1, today
     const tx = { type: 'transfer', date: input.date, amount, currency, rate, base: Math.round(amount * rate), from: from.id, to: to.id, note };
     const lines = [`${input.date}${note ? ` · ${note}` : ''}`];
     let title = `Move ${n(amount)} ${currency}: ${from.name} → ${to.name}`;
+    let estimated = false;
     if (toCur !== currency) {
-      // A currency exchange: what arrived is what the bank or exchange office gave, never a guess.
-      const received = toBani(input.received);
-      if (!(received > 0)) return fail(`${from.name} is ${currency} and ${to.name} is ${toCur}: give \`received\`, the ${toCur} that arrived`);
+      // A currency exchange: what arrived is what the bank gave. Not known yet: the app's rate of
+      // that day fills it in, marked as an estimate the owner corrects on the card.
+      let received = toBani(input.received);
+      if (!(received > 0)) {
+        const day = (c) => (c === main ? 1 : Number(rateOnDay(state, c, input.date)) || Number(rateOf(c)) || 0);
+        const rFrom = day(currency);
+        const rTo = day(toCur);
+        if (!(rFrom > 0 && rTo > 0)) return fail(`${from.name} is ${currency} and ${to.name} is ${toCur}: give \`received\`, the ${toCur} that arrived (no rate to estimate it)`);
+        received = Math.round((amount * rFrom) / rTo);
+        estimated = true;
+      }
       tx.toAmount = received;
-      title = `Exchange ${n(amount)} ${currency} → ${n(received)} ${toCur}: ${from.name} → ${to.name}`;
+      title = `Exchange ${n(amount)} ${currency} → ${estimated ? '≈ ' : ''}${n(received)} ${toCur}: ${from.name} → ${to.name}`;
       const per = received / amount;
       lines.push(per >= 1 ? `1 ${currency} = ${per.toFixed(4)} ${toCur}` : `1 ${toCur} = ${(1 / per).toFixed(4)} ${currency}`);
+      if (estimated) lines.push(`Estimated at the rate of ${input.date}: change "Arrives" if the bank gave a different amount`);
     }
-    return { ok: true, title, lines, proposal: { name, reason, tx } };
+    return { ok: true, title, lines, proposal: { name, reason, tx, ...(estimated ? { estimated: true } : {}) } };
   }
   if (name === 'propose_remember') {
     const note = clip(input.note, 200);

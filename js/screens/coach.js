@@ -1153,13 +1153,26 @@ function diffLine(l) {
   return `<p class="small coach-p-line coach-diff"><span class="coach-diff-l">${esc(m[1])}</span><del>${esc(m[2])}</del><span aria-hidden="true">→</span><ins>${esc(m[3])}</ins></p>`;
 }
 // ---------- Proposals: one card, or one bundle with ticks ("7 fixes", one Accept) ----------
+// Each account before → after the ticked proposals (worked out on a copy, js/coachplus.js bundleBalances).
+function balancesHTML(props) {
+  const on = props.filter((x) => !C.off.has(x.id));
+  const moves = on.filter((x) => ['propose_move_money', 'propose_add_record', 'propose_edit_record', 'propose_delete_record'].includes(x.proposal?.name));
+  if (!moves.length || (props.length === 1 && props[0].proposal?.name !== 'propose_move_money')) return '';
+  let rows = [];
+  try { rows = P.bundleBalances(ctx.state, on, AI.applyProposal); } catch { rows = []; }
+  if (!rows.length) return '';
+  const est = on.some((x) => x.proposal?.estimated);
+  const diff = (r) => { const d = r.after - r.before; return `<span class="${d < 0 ? 'neg' : 'pos'}">${d < 0 ? '−' : '+'}${esc(fm(Math.abs(d), r.currency))}</span>`; };
+  return `<div class="coach-table coach-bal" data-testid="coach-balances"><table><thead><tr><th>Account</th><th>Now</th><th>After</th><th>Change</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${esc(r.name)}</td><td class="num">${esc(fm(r.before, r.currency))}</td><td class="num"><b>${esc(fm(r.after, r.currency))}</b></td><td class="num">${diff(r)}</td></tr>`).join('')}</tbody></table>${est ? '<p class="muted small">≈ includes an estimated exchange: correct "Arrives" if the bank gave a different amount.</p>' : ''}</div>`;
+}
 function proposalsBlock(props, turn) {
-  if (props.length === 1) return `<div class="coach-pblock" data-testid="coach-proposals"><h3 class="coach-sec-h">Waiting for your OK</h3><ul class="coach-list">${proposalHTML(props[0])}</ul></div>`;
+  if (props.length === 1) return `<div class="coach-pblock" data-testid="coach-proposals"><h3 class="coach-sec-h">Waiting for your OK</h3><ul class="coach-list">${proposalHTML(props[0])}</ul>${balancesHTML(props)}</div>`;
   const on = props.filter((x) => !C.off.has(x.id));
   const t = turn == null ? '' : ` data-turn="${turn}"`;
   return `<div class="coach-pblock coach-bundle" data-testid="coach-proposals">
     <div class="coach-bundle-h"><b>${props.length} fixes</b><span class="muted small">Untick any you don't want</span></div>
     <ul class="coach-list">${props.map((p) => proposalHTML(p, true)).join('')}</ul>
+    ${balancesHTML(props)}
     <div class="btns"><button type="button" class="btn primary" data-act="coach-accept-all"${t} data-testid="coach-accept-all" ${on.length ? '' : 'disabled'}>Accept ${on.length === props.length ? `all ${on.length}` : on.length}</button><button type="button" class="btn" data-act="coach-reject-all"${t}>Reject all</button></div>
   </div>`;
 }
@@ -2038,7 +2051,7 @@ export function onClick(act, el) {
     const text = acceptTracked([p])[0] || '';
     keep();
     ctx.commit();
-    if (text) { cheer(); ctx.toast(text, 'Undo', ctx.undo); tellModel(`(Owner accepted${p.edited ? ' after changing it' : ''}: ${p.title}.)`); }
+    if (text) { cheer(); ctx.toast(text, 'Undo', ctx.undo); tellModel(`(Owner accepted${p.edited ? ` after changing it (${CE.correctionText(p) || 'details'})` : ''}: ${p.title}.)`); }
     return true;
   }
   if (act === 'coach-rewrite') {
@@ -2063,7 +2076,8 @@ export function onClick(act, el) {
     for (const x of mine) C.off.delete(x.id);
     keep();
     ctx.commit();
-    if (done) { ctx.toast(`${done} change${done === 1 ? '' : 's'} applied`, 'Undo', ctx.undo); tellModel(`(Owner accepted all ${done} proposals.)`); }
+    const fixed = all.filter((x) => x.edited).map((x) => `${x.title} (changed: ${CE.correctionText(x) || 'details'})`);
+    if (done) { ctx.toast(`${done} change${done === 1 ? '' : 's'} applied`, 'Undo', ctx.undo); tellModel(`(Owner accepted all ${done} proposals.${fixed.length ? ` Before accepting they changed: ${fixed.join('; ')}.` : ''})`); }
     return true;
   }
   if (act === 'coach-reject' || act === 'coach-reject-all') {
