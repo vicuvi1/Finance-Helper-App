@@ -229,7 +229,7 @@ export function view() {
     ${changeHTML(j, today)}
     <details class="jr-how"><summary>How this is worked out</summary>
       <p class="muted small">${esc(w.past)} ${esc(w.year)}</p>
-      <p class="muted small">The first 12 months are the same forecast as Plan: your regular bills and income on their dates and your everyday spending. After that, your pace of the last 3 months. The shaded area is the likely range.</p>
+      <p class="muted small">The first 12 months are the same forecast as Plan: your regular bills and income on their dates and your everyday spending, which follows your week, the seasons of last year and what earlier forecasts got wrong once there is enough history (Plan shows what it learned). After that, your pace of the last 3 months. The shaded area is the likely range.</p>
     </details>
   </section>
   ${yearHTML(j, today)}

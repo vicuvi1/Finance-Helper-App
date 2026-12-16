@@ -805,8 +805,23 @@ function forecastCard(d, today) {
     <details class="plan-fc-more" data-testid="plan-fc-more"${ctx.ui.planFcMore || whatIfs().size ? ' open' : ''}><summary data-act="plan-fc-more">What if… and how this is worked out</summary>
     <div class="chips plan-whatif" role="group" aria-label="What if"><span class="muted small">What if:</span>${QUICK.map((q) => `<button class="chip" data-act="plan-whatif" data-id="${q.id}" aria-pressed="${whatIfs().has(q.id)}" data-testid="plan-whatif-${q.id}">${esc(q.label)}</button>`).join('')}</div>
     <p class="muted small" style="margin-bottom:0">${t.usual ? `Your pay isn't entered, so this guesses about ${ctx.money(lei(t.usual.amount))} a month ${t.usual.days ? `around the ${t.usual.days[0]} and ${t.usual.days[1]}` : `around day ${t.usual.day}`}; hollow dots are guesses. ` : ''}${mode === 'spend' ? `Cards and cash you live from. ${t.saveRate > 0 ? `On each payday ${Math.round(t.saveRate * 100)}% moves to savings, as you usually do. ` : ''}` : 'Everything you have, savings and crypto included. '}About ${ctx.money(lei(t.daily))} a day of everyday spending (your last 90 days).${t.usual ? ' The dotted line is a bad case: estimated income 30% smaller and a week late.' : ''}${t.fresh ? ' The range is wider because your balances weren\'t compared with the bank lately.' : ''}</p>
+    ${smartHTML(t)}
     </details>
   </section>`;
+}
+
+// What the forecast learned about your everyday spending (js/spendshape.js), in sentences,
+// and the switch back to the flat estimate.
+function smartHTML(t) {
+  const sm = t.smart;
+  if (!sm) return '';
+  const learnt = sm.on && sm.notes.length;
+  return `<div class="plan-smart" data-testid="plan-smart">
+    <div class="ps-head"><b>${sm.on ? 'The forecast follows your habits' : 'The forecast uses the same amount every day'}</b>
+      <button class="btn sm" data-act="plan-smart" aria-pressed="${sm.on}" data-testid="plan-smart-toggle">${sm.on ? 'Use a flat amount instead' : 'Follow my habits'}</button></div>
+    ${learnt ? `<ul>${sm.notes.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`
+    : `<p class="muted small">${sm.on ? 'Not enough history yet: it needs about 8 weeks of records for your week, a full year for the seasons and 3 checked months to learn from its misses. Until then every day takes the same amount.' : 'Your week, the seasons and past misses are left out.'}</p>`}
+  </div>`;
 }
 
 // Safety floor from chips (writes settings.moneyFloor too, so every screen agrees).
@@ -1565,6 +1580,15 @@ export function onClick(act, el) {
     const s = planSetup(ctx.state, todayISO());
     ctx.ui.planSetupOpen = !(ctx.ui.planSetupOpen ?? !s.complete);
     ctx.render();
+    return true;
+  }
+  if (act === 'plan-smart') {
+    const st = ctx.state.settings;
+    st.forecastSmart = st.forecastSmart === false;
+    st.updatedAt = Date.now();
+    ctx.ui.planFcMore = true;
+    ctx.commit();
+    ctx.toast(st.forecastSmart ? 'The forecast follows your habits again.' : 'The forecast uses a flat amount a day.');
     return true;
   }
   if (act === 'plan-setup-ok') {

@@ -32,7 +32,9 @@ test('snapshot: this month from the one forecast (end of month, income, spending
   assert.equal(snap.month, '2026-11');
   assert.equal(snap.from, today);
   assert.equal(snap.income, 2000000);
-  assert.equal(snap.spent, Math.round((t.daily * 29 + 300000) / 100) * 100);
+  // Everyday spending for the 29 days left, each day's own share (js/spendshape.js), plus the rent.
+  assert.equal(snap.spent, Math.round((t.months[0].everyday + 300000) / 100) * 100);
+  assert.ok(Math.abs(t.months[0].everyday - t.daily * 29) <= t.daily); // still about the flat estimate
   assert.equal(snap.end, Math.round(t.months[0].total / 100) * 100);
   // Later in the month: what already happened counts in, the rest is forecast.
   s.tx.push(tx('2026-11-05', 'income', 2000000), tx('2026-11-06', 'expense', 50000));
@@ -40,7 +42,7 @@ test('snapshot: this month from the one forecast (end of month, income, spending
   const mid = snapshotFor(s, '2026-11-10');
   const t2 = timeline(s, '2026-11-10', { months: 0 });
   assert.equal(mid.income, 2000000);
-  assert.equal(mid.spent, Math.round((50000 + t2.daily * 20 + 300000) / 100) * 100);
+  assert.equal(mid.spent, Math.round((50000 + t2.months[0].everyday + 300000) / 100) * 100);
   // Nothing to forecast, or a locked copy: no snapshot.
   assert.equal(snapshotFor(defaultState(), today), null);
   assert.equal(snapshotFor({ ...s, _sealed: true }, today), null);

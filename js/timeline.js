@@ -11,7 +11,8 @@
 //             your usual income (an estimate) every month when no income rule exists
 //             planned big expenses (Plan → Planned) in their month
 //             a "what if" plan (Future): earn/spend more or less a month, one-off buys
-//   daily   everyday spending a day (dailySpend: the last 90 days, flat)
+//   daily   everyday spending a day (dailySpend: the last 90 days); each day takes its own
+//           share of it: your week, the season and past misses (js/spendshape.js, `smart`)
 //   range   low/high: how far the line could drift. Everyday spending varies from
 //           day to day (the spread of the last 90 days' daily totals); over n days
 //           that adds up to about spread × √n either way. Estimated incomes
@@ -21,7 +22,8 @@
 //   { today, currency, start, other, daily, spread, usual, saveRate, end,
 //     events: [{ date, amount, all, label, kind, late, income?, orig? }],
 //     points: [{ date, value, low, high, total, bad }], low: { date, value },
-//     months: [{ key, value, total, low, high }], belowZero }
+//     months: [{ key, value, total, low, high, everyday (taken off until then) }], belowZero,
+//     smart: { on, base, weekday, part, season, adjust, monthErr, used, notes } }
 // kinds: recurring, invoice, usual, salary (Pay yourself), buy, scenario, save (to savings).
 // Savings moves on payday, Pay yourself, `bad` and the what-if options: see timeline() below.
 // cycles(t) pay cycles, agenda(t) the day list, QUICK / quickScenario() the quick what-ifs.
@@ -40,6 +42,7 @@ import { addDays, daysBetween, monthKey, addMonths, daysInMonth } from './dates.
 import { convert } from './fx.js';
 import { countsAsSpending, signed } from './catshare.js';
 import { spendingIds, dailySpend, usualIncome } from './forecast.js';
+import { spendShape } from './spendshape.js';
 
 export const MAX_DAYS = 400; // the end of the 12th month ahead is at most ~396 days away
 
@@ -285,7 +288,10 @@ export function timeline(state, today, { days = 365, months = null, scenario = n
   const list = shape(events, mods);
   const badList = shape(events, [...mods, { kinds: ['usual', 'invoice'], scale: 0.7, days: 7 }]);
 
-  const daily = dailySpend(state, today);
+  // Everyday spending a day: your 90-day average, moved between days by your week, the
+  // season and what earlier forecasts got wrong (js/spendshape.js; flat when switched off).
+  const smartShape = spendShape(state, today);
+  const daily = smartShape.daily;
   const spread = spendSpread(state, today);
   // A monthly spending change, spread over the month's days so the month adds up exactly.
   const extra = (date) => {
@@ -303,13 +309,14 @@ export function timeline(state, today, { days = 365, months = null, scenario = n
   let all = start + other;
   let bv = start;
   let usualSoFar = 0;
+  let everyday = 0; // everyday spending taken off so far (without a what-if's change)
   let low = { date: today, value: start };
   let belowZero = null;
   let j = 0;
   let k = 0;
   for (let d = 0; d <= days; d++) {
     const date = addDays(today, d);
-    if (d > 0) { const x = daily + extra(date); v -= x; all -= x; bv -= x; }
+    if (d > 0) { const own = smartShape.perDay(date); const x = own + extra(date); v -= x; all -= x; bv -= x; everyday += own; }
     for (; j < list.length && list[j].date <= date; j++) {
       const e = list[j];
       // A savings move only takes what is above your floor: never "move to savings" and
@@ -324,13 +331,16 @@ export function timeline(state, today, { days = 365, months = null, scenario = n
       if (e.kind === 'save') e.amount = -saveAmount(-e.amount, bv - floorKeep);
       bv += e.amount;
     }
-    const drift = Math.round(spread * Math.sqrt(d) + usualSoFar * 0.1);
+    // The likely range: day-to-day swings add up as √days; once the forecast has been checked
+    // against a few real months, it is never narrower than how far those months ended off.
+    const drift = Math.max(Math.round(spread * Math.sqrt(d) + usualSoFar * 0.1), Math.round(smartShape.monthErr * Math.sqrt(d / 30)));
     points.push({ date, value: v, low: v - drift, high: v + drift, total: all, bad: bv - Math.round(spread * Math.sqrt(d)) });
     if (v < low.value) low = { date, value: v };
     if (v < 0 && !belowZero) belowZero = date;
-    if (date === lastDay(monthKey(date))) monthsOut.push({ key: monthKey(date), value: v, total: all, low: all - drift, high: all + drift });
+    if (date === lastDay(monthKey(date))) monthsOut.push({ key: monthKey(date), value: v, total: all, low: all - drift, high: all + drift, everyday });
   }
-  return { today, currency: base, start, other, daily, spread, usual, saveRate, end: v, events: list.filter((e) => !(e.kind === 'save' && !e.amount)), points, low, months: monthsOut, belowZero };
+  const { perDay: _fn, ...smart } = smartShape;
+  return { today, currency: base, start, other, daily, spread, usual, saveRate, smart, end: v, events: list.filter((e) => !(e.kind === 'save' && !e.amount)), points, low, months: monthsOut, belowZero };
 }
 
 // ---------- Pay cycles, the agenda and quick what-ifs (they read a timeline) ----------

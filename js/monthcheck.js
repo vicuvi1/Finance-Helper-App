@@ -17,7 +17,8 @@
 // earlier forecast wins, so phone and desktop keep the same one.
 // Money in bani, main currency. Dates 'YYYY-MM-DD', months 'YYYY-MM'.
 
-import { monthSummary, rebuiltTotal } from './model.js';
+import { monthSummary } from './model.js';
+import { endTotal } from './spendshape.js';
 import { timeline } from './timeline.js';
 import { monthKey, addMonths, daysInMonth, monthLabel } from './dates.js';
 import { formatMoney } from './money.js';
@@ -50,11 +51,13 @@ export function snapshotFor(state, today) {
   const ahead = t.events.filter((e) => monthKey(e.date) === key);
   const daysLeft = daysInMonth(key) - Number(today.slice(8, 10));
   const income = s.income + ahead.reduce((a, e) => a + (e.all > 0 ? e.all : 0), 0);
-  const spent = s.expense + t.daily * daysLeft + ahead.reduce((a, e) => a + (e.all < 0 ? -e.all : 0), 0);
+  const spent = s.expense + (endOfMonth.everyday ?? t.daily * daysLeft) + ahead.reduce((a, e) => a + (e.all < 0 ? -e.all : 0), 0);
   // The line itself, kept small: all your money every 7 days from `from`, and the last day
   // ([[date, total], …]), so a month that is over can be drawn against what happened (pastLine).
   const line = t.points.filter((p, i) => i % 7 === 0 || i === t.points.length - 1).map((p) => [p.date, r100(p.total)]);
-  return { month: key, from: today, end: r100(endOfMonth.total), income: r100(income), spent: r100(spent), line };
+  // adj: the correction from earlier misses that was on when this was made (spendshape.js learned).
+  const adj = t.smart?.adjust && t.smart.adjust !== 1 ? { adj: t.smart.adjust } : {};
+  return { month: key, from: today, end: r100(endOfMonth.total), income: r100(income), spent: r100(spent), line, ...adj };
 }
 
 /** Two copies of the log (this device and the synced one): month by month the earlier forecast wins. */
@@ -82,13 +85,6 @@ export function recordForecast(state, today, now = Date.now()) {
   state.settings.forecastLog = mergeForecastLog(log, [{ ...snap, at: now }]);
   state.settings.updatedAt = now;
   return true;
-}
-
-/** All your money at the end of a month: that month's last net-worth snapshot, else rebuilt from the records. */
-function endTotal(state, key) {
-  const end = lastDay(key);
-  const snap = (state.netWorth || []).filter((x) => x?.date?.startsWith(key) && x.date <= end).sort((a, b) => a.date.localeCompare(b.date)).at(-1);
-  return snap ? snap.total : rebuiltTotal(state, end);
 }
 
 /**

@@ -8709,3 +8709,9 @@ input.coach-pf-in[inputmode="decimal"] { width: 110px; }
 .plan-setup .plan-floor { gap: 6px; }
 @media (max-width: 1250px) { .plan-setup .pset-steps { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); } }
 @media (max-width: 760px) { .plan-setup { padding: 16px; } .pp-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* What the forecast learned about your spending (Plan → What if… and how this is worked out). */
+.plan-smart { margin-top: 14px; padding: 14px 16px; border-radius: var(--radius); background: var(--surface-2); }
+.plan-smart .ps-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.plan-smart ul { margin: 10px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: 14px; }
+.plan-smart p { margin: 8px 0 0; }
