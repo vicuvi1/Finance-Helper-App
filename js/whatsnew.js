@@ -6,6 +6,10 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.188.0', items: [
+    'Catches a missing exchange: when a card falls far below zero (1 000+) while another account in a different currency still holds the money, Home shows "an exchange may be missing" first, and the coach mentions it too.',
+    'One tap on "Add the exchange" opens the coach with it ready: the amount estimated at that day\'s rate, before/after balances, and after you accept, a check against your bank.',
+  ] },
   { v: '1.187.0', items: [
     'AI coach checks your balance after an exchange: "Does maib card show the same balance as here?" One tap if it matches; if not, type what the bank shows and the amount that arrived is corrected so the account matches.',
     '"Undo that" or "the fee was 120, not 100": tell the coach in plain words and it finds what it did for you and proposes the fix (also the lei that arrived in an exchange).',

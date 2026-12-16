@@ -17,6 +17,7 @@ import { safeToSpend } from '../safespend.js';
 import { sound } from '../audio.js';
 import { todayISO, dayLabel, addMonths, addDays } from '../dates.js';
 import { parseQuick } from '../telegram.js';
+import { fxGaps } from '../fxgap.js';
 import { formatMoney, evalAmount, isMoneyHidden } from '../money.js';
 import { isEncrypted } from '../store.js';
 import { cloudEngine } from '../standalone.js';
@@ -1955,6 +1956,23 @@ export function onClick(act, el) {
   if (act === 'coach-dock-x') { C.dock = false; ctx.render(); return true; }
   if (act === 'coach-why') { const w = WHY[el.dataset.what]; if (w) askHere(w[1], w[0]); return true; }
   if (act === 'coach-ask') { askHere(el.dataset.prompt || '', el.dataset.label || ''); return true; }
+  if (act === 'coach-fx-gap') {
+    // A missing exchange (js/fxgap.js): a new chat with it ready to accept, no AI needed.
+    const g = fxGaps(ctx.state, today()).find((x) => x.account === el.dataset.acc && x.from === el.dataset.from);
+    if (!g) { ctx.render(); return true; }
+    const c = AI.checkProposal(ctx.state, 'propose_move_money', { from: g.fromName, to: g.accountName, amount: g.amount / 100, date: g.since, note: `Exchange ${g.fromCurrency} → ${g.currency}`, reason: `${g.accountName} went below zero while ${g.fromName} still held the money` }, { today: today(), rateOf: (cur) => ctx.suggestedRate?.(cur) || null });
+    if (!c.ok) { ctx.toast(c.error); return true; }
+    if (waitForAnswer()) return true;
+    newChat();
+    C.title = 'Missing exchange';
+    C.messages.push({ who: 'coach', text: `**${g.accountName} is at −${fm(g.deficit, g.currency)} since ${dayLabel(g.since)}, but ${g.fromName} still has ${fm(g.amount, g.fromCurrency)}.**\n\nMoney left ${g.accountName} and nothing came in, so the exchange ${g.fromCurrency} → ${g.currency} was probably never recorded. Here it is, with the ${g.currency} estimated at that day's rate: change **Arrives** to what the bank gave, then accept. Not what happened? Reject it and tell me what it was.`, quick: true, at: Date.now() });
+    C.proposals.push({ id: `fx${Date.now().toString(36)}`, turn: 0, title: c.title, lines: c.lines, reason: c.proposal.reason, proposal: c.proposal });
+    tellModel(`(The app found a missing exchange: ${g.accountName} at -${fm(g.deficit, g.currency)}, ${g.fromName} still holding ${fm(g.amount, g.fromCurrency)}; it proposed ${c.title}.)`);
+    keep();
+    C.dock = false;
+    if (ctx.ui.tab === 'coach') ctx.render(); else location.hash = '#coach';
+    return true;
+  }
   if (act === 'coach-bill-cover') {
     const b = P.billChecks(ctx.state, today()).find((x) => x.ruleId === el.dataset.rule && x.date === el.dataset.date);
     if (!b?.from) { ctx.render(); return true; }

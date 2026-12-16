@@ -24,6 +24,7 @@ import { moneyLayers, ownRole, SAFETY_MONTHS } from './layers.js';
 import { usualIncome } from './forecast.js';
 import { regularCandidates } from './recurring.js';
 import { spikes, billChecks } from './coachplus.js';
+import { fxGaps } from './fxgap.js';
 import { balancesDue, arrivedRecords } from './inbox.js';
 import { toCheckIn } from './logcheck.js';
 import { debtList, debtStatus } from './debts.js';
@@ -122,6 +123,10 @@ export function knownGaps(state, today, facts = {}) {
     const inc = cands.filter((c) => c.type === 'income').length;
     add('regular-unconfirmed', `${cands.length} payment${cands.length > 1 ? 's look' : ' looks'} regular but ${cands.length > 1 ? 'are' : 'is'} not set up as repeating (income: ${inc}, bills: ${cands.length - inc}): the forecast and Safe to spend don't plan for ${cands.length > 1 ? 'them' : 'it'} by date.`,
       'Plan → Confirm what\'s regular');
+  }
+  for (const g of (safe(() => fxGaps(state, today), []) || []).slice(0, 2)) {
+    add(`fx-gap:${g.account}`, `${clip(g.accountName, 30)} is at -${n(g.deficit)} ${g.currency} since ${g.since}, while ${clip(g.fromName, 30)} still holds ${g.fromCurrency} worth about that: an exchange ${g.fromCurrency} → ${g.currency} is probably missing (${n(g.amount)} ${g.fromCurrency}${g.all ? ', all of it' : ''}).`,
+      `say so first, then propose_move_money from "${g.fromName}" to "${g.accountName}", amount ${n(g.amount)}, date ${g.since}, leaving received out (the app estimates it); ask what arrived only if they know`);
   }
   const stale = safe(() => balancesDue(state, today, STALE_DAYS), []) || [];
   if (stale.length) {

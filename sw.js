@@ -91,6 +91,7 @@ const SHELL = [
   './js/workhours.js',
   './js/split.js',
   './js/fxsmart.js',
+  './js/fxgap.js',
   './js/yearreview.js',
   './js/sheetview.js',
   './js/screens/yearreview.js',
