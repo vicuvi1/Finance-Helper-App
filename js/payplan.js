@@ -6,8 +6,9 @@
 // A row: { id, name, amount (bani, its currency), currency, account, category,
 //          every: 'month' | '2weeks' | 'once', day (1–31; 31 = the last day), start ('YYYY-MM-DD') }
 
-import { addDays, addMonths, daysInMonth, monthKey } from './dates.js';
-import { upcomingItems, twiceDays, spec } from './recurring.js';
+import { addDays, daysBetween, addMonths, daysInMonth, monthKey } from './dates.js';
+import { touch } from './model.js';
+import { upcomingItems, twiceDays, spec, paidIds } from './recurring.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 const onDay = (key, day) => `${key}-${pad(Math.min(day, daysInMonth(key)))}`;
@@ -30,10 +31,16 @@ export function payRules(state) {
   return marked.length || state.settings?.incomeManual ? marked : all.filter((r) => r.every !== 'once');
 }
 
+// Leave schedules the sheet cannot represent (e.g. weekly) in Recurring.
+const editable = (r) => {
+  const s = spec(r);
+  return !s || s.unit === 'twice' || (s.unit === 'month' && s.n === 1) || (s.unit === 'week' && s.n === 2);
+};
+
 /** Rows for the sheet from your pay rules. A twice-a-month rule becomes two rows (one rule each once saved). */
 export function payRows(state, today) {
   const out = [];
-  for (const r of payRules(state)) {
+  for (const r of payRules(state).filter(editable)) {
     const base = { name: r.note || '', amount: r.amount, currency: r.currency, account: r.account, category: r.category };
     if (r.every === 'twice') {
       twiceDays(r.days).forEach((d, i) => out.push({ ...base, id: `${r.id}#${i}`, every: 'month', day: d, start: nextOnDay(today, d) }));
@@ -67,26 +74,48 @@ export function payPlanFrom(state, rows, today, { now = Date.now(), uid = () => 
   const errors = [];
   const clean = rows.map((r, i) => { const c = cleanRow(r, today); if (c.error) errors.push({ i, error: c.error }); return c; });
   if (errors.length) return { recurring: state.recurring || [], removed: [], errors };
-  const old = payRules(state);
+  const old = payRules(state).filter(editable);
   const byId = new Map((state.recurring || []).map((r) => [r.id, r]));
   const kept = new Set();
   const made = [];
+  const paid = paidIds(state);
   for (const c of clean) {
-    const prev = c.id && !String(c.id).includes('#') ? byId.get(c.id) : null;
+    const prev = byId.get(c.id);
+    const pair = !prev && byId.get(String(c.id).replace(/#[01]$/, ''));
     const id = prev ? prev.id : uid();
     kept.add(id);
     const when = c.every === 'month' ? { every: 'custom', unit: 'month', n: 1, dom: c.day, start: c.start }
       : c.every === '2weeks' ? { every: '2weeks', start: c.start } : { every: 'once', start: c.start };
-    const same = prev && prev.start === when.start && prev.every === when.every && (prev.dom || null) === (when.dom || null);
+    // Keep the original slots (including delayed pay) when the monthly schedule hasn't changed.
+    const oldSpec = prev && spec(prev);
+    const monthly = c.every === 'month' && oldSpec?.unit === 'month' && oldSpec.n === 1 &&
+      (oldSpec.dom || Number(prev.start.slice(8))) === c.day;
+    if (monthly) when.start = prev.start;
+    const same = monthly || prev && prev.start === when.start && prev.every === when.every && (prev.dom || null) === (when.dom || null);
     const rule = {
       ...(prev || { createdAt: now, auto: false, paused: false }),
       id, type: 'income', pay: true, amount: c.amount, currency: c.currency, account: c.account,
       category: c.category || prev?.category, note: c.name || prev?.note || 'Pay', ...when,
-      lastDone: same ? prev.lastDone || null : null, updatedAt: now,
+      lastDone: same ? prev.lastDone || null : null,
     };
     if (when.every !== 'custom') { delete rule.unit; delete rule.n; delete rule.dom; }
     delete rule.days;
-    made.push(rule);
+    if (pair?.every === 'twice' && c.every === 'month' && twiceDays(pair.days)[Number(c.id.slice(-1))] === c.day) {
+      rule.start = pair.start;
+      rule.lastDone = pair.lastDone;
+      rule.auto = pair.auto;
+      if (pair.end) rule.end = pair.end;
+      // The new ids no longer match payments linked to the original rule.
+      const overrides = { ...pair.overrides };
+      const prefix = 'rec-' + pair.id + '-';
+      for (const id of paid) {
+        if (typeof id === 'string' && id.startsWith(prefix) && id.length === prefix.length + 10)
+          overrides[id.slice(prefix.length)] = { skip: true };
+      }
+      for (const slot of Object.keys(overrides)) if (onDay(monthKey(slot), c.day) !== slot) delete overrides[slot];
+      if (Object.keys(overrides).length) rule.overrides = overrides;
+    }
+    made.push(touch(rule, now));
   }
   const removed = old.map((r) => r.id).filter((id) => !kept.has(id));
   const drop = new Set([...removed, ...kept]);
@@ -123,7 +152,7 @@ export const PRESETS = [
 export function presetRows(kind, base, today) {
   const one = { name: base.name || 'Salary', currency: base.currency, account: base.account };
   const half = base.amount > 0 ? Math.round(base.amount / 2) : null;
-  if (kind === 'twice') return [{ ...one, every: 'month', day: 1, start: today, amount: half }, { ...one, every: 'month', day: 15, start: today, amount: half }];
+  if (kind === 'twice') return [{ ...one, every: 'month', day: 1, start: today, amount: half }, { ...one, every: 'month', day: 15, start: today, amount: half == null ? null : base.amount - half }];
   if (kind === '2weeks') return [{ ...one, every: '2weeks', day: 1, start: today, amount: half }];
   return [{ ...one, every: 'month', day: 1, start: today, amount: base.amount > 0 ? base.amount : null }];
 }
@@ -152,9 +181,9 @@ export function payPreview(rows, today, toBase, n = 4) {
       }
     } else if (r.every === '2weeks' && /^\d{4}-\d{2}-\d{2}$/.test(r.start || '')) {
       monthly += Math.round(((v || 0) * 26) / 12);
-      let d = r.start;
-      for (let i = 0; i < 60 && next.filter((x) => x.r === r).length < n; i++) {
-        if (d >= today) next.push({ date: d, amount: r.amount, currency: r.currency, name: r.name, r });
+      let d = addDays(r.start, 14 * Math.max(0, Math.ceil(daysBetween(r.start, today) / 14)));
+      for (let i = 0; i < n; i++) {
+        next.push({ date: d, amount: r.amount, currency: r.currency, name: r.name });
         d = addDays(d, 14);
       }
     } else if (r.every === 'once' && r.start >= today) {
@@ -162,6 +191,6 @@ export function payPreview(rows, today, toBase, n = 4) {
     }
   }
   next.sort((a, b) => a.date.localeCompare(b.date));
-  return { monthly, missing, next: next.slice(0, n).map(({ r, ...x }) => x) };
+  return { monthly, missing, next: next.slice(0, n) };
 }
 
