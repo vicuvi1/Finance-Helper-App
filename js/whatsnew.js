@@ -6,6 +6,16 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.194.0', items: [
+    'Plan, Past & future and Reports look new: each opens with the answer in one card, then the detail. Plan\'s forecast is a calm gold line with bars for money in and out under it and a waterfall "How you get there".',
+    'Charts you can work with: switch layers on and off, drag across the forecast to zoom, click a bar or a day to open its records.',
+    'New charts in Reports: one clean money flow (no crossing ribbons), a waterfall from what came in to what you kept, your biggest categories month by month, the year as days, and this period against the one before.',
+    'Your plans (Plan → This year): keep up to four named plans made of dated steps and see them side by side, over 1, 3 or 10 years. They sync between your devices. "Plan against what happened" puts each finished month next to its forecast.',
+    'Act on a payment where you see it: a ⋯ menu on every planned payment (log it, move it, skip it), drag it to another day, "Mark all as done" for what is due, Undo on all of it. ← → walk the forecast.',
+    'The forecast follows your habits (your week, last year\'s seasons, its own past misses) once there is enough history; Plan says what it learned and has a switch back.',
+    'Past & future: type a what-if or pick one ("Lose my job for 3 months"), see milestones and goals on the line, and "How sure is this?": the odds you stay above your floor, how long your money lasts with no income, what your year depends on most, and prices rising.',
+    'Arrange this page (Plan and Reports): put the parts you read first on top and hide the rest. "How?" on Plan\'s three top figures shows the sum behind each.',
+  ] },
   { v: '1.193.0', items: [
     'A simpler menu: five areas, Home, Money, Plan, Insights and AI coach (Settings below). Each area\'s other screens are tabs under the title: Money has Log, Accounts, Reality check, To check and People; Plan has Plan and Goals; Insights has Past & future and Reports; Home has Control center; the Telegram bot sits next to Settings. Badges (Overdue, how many today) show on the tabs. The number keys and search still go anywhere.',
   ] },

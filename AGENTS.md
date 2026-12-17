@@ -348,3 +348,18 @@ Rules that keep three agents from tripping over each other:
   row (`.subtabs.sub2`), and `NAV_PARENT` screens belong to their parent's area. A new screen goes into an area
   in `AREAS`, never as its own sidebar link. The phone bar is unchanged (Home, Log, +, Accounts, More; the Money
   link reads "Log" there). The old Compact menu switch is gone.
+- 1.194.0 (seven phases, one release): looks v2 for Plan (`plan-hero`, forecast across the page, `plan-fc-grid`), Past & future
+  (`jr-hero`) and Reports (`rep-sum`). Forecast: `js/spendshape.js` (pure, tests/spendshape.test.js: `rhythm` weekday/part-of-month,
+  `seasons`, `learned` from `settings.forecastLog`, `spendShape().perDay`); timeline.js takes each day's own share (`smart` in the
+  result, `months[].everyday`), off with `settings.forecastSmart === false`. Charts: Plan layers (`meta.planLayers`), drag to zoom
+  (`ctx.ui.fcZoom`, `bindZoom`), `.ch-click` bars (acts `day` / `open-month`), lineChart point `n`; `js/flowcharts.js`
+  (`moneyFlowChart`, `waterfallHTML`, `heatYearHTML`, `trendCardsHTML`) with numbers in `js/repdata.js` (`yearHeat`,
+  `categoryTrends` + `next`, `waterfallSteps`). Saved plans: `js/plans.js` (`settings.savedPlans` BY_ID, steps shaped like life
+  events, `comparePlans`, `fromScenario`, `adoptOldPlans` for old `meta.scenarios`), screen `js/screens/plans.js` (+ css/plans.css):
+  `sectionHTML` "Your plans" and `realityHTML` "Plan against what happened"; future.js no longer draws quick plans.
+  `js/planreal.js`: `planVsActual`, `goalsOnLine`, `paceCompare`. Plan actions (plan.js): `itemMenuBtn`/`openItemMenu` (acts
+  `plan-item-menu`/`-move`/`-skip`), `moveOne`, `skipOne`, `dueMany` (`plan-due-all`), `bindItemDrag`, `bindPlanKeys`, `openWhySheet`
+  (`plan-why`). Arrange this page: `js/arrange.js` (`mark(id)` before each section, `arrangeHTML`), sheet `js/screens/arrange.js`,
+  `meta.pageLayout` (device-only), sections lists `PLAN_SECTIONS` / `REPORT_SECTIONS`. Outlook: `js/outlook.js` (pure, seeded:
+  `odds`, `oddsWords`, `drivers`, `runway`, `priceRise`), `settings.priceRise` (% a year, synced), Past & future `sureHTML`, Plan pill
+  `plan-odds`, Home step `risk:<month>`. Past & future what-if: `presets`, `gap` (months with no income), typed amounts.
