@@ -29,6 +29,7 @@ import * as Budgets from './budgetkinds.js';
 import * as Tips from '../tips.js';
 import { calendarCard } from './calendar.js';
 import { floorOf } from '../moneycal.js';
+import { waterfallHTML } from '../flowcharts.js';
 import { planVerdict, balanceAge, usualMiss, freshRange, planAnswers, doNow } from '../planverdict.js';
 
 const initial = (name) => esc((String(name).match(/\p{L}|\p{N}/u) || ['•'])[0].toUpperCase());
@@ -711,18 +712,18 @@ function pathHTML(t, amtOf, startV, endV, days) {
     if (e.kind === 'save') saves += a; else if (a > 0) { income += a; nIn += 1; } else { bills += a; nBills += 1; }
   }
   const everyday = endV - startV - income - bills - saves;
-  const m = (c) => ctx.money(lei(Math.abs(c)));
-  const part = (cls, sign, k, v, sub = '') => `<div class="pp ${cls}"><span class="pp-k">${esc(k)}</span><b class="pp-v">${sign}${m(v)}</b>${sub ? `<span class="pp-s">${esc(sub)}</span>` : ''}</div>`;
+  const m = (c) => formatMoney(lei(Math.abs(c)), base(), { compact: Math.abs(c) >= 10000000 });
+  const steps = [
+    { kind: 'start', label: 'Today', value: startV },
+    { kind: 'in', label: 'Comes in', value: income, sub: nIn ? `${nIn} payment${nIn === 1 ? '' : 's'}` : 'nothing expected' },
+    { kind: 'out', label: 'Bills and payments', value: bills, sub: nBills ? `${nBills} on their dates` : 'none', act: 'data-act="plan-tab" data-tab="subtable"' },
+    { kind: 'out', label: 'Everyday spending', value: everyday, sub: `about ${ctx.money(lei(t.daily))} a day` },
+    saves ? { kind: 'save', label: 'To savings', value: saves, sub: 'on paydays' } : null,
+    { kind: 'end', label: `In ${days} days`, value: endV },
+  ];
   return `<div class="plan-path" data-testid="plan-path">
     <h3>How you get there</h3>
-    <div class="pp-row">
-      ${part('start', '', 'Today', startV)}
-      ${part('in', '+', 'Comes in', income, nIn ? `${nIn} payment${nIn === 1 ? '' : 's'}` : 'nothing expected')}
-      ${part('out', '−', 'Bills and payments', bills, nBills ? `${nBills} on their dates` : 'none')}
-      ${part('out', everyday > 0 ? '+' : '−', 'Everyday spending', everyday, `about ${m(t.daily)} a day`)}
-      ${saves ? part('save', '−', 'To savings', saves, 'on paydays') : ''}
-      ${part(`end${endV < 0 ? ' bad' : ''}`, endV < 0 ? '−' : '', `In ${days} days`, endV)}
-    </div>
+    ${waterfallHTML(steps, m, { label: `From today to day ${days}` })}
   </div>`;
 }
 

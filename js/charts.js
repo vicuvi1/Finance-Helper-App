@@ -92,6 +92,8 @@ export function noteChartWidth(key, px) {
   fitted.set(key, w);
   return true;
 }
+/** The width a chart with this label was last measured at on screen (px), or null before its first draw. */
+export const fittedWidth = (key) => fitted.get(key) || null;
 function fitSize(key, width, height) {
   const w = fitted.get(key);
   if (!w) return [width, height];

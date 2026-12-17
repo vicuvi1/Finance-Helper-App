@@ -113,7 +113,7 @@ test('reports screen embeds interactive cash flow sankey flowchart', async () =>
   ctx.tipCard = () => '';
   const viewHtml = ReportsScreen.view();
   assert.match(viewHtml, /rep-sankey-card/);
-  assert.match(viewHtml, /Cash flow flowchart/);
+  assert.match(viewHtml, /Where it came from, where it went/);
   assert.match(viewHtml, /rep-sankey-mode/);
   assert.match(viewHtml, /rep-kpi-grid/);
   assert.match(viewHtml, /rep-row-visuals/);

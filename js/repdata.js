@@ -1,0 +1,91 @@
+// Numbers for Reports' extra charts (pure, tested in tests/repdata.test.js):
+//   yearHeat        spending per day for a whole year, with a level 0–4 for the colour
+//   categoryTrends  the biggest spending categories month by month, with where each is heading
+//   waterfallSteps  from what came in, through where it went, to what was kept
+// Money in bani, main currency. Dates 'YYYY-MM-DD', months 'YYYY-MM'.
+
+import { B } from './model.js';
+import { countsAsSpending, signed } from './catshare.js';
+import { addDays, addMonths, daysInMonth, dowIndex, monthKey } from './dates.js';
+
+const spending = (state) => (state.tx || []).filter((t) => countsAsSpending(t));
+
+/**
+ * A year of spending by day: { year, total, days: spent days, max, busiest: { date, amount } | null,
+ * weeks: [[{ date, amount, level } | null × 7 (Monday first)]] }. level 0 = nothing; 1–4 by
+ * quarters of the days that had spending (so one huge day doesn't wash the rest out).
+ */
+export function yearHeat(state, year, today = null) {
+  const from = `${year}-01-01`;
+  const last = `${year}-12-31`;
+  const to = today && today < last ? (today < from ? from : today) : last;
+  const by = new Map();
+  for (const t of spending(state)) if (t.date >= from && t.date <= to) by.set(t.date, (by.get(t.date) || 0) + signed(t, B(t)));
+  const vals = [...by.values()].filter((v) => v > 0).sort((a, b) => a - b);
+  const q = (p) => vals[Math.floor((vals.length - 1) * p)] || 0;
+  const cuts = [q(0.25), q(0.5), q(0.75)];
+  const level = (v) => (!(v > 0) ? 0 : v <= cuts[0] ? 1 : v <= cuts[1] ? 2 : v <= cuts[2] ? 3 : 4);
+  const weeks = [];
+  let week = Array(7).fill(null);
+  for (let date = from; date <= last; date = addDays(date, 1)) {
+    const w = dowIndex(date);
+    if (w === 0 && week.some(Boolean)) { weeks.push(week); week = Array(7).fill(null); }
+    const amount = Math.max(0, by.get(date) || 0);
+    week[w] = { date, amount, level: date > to ? -1 : level(amount) };
+  }
+  if (week.some(Boolean)) weeks.push(week);
+  let busiest = null;
+  for (const [date, amount] of by) if (amount > 0 && (!busiest || amount > busiest.amount)) busiest = { date, amount };
+  return { year, total: vals.reduce((a, x) => a + x, 0), days: vals.length, max: vals.at(-1) || 0, busiest, weeks };
+}
+
+/**
+ * The `count` biggest spending categories over the last `months` full months and this one:
+ * [{ id, total, months: [{ key, amount }], avg (the full months), last (the latest full
+ *    month), change (last against the 3 before it, as a share; null when there is nothing to compare) }]
+ */
+export function categoryTrends(state, today, { months = 12, count = 6 } = {}) {
+  const key = monthKey(today);
+  const keys = Array.from({ length: months }, (_, i) => addMonths(key, i - months + 1));
+  const first = `${keys[0]}-01`;
+  const by = new Map();
+  for (const t of spending(state)) {
+    if (t.date < first || t.date > today) continue;
+    const row = by.get(t.category) || new Map();
+    const k = monthKey(t.date);
+    row.set(k, (row.get(k) || 0) + signed(t, B(t)));
+    by.set(t.category, row);
+  }
+  const rows = [...by].map(([id, row]) => {
+    const list = keys.map((k) => ({ key: k, amount: Math.max(0, row.get(k) || 0) }));
+    const full = list.slice(0, -1);
+    const total = list.reduce((a, m) => a + m.amount, 0);
+    const lastM = full.at(-1)?.amount || 0;
+    const before = full.slice(-4, -1).map((m) => m.amount);
+    const base = before.length ? before.reduce((a, x) => a + x, 0) / before.length : 0;
+    return { id, total, months: list, avg: full.length ? Math.round(full.reduce((a, m) => a + m.amount, 0) / full.length) : 0, last: lastM, change: base > 0 ? (lastM - base) / base : null };
+  });
+  return rows.filter((r) => r.total > 0).sort((a, b) => b.total - a.total).slice(0, count);
+}
+
+/**
+ * A waterfall for a period: what came in, minus the biggest categories (the rest as one
+ * "Everything else"), equals what was kept (or how much more went out).
+ * rows: [{ id, name, amount }] spending by category, biggest first.
+ * → [{ kind: 'start' | 'out' | 'end', label, value (signed change; start/end = the level), id? }]
+ */
+export function waterfallSteps(income, rows, { top = 5 } = {}) {
+  const list = (rows || []).filter((r) => r.amount > 0);
+  const head = list.slice(0, top);
+  const rest = list.slice(top).reduce((a, r) => a + r.amount, 0);
+  const spent = list.reduce((a, r) => a + r.amount, 0);
+  return [
+    { kind: 'start', label: 'Came in', value: Math.max(0, income) },
+    ...head.map((r) => ({ kind: 'out', label: r.name, value: -r.amount, id: r.id })),
+    ...(rest > 0 ? [{ kind: 'out', label: 'Everything else', value: -rest }] : []),
+    { kind: 'end', label: income - spent >= 0 ? 'Kept' : 'Short', value: income - spent },
+  ];
+}
+
+/** Days of a month as 'YYYY-MM-DD' (for callers that walk a month). */
+export const monthDays = (key) => Array.from({ length: daysInMonth(key) }, (_, i) => `${key}-${String(i + 1).padStart(2, '0')}`);

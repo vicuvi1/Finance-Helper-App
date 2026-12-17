@@ -15,8 +15,10 @@ import * as ReportSheet from './report.js';
 import * as M from '../model.js';
 import * as T from '../cattree.js';
 import { formatMoney } from '../money.js';
-import { todayISO, monthKey, monthLabel, addMonths, daysInMonth, isValidISO } from '../dates.js';
+import { todayISO, monthKey, monthLabel, addMonths, daysInMonth, isValidISO, dayLabel } from '../dates.js';
 import { trendChart, dailyChart, sankeyChart } from '../charts.js';
+import { moneyFlowChart, waterfallHTML, heatYearHTML, trendCardsHTML } from '../flowcharts.js';
+import { yearHeat, categoryTrends, waterfallSteps } from '../repdata.js';
 import { monthSheet } from '../importer.js';
 import { workbook } from '../xlsx.js';
 import { parseQuery, searchTx, relRange } from '../search.js';
@@ -39,7 +41,7 @@ const PRESETS = [
 ];
 
 const rs = {
-  preset: 'month', month: null, from: null, to: null, sankeyMode: 'jars',
+  preset: 'month', month: null, from: null, to: null, sankeyMode: 'flow',
   drill: { cat: null, sub: null }, zoom: null, origin: null,
   q: '', acc: '', tag: '', person: '',
 };
@@ -258,7 +260,14 @@ export function view() {
     }),
     subs: T.totalsAllSubs(state, expenses).map((x) => ({ id: x.id, parent: x.parent, name: x.sub ? x.sub.name : `${catName(x.parent)} · not sorted`, emoji: x.sub?.emoji || '', amount: x.amount, color: x.sub ? subColor(state, x.sub) : ctx.catColor(x.parent) })),
   };
-  const sankey = sankeyChart(sankeyData, (c) => money(c), { mode: rs.sankeyMode || 'jars' });
+  const flowMode = rs.sankeyMode || 'flow';
+  const sankey = flowMode === 'flow' ? moneyFlowChart(sankeyData, (c) => money(c)) : sankeyChart(sankeyData, (c) => money(c), { mode: flowMode });
+  // From what came in to what was kept, one step per big category (repdata.waterfallSteps).
+  const wfSteps = r.income > 0 || r.expense > 0 ? waterfallSteps(r.income, r.spending.rows.map((x) => ({ id: x.id, name: catName(x.id), amount: x.amount }))) : [];
+  const waterfall = wfSteps.length > 2 ? waterfallHTML(wfSteps.map((x) => (x.id ? { ...x, act: `data-act="rep-cat" data-cat="${esc(x.id)}" data-type="expense"` } : x)), (c) => formatMoney(Math.round(c / 100) * 100, state.settings.currency, { compact: Math.abs(c) >= 10000000 }), { label: 'From what came in to what you kept' }) : '';
+  // The year as days, and the biggest categories month by month (whole records, not the filter's period).
+  const heat = !r0.searched ? yearHeat(fs, Number(r0.to.slice(0, 4)), today) : null;
+  const trends = !r0.searched ? categoryTrends(fs, today).map((x) => ({ ...x, name: catName(x.id), emoji: M.category(state, x.id)?.emoji || '', color: ctx.catColor(x.id) })) : [];
 
   // Drill-down also narrows "Biggest expenses".
   const d = drillState(state);
@@ -319,13 +328,13 @@ export function view() {
   <section class="card rep-sankey-card">
       <div class="rep-card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
         <div>
-          <h2 style="margin:0;">Cash flow flowchart</h2>
-          <span class="sub muted">${rs.sankeyMode === 'detailed' ? 'Income, categories and the subcategories they end in' : 'Visual money flow across income, smart jars, and spending'}</span>
+          <h2 style="margin:0;">Where it came from, where it went</h2>
+          <span class="sub muted">${flowMode === 'detailed' ? 'Income, categories and the subcategories they end in' : flowMode === 'jars' ? 'Income through your jars to spending' : 'As thick as the amount. Click a name for its records.'}</span>
         </div>
         <div class="chips small">
-          <button class="chip" data-act="rep-sankey-mode" data-mode="jars" aria-pressed="${(rs.sankeyMode || 'jars') === 'jars'}">Smart Jars</button>
-          <button class="chip" data-act="rep-sankey-mode" data-mode="direct" aria-pressed="${rs.sankeyMode === 'direct'}">Direct</button>
-          <button class="chip" data-act="rep-sankey-mode" data-mode="detailed" aria-pressed="${rs.sankeyMode === 'detailed'}">Detailed</button>
+          <button class="chip" data-act="rep-sankey-mode" data-mode="flow" aria-pressed="${flowMode === 'flow'}" data-testid="rep-flow-simple">Simple</button>
+          <button class="chip" data-act="rep-sankey-mode" data-mode="jars" aria-pressed="${flowMode === 'jars'}">Through jars</button>
+          <button class="chip" data-act="rep-sankey-mode" data-mode="detailed" aria-pressed="${flowMode === 'detailed'}">Detailed</button>
         </div>
       </div>
       <div class="rep-sankey-wrap">
@@ -333,6 +342,26 @@ export function view() {
       </div>
     </section>
 
+
+  ${waterfall ? `<section class="card rep-wf-card" data-testid="rep-waterfall">
+      <h2 style="margin:0 0 2px;">From what came in to what you kept</h2>
+      <span class="sub muted">Each step takes one category off. Click a step for its records.</span>
+      ${waterfall}
+    </section>` : ''}
+
+  ${trends.length ? `<section class="card rep-trend-card">
+      <h2 style="margin:0 0 2px;">Your biggest categories, month by month</h2>
+      <span class="sub muted">The last 12 months. The arrow compares last month with the three before it.</span>
+      ${trendCardsHTML(trends, (c) => money(Math.round(c / 100) * 100))}
+    </section>` : ''}
+
+  ${heat && heat.days ? `<section class="card rep-heat-card">
+      <div class="rep-card-header" style="display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:6px 16px; margin-bottom:12px;">
+        <div><h2 style="margin:0 0 2px;">${heat.year} day by day</h2><span class="sub muted">Darker = more spent that day. Click a day for its records.</span></div>
+        <span class="muted small">${heat.days} days with spending${heat.busiest ? ` · most on ${esc(dayLabel(heat.busiest.date))}: ${money(heat.busiest.amount)}` : ''}</span>
+      </div>
+      ${heatYearHTML(heat, (c) => money(c))}
+    </section>` : ''}
 
   ${habitsCard(fs, r0)}
 
