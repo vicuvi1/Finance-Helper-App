@@ -612,7 +612,8 @@ test('What you use: screens are counted on this device and shown in Settings, wi
   const card = page.getByTestId('usage-card');
   await card.waitFor();
   assert.match(await card.innerText(), /Plan[\s\S]*2 times/);
-  const usage = await page.evaluate(async () => (await import('./js/ctx.js')).ctx.state.meta.usage);
+  const usage = await page.evaluate(() => JSON.parse(localStorage.getItem('finance-helper.usage')));
+  assert.equal(await page.evaluate(async () => 'usage' in (await import('./js/ctx.js')).ctx.state.meta), false); // apart from the money data
   const today = Object.keys(usage.tabs.plan)[0];
   assert.equal(usage.tabs.plan[today], 2);
   assert.equal(usage.tabs.home[today], 1);
@@ -620,7 +621,7 @@ test('What you use: screens are counted on this device and shown in Settings, wi
   await page.waitForFunction(() => document.querySelector('[data-testid="usage-toggle"]').getAttribute('aria-checked') === 'false');
   await page.evaluate(() => { location.hash = 'plan'; });
   await page.waitForTimeout(250);
-  assert.equal(await page.evaluate(async () => Object.values((await import('./js/ctx.js')).ctx.state.meta.usage.tabs.plan)[0]), 2); // off: not counted
+  assert.equal(await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('finance-helper.usage')).tabs.plan)[0]), 2); // off: not counted
   assert.deepEqual(errors, []);
   await context.close();
 });

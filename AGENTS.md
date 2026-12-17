@@ -363,5 +363,6 @@ Rules that keep three agents from tripping over each other:
   `meta.pageLayout` (device-only), sections lists `PLAN_SECTIONS` / `REPORT_SECTIONS`. Outlook: `js/outlook.js` (pure, seeded:
   `odds`, `oddsWords`, `drivers`, `runway`, `priceRise`), `settings.priceRise` (% a year, synced), Past & future `sureHTML`, Plan pill
   `plan-odds`, Home step `risk:<month>`. Past & future what-if: `presets`, `gap` (months with no income), typed amounts.
-  What you use: `js/usage.js` (pure, tests/usage.test.js: `noteOpen`, `usageReport`, `setCounting`), `meta.usage` (device-only, 90 days
-  kept), counted in app.js `route()`, card `js/screens/usage.js` in Settings → General (acts `usage-toggle`, `usage-reset`).
+  What you use: `js/usage.js` (pure, tests/usage.test.js: `noteOpen`, `usageReport`, `setCounting`), kept in localStorage
+  `finance-helper.usage` (device-only, 90 days, apart from the state: counting never saves or syncs your data), counted in app.js
+  `route()`, card `js/screens/usage.js` in Settings → General (acts `usage-toggle`, `usage-reset`).

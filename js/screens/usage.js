@@ -1,25 +1,32 @@
 // "What you use" (Settings → General; numbers: js/usage.js): which screens you opened in the
-// last 30 days and which you never do. Counted on this device only: it is kept in `meta`,
-// which is not synced and not shown to the bot or the AI coach.
+// last 30 days and which you never do. Counted on this device only, in its own storage
+// (localStorage `finance-helper.usage`): not synced, not shown to the bot or the AI coach.
 
 import { ctx, esc } from '../ctx.js';
 import { todayISO, dayLabel } from '../dates.js';
 import { noteOpen, usageReport, setCounting, ENOUGH, WINDOW } from '../usage.js';
 
+// Kept apart from your money data, in this device's own storage (like the Log's view):
+// counting a screen never saves, syncs or touches your records.
+export const USAGE_KEY = 'finance-helper.usage';
+const box = () => { try { return globalThis.localStorage || null; } catch { return null; } };
+function read() { try { return JSON.parse(box()?.getItem(USAGE_KEY) || 'null'); } catch { return null; } }
+function write(u) { try { box()?.setItem(USAGE_KEY, JSON.stringify(u)); } catch { /* storage full or blocked: counting is optional */ } }
+
 /** Called by the app when you move to another screen. */
 export function note(tab) {
-  const { state } = ctx;
-  if (!state || state._sealed || !state.meta) return false;
-  const next = noteOpen(state.meta.usage, tab, todayISO());
-  if (next === state.meta.usage) return false;
-  state.meta.usage = next;
-  return true;
+  const old = read();
+  const next = noteOpen(old, tab, todayISO());
+  if (next !== old) write(next);
 }
+
+/** Erase everything / reset this device: the counter goes too. */
+export function forget() { try { box()?.removeItem(USAGE_KEY); } catch { /* nothing kept */ } }
 
 /** screens: [{ id, name, area }] in menu order. */
 export function settingsCard(screens) {
   const today = todayISO();
-  const r = usageReport(ctx.state.meta?.usage, today, screens);
+  const r = usageReport(read(), today, screens);
   const used = r.rows.filter((x) => x.opens > 0);
   const row = (x) => `<a class="use-row" href="#${esc(x.id)}"><span class="use-n"><b>${esc(x.name)}</b>${x.area ? `<small>${esc(x.area)}</small>` : ''}</span><span class="use-bar"><i style="width:${Math.max(3, x.share * 100).toFixed(1)}%"></i></span><span class="use-c">${x.opens} time${x.opens === 1 ? '' : 's'} · ${x.days} day${x.days === 1 ? '' : 's'}</span></a>`;
   const since = r.since ? dayLabel(r.since).replace(/^\w+, /, '') : '';
@@ -39,11 +46,11 @@ export function settingsCard(screens) {
 
 export function onClick(act) {
   if (act !== 'usage-toggle' && act !== 'usage-reset') return false;
-  const { state } = ctx;
   const today = todayISO();
-  if (act === 'usage-reset') state.meta.usage = { since: today, tabs: {}, ...(state.meta.usage?.off ? { off: true } : {}) };
-  else state.meta.usage = setCounting(state.meta.usage, Boolean(state.meta.usage?.off), today);
-  ctx.commit({ quiet: true });
-  ctx.toast(act === 'usage-reset' ? 'Counting again from today' : state.meta.usage.off ? 'Counting is off' : 'Counting is on');
+  const old = read();
+  const next = act === 'usage-reset' ? { since: today, tabs: {}, ...(old?.off ? { off: true } : {}) } : setCounting(old, Boolean(old?.off), today);
+  write(next);
+  ctx.render();
+  ctx.toast(act === 'usage-reset' ? 'Counting again from today' : next.off ? 'Counting is off' : 'Counting is on');
   return true;
 }

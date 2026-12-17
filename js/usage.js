@@ -1,8 +1,9 @@
 // What you really use: how often each screen is opened, counted on this device only.
 // Pure and tested (tests/usage.test.js); the card is js/screens/usage.js (Settings → General).
 //
-//   meta.usage = { since: 'YYYY-MM-DD', off?: true, tabs: { [screen]: { [day]: opens } } }
-//   `meta` never leaves the device (it is not synced, not in what the bot or the coach see).
+//   { since: 'YYYY-MM-DD', off?: true, tabs: { [screen]: { [day]: opens } } }
+//   kept by the screen in this device's own storage (localStorage `finance-helper.usage`), apart
+//   from your money data: it is not synced and not in what the bot or the coach see.
 //   Days older than KEEP are dropped, so this stays a few kilobytes.
 // noteOpen() is called when you move to another screen (not on every redraw).
 
@@ -53,4 +54,7 @@ export function usageReport(usage, today, screens) {
 }
 
 /** Counting switched on or off (what was counted stays). */
-export const setCounting = (usage, on, today) => ({ ...(clean(usage) || { since: today, tabs: {} }), ...(on ? { off: undefined } : { off: true }) });
+export function setCounting(usage, on, today) {
+  const { off: _off, ...u } = clean(usage) || { since: today, tabs: {} };
+  return on ? u : { ...u, off: true };
+}

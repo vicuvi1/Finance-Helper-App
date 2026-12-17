@@ -3950,6 +3950,7 @@ function openWipeSheet() {
       state = M.defaultState();
       state.meta.createdAt = Date.now();
       if (DEMO) state.meta.demoSeeded = true;
+      Usage.forget();
       commit();
       closeSheet();
       toast('Everything erased');
@@ -4690,6 +4691,7 @@ Object.assign(ctx, {
   // Lock screen "Reset this device": wipe local data and start fresh.
   resetDevice: () => {
     wipeStore();
+    Usage.forget();
     location.reload();
   },
 });
@@ -4706,9 +4708,9 @@ function route() {
   }
   const from = ui.tab;
   ui.tab = tab in SCREENS ? tab : 'home';
-  // What you use (js/usage.js): one more open of this screen, kept on this device only.
+  // What you use (js/usage.js): one more open of this screen, in this device's own storage (no save of your data).
   // (the first screen after the app opens counts too)
-  if ((ui.tab !== from || !route.counted) && Usage.note(ui.tab)) saveSoon(state);
+  if (ui.tab !== from || !route.counted) Usage.note(ui.tab);
   route.counted = true;
   closeSheet();
   const show = () => {
