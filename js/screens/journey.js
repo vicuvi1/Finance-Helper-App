@@ -155,7 +155,7 @@ function yearHTML(j, today) {
   const compact = (c) => formatMoney(Math.round(Math.abs(c) / 100) * 100, '', { compact: true }).trim();
   const bars = y.months.map((m) => {
     const any = m.income || m.spent;
-    return `<div class="jr-bar" title="${esc(`${monthLabel(m.key)}: earned ${money(m.income)}, spent ${money(m.spent)}, kept ${signedMoney(m.kept)}`)}"><div class="jr-bar-in"><i class="in" style="height:${((m.income / max) * 100).toFixed(1)}%"></i><i class="out" style="height:${((m.spent / max) * 100).toFixed(1)}%"></i></div><span>${esc(monthLabel(m.key, true).slice(0, 3))}</span><em class="${any ? (m.kept >= 0 ? 'income' : 'expense') : ''}">${any ? `${m.kept >= 0 ? '+' : '−'}${esc(compact(m.kept))}` : '·'}</em></div>`;
+    return `<button type="button" class="jr-bar" data-act="open-month" data-key="${m.key}"${any ? '' : ' disabled'} title="${esc(`${monthLabel(m.key)}: earned ${money(m.income)}, spent ${money(m.spent)}, kept ${signedMoney(m.kept)}. Open the month's records`)}"><div class="jr-bar-in"><i class="in" style="height:${((m.income / max) * 100).toFixed(1)}%"></i><i class="out" style="height:${((m.spent / max) * 100).toFixed(1)}%"></i></div><span>${esc(monthLabel(m.key, true).slice(0, 3))}</span><em class="${any ? (m.kept >= 0 ? 'income' : 'expense') : ''}">${any ? `${m.kept >= 0 ? '+' : '−'}${esc(compact(m.kept))}` : '·'}</em></button>`;
   }).join('');
   const any = y.months.some((m) => m.income || m.spent);
   const vsLast = y.lastYear && y.end ? y.end.kept - y.lastYear.kept : null;
@@ -184,7 +184,7 @@ function yearHTML(j, today) {
         ${tile('Kept', money(y.kept), y.kept >= 0 ? 'income' : 'expense', y.count > 1 ? `${signedMoney(y.avg.kept)} a month` : '')}
         ${tile('Savings rate', y.rate == null ? '–' : `${Math.round(y.rate * 100)}%`, '', y.rate == null ? '' : 'of what came in')}
       </div>
-      ${any ? `<div class="jr-yr-chart"><div class="jr-bars" role="img" aria-label="Earned, spent and kept each month">${bars}</div><div class="jr-legend muted small"><span><i class="b-in"></i>Earned</span><span><i class="b-out"></i>Spent</span><span>Under each month: kept</span></div></div>` : ''}
+      ${any ? `<div class="jr-yr-chart"><div class="jr-bars" role="img" aria-label="Earned, spent and kept each month">${bars}</div><div class="jr-legend muted small"><span><i class="b-in"></i>Earned</span><span><i class="b-out"></i>Spent</span><span>Under each month: kept · click a month for its records</span></div></div>` : ''}
     </div>
     ${facts ? `<div class="jr-facts" data-testid="jr-facts">${facts}</div>` : ''}
     ${cats ? `<div class="jr-cats" data-testid="jr-cats"><h3>Where it went in ${y.year}</h3>${cats}</div>` : ''}

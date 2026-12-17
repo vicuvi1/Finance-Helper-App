@@ -13,6 +13,25 @@ test('forecast by day and purchase preview on desktop and phone', async () => {
       await card.waitFor();
       const records = () => page.evaluate(() => JSON.parse(globalThis.__fhStore.getItem('finance-helper.state'))?.tx || []);
       const before = await records();
+      // Layers switch parts of the chart off and on; a drag across it zooms in (mouse only).
+      await card.getByTestId('plan-layer-flow').click();
+      assert.equal(await card.getByTestId('plan-layer-flow').getAttribute('aria-pressed'), 'false');
+      assert.equal(await card.getByTestId('plan-flow').count(), 0);
+      await card.getByTestId('plan-layer-flow').click();
+      assert.equal(await card.getByTestId('plan-layer-flow').getAttribute('aria-pressed'), 'true');
+      if (width > 1000) {
+        const chart = card.locator('.plan-chart');
+        await chart.scrollIntoViewIfNeeded();
+        const box = await chart.boundingBox();
+        await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.5);
+        await page.mouse.down();
+        await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.5, { steps: 6 });
+        await page.mouse.up();
+        await card.getByTestId('plan-zoom').waitFor();
+        assert.ok(await card.locator('.chart-point').count() < 80);
+        await card.locator('[data-act=plan-zoom-out]').click();
+        await card.getByTestId('plan-zoom').waitFor({ state: 'detached' });
+      }
       const slider = card.locator('[data-fc-slider]');
       await slider.press('Home');
       await slider.press('ArrowRight');

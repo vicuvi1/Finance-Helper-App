@@ -88,7 +88,7 @@
 .jr-tile b { font-family: var(--display); font-size: 22px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .jr-bars { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; height: 180px; }
 .jr-bar-in { border-bottom: 1px solid var(--line); }
-.jr-bar { display: grid; grid-template-rows: 1fr auto auto; gap: 4px; min-width: 0; position: relative; }
+.jr-bar { appearance: none; border: 0; padding: 0; background: none; color: inherit; font: inherit; cursor: pointer; display: grid; grid-template-rows: 1fr auto auto; gap: 4px; min-width: 0; position: relative; }
 .jr-bar em { font-style: normal; text-align: center; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; overflow: hidden; }
 .jr-bar em.income { color: var(--income); }
 .jr-bar em.expense { color: var(--expense); }
@@ -142,3 +142,6 @@
   .jr-stats { gap: 16px; }
   .jr-span { min-width: 0; width: 100%; }
 }
+
+.jr-bar:disabled { cursor: default; }
+.jr-bar:focus-visible .jr-bar-in { outline: 2px solid var(--gold); outline-offset: 2px; }

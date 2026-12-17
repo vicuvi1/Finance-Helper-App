@@ -22,7 +22,7 @@ export function trendChart(rows, fmt) {
       const h = Math.max(v > 0 ? 2 : 0, top + plotH - y(v));
       return `<rect x="${x.toFixed(1)}" y="${(top + plotH - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="3" style="fill:var(${color})"/>`;
     };
-    return `<g><title>${tip}</title>${bar(r.income, cx - bw - 1, '--income')}${bar(r.expense, cx + 1, '--expense')}`
+    return `<g class="ch-click" data-act="open-month" data-key="${r.key}" tabindex="0" role="button" aria-label="${tip}. Open the month"><title>${tip}</title><rect class="ch-hit" x="${(slot * i).toFixed(1)}" y="0" width="${slot.toFixed(1)}" height="${H}"/>${bar(r.income, cx - bw - 1, '--income')}${bar(r.expense, cx + 1, '--expense')}`
       + `<text x="${cx.toFixed(1)}" y="${H - 6}" text-anchor="middle">${label}</text></g>`;
   }).join('');
   const base = `<line x1="0" x2="${W}" y1="${top + plotH + 0.5}" y2="${top + plotH + 0.5}" style="stroke:var(--line)"/>`;
@@ -49,7 +49,7 @@ export function dailyChart(days, fmt) {
     if (d.future) return `<rect x="${x.toFixed(1)}" y="${top + plotH - 2}" width="${bw.toFixed(1)}" height="2" rx="1" style="fill:var(--line)"/>`;
     const h = d.amount ? Math.max(2, top + plotH - y(d.amount)) : 2;
     const color = d.amount ? (d.amount > avg * 1.5 ? 'var(--expense)' : 'var(--chart-bar)') : 'var(--line)';
-    return `<g><title>${d.iso}: ${d.amount ? fmt(d.amount) : 'nothing spent'}</title><rect x="${x.toFixed(1)}" y="${(top + plotH - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="2" style="fill:${color}"/></g>`;
+    return `<g class="ch-click" data-act="day" data-date="${d.iso}" tabindex="0" role="button" aria-label="${d.iso}: ${d.amount ? fmt(d.amount) : 'nothing spent'}. Open the day"><title>${d.iso}: ${d.amount ? fmt(d.amount) : 'nothing spent'}</title><rect class="ch-hit" x="${(left + slot * i).toFixed(1)}" y="0" width="${slot.toFixed(1)}" height="${top + plotH}"/><rect x="${x.toFixed(1)}" y="${(top + plotH - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="2" style="fill:${color}"/></g>`;
   }).join('');
   const labels = days.filter((d) => [1, 8, 15, 22, 29].includes(d.day))
     .map((d) => `<text x="${(left + slot * (d.day - 1) + slot / 2).toFixed(1)}" y="${H - 5}" text-anchor="middle">${d.day}</text>`).join('');
@@ -439,7 +439,7 @@ function plotLines(list, fmt, { W, H, top, bottom, label, axis, split, markers, 
     if (notes.length) tip += ` · ${notes.map((m) => m.text).join(' · ')}`;
     const pts = (single ? [lead] : list).filter((s) => s.points[i] && Number.isFinite(s.points[i].value))
       .map((s) => `<circle class="point-mark" cx="${f(x)}" cy="${f(Y(s.points[i].value))}" r="${single ? 5 : 4.5}" style="fill:${s.color}"/>`).join('');
-    const inspect = p.inspect ? `tabindex="-1" data-act="fc-pick" data-n="${i}"${p.picked ? ' data-picked' : ''}${p.danger ? ' data-danger' : ''}` : 'tabindex="0"';
+    const inspect = p.inspect ? `tabindex="-1" data-act="fc-pick" data-n="${Number.isInteger(p.n) ? p.n : i}"${p.picked ? ' data-picked' : ''}${p.danger ? ' data-danger' : ''}` : 'tabindex="0"';
     return `<g class="chart-point" ${inspect} aria-label="${escapeText(tip)}"><rect class="point-hit" x="${f(Math.max(0, x - step / 2))}" y="0" width="${f(Math.min(step, W))}" height="${f(base)}" fill="transparent"/><line class="point-guide" x1="${f(x)}" x2="${f(x)}" y1="${top - 4}" y2="${f(base)}"/>${pts}${hoverCard(x, W, rows, f)}</g>`;
   }).join('');
 
@@ -976,6 +976,9 @@ export function bindLineReader(root) {
     if (p) read(p);
   });
   root.addEventListener('keydown', e => {
+    // A bar that opens its records (.ch-click): Enter or Space is a click.
+    const bar = e.target.closest?.('.chart .ch-click');
+    if (bar && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); bar.dispatchEvent(new MouseEvent('click', { bubbles: true })); return; }
     const p = pointFor(e.target);
     if (!p || e.ctrlKey || e.metaKey || e.altKey) return;
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End', 'Escape'].includes(e.key)) return;

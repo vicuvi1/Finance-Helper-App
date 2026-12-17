@@ -662,10 +662,20 @@ function dayReader(i, low, risk) {
     </details></div>`;
 }
 
+// What the forecast chart shows: each part can be switched off. Kept on this device (meta).
+const LAYERS = [
+  ['range', 'Likely range'], ['marks', 'Paydays'], ['flow', 'In and out bars'], ['floor', 'Your floor'],
+  ['bad', 'Bad case'], ['last', 'Last forecast'],
+];
+const LAYER_OFF = new Set(['bad']); // off until asked for
+const layerOn = (id) => { const v = ctx.state.meta?.planLayers?.[id]; return v == null ? !LAYER_OFF.has(id) : Boolean(v); };
+// The part of the forecast in view: null = all of it, else { a, b } (days from today).
+const zoomOf = (n) => { const z = ctx.ui.fcZoom; return z && z.a >= 0 && z.b < n && z.b - z.a >= 2 ? z : null; };
+
 // Money in and out, day by day, under the forecast line: a bar up for what comes in, a bar
 // down for bills (red) and moves to savings (grey). Same days left to right as the line.
-function flowStripHTML(t, amtOf, today) {
-  const n = t.points.length;
+function flowStripHTML(t, amtOf, today, za = 0, zb = t.points.length - 1) {
+  const n = zb - za + 1;
   if (n < 2) return '';
   const by = new Map();
   for (const e of t.events) {
@@ -680,7 +690,7 @@ function flowStripHTML(t, amtOf, today) {
   const max = Math.max(...[...by.values()].flatMap((d) => [d.in, d.out + d.save]), 1);
   const h = (v) => (v ? Math.max(8, Math.round((v / max) * 100)) : 0);
   const bars = [...by].map(([date, d]) => {
-    const i = daysBetween(today, date);
+    const i = daysBetween(today, date) - za;
     if (i < 0 || i >= n) return '';
     return `<span class="pf-day" style="left:${((i / (n - 1)) * 100).toFixed(2)}%" title="${esc(`${shortDay(date)}: ${d.labels.join(', ')}`)}">
       <i class="up" style="height:${h(d.in)}%"></i><span class="dn"><i class="out" style="height:${h(d.out)}%"></i><i class="save" style="height:${h(d.save)}%"></i></span></span>`;
@@ -733,9 +743,13 @@ function forecastCard(d, today) {
   const trial = purchase && purchase.date >= today && purchase.date <= t.points.at(-1).date
     ? timeline(ctx.state, today, { days, keep: floor, purchase }) : null;
   ctx.ui.fcView = { t, all, floor, trial };
-  const pts = t.points.map((p, i) => ({ label: shortDay(p.date), date: p.date, value: val(p), inspect: true, picked: i === selected, danger: !all && p.value < floor }));
+  const zoom = zoomOf(t.points.length);
+  const za = zoom ? zoom.a : 0;
+  const zb = zoom ? zoom.b : t.points.length - 1;
+  const cut = (arr) => (arr ? arr.slice(za, zb + 1) : arr);
+  const pts = t.points.map((p, i) => ({ label: shortDay(p.date), date: p.date, value: val(p), inspect: true, n: i, picked: i === selected, danger: !all && p.value < floor }));
   const short = mode === 'spend' && t.low.value < 0;
-  const band = mode === 'spend' ? t.points.map((p) => ({ low: lei(p.low), high: lei(p.high) })) : null;
+  const band = mode === 'spend' && layerOn('range') ? t.points.map((p) => ({ low: lei(p.low), high: lei(p.high) })) : null;
   const markers = bigEvents(all ? t.events.map(e => ({ ...e, amount: e.all })) : t.events, all ? t.start + t.other : t.start).map((e) => ({
     i: daysBetween(today, e.date),
     label: `${e.label} ${e.amount > 0 ? '+' : '−'}${compactM(Math.abs(e.amount || e.all))}`,
@@ -745,8 +759,8 @@ function forecastCard(d, today) {
     for (const e of t.events.filter((x) => x.kind === 'save')) markers.push({ i: daysBetween(today, e.date), label: `${e.label} −${compactM(-e.amount)}`, kind: 'save' });
   }
   // On the line: only money coming in and moves to savings. Bills are the bars under the chart.
-  const ms = markers.filter((m) => m.i >= 0 && m.i < pts.length && (m.kind === 'save' || m.label.includes(' +')));
-  const showBad = Boolean(ctx.ui.planFcMore) || whatIfs().size > 0;
+  const ms = layerOn('marks') ? markers.filter((m) => m.i >= za && m.i <= zb && (m.kind === 'save' || m.label.includes(' +'))).map((m) => ({ ...m, i: m.i - za })) : [];
+  const showBad = layerOn('bad');
   // What-ifs: each switched-on one is a second line on the same chart.
   const extra = [];
   if (trial) extra.push({ points: trial.points.map(val), label: 'With purchase', color: 'var(--info)', dash: true });
@@ -759,7 +773,7 @@ function forecastCard(d, today) {
     extra.push({ points: w.points.map((p) => val(p)), label: q.label, color: colors[n % colors.length], dash: true });
   });
   // Last month's forecast next to what happened (only once the log has its line).
-  const past = mode === 'all' ? pastLine(ctx.state, today) : null;
+  const past = mode === 'all' && layerOn('last') ? pastLine(ctx.state, today) : null;
   if (past?.points?.length) {
     const by = new Map(past.points.map((p) => [p.date, p.value]));
     const line = pts.map((p) => (by.has(p.date) ? lei(by.get(p.date)) : null));
@@ -773,23 +787,28 @@ function forecastCard(d, today) {
   })();
   const acc = accuracy(ctx.state, today);
   const endP = t.points.at(-1);
-  const chart = lineChart(pts, fmtChart, {
+  const chart = lineChart(cut(pts), fmtChart, {
     color: 'var(--gold)',
     label: `${mode === 'all' ? 'All your money' : 'Spending money'}, next ${days} days`,
-    band, markers: ms, yAxis: true, height: 300,
-    floor: mode === 'spend' && floor > 0 ? { value: floor, label: `Floor ${compactM(floor)}` } : null,
-    lowest: mode === 'spend', lowestNote: lowNote,
-    extra: extra.length ? extra : null,
-    bad: showBad && mode === 'spend' && t.usual ? t.points.map((p) => lei(p.bad ?? p.value)) : null,
+    band: cut(band), markers: ms, yAxis: true, height: 300,
+    floor: mode === 'spend' && floor > 0 && layerOn('floor') ? { value: floor, label: `Floor ${compactM(floor)}` } : null,
+    lowest: mode === 'spend' && low >= za && low <= zb, lowestNote: lowNote,
+    extra: extra.length ? extra.map((e) => ({ ...e, points: cut(e.points) })) : null,
+    bad: showBad && mode === 'spend' ? cut(t.points.map((p) => lei(p.bad ?? p.value))) : null,
   });
+  // Which layers make sense now: the bad case and the range belong to spending money, the last forecast to all money.
+  const usable = (id) => (id === 'last' ? all && Boolean(pastLine(ctx.state, today)) : id === 'marks' || id === 'flow' ? true : !all && (id !== 'floor' || floor > 0));
+  const layers = `<div class="plan-layers" role="group" aria-label="What the chart shows" data-testid="plan-layers"><span class="muted small">Show</span>${LAYERS.filter(([id]) => usable(id)).map(([id, name]) => `<button type="button" class="chip" data-act="plan-layer" data-id="${id}" aria-pressed="${layerOn(id)}" data-testid="plan-layer-${id}">${esc(name)}</button>`).join('')}
+    ${zoom ? `<span class="plan-zoom" data-testid="plan-zoom"><b>${esc(shortDay(t.points[za].date))} – ${esc(shortDay(t.points[zb].date))}</b><button type="button" class="chip" data-act="plan-zoom-out">Show all ${days} days</button></span>` : '<span class="plan-zoom-hint muted small">Drag across the chart to zoom in</span>'}</div>`;
   const amtOf = (e) => (all ? e.all ?? e.amount : e.amount) || 0;
-  const flow = flowStripHTML(t, amtOf, today);
+  const flow = layerOn('flow') ? flowStripHTML(t, amtOf, today, za, zb) : '';
   const path = pathHTML(t, amtOf, all ? t.start + t.other : t.start, val(endP), days);
   return `<section class="card plan-fc" data-testid="plan-forecast">${head}
     <div class="seg two plan-mode" role="group" aria-label="Which money"><button type="button" data-act="plan-mode" data-m="spend" aria-pressed="${mode === 'spend'}">Spending money</button><button type="button" data-act="plan-mode" data-m="all" aria-pressed="${mode === 'all'}">All money</button></div>
     <div class="plan-fc-grid">
       <div class="plan-fc-left">
-        <div class="plan-chart">${chart}</div>
+        ${layers}
+        <div class="plan-chart" data-zoomable>${chart}</div>
         ${flow}
         <div class="plan-fc-foot">
           <span class="muted small">In ${days} days: <b>${ctx.money(val(endP))}</b>${mode === 'spend' && endP.high > endP.low ? ` (likely ${esc(compactM(endP.low))} to ${esc(compactM(endP.high))})` : ''}</span>
@@ -1274,6 +1293,50 @@ export function runAuto() {
 export function initPlan() {
   setTimeout(runAuto, 1500);
   setInterval(runAuto, 60 * 60000);
+  bindZoom();
+}
+
+// Drag across the forecast (mouse or pen) to zoom into those days. A plain click still picks
+// a day; on a touch screen dragging scrolls the page, so there the chips change the range.
+function bindZoom() {
+  if (typeof document === 'undefined') return;
+  let drag = null;
+  const dayAt = (x, y) => { const g = document.elementFromPoint(x, y)?.closest?.('.plan-chart[data-zoomable] .chart-point[data-n]'); return g ? Number(g.dataset.n) : null; };
+  document.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch' || e.button !== 0) return;
+    const box = e.target.closest?.('.plan-chart[data-zoomable]');
+    const n = box ? dayAt(e.clientX, e.clientY) : null;
+    if (n == null) return;
+    const r = box.getBoundingClientRect();
+    drag = { box, n, x: e.clientX, left: r.left, y: r.top + r.height / 2, sel: null };
+  });
+  document.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x;
+    if (!drag.sel && Math.abs(dx) < 8) return;
+    if (!drag.sel) { drag.sel = document.createElement('div'); drag.sel.className = 'plan-zoom-sel'; drag.box.appendChild(drag.sel); }
+    const r = drag.box.getBoundingClientRect();
+    const a = Math.max(r.left, Math.min(drag.x, e.clientX));
+    const b = Math.min(r.right, Math.max(drag.x, e.clientX));
+    drag.sel.style.left = `${a - r.left}px`;
+    drag.sel.style.width = `${Math.max(0, b - a)}px`;
+  });
+  const end = (e) => {
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    if (!d.sel) return;
+    d.sel.remove();
+    const r = d.box.getBoundingClientRect();
+    const m = dayAt(Math.max(r.left + 2, Math.min(r.right - 2, e.clientX)), d.y);
+    if (m == null || Math.abs(m - d.n) < 2) return;
+    ctx.ui.fcZoom = { a: Math.min(d.n, m), b: Math.max(d.n, m) };
+    // The click that ends the drag must not pick a day.
+    document.addEventListener('click', (ev) => { ev.stopPropagation(); ev.preventDefault(); }, { capture: true, once: true });
+    setTimeout(() => ctx.render(), 0);
+  };
+  document.addEventListener('pointerup', end);
+  document.addEventListener('pointercancel', () => { drag?.sel?.remove(); drag = null; });
 }
 
 // ---------- Add / edit ----------
@@ -1569,7 +1632,7 @@ export function onClick(act, el) {
     ctx.render();
     return true;
   }
-  if (act === 'fc-days') { delete ctx.ui.fcIndex; ctx.ui.fcDays = Number(el.dataset.n); ctx.ui.planView = 'line'; ctx.render(); return true; }
+  if (act === 'fc-days') { delete ctx.ui.fcIndex; delete ctx.ui.fcZoom; ctx.ui.fcDays = Number(el.dataset.n); ctx.ui.planView = 'line'; ctx.render(); return true; }
   if (act === 'plan-view') { ctx.ui.planView = el.dataset.v; ctx.render(); return true; }
   if (act === 'plan-mode') { ctx.ui.planMode = el.dataset.m; ctx.render(); return true; }
   if (act === 'plan-agenda-all') { ctx.ui.planAgendaAll = true; ctx.render(); return true; }
@@ -1582,6 +1645,14 @@ export function onClick(act, el) {
     ctx.render();
     return true;
   }
+  if (act === 'plan-layer') {
+    const id = el.dataset.id;
+    const meta = (ctx.state.meta ||= {});
+    meta.planLayers = { ...(meta.planLayers || {}), [id]: !layerOn(id) };
+    ctx.commit({ quiet: true });
+    return true;
+  }
+  if (act === 'plan-zoom-out') { delete ctx.ui.fcZoom; ctx.render(); return true; }
   if (act === 'plan-smart') {
     const st = ctx.state.settings;
     st.forecastSmart = st.forecastSmart === false;

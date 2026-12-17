@@ -8715,3 +8715,17 @@ input.coach-pf-in[inputmode="decimal"] { width: 110px; }
 .plan-smart .ps-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .plan-smart ul { margin: 10px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: 14px; }
 .plan-smart p { margin: 8px 0 0; }
+
+/* Charts you can click: a bar opens the records behind it. */
+.chart .ch-click { cursor: pointer; outline: none; }
+.chart .ch-hit { fill: transparent; }
+.chart .ch-click:hover .ch-hit, .chart .ch-click:focus-visible .ch-hit { fill: color-mix(in srgb, var(--text) 7%, transparent); }
+
+/* Plan forecast: layers you switch on and off, and drag to zoom. */
+.plan-layers { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 10px; }
+.plan-layers .chip { padding: 4px 10px; font-size: 12px; min-height: 0; }
+.plan-layers .chip[aria-pressed="false"] { opacity: 0.6; text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent); }
+.plan-zoom, .plan-zoom-hint { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; font-size: 13px; }
+.plan-chart[data-zoomable] { user-select: none; -webkit-user-select: none; }
+.plan-zoom-sel { position: absolute; top: 0; bottom: 22px; pointer-events: none; border-radius: 6px; background: color-mix(in srgb, var(--gold) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 60%, transparent); }
+@media (pointer: coarse) { .plan-zoom-hint { display: none; } }
