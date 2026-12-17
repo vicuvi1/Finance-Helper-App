@@ -555,6 +555,40 @@ test('Plan has two tabs; old #calendar and #wishlist links land on their part', 
   await context.close();
 });
 
+test('Your plans: a named plan with a dated step, saved in settings, switched off, copied and deleted', async () => {
+  const { page, errors, context } = await openPage(browser, server.url);
+  await page.goto(`${server.url}#future`);
+  const card = page.getByTestId('saved-plans');
+  await card.waitFor();
+  await card.getByTestId('sp-new').click();
+  await page.fill('#sp-name', 'New job');
+  await page.click('#sp-save');
+  await card.getByTestId('sp-step-add').click();
+  await page.click('#sheet-root [data-kind="raise"]');
+  await page.fill('#sp-s-monthly', '2000+500');
+  await page.click('#sp-s-save');
+  await card.getByTestId('sp-step').waitFor();
+  assert.match(await card.getByTestId('sp-step').innerText(), /2\s500/);
+  const saved = async () => JSON.parse(await page.evaluate(() => globalThis.__fhStore.getItem('finance-helper.state'))).settings.savedPlans;
+  let list = await saved();
+  assert.equal(list.length, 1);
+  assert.equal(list[0].name, 'New job');
+  assert.equal(list[0].steps[0].monthly, 250000);
+  await card.locator('[data-act="sp-step-toggle"]').click();
+  await page.waitForFunction(() => document.querySelector('[data-testid="sp-step"]').classList.contains('off'));
+  await card.locator('[data-act="sp-copy"]').click();
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="sp-plan"]').length === 2);
+  list = await saved();
+  assert.equal(list[1].name, 'New job (copy)');
+  assert.equal(list[1].steps[0].on, false);
+  await card.locator('[data-act="sp-del"]').click();
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="sp-plan"]').length === 1);
+  await card.getByTestId('sp-span-3').click();
+  await page.waitForSelector('[data-testid="sp-span-3"][aria-pressed="true"]');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('Future: 3 years, a ready-made plan in one tap, by what it is for, a money goal saved in settings', async () => {
   const { page, errors, context } = await openPage(browser, server.url);
   await page.goto(`${server.url}#future`);

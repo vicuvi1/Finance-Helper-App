@@ -1,0 +1,54 @@
+/* Saved plans (Plan → This year, js/screens/plans.js). Only theme tokens. */
+.sp-card { padding: 24px 28px; margin-bottom: 16px; }
+.sp-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; margin-bottom: 14px; }
+.sp-head h2 { margin: 0 0 4px; }
+.sp-head p { margin: 0; max-width: 62ch; }
+.sp-span { margin: 0; min-width: 240px; }
+.sp-span button { padding: 6px 10px; font-size: 13px; }
+.sp-chart { margin-bottom: 14px; }
+.sp-chart .chart { width: 100%; height: auto; display: block; }
+
+.sp-list { display: grid; gap: 8px; }
+.sp-plan { border-radius: var(--radius); background: var(--surface-2); border: 1px solid transparent; }
+.sp-plan.open { border-color: color-mix(in srgb, var(--c) 45%, var(--line)); }
+.sp-plan.base { background: none; border-color: var(--line); }
+.sp-row { display: grid; grid-template-columns: 44px minmax(160px, 1.6fr) repeat(3, minmax(110px, 1fr)) 36px; align-items: center; gap: 12px; padding: 12px 14px; }
+.sp-name { appearance: none; border: 0; background: none; color: inherit; font: inherit; text-align: left; padding: 0; cursor: pointer; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; align-items: center; min-width: 0; }
+span.sp-name { cursor: default; }
+.sp-dot { grid-row: span 2; width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+.sp-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-name small { color: var(--muted); font-size: 12px; }
+.sp-fig { display: grid; gap: 2px; min-width: 0; font-variant-numeric: tabular-nums; }
+.sp-fig > small { color: var(--muted); font-size: 12px; }
+.sp-fig b small { color: var(--muted); font-weight: 400; font-size: 12px; }
+.sp-plan.off .sp-fig, .sp-plan.off .sp-name { opacity: 0.55; }
+
+.sp-body { padding: 4px 14px 14px; display: grid; gap: 6px; }
+.sp-step { display: grid; grid-template-columns: 44px minmax(120px, 0.9fr) minmax(0, 1.4fr) auto 32px; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 10px; background: var(--surface); }
+.sp-step.off { opacity: 0.55; }
+.sp-step.off .sp-nums { text-decoration: line-through; text-decoration-color: var(--muted); }
+.sp-when { color: var(--muted); font-size: 13px; }
+.sp-step b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-nums { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 13.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sp-step .icon-btn { width: 32px; height: 32px; }
+.sp-empty { margin: 4px 0; }
+.sp-acts { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.sp-acts-r { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.sp-none { display: grid; gap: 4px; padding: 22px; border-radius: var(--radius); border: 1px dashed var(--line); text-align: center; }
+.sp-none span { color: var(--muted); font-size: 14px; }
+.sp-foot { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
+.sp-sheet-part { display: grid; gap: 8px; padding: 12px; margin: 10px 0; border-radius: var(--radius); background: var(--surface-2); }
+
+@media (max-width: 900px) {
+  .sp-card { padding: 16px; }
+  .sp-row { grid-template-columns: 44px minmax(0, 1fr) 36px; row-gap: 10px; }
+  .sp-row .sp-fig { grid-column: 2 / 3; display: flex; justify-content: space-between; align-items: baseline; }
+  .sp-row > .icon-btn { grid-column: 3; grid-row: 1; }
+  .sp-fig:empty { display: none; }
+  .sp-step { grid-template-columns: 44px minmax(0, 1fr) 32px; }
+  .sp-step .sp-when { grid-column: 2; }
+  .sp-step b { grid-column: 2; }
+  .sp-step .sp-nums { grid-column: 2; align-items: flex-start; }
+  .sp-step .icon-btn { grid-column: 3; grid-row: 1; }
+  .sp-span { min-width: 0; width: 100%; }
+}

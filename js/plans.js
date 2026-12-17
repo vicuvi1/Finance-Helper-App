@@ -1,0 +1,134 @@
+// Saved plans: named "what if" plans you keep, each a list of dated steps ("From March:
+// rent +2 000 a month", "June: a car, 120 000 once", "From September: salary +15%"), drawn
+// side by side with the line as it is now. Pure and tested (tests/plans.test.js); the screen
+// is js/screens/plans.js (Plan → This year).
+//
+//   settings.savedPlans = [{ id, name, on, steps: [step], updatedAt }]   (at most MAX_PLANS)
+//     on    drawn on the chart and counted in the comparison
+//     step  the same shape as a life event (js/lifeevents.js cleanEvent):
+//           { id, kind, name, on, from: 'YYYY-MM', monthly, oneOff, oneOffMonth }
+//           monthly  bani a month from `from` on: + more money, − less
+//           oneOff   bani once in `oneOffMonth`: + a cost, − money that comes in
+//   Synced item by item (js/settingstamp.js BY_ID): a plan changed on the phone and another on
+//   the desktop both survive.
+//
+// The numbers come from the one forecast: a plan's steps become a scenario for js/future.js
+// (lifeevents.toScenario, exact within the next 12 months), and steps that start later than
+// that are added month by month to the longer lines (3 and 10 years), so nothing is left out.
+// Nothing here changes a record. Money in bani, main currency. Months 'YYYY-MM'.
+
+import { cleanEvent, toScenario, offsets } from './lifeevents.js';
+import { longCompare, SPANS } from './future.js';
+
+export const MAX_PLANS = 4;
+export const MAX_STEPS = 12;
+
+const txt = (v, fallback) => String(v || '').trim().slice(0, 40) || fallback;
+
+/** One plan, tidied. */
+export function cleanPlan(p = {}, today) {
+  const steps = (Array.isArray(p.steps) ? p.steps : []).filter((s) => s && typeof s.id === 'string' && s.id)
+    .slice(0, MAX_STEPS).map((s) => { const { updatedAt: _u, ...e } = cleanEvent(s, today); return e; });
+  return { id: String(p.id || ''), name: txt(p.name, 'My plan'), on: p.on !== false, steps, updatedAt: Number(p.updatedAt) || 0 };
+}
+
+export const savedPlans = (state) => (Array.isArray(state?.settings?.savedPlans) ? state.settings.savedPlans : [])
+  .filter((p) => p && typeof p.id === 'string' && p.id);
+
+const write = (state, list, now) => { state.settings.savedPlans = list; state.settings.updatedAt = now; };
+
+/** A new plan (null when there are already MAX_PLANS). `steps` need their own ids. */
+export function addPlan(state, fields, { id, now = Date.now(), today }) {
+  const list = savedPlans(state);
+  if (list.length >= MAX_PLANS) return null;
+  const p = { ...cleanPlan({ ...fields, id }, today), updatedAt: now };
+  write(state, [...list, p], now);
+  return p;
+}
+
+/** Changes a plan's name, `on` or steps. */
+export function updatePlan(state, id, patch, { now = Date.now(), today }) {
+  const list = savedPlans(state);
+  const i = list.findIndex((p) => p.id === id);
+  if (i < 0) return null;
+  const p = { ...cleanPlan({ ...list[i], ...patch, id }, today), updatedAt: now };
+  write(state, list.map((x, j) => (j === i ? p : x)), now);
+  return p;
+}
+
+export function removePlan(state, id, { now = Date.now() } = {}) {
+  const list = savedPlans(state);
+  const gone = list.find((p) => p.id === id) || null;
+  if (gone) write(state, list.filter((p) => p.id !== id), now);
+  return gone;
+}
+
+/** A copy with a new name and new ids (`newId()` gives one). */
+export function duplicatePlan(state, id, { newId, now = Date.now(), today }) {
+  const src = savedPlans(state).find((p) => p.id === id);
+  if (!src) return null;
+  return addPlan(state, { name: `${src.name} (copy)`.slice(0, 40), on: true, steps: src.steps.map((s) => ({ ...s, id: newId() })) }, { id: newId(), now, today });
+}
+
+const withSteps = (state, planId, fn, opts) => {
+  const p = savedPlans(state).find((x) => x.id === planId);
+  if (!p) return null;
+  const steps = fn(Array.isArray(p.steps) ? p.steps : []);
+  return steps ? updatePlan(state, planId, { steps }, opts) : null;
+};
+
+/** Adds a step to a plan (null when the plan is full). */
+export const addStep = (state, planId, fields, { id, ...opts }) => withSteps(state, planId, (steps) => (steps.length >= MAX_STEPS ? null : [...steps, { ...fields, id }]), opts);
+export const updateStep = (state, planId, stepId, patch, opts) => withSteps(state, planId, (steps) => (steps.some((s) => s.id === stepId) ? steps.map((s) => (s.id === stepId ? { ...s, ...patch, id: stepId } : s)) : null), opts);
+export const removeStep = (state, planId, stepId, opts) => withSteps(state, planId, (steps) => (steps.some((s) => s.id === stepId) ? steps.filter((s) => s.id !== stepId) : null), opts);
+export const toggleStep = (state, planId, stepId, opts) => withSteps(state, planId, (steps) => (steps.some((s) => s.id === stepId) ? steps.map((s) => (s.id === stepId ? { ...s, on: s.on === false } : s)) : null), opts);
+
+/** A plan's steps in the order they happen (the earlier of the monthly start and the one-off). */
+export function stepsInOrder(plan) {
+  const when = (s) => (s.monthly && s.oneOff ? (s.from < s.oneOffMonth ? s.from : s.oneOffMonth) : s.monthly ? s.from : s.oneOffMonth);
+  return [...(plan?.steps || [])].sort((a, b) => when(a).localeCompare(when(b)));
+}
+
+/** What a plan changes a month once every step that is on has started, and its one-offs added up (costs +). */
+export function planTotals(plan) {
+  const on = (plan?.steps || []).filter((s) => s.on !== false);
+  return { monthly: on.reduce((a, s) => a + (s.monthly || 0), 0), oneOff: on.reduce((a, s) => a + (s.oneOff || 0), 0), steps: on.length };
+}
+
+const lowestOf = (points) => points.reduce((lo, p) => (p.value < lo.value ? p : lo), points[0]);
+
+/**
+ * The line as now and one line per plan, over `years` (1, 3 or 10).
+ * → { years, pace, base: { points, end, lowest: { key, value }, belowZero },
+ *     rows: [{ id, name, on, points, end, vsBase, lowest, belowZero, monthly, oneOff, steps,
+ *              after (steps starting after this view), exact }] }
+ * Every plan gets its numbers (so the table can show a plan that is switched off); the
+ * screen draws only the ones that are on.
+ */
+export function comparePlans(state, today, { years = 1 } = {}) {
+  const y = SPANS.includes(years) ? years : 1;
+  const none = longCompare(state, today, [], { years: y });
+  const shape = (pts) => ({ points: pts, end: pts.at(-1).value, lowest: (({ key, value }) => ({ key, value }))(lowestOf(pts)), belowZero: pts.find((p) => p.value < 0)?.key || null });
+  const base = shape(none.base.points.map((p) => ({ key: p.key, value: p.value, low: p.low, high: p.high })));
+  const n = base.points.length - 1; // months in view
+  const rows = savedPlans(state).map((raw) => {
+    const plan = cleanPlan(raw, today);
+    const sc = toScenario(plan.steps, today);
+    const line = longCompare(state, today, [{ ...sc, name: plan.name }], { years: y }).scenarios[0];
+    // Steps that start after the 12 months the forecast covers: added month by month.
+    const add = Array(n + 1).fill(0);
+    let after = 0;
+    for (const s of plan.steps) {
+      if (s.on === false) continue;
+      const o = offsets(s, today);
+      let late = false;
+      if (s.monthly && o.from > 12) { if (o.from > n) late = true; for (let i = o.from; i <= n; i++) add[i] += s.monthly * (i - o.from + 1); }
+      if (s.oneOff && o.oneOff != null && o.oneOff > 12) { if (o.oneOff > n) late = true; for (let i = o.oneOff; i <= n; i++) add[i] -= s.oneOff; }
+      if (late) after += 1;
+    }
+    const pts = line.points.map((p, i) => ({ key: p.key, value: p.value + add[i] }));
+    const t = planTotals(plan);
+    return { id: plan.id, name: plan.name, on: plan.on, ...shape(pts), vsBase: pts.at(-1).value - base.end, monthly: t.monthly, oneOff: t.oneOff, steps: t.steps, after, exact: sc.exact };
+  });
+  return { years: y, pace: none.pace, base, rows };
+}

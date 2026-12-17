@@ -1,5 +1,6 @@
 // Plan → This year (#future), top to bottom:
 //   the 12-month line and plans side by side (js/screens/future.js view()),
+//   Your plans: saved plans made of dated steps (js/screens/plans.js, numbers js/plans.js),
 //   Year so far and Your long view (js/screens/yearlife.js, numbers js/yearplan.js),
 //   Life events and "Can I afford it?" (js/screens/lifeevents.js),
 //   Big plans (planned big expenses, the future planner, debts: js/screens/plannedui.js,
@@ -11,6 +12,7 @@ import { ctx, esc } from '../ctx.js';
 import * as Future from './future.js';
 import * as YearLife from './yearlife.js';
 import * as LifeEvents from './lifeevents.js';
+import * as Plans from './plans.js';
 import * as Wishlist from './wishlist.js';
 import * as Planned from './plannedui.js';
 import * as Life from './lifeplan.js';
@@ -41,6 +43,7 @@ export function view() {
   Life.init();
   return `<header class="top"><div><h1>Plan</h1><div class="sub">This year: where your money is heading, the year so far, the long view, the big things ahead and what you want to buy · trying ideas changes no record</div></div></header>
     ${withoutHeader(Future.view())}
+    ${Plans.sectionHTML()}
     ${YearLife.yearHTML()}
     ${YearLife.longHTML()}
     ${LifeEvents.sectionHTML()}${LifeEvents.affordHTML()}
@@ -56,7 +59,7 @@ export function onClick(act, el) {
     ctx.render();
     return true;
   }
-  return Future.onClick(act, el) || Wishlist.onClick(act, el);
+  return Plans.onClick(act, el) || Future.onClick(act, el) || Wishlist.onClick(act, el);
 }
 
 export function onChange(el) {
