@@ -42,7 +42,8 @@ export function yearHeat(state, year, today = null) {
 /**
  * The `count` biggest spending categories over the last `months` full months and this one:
  * [{ id, total, months: [{ key, amount }], avg (the full months), last (the latest full
- *    month), change (last against the 3 before it, as a share; null when there is nothing to compare) }]
+ *    month), change (last against the 3 before it, as a share; null when there is nothing to compare),
+ *    next (next month on the trend of the last 6 full months; null without 4 months of it) }]
  */
 export function categoryTrends(state, today, { months = 12, count = 6 } = {}) {
   const key = monthKey(today);
@@ -63,7 +64,18 @@ export function categoryTrends(state, today, { months = 12, count = 6 } = {}) {
     const lastM = full.at(-1)?.amount || 0;
     const before = full.slice(-4, -1).map((m) => m.amount);
     const base = before.length ? before.reduce((a, x) => a + x, 0) / before.length : 0;
-    return { id, total, months: list, avg: full.length ? Math.round(full.reduce((a, m) => a + m.amount, 0) / full.length) : 0, last: lastM, change: base > 0 ? (lastM - base) / base : null };
+    // Next month on the trend of the last 6 full months (a straight line through them; needs
+    // 4 months with spending), never below zero and never more than double the average.
+    const recent = full.slice(-6);
+    let next = null;
+    if (recent.filter((m) => m.amount > 0).length >= 4) {
+      const k = recent.length;
+      const mx = (k - 1) / 2;
+      const my = recent.reduce((a, m) => a + m.amount, 0) / k;
+      const slope = recent.reduce((a, m, i) => a + (i - mx) * (m.amount - my), 0) / recent.reduce((a, _, i) => a + (i - mx) ** 2, 0);
+      next = Math.round(Math.max(0, Math.min(my * 2, my + slope * (k - mx))) / 100) * 100;
+    }
+    return { id, total, months: list, avg: full.length ? Math.round(full.reduce((a, m) => a + m.amount, 0) / full.length) : 0, last: lastM, change: base > 0 ? (lastM - base) / base : null, next };
   });
   return rows.filter((r) => r.total > 0).sort((a, b) => b.total - a.total).slice(0, count);
 }

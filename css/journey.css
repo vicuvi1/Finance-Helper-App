@@ -159,3 +159,32 @@
 .jr-goal-w { display: grid; gap: 2px; }
 .jr-goal-w small { color: var(--muted); font-size: 12px; }
 @media (max-width: 900px) { .jr-goal { grid-template-columns: 1fr; gap: 6px; } }
+
+/* How sure is this? (odds, runway, what the year depends on, prices rising) */
+.jr-sure { margin-bottom: 16px; padding: 24px 28px; }
+.jr-sure-top { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+.jr-odd { display: grid; gap: 4px; align-content: start; padding: 14px 16px; border-radius: var(--radius); background: var(--surface-2); border-top: 3px solid var(--line); min-width: 0; }
+.jr-odd.good { border-top-color: var(--income); }
+.jr-odd.warn { border-top-color: var(--warn); }
+.jr-odd.bad { border-top-color: var(--expense); }
+.jr-odd .k, .jr-odd .s { color: var(--muted); font-size: 12px; line-height: 1.35; }
+.jr-odd b { font-family: var(--display); font-size: 26px; font-variant-numeric: tabular-nums; }
+.jr-odd.good b { color: var(--income); } .jr-odd.bad b { color: var(--expense); } .jr-odd.warn b { color: var(--warn); }
+.jr-drivers { margin-top: 22px; display: grid; gap: 8px; }
+.jr-drivers h3, .jr-rise b { font-size: 13px; font-weight: 600; }
+.jr-drivers h3 { margin: 0 0 2px; color: var(--muted); }
+.jr-driver { display: grid; grid-template-columns: minmax(140px, 0.8fr) minmax(90px, 0.8fr) auto minmax(0, 2.2fr); gap: 14px; align-items: center; font-size: 14px; font-variant-numeric: tabular-nums; }
+.jr-driver-n { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jr-driver-bar { height: 8px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
+.jr-driver-bar i { display: block; height: 100%; border-radius: inherit; background: var(--gold); }
+.jr-driver-w { color: var(--muted); font-size: 13px; line-height: 1.4; }
+.jr-rise { margin: 22px 0 12px; padding-top: 18px; border-top: 1px solid var(--line); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 20px; align-items: center; }
+.jr-rise > div:first-child { display: grid; gap: 3px; }
+.jr-rise-pick { display: flex; gap: 6px; flex-wrap: wrap; }
+.jr-rise-cost { grid-column: 1 / -1; margin: 0; font-size: 14px; }
+@media (max-width: 900px) {
+  .jr-sure { padding: 18px; }
+  .jr-driver { grid-template-columns: minmax(0, 1fr) auto; }
+  .jr-driver-bar, .jr-driver-w { grid-column: 1 / -1; }
+  .jr-rise { grid-template-columns: 1fr; }
+}

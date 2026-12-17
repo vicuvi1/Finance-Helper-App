@@ -170,6 +170,7 @@ export function trendCardsHTML(rows, fmt) {
       <span class="tc-h"><span class="tc-n">${esc(r.emoji || '')} ${esc(r.name)}</span>${word ? `<em class="${ch == null || Math.abs(ch) < 0.05 ? '' : ch > 0 ? 'up' : 'down'}">${word}</em>` : ''}</span>
       <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path class="tc-area" d="${area}"/><path class="tc-line" d="${line}"/><circle cx="${f1(xy.at(-1)[0])}" cy="${f1(xy.at(-1)[1])}" r="2.5"/></svg>
       <span class="tc-f"><b>${esc(fmt(r.avg))}</b><small>a month on average</small></span>
+      ${r.next != null && r.avg > 0 && Math.abs(r.next - r.avg) / r.avg >= 0.1 ? `<span class="tc-next ${r.next > r.avg ? 'up' : 'down'}">Heading to about ${esc(fmt(r.next))} next month</span>` : ''}
     </button>`;
   }).join('')}</div>`;
 }

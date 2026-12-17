@@ -14,6 +14,8 @@ import { todayISO, monthLabel, addMonths, monthKey } from '../dates.js';
 import { lineChart } from '../charts.js';
 import { SPANS, milestoneLabel, milestoneBadge, inWords } from '../future.js';
 import { goalsOnLine } from '../planreal.js';
+import { odds, oddsWords, drivers, runway } from '../outlook.js';
+import { dayLabel } from '../dates.js';
 import { journey, journeyWords, sliderRange, isChanged, presets, GAP_MAX } from '../journey.js';
 
 const jr = { change: { income: 0, spend: 0, buy: 0, buyIn: 3, gap: 0 }, years: 1 };
@@ -211,6 +213,38 @@ function yearHTML(j, today) {
   </section>`;
 }
 
+// "How sure is this?": the odds over the next 90 days, how long your money lasts with no
+// income, what the year depends on most, and prices rising (numbers: js/outlook.js).
+const RISES = [0, 3, 5, 10];
+function sureHTML(j, today) {
+  const state = ctx.state;
+  const floor = Math.max(0, Number(state.settings.moneyFloor) || 0);
+  const od = odds(state, today, { days: 90, floor });
+  const rw = runway(state, today);
+  const dr = drivers(state, today, { f: (c) => money(c) });
+  if (!od && !dr.length) return '';
+  const pct = (x) => `${Math.round(x * 100)}%`;
+  const line = floor > 0 ? 'above your floor' : 'above zero';
+  const tone = !od ? '' : od.stay >= 0.9 ? 'good' : od.stay >= 0.7 ? 'warn' : 'bad';
+  const top = dr[0]?.impact || 1;
+  const rise = j.rise || 0;
+  return `<section class="card jr-sure" data-testid="jr-sure">
+    <div class="jr-h"><h2>How sure is this?</h2><span class="muted small">Not one line but ${od ? od.runs : 'many'} possible futures, built from how your own days vary</span></div>
+    <div class="jr-sure-top">
+      ${od ? `<div class="jr-odd ${tone}" data-testid="jr-odds"><span class="k">You stay ${line} for the next ${od.days} days</span><b>${esc(oddsWords(od.stay))}</b><span class="s">${pct(od.stay)} of the futures${od.worst && od.stay < 0.985 ? ` · tightest around ${esc(dayLabel(od.worst.date).replace(/^\w+, /, ''))}` : ''}</span></div>
+      <div class="jr-odd"><span class="k">Spending money in ${od.days} days</span><b>${esc(short(od.end.p50))}</b><span class="s">most likely between ${esc(short(od.end.p10))} and ${esc(short(od.end.p90))}</span></div>
+      <div class="jr-odd${od.zero > 0.1 ? ' bad' : ''}"><span class="k">You run out at some point</span><b>${esc(oddsWords(od.zero))}</b><span class="s">${pct(od.zero)} of the futures go under zero</span></div>` : ''}
+      ${rw ? `<div class="jr-odd" data-testid="jr-runway"><span class="k">If income stopped today</span><b>${rw.months == null ? 'No spending yet' : rw.more ? 'Over 5 years' : `${String(rw.months).replace('.', ',')} months`}</b><span class="s">${rw.burn > 0 ? `all your money at about ${esc(money(rw.burn))} a month${rw.until ? `, until ${esc(monthLabel(rw.until.slice(0, 7)))}` : ''}` : 'nothing goes out regularly'}</span></div>` : ''}
+    </div>
+    ${dr.length ? `<div class="jr-drivers" data-testid="jr-drivers"><h3>What your year depends on most</h3>
+      ${dr.map((x) => `<div class="jr-driver"><span class="jr-driver-n">${esc(x.label)}</span><span class="jr-driver-bar"><i style="width:${Math.max(4, (x.impact / top) * 100).toFixed(1)}%"></i></span><b>${esc(money(x.impact))}</b><span class="jr-driver-w">${esc(x.words)}</span></div>`).join('')}</div>` : ''}
+    <div class="jr-rise" data-testid="jr-rise"><div><b>Prices rising</b><span class="muted small">Everyday spending costs more each year; income stays as it is. Changes the line above and every figure on this page.</span></div>
+      <div class="jr-rise-pick" role="group" aria-label="Prices rise a year">${RISES.map((r) => `<button type="button" class="chip" data-act="jr-rise" data-v="${r}" aria-pressed="${rise === r}" data-testid="jr-rise-${r}">${r ? `${r}% a year` : 'Off'}</button>`).join('')}</div>
+      ${rise > 0 ? `<p class="jr-rise-cost">At ${rise}% a year that takes <b class="expense">${esc(money(j.riseCost))}</b> off where you end up by ${esc(monthLabel(j.endKey))}.</p>` : ''}</div>
+    <p class="muted small">In each future a day of spending is a real day from your last 90, estimated income is 15% up or down, an unpaid invoice comes two weeks late one time in four, and other currencies drift about 2% a month. Bills and regular pay are taken as fixed.</p>
+  </section>`;
+}
+
 const MORE = [
   ['life-events', 'Life events', 'A move, a baby, a new job: what they do to the line', '🧭'],
   ['big-plans', 'Big plans', 'Planned big expenses, the future planner, debts', '🏔️'],
@@ -253,6 +287,7 @@ export function view() {
       <p class="muted small">The first 12 months are the same forecast as Plan: your regular bills and income on their dates and your everyday spending, which follows your week, the seasons of last year and what earlier forecasts got wrong once there is enough history (Plan shows what it learned). After that, your pace of the last 3 months. The shaded area is the likely range.</p>
     </details>
   </section>
+  ${sureHTML(j, today)}
   ${yearHTML(j, today)}
   ${linksHTML(j)}`;
 }
@@ -265,6 +300,13 @@ export function onClick(act, el) {
     const v = Number(el.dataset.v) || 0;
     jr.change = { ...jr.change, [k]: jr.change[k] === v ? 0 : v }; // a second tap takes it off
     ctx.render();
+    return true;
+  }
+  if (act === 'jr-rise') {
+    const st = ctx.state.settings;
+    st.priceRise = Number(el.dataset.v) || 0;
+    st.updatedAt = Date.now();
+    ctx.commit();
     return true;
   }
   if (act === 'jr-gap') { jr.change = { ...jr.change, gap: Number(el.dataset.n) || 0 }; ctx.render(); return true; }

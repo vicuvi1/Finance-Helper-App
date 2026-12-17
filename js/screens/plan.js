@@ -31,6 +31,7 @@ import { calendarCard } from './calendar.js';
 import { floorOf } from '../moneycal.js';
 import { waterfallHTML } from '../flowcharts.js';
 import { mark } from '../arrange.js';
+import { odds, oddsWords } from '../outlook.js';
 import * as Arrange from './arrange.js';
 import { planVerdict, balanceAge, usualMiss, freshRange, planAnswers, doNow } from '../planverdict.js';
 
@@ -1005,6 +1006,9 @@ function forecastCard(d, today) {
   })();
   const acc = accuracy(ctx.state, today);
   const endP = t.points.at(-1);
+  // How often the line holds, over many possible futures (js/outlook.js): one pill, the rest on Past & future.
+  const od = !all && days <= 120 ? odds(ctx.state, today, { days, floor, runs: 300, t }) : null;
+  const oddsPill = od ? `<a class="pill plan-odds" href="#journey" data-testid="plan-odds" title="Out of ${od.runs} possible futures built from how your own days vary. Open Past & future for the rest.">${od.stay >= 0.985 ? `Almost certain you stay above ${floor > 0 ? 'your floor' : 'zero'}` : `${esc(oddsWords(od.stay))} you stay above ${floor > 0 ? 'your floor' : 'zero'}`}</a>` : '';
   const chart = lineChart(cut(pts), fmtChart, {
     color: 'var(--gold)',
     label: `${mode === 'all' ? 'All your money' : 'Spending money'}, next ${days} days`,
@@ -1030,6 +1034,7 @@ function forecastCard(d, today) {
         ${flow}
         <div class="plan-fc-foot">
           <span class="muted small">In ${days} days: <b>${ctx.money(val(endP))}</b>${mode === 'spend' && endP.high > endP.low ? ` (likely ${esc(compactM(endP.low))} to ${esc(compactM(endP.high))})` : ''}</span>
+          ${oddsPill}
           ${acc ? `<span class="pill plan-acc" data-testid="plan-accuracy" title="${esc(`Over the last ${acc.months} month${acc.months === 1 ? '' : 's'}: the forecast against where you really ended`)}">Forecast was ${acc.pct}% right</span>` : ''}
         </div>
       </div>

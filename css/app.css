@@ -8854,3 +8854,6 @@ button.pa:hover .pa-how { opacity: 1; text-decoration: underline; text-underline
 .why-row.sum { border-top: 2px solid var(--line-strong, var(--line)); }
 .why-row.end b { font-family: var(--display); font-size: 20px; }
 .why-row.end.bad b { color: var(--expense); }
+.tc-next { font-size: 12px; color: var(--muted); }
+.tc-next.up { color: var(--expense); } .tc-next.down { color: var(--income); }
+.plan-odds { cursor: pointer; }

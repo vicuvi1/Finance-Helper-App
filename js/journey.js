@@ -15,6 +15,7 @@ import { netWorthHistory } from './longview.js';
 import { yearSoFar } from './yearplan.js';
 import { longCompare, milestones, pace as paceOf, SPANS } from './future.js';
 import { monthLabel } from './dates.js';
+import { priceRise } from './outlook.js';
 
 const int = (v) => Math.round(Number(v) || 0);
 
@@ -77,21 +78,30 @@ export function sliderRange(pace) {
  *     year: { year, earned, spent, kept, rate, months: [{ key, income, spent, kept }], count (months with records),
  *             avg, best, worst, end (the year at your pace), lastYear },
  *     milestones: [{ amount, key, months, i }], low, lowChanged: { key, value } (the lowest month),
+ *     rise (% a year prices rise, 0 = off), riseCost (what that takes off the end),
  *     from: { key, value } | null (the first past point) }
  */
-export function journey(state, today, { change = {}, years = 1, back = 12 } = {}) {
+export function journey(state, today, { change = {}, years = 1, back = 12, rise = null } = {}) {
   const nw = netWorthHistory(state, today);
   const past = nw.months.slice(0, -1).slice(-back).map((m) => ({ key: m.key, value: m.total }));
   const c = cleanChange(change);
   const y = SPANS.includes(years) ? years : 1;
   const usual = isChanged(c) && c.gap ? Math.max(0, paceOf(state, today).income) : 0;
   const lc = longCompare(state, today, isChanged(c) ? [toScenario(c, usual)] : [], { years: y });
-  const ahead = lc.base.points.map((p) => ({ key: p.key, value: p.value, low: p.low, high: p.high }));
-  const mine = lc.scenarios[0] || null;
+  // Prices rising a year (settings.priceRise, % a year; 0 = off): everyday spending costs a
+  // little more each month, on every line the page draws (outlook.priceRise).
+  const up = Math.max(0, Math.min(50, Number(rise ?? state.settings?.priceRise) || 0));
+  const spentNow = Math.max(0, lc.pace.spent || 0);
+  const dearer = (pts) => priceRise(pts, spentNow, up);
+  const ahead = dearer(lc.base.points.map((p) => ({ key: p.key, value: p.value, low: p.low, high: p.high })));
+  const mineRaw = lc.scenarios[0] || null;
+  const minePts = mineRaw ? dearer(mineRaw.points.map((p) => ({ key: p.key, value: p.value }))) : null;
+  const mine = mineRaw ? { points: minePts, end: minePts.at(-1).value, vsBase: minePts.at(-1).value - ahead.at(-1).value } : null;
+  const plainEnd = lc.base.end;
   const ys = yearSoFar(state, today);
   const lowest = (pts) => pts.reduce((a, p) => (p.value < a.value ? { key: p.key, value: p.value } : a), { key: pts[0].key, value: pts[0].value });
   // Round numbers the line passes (future.js milestones, as This year draws them): i = the point ahead.
-  const marks = milestones(lc.far.points, { perMonth: lc.pace.kept, upTo: Math.max(...ahead.map((p) => p.value)) })
+  const marks = milestones(dearer(lc.far.points), { perMonth: lc.pace.kept, upTo: Math.max(...ahead.map((p) => p.value)) })
     .map((m) => ({ amount: m.amount, key: m.key, months: m.months, i: m.i != null && m.i < ahead.length ? m.i : null }));
   const rows = ys.months.map((m) => ({ key: m.key, income: m.income, spent: m.spent, kept: m.income - m.spent }));
   const used = rows.filter((m) => m.income || m.spent);
@@ -101,7 +111,9 @@ export function journey(state, today, { change = {}, years = 1, back = 12 } = {}
     now: ahead[0].value,
     ahead,
     changed: mine ? mine.points.map((p) => ({ key: p.key, value: p.value })) : null,
-    end: lc.base.end,
+    end: ahead.at(-1).value,
+    rise: up,
+    riseCost: plainEnd - ahead.at(-1).value,
     endChanged: mine ? mine.end : null,
     diff: mine ? mine.vsBase : 0,
     endKey: ahead.at(-1).key,

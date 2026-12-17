@@ -26,6 +26,7 @@ import { paydayPlan, spikes, billChecks } from './coachplus.js';
 import { fxGaps } from './fxgap.js';
 import { taxPlan } from './future.js';
 import { checkinDue as planCheckDue, forecastBias } from './monthcheck.js';
+import { odds, oddsWords } from './outlook.js';
 import { unusedCards } from './homecards.js';
 
 const pctOf = (a, b) => (b > 0 ? Math.round((a / b) * 100) : 0);
@@ -222,6 +223,14 @@ export function nextSteps(state, today, { hidden = {}, max = 3, demo = false, co
     add(lean.kind === 'income'
       ? { id: `bias:income:${lean.months.at(-1)}`, level: 'nice', icon: '🎯', title: 'Your plan expects more income than comes', text: lean.words, btn: 'Check your pay', act: 'pay-open' }
       : { id: `bias:spend:${lean.months.at(-1)}`, level: 'nice', icon: '🎯', title: 'You spend more than the plan expects', text: lean.words, ...(lim ? { btn: 'See the plan', go: '#plan' } : { btn: 'Set a limit', act: 'limit-setup' }) });
+  }
+
+  // 6d. Early warning (js/outlook.js odds): the plan itself holds for the next 30 days, but in
+  // more than one future in four your spending money dips under your floor (or under zero).
+  const od = odds(state, today, { days: 30, runs: 200 });
+  if (od && od.stay < 0.75 && od.plan.low >= od.floor && od.worst) {
+    add({ id: `risk:${key}`, level: 'do', icon: '🎲', title: `${oddsWords(1 - od.stay)} chance you dip below ${od.floor > 0 ? 'your floor' : 'zero'} this month`,
+      text: `The plan holds, but your spending varies from day to day. It is tightest around ${DOW_LONG[dowIndex(od.worst.date)]}, ${Number(od.worst.date.slice(8))} ${monthLabel(od.worst.date.slice(0, 7)).split(' ')[0]}.`, btn: 'See the forecast', go: '#plan' });
   }
 
   // 7. Nothing logged for a while.
