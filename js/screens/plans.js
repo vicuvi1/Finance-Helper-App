@@ -12,10 +12,11 @@ import { uid } from '../model.js';
 import { formatMoney, evalAmount, centsToPlain } from '../money.js';
 import { todayISO, monthLabel, addMonths, monthKey } from '../dates.js';
 import { multiLineChart } from '../charts.js';
-import { pace, SPANS } from '../future.js';
+import { pace, SPANS, readyPlans } from '../future.js';
+import { knownRates } from '../model.js';
 import { KINDS, kindOf, kindDefaults, lifeEvents } from '../lifeevents.js';
 import { planVsActual } from '../planreal.js';
-import { savedPlans, addPlan, updatePlan, removePlan, duplicatePlan, addStep, updateStep, removeStep, toggleStep, stepsInOrder, comparePlans, MAX_PLANS, MAX_STEPS } from '../plans.js';
+import { savedPlans, addPlan, updatePlan, removePlan, duplicatePlan, addStep, updateStep, removeStep, toggleStep, stepsInOrder, comparePlans, fromScenario, adoptOldPlans, MAX_PLANS, MAX_STEPS } from '../plans.js';
 
 const COLORS = ['var(--income)', 'var(--info, #6aa7ff)', 'var(--c5, #c58af9)', 'var(--warn)'];
 const ui = { years: 1, open: null }; // this page only
@@ -96,6 +97,9 @@ export function sectionHTML() {
   ensureStyles();
   const { state } = ctx;
   const today = todayISO();
+  // Quick plans from before saved plans existed (this device only) are kept as saved plans.
+  if (state.meta?.scenarios?.length && adoptOldPlans(state, today, { newId: () => `sp-${uid()}` }) >= 0) setTimeout(() => ctx.persistSync(), 0);
+  const ready = readyPlans(state, today, knownRates(state));
   const list = savedPlans(state);
   const c = comparePlans(state, today, { years: ui.years });
   const known = c.pace.months || c.pace.partial;
@@ -122,6 +126,7 @@ export function sectionHTML() {
       ${canAdd ? '<button type="button" class="btn primary" data-act="sp-new" data-testid="sp-new">+ New plan</button>' : `<span class="muted small">You can keep ${MAX_PLANS} plans. Delete one to make another.</span>`}
       ${canAdd && hasEvents ? '<button type="button" class="btn" data-act="sp-from-events" data-testid="sp-from-events">Make one from my life events</button>' : ''}
     </div>
+    ${canAdd && ready.length ? `<div class="sp-ready"><span class="muted small">Or start from:</span>${ready.map((r) => `<button type="button" class="chip" data-act="sp-ready" data-id="${esc(r.id)}" data-testid="sp-ready-${esc(r.id)}">${esc(r.label)}</button>`).join('')}</div>` : ''}
   </section>`;
 }
 
@@ -259,6 +264,12 @@ export function onClick(act, el) {
       save();
       ctx.toast(`Deleted ${gone.name}`, 'Undo', () => { addPlan(ctx.state, { ...gone, steps: gone.steps.map((s) => ({ ...s, id: `st-${uid()}` })) }, { id: `sp-${uid()}`, ...opts() }); save(); });
     }
+    return true;
+  }
+  if (act === 'sp-ready') {
+    const r = readyPlans(ctx.state, todayISO(), knownRates(ctx.state)).find((x) => x.id === id);
+    const p = r ? addPlan(ctx.state, fromScenario(r.scenario, todayISO(), () => `st-${uid()}`), { id: `sp-${uid()}`, ...opts() }) : null;
+    if (p) { ui.open = p.id; save(); ctx.toast(`${p.name}: change any amount or month in its steps`); }
     return true;
   }
   if (act === 'sp-from-events') {

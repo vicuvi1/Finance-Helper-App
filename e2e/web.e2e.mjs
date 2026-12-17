@@ -584,6 +584,20 @@ test('Plan: the ⋯ menu moves one payment a week later, Undo brings it back, ar
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
   assert.equal(await slider.inputValue(), '2');
+  // "How?" on a top figure shows the sum behind it.
+  await page.click('[data-testid="plan-answer-perDay"]');
+  await page.waitForSelector('[data-testid="plan-why"] .why-row.end');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('[data-testid="plan-why"]', { state: 'detached' });
+  // Arrange this page: hide a section, it is gone and remembered; the usual order brings it back.
+  assert.equal(await page.locator('[data-testid="plan-agenda"]').count(), 1);
+  await page.click('[data-testid="arrange-open"]');
+  await page.click('[data-arr="toggle"][data-id="coming"]');
+  await page.waitForSelector('[data-testid="plan-agenda"]', { state: 'detached' });
+  const layout = await page.evaluate(() => JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).meta.pageLayout.plan);
+  assert.deepEqual(layout.hidden, ['coming']);
+  await page.click('[data-testid="arr-reset"]');
+  await page.waitForSelector('[data-testid="plan-agenda"]');
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -628,15 +642,17 @@ test('Future: 3 years, a ready-made plan in one tap, by what it is for, a money 
   await page.waitForSelector('[data-testid="future"]');
   await page.click('[data-testid="fu-span-3"]');
   await page.waitForSelector('[data-testid="fu-span-3"][aria-pressed="true"]');
-  await page.click('[data-testid="fu-ready-trip"]');
-  await page.waitForSelector('[data-testid="fu-plan"]');
-  assert.equal(await page.inputValue('[data-testid="fu-plan"] [data-fu="oneAmount"]'), '30000');
+  // A ready-made plan in one tap is a saved plan now (the "Your plans" card under the chart).
+  await page.click('[data-testid="sp-ready-trip"]');
+  await page.waitForSelector('[data-testid="sp-plan"] [data-testid="sp-step"]');
   await page.click('[data-testid="fu-mode-layers"]');
   await page.waitForSelector('[data-testid="fu-mode-layers"][aria-pressed="true"]');
   const meta = await page.evaluate(() => JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).meta);
   assert.equal(meta.futureSpan, 3);
   assert.equal(meta.futureMode, 'layers');
-  assert.equal(meta.scenarios[0].name, 'A trip');
+  const trip = await page.evaluate(() => JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).settings.savedPlans[0]);
+  assert.equal(trip.name, 'A trip');
+  assert.equal(trip.steps[0].oneOff, 3000000);
   await page.click('[data-testid="fu-goal-set"]');
   await page.fill('#fu-goal-amount', '2000000');
   await page.selectOption('#fu-goal-year', String(new Date().getFullYear() + 4));

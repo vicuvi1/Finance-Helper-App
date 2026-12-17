@@ -19,6 +19,7 @@
 
 import { cleanEvent, toScenario, offsets } from './lifeevents.js';
 import { longCompare, SPANS } from './future.js';
+import { addMonths, monthKey } from './dates.js';
 
 export const MAX_PLANS = 4;
 export const MAX_STEPS = 12;
@@ -131,4 +132,40 @@ export function comparePlans(state, today, { years = 1 } = {}) {
     return { id: plan.id, name: plan.name, on: plan.on, ...shape(pts), vsBase: pts.at(-1).value - base.end, monthly: t.monthly, oneOff: t.oneOff, steps: t.steps, after, exact: sc.exact };
   });
   return { years: y, pace: none.pace, base, rows };
+}
+
+/**
+ * A quick plan of the old kind (js/future.js scenario: { name, income, spend, from, oneOff:
+ * [{ month, amount, label }] }, months counted from now) as a saved plan's fields:
+ * { name, on, steps } with dated steps. `newId()` gives each step its id.
+ */
+export function fromScenario(sc, today, newId) {
+  const cur = monthKey(today);
+  const steps = [];
+  const monthly = (Number(sc?.income) || 0) - (Number(sc?.spend) || 0);
+  const from = addMonths(cur, Math.max(1, Math.round(Number(sc?.from) || 1)));
+  if (monthly) steps.push({ id: newId(), kind: monthly > 0 ? 'raise' : 'custom', name: monthly > 0 ? 'More a month' : 'Costs a month', on: true, from, monthly, oneOff: 0, oneOffMonth: from });
+  for (const o of Array.isArray(sc?.oneOff) ? sc.oneOff : []) {
+    const amount = Math.round(Number(o?.amount) || 0);
+    if (!amount) continue;
+    const m = addMonths(cur, Math.max(0, Math.round(Number(o.month) || 1)));
+    steps.push({ id: newId(), kind: 'buy', name: String(o.label || '').trim().slice(0, 40) || 'One-off', on: true, from: m, monthly: 0, oneOff: amount, oneOffMonth: m });
+  }
+  return { name: String(sc?.name || '').trim().slice(0, 40) || 'My plan', on: true, steps };
+}
+
+/**
+ * The quick plans this device kept before saved plans (meta.scenarios) become saved plans,
+ * once: → how many were moved. The old list is emptied either way.
+ */
+export function adoptOldPlans(state, today, { newId, now = Date.now() }) {
+  const old = Array.isArray(state?.meta?.scenarios) ? state.meta.scenarios : [];
+  if (!old.length) return 0;
+  let n = 0;
+  for (const sc of old) {
+    const f = fromScenario(sc, today, newId);
+    if (f.steps.length && addPlan(state, f, { id: newId(), now, today })) n += 1;
+  }
+  state.meta.scenarios = [];
+  return n;
 }

@@ -18,6 +18,8 @@ import { formatMoney } from '../money.js';
 import { todayISO, monthKey, monthLabel, addMonths, daysInMonth, isValidISO, dayLabel } from '../dates.js';
 import { trendChart, dailyChart, sankeyChart, lineChart } from '../charts.js';
 import { paceCompare } from '../planreal.js';
+import { mark } from '../arrange.js';
+import * as Arrange from './arrange.js';
 import { moneyFlowChart, waterfallHTML, heatYearHTML, trendCardsHTML } from '../flowcharts.js';
 import { yearHeat, categoryTrends, waterfallSteps } from '../repdata.js';
 import { monthSheet } from '../importer.js';
@@ -299,7 +301,7 @@ export function view() {
   const anyFilter = rs.acc || rs.tag || rs.person || rs.q;
 
   ReportSheet.init();
-  return `<header class="top"><div><h1>Reports</h1><div class="sub">${esc(r0.label)} · ${r.days} day${r.days === 1 ? '' : 's'} · ${r.count} record${r.count === 1 ? '' : 's'}${filtered ? ' · filtered' : ''}</div></div>
+  const page = `<header class="top"><div><h1>Reports</h1><div class="sub">${esc(r0.label)} · ${r.days} day${r.days === 1 ? '' : 's'} · ${r.count} record${r.count === 1 ? '' : 's'}${filtered ? ' · filtered' : ''}</div></div>
     <div class="btns rep-head-btns"><button class="btn" data-act="recap-open" data-key="${rs.preset === 'month' ? rs.month || monthKey(today) : addMonths(monthKey(today), -1)}">✨ ${rs.preset === 'month' && (rs.month || monthKey(today)) === monthKey(today) ? 'Recap so far' : 'Month recap'}</button><button class="btn" data-act="rep-export">Export to Excel</button><button class="btn primary" data-rep-open data-testid="report-open">📄 Report</button></div></header>
   <div class="rep-bar">
     <div class="chips">${PRESETS.map((x) => `<button class="chip" data-act="rep-preset" data-preset="${x.id}" aria-pressed="${rs.preset === x.id && !r0.searched}">${x.name}</button>`).join('')}</div>
@@ -316,11 +318,11 @@ export function view() {
 
   ${summaryCard(r, savingsPct, money, kpi, netClass, savingsClass, state)}
 
-  ${tipsCard(tips)}
+  ${mark('tips')}${tipsCard(tips)}
 
-  ${whereItWent(state, fs, r, r0)}
+  ${mark('where')}${whereItWent(state, fs, r, r0)}
 
-  <div class="rep-row-visuals">
+  ${mark('biggest')}<div class="rep-row-visuals">
       <section class="card rep-big-card">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
           <h2 style="margin:0;">Biggest expenses${esc(bigWhere)}</h2>
@@ -343,7 +345,7 @@ export function view() {
     </section>
   </div>
 
-  <section class="card rep-sankey-card">
+  ${mark('flow')}<section class="card rep-sankey-card">
       <div class="rep-card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
         <div>
           <h2 style="margin:0;">Where it came from, where it went</h2>
@@ -361,21 +363,21 @@ export function view() {
     </section>
 
 
-  ${paceCard}
+  ${mark('pace')}${paceCard}
 
-  ${waterfall ? `<section class="card rep-wf-card" data-testid="rep-waterfall">
+  ${mark('waterfall')}${waterfall ? `<section class="card rep-wf-card" data-testid="rep-waterfall">
       <h2 style="margin:0 0 2px;">From what came in to what you kept</h2>
       <span class="sub muted">Each step takes one category off. Click a step for its records.</span>
       ${waterfall}
     </section>` : ''}
 
-  ${trends.length ? `<section class="card rep-trend-card">
+  ${mark('trends')}${trends.length ? `<section class="card rep-trend-card">
       <h2 style="margin:0 0 2px;">Your biggest categories, month by month</h2>
       <span class="sub muted">The last 12 months. The arrow compares last month with the three before it.</span>
       ${trendCardsHTML(trends, (c) => money(Math.round(c / 100) * 100))}
     </section>` : ''}
 
-  ${heat && heat.days ? `<section class="card rep-heat-card">
+  ${mark('heat')}${heat && heat.days ? `<section class="card rep-heat-card">
       <div class="rep-card-header" style="display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:6px 16px; margin-bottom:12px;">
         <div><h2 style="margin:0 0 2px;">${heat.year} day by day</h2><span class="sub muted">Darker = more spent that day. Click a day for its records.</span></div>
         <span class="muted small">${heat.days} days with spending${heat.busiest ? ` · most on ${esc(dayLabel(heat.busiest.date))}: ${money(heat.busiest.amount)}` : ''}</span>
@@ -383,11 +385,11 @@ export function view() {
       ${heatYearHTML(heat, (c) => money(c))}
     </section>` : ''}
 
-  ${habitsCard(fs, r0)}
+  ${mark('habits')}${habitsCard(fs, r0)}
 
-  ${IncomeSources.reportCard(today)}
+  ${mark('sources')}${IncomeSources.reportCard(today)}
 
-  <div class="rep-row-tables">
+  ${mark('tables')}<div class="rep-row-tables">
     <div class="rep-col-left">
       <div class="rep-sub-grid">
         <section class="card">
@@ -455,7 +457,13 @@ export function view() {
       ${AiPrompt.card()}
     </div>
   </div>`;
+  return `${Arrange.pageHTML('reports', page)}${Arrange.footHTML('reports')}`;
 }
+
+/** The parts "Arrange this page" lists, in their usual order. */
+const REPORT_SECTIONS = [['tips', 'What your money says'], ['where', 'Where it went'], ['biggest', 'Biggest expenses and spending per day'], ['flow', 'Where it came from, where it went'],
+  ['pace', 'This period against the one before'], ['waterfall', 'From what came in to what you kept'], ['trends', 'Biggest categories, month by month'], ['heat', 'The year day by day'],
+  ['habits', 'Your spending habits'], ['sources', 'Income sources'], ['tables', 'Tables: income, accounts, people, currencies']];
 
 function exportReport() {
   const { state } = ctx;
@@ -524,6 +532,7 @@ export function onClick(act, el) {
     return true;
   }
   if (act === 'rep-drill') { drill(el); return true; }
+  if (act === 'arrange-open' && el.dataset.page === 'reports') { Arrange.open('reports', REPORT_SECTIONS); return true; }
   if (act === 'rep-cat') {
     // Spending opens the drill-down; income keeps its sheet of records.
     if (el.dataset.type === 'expense') { drill(el); return true; }

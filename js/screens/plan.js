@@ -30,6 +30,8 @@ import * as Tips from '../tips.js';
 import { calendarCard } from './calendar.js';
 import { floorOf } from '../moneycal.js';
 import { waterfallHTML } from '../flowcharts.js';
+import { mark } from '../arrange.js';
+import * as Arrange from './arrange.js';
 import { planVerdict, balanceAge, usualMiss, freshRange, planAnswers, doNow } from '../planverdict.js';
 
 const initial = (name) => esc((String(name).match(/\p{L}|\p{N}/u) || ['•'])[0].toUpperCase());
@@ -551,8 +553,64 @@ function answersHTML(d, today) {
   const a = planAnswers(d.t, { floor: d.floor, today });
   if (!a?.length) return '';
   const tone = (x) => (x.id === 'low' && x.value < d.floor ? 'bad' : x.id === 'low' && x.value < d.floor + d.t.daily * 7 ? 'warn' : '');
-  return `<div class="plan-answers" data-testid="plan-answers">${a.map((x) => `<div class="pa ${tone(x)}" data-testid="plan-answer-${esc(x.id)}">
-    <span class="pa-k">${esc(x.title)}</span><b class="pa-v">${ctx.money(lei(x.value))}</b>${x.sub ? `<span class="pa-s">${esc(x.sub)}</span>` : ''}</div>`).join('')}</div>`;
+  return `<div class="plan-answers" data-testid="plan-answers">${a.map((x) => `<button type="button" class="pa ${tone(x)}" data-act="plan-why" data-id="${esc(x.id)}" data-testid="plan-answer-${esc(x.id)}" title="How this is worked out">
+    <span class="pa-k">${esc(x.title)} <i class="pa-how" aria-hidden="true">How?</i></span><b class="pa-v">${ctx.money(lei(x.value))}</b>${x.sub ? `<span class="pa-s">${esc(x.sub)}</span>` : ''}</button>`).join('')}</div>`;
+}
+
+// "How?" on one of the three figures: the sum behind it, line by line (the same numbers the
+// figure is made from: js/timeline.js cycles, js/planverdict.js planAnswers).
+function openWhySheet(id) {
+  const today = todayISO();
+  const d = planData(ctx.state, today);
+  const a = planAnswers(d.t, { floor: d.floor, today }).find((x) => x.id === id);
+  const c0 = d.cyc[0];
+  if (!a || !c0) return;
+  const t = d.t;
+  const m = (c) => ctx.money(lei(Math.abs(c)));
+  const rows = [];
+  const add = (label, value, { sign = '', cls = '', note = '' } = {}) => rows.push(`<div class="why-row ${cls}"><span>${esc(label)}${note ? `<small>${esc(note)}</small>` : ''}</span><b>${sign}${m(value)}</b></div>`);
+  let lead = '';
+  if (id === 'perDay') {
+    lead = `What you can spend each day from today to ${shortDay(a.date)} without touching what is already spoken for.`;
+    add('Spending money today', c0.start);
+    if (c0.income) add('Comes in before then', c0.income, { sign: '+', cls: 'in' });
+    if (c0.bills) add('Bills and payments before then', c0.bills, { sign: '−', cls: 'out' });
+    if (c0.saved) add('Moves to savings', c0.saved, { sign: '−', cls: 'out' });
+    if (d.floor > 0) add('Your floor: what you always keep', d.floor, { sign: '−', cls: 'out' });
+    const pool = c0.start + c0.income - c0.bills - c0.saved - Math.max(0, d.floor);
+    add('Left to spend', Math.max(0, pool), { cls: 'sum' });
+    add(`Over ${c0.days} day${c0.days === 1 ? '' : 's'}`, a.value, { cls: 'end', note: 'rounded down to whole lei, so it never promises too much' });
+  } else if (id === 'low') {
+    const upTo = t.events.filter((e) => e.date <= t.low.date);
+    const inc = upTo.filter((e) => e.amount > 0).reduce((x, e) => x + e.amount, 0);
+    const sav = upTo.filter((e) => e.kind === 'save').reduce((x, e) => x - e.amount, 0);
+    const bills = upTo.filter((e) => e.amount < 0 && e.kind !== 'save').reduce((x, e) => x - e.amount, 0);
+    const days = daysBetween(today, t.low.date);
+    lead = `The day your spending money is at its lowest in the next ${d.days} days${a.sub ? `: ${a.sub}` : ''}.`;
+    add('Spending money today', t.start);
+    if (inc) add('Comes in until then', inc, { sign: '+', cls: 'in' });
+    if (bills) add('Bills and payments until then', bills, { sign: '−', cls: 'out' });
+    if (sav) add('Moves to savings', sav, { sign: '−', cls: 'out' });
+    const every = t.start + inc - bills - sav - t.low.value;
+    if (every) add('Everyday spending', every, { sign: every > 0 ? '−' : '+', cls: 'out', note: `${days} day${days === 1 ? '' : 's'}, about ${m(t.daily)} a day` });
+    add(`On ${shortDay(t.low.date)}`, t.low.value, { cls: `end${t.low.value < d.floor ? ' bad' : ''}`, sign: t.low.value < 0 ? '−' : '', note: d.floor > 0 ? `your floor is ${m(d.floor)}` : '' });
+  } else {
+    const day = t.events.filter((e) => e.date === a.date);
+    const inc = day.filter((e) => e.amount > 0).reduce((x, e) => x + e.amount, 0);
+    const sav = day.filter((e) => e.kind === 'save').reduce((x, e) => x - e.amount, 0);
+    const bills = day.filter((e) => e.amount < 0 && e.kind !== 'save').reduce((x, e) => x - e.amount, 0);
+    lead = `What is yours to use on ${shortDay(a.date)}, once that day's bills and savings move are taken off.`;
+    add(`Spending money the evening before`, c0.end, { sign: c0.end < 0 ? '−' : '' });
+    if (inc) add('Comes in that day', inc, { sign: '+', cls: 'in' });
+    if (bills) add('Bills that day', bills, { sign: '−', cls: 'out' });
+    if (sav) add('Moves to savings', sav, { sign: '−', cls: 'out' });
+    add('Free that day', a.value, { cls: 'end', sign: a.value < 0 ? '−' : '' });
+  }
+  ctx.openSheet(`<h3>${esc(a.title)} <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></h3>
+    <p class="muted small" style="margin-top:0">${esc(lead)}</p>
+    <div class="why-rows" data-testid="plan-why">${rows.join('')}</div>
+    <p class="muted small">Bills and income are your regular payments on their dates. Everyday spending is an estimate from your last 90 days.</p>
+    <div class="btns" style="margin-top:12px"><button type="button" class="btn primary" data-close>Got it</button></div>`);
 }
 
 // "Set up your plan": the five answers the forecast depends on (js/plansetup.js), each with what
@@ -1279,14 +1337,26 @@ function comingTab(state, today, due, up, sugg) {
     </section>` : ''}`;
   // One message on top: Do now when there is something to do, else the verdict line.
   const urgent = doNow(d.t, { floor: d.floor, today, cycles: d.cyc }).some((x) => x.act === 'move');
-  // Top to bottom: the answer (verdict + three figures), what to do, the forecast across
-  // the page, the setup questions, then the list ahead beside what's due.
+  // Top to bottom: the answer (verdict + three figures), then the parts you can put in your
+  // own order (Arrange this page): what to do, the forecast, what's coming beside what's due,
+  // the small calendar, the setup questions.
   const hero = `${urgent ? '' : verdictLine(state, today)}${answersHTML(d, today)}`;
-  return `${hero ? `<section class="card plan-hero" data-testid="plan-hero">${hero}</section>` : ''}${doNowHTML(d, today)}${forecastCard(d, today)}${setupCardHTML(d, today)}<div class="plan-coming">
-    <div class="plan-coming-main">${agendaHTML(d)}</div>
-    <div class="plan-coming-side">${side}</div>
-  </div>${calendarCard({ small: true })}`;
+  const setup = planSetup(state, today);
+  const nudge = setup.total && !setup.complete ? `<button type="button" class="plan-setup-nudge" data-act="plan-setup-go" data-testid="plan-setup-nudge"><b>${setup.done} of ${setup.total}</b> plan questions answered. Until they are, some numbers here are guesses. <u>Answer them</u></button>` : '';
+  const page = `${hero ? `<section class="card plan-hero" data-testid="plan-hero">${hero}</section>` : ''}${nudge}
+    ${mark('donow')}${doNowHTML(d, today)}
+    ${mark('forecast')}${forecastCard(d, today)}
+    ${mark('coming')}<div class="plan-coming">
+      <div class="plan-coming-main">${agendaHTML(d)}</div>
+      <div class="plan-coming-side">${side}</div>
+    </div>
+    ${mark('calendar')}${calendarCard({ small: true })}
+    ${mark('setup')}${setupCardHTML(d, today)}`;
+  return `${Arrange.pageHTML('plan', page)}${Arrange.footHTML('plan')}`;
 }
+
+/** Plan → Next 90 days: the parts "Arrange this page" lists, in their usual order. */
+const PLAN_SECTIONS = [['donow', 'Do now'], ['forecast', 'Forecast'], ['coming', 'Coming up and due now'], ['calendar', 'Calendar and bills this month'], ['setup', 'Set up your plan']];
 
 export function view() {
   const { state } = ctx;
@@ -1809,6 +1879,15 @@ export function onClick(act, el) {
     ctx.render();
     return true;
   }
+  if (act === 'arrange-open' && el.dataset.page === 'plan') { Arrange.open('plan', PLAN_SECTIONS); return true; }
+  if (act === 'plan-setup-go') {
+    ctx.ui.planSetupOpen = true;
+    const all = ctx.state.meta?.pageLayout?.plan;
+    if (all?.hidden?.includes('setup')) { all.hidden = all.hidden.filter((x) => x !== 'setup'); ctx.commit({ quiet: true }); } else ctx.render();
+    setTimeout(() => document.querySelector('[data-testid="plan-setup"]')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 60);
+    return true;
+  }
+  if (act === 'plan-why') { openWhySheet(el.dataset.id); return true; }
   if (act === 'plan-item-menu') { openItemMenu(el); return true; }
   if (act === 'plan-item-move') { const d = el.dataset; closeItemMenu(); moveOne(d.rule, d.slot, addDays(d.on, Number(d.days) || 1)); return true; }
   if (act === 'plan-item-skip') { closeItemMenu(); skipOne(el.dataset.rule, el.dataset.slot); return true; }

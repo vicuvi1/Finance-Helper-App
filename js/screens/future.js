@@ -1,35 +1,27 @@
 // Plan → Future (#future): all your money ahead (the same forecast as Plan's cash-flow
 // forecast, js/timeline.js: bills and income on their dates, planned buys) over 1, 3 or 10
-// years (meta.futureSpan, this device's own), and up to two plans side by side ("What if I
-// earn 3 000 more?", "What if I buy a car in May?"), drawn on one chart. Also:
+// years (meta.futureSpan, this device's own), drawn on one chart. Plans to compare with it are
+// the saved plans in the next card (js/screens/plans.js). Also:
 //   - when the line reaches the next round numbers ("1 million in about Aug 2027"), as marks;
 //   - "Total / By what it's for" (meta.futureMode): the line split into layers (js/layers.js);
-//   - ready-made plans, one tap each, when fewer than two plans are open;
 //   - your money goal on the line (settings.wealthGoal, synced): ahead / behind / on track.
 // The investing starter (investView) is shown further down This year (js/screens/thisyear.js),
 // after Big plans and Planned buys. Numbers: js/future.js.
-// The plans are this device's own (meta.scenarios): trying ideas changes no record.
+// (Quick plans kept in meta.scenarios by older versions are turned into saved plans: js/plans.js adoptOldPlans.)
 
 import { ctx, esc } from '../ctx.js';
 import { formatMoney, evalAmount, centsToPlain, isMoneyHidden } from '../money.js';
 import { todayISO, monthLabel, addMonths, monthKey, monthsBetween } from '../dates.js';
 import { multiLineChart } from '../charts.js';
-import { longCompare, investPlan, milestones, layerPoints, cleanGoal, goalProgress, readyPlans, SPANS, aboutWords, inWords, milestoneBadge, milestoneLabel, milestoneSentence } from '../future.js';
+import { longCompare, investPlan, milestones, layerPoints, cleanGoal, goalProgress, SPANS, aboutWords, inWords, milestoneBadge, milestoneLabel, milestoneSentence } from '../future.js';
 import { LAYERS } from '../layers.js';
-import { knownRates } from '../model.js';
 import { taxRow } from '../yearplan.js';
 import { bigEvents } from '../timeline.js';
 
 const COLORS = ['var(--gold)', 'var(--income)', 'var(--info, #6aa7ff)'];
 const LAYER_COLORS = { spending: 'var(--income)', safety: 'var(--c1)', goals: 'var(--gold)', invest: 'var(--c7)', business: 'color-mix(in srgb, var(--text) 35%, transparent)' };
-const blank = (i) => ({ name: i ? 'Plan B' : 'Plan A', income: 0, spend: 0, from: 1, oneOff: [] });
 
 function meta() { return ctx.state.meta || (ctx.state.meta = {}); }
-function plans() {
-  const m = meta();
-  if (!Array.isArray(m.scenarios)) m.scenarios = [];
-  return m.scenarios;
-}
 const spanOf = () => (SPANS.includes(Number(meta().futureSpan)) ? Number(meta().futureSpan) : 1);
 const modeOf = () => (meta().futureMode === 'layers' ? 'layers' : 'total');
 const spanWords = (y) => (y === 1 ? '12 months' : `${y} years`);
@@ -38,39 +30,6 @@ function save() { ctx.persist?.(); ctx.render(); }
 const short = (c) => formatMoney(Math.round(c / 100) * 100, ctx.state.settings.currency, { compact: true });
 // "1 million MDL", "2 million MDL"; other round numbers short ("1,5M MDL", "400k MDL"); masked when amounts are hidden.
 const bigWords = (c) => (!isMoneyHidden() && c >= 100000000 && c % 100000000 === 0 ? `${c / 100000000} million ${ctx.state.settings.currency}` : short(c));
-
-function planCard(s, i, line, today, years) {
-  const key = monthKey(today);
-  const monthOpts = (sel) => Array.from({ length: 12 }, (_, k) => k + 1).map((m) => `<option value="${m}"${m === sel ? ' selected' : ''}>${esc(monthLabel(addMonths(key, m)))}</option>`).join('');
-  const one = s.oneOff?.[0] || { month: 3, amount: 0, label: '' };
-  const vs = line.vsBase;
-  return `<section class="card fu-plan" style="--fu-c:${COLORS[i + 1]}" data-testid="fu-plan">
-    <div class="fu-plan-h"><i aria-hidden="true"></i><input class="fu-name" data-fu="name" data-i="${i}" value="${esc(s.name)}" maxlength="40" aria-label="Plan name"><button type="button" class="icon-btn" data-act="fu-del" data-i="${i}" aria-label="Remove this plan">✕</button></div>
-    <div class="fu-fields">
-      <label class="field"><span>Earn a month (+ or −)</span><input type="text" data-fu="income" data-i="${i}" inputmode="decimal" value="${s.income ? esc(centsToPlain(s.income)) : ''}" placeholder="0"></label>
-      <label class="field"><span>Spend a month (+ or −)</span><input type="text" data-fu="spend" data-i="${i}" inputmode="decimal" value="${s.spend ? esc(centsToPlain(s.spend)) : ''}" placeholder="0"></label>
-      <label class="field"><span>Starting</span><select data-fu="from" data-i="${i}">${monthOpts(s.from || 1)}</select></label>
-      <label class="field"><span>One big buy</span><input type="text" data-fu="oneAmount" data-i="${i}" inputmode="decimal" value="${one.amount ? esc(centsToPlain(one.amount)) : ''}" placeholder="0"></label>
-      <label class="field"><span>In</span><select data-fu="oneMonth" data-i="${i}">${monthOpts(one.month || 3)}</select></label>
-    </div>
-    <div class="fu-res">
-      <span><small>In ${esc(spanWords(years))}</small><b>${esc(short(line.end))}</b></span>
-      <span><small>Than as now</small><b class="${vs >= 0 ? 'income' : 'expense'}">${vs >= 0 ? '+' : '−'}${esc(short(Math.abs(vs)))}</b></span>
-      <span><small>Lowest</small><b class="${line.lowest.value < 0 ? 'expense' : ''}">${esc(short(line.lowest.value))}</b><small>${esc(monthLabel(line.lowest.key, true))}</small></span>
-    </div>
-    ${line.belowZero ? `<p class="fu-warn">Your money would go under zero in ${esc(monthLabel(line.belowZero))}.</p>` : ''}
-  </section>`;
-}
-
-/** The "+ Try a plan" card: ready-made plans one tap each, or an empty one. */
-function tryCard(today) {
-  const ready = readyPlans(ctx.state, today, knownRates(ctx.state));
-  return `<section class="card fu-add" data-testid="fu-try">
-    <b>+ Try a plan</b><span>Tap one to see it next to "as now". You can change every amount after.</span>
-    <div class="picks fu-ready">${ready.map((r) => `<button type="button" class="pick" data-act="fu-ready" data-id="${esc(r.id)}" data-testid="fu-ready-${esc(r.id)}">${esc(r.label)}</button>`).join('')}</div>
-    <button type="button" class="btn sm fu-own" data-act="fu-add" data-testid="fu-add">Start from empty</button>
-  </section>`;
-}
 
 /** The investing starter card (This year shows it after Big plans and Planned buys). */
 export function investView(today = todayISO()) {
@@ -152,7 +111,7 @@ function milestoneWords(ms) {
 export function view() {
   const { state } = ctx;
   const today = todayISO();
-  const list = plans();
+  const list = []; // plans live in "Your plans" below (js/screens/plans.js): this chart is the line as now
   const years = spanOf();
   const mode = modeOf();
   const c = longCompare(state, today, list, { years });
@@ -222,11 +181,7 @@ export function view() {
       ${layerNote ? `<p class="muted small">${esc(layerNote)}</p>` : ''}
       <p class="muted small">${pace.partial ? 'At this month\'s pace so far (spending stretched to the whole month):' : `At your pace of the last ${pace.months} month${pace.months === 1 ? '' : 's'}:`} ${esc(short(pace.income))} in, ${esc(short(pace.spent))} out, <b>${pace.kept >= 0 ? '+' : '−'}${esc(short(Math.abs(pace.kept)))}</b> a month.</p>
       <p class="muted small">The first 12 months are the same forecast as Plan's cash flow: your regular bills and income on their dates${c.base.events?.some((e) => e.kind === 'usual') ? ' (your usual income as an estimate, since no regular income is set up)' : ''}, unpaid invoices, planned big expenses and your everyday spending. Savings and crypto stay as they are.${farNote}</p>
-    </section>
-    <div class="fu-plans">
-      ${c.scenarios.map((s, i) => planCard(list[i], i, s, today, years)).join('')}
-      ${list.length < 2 ? tryCard(today) : ''}
-    </div>`;
+    </section>`;
 }
 
 // ---------- The goal sheet ----------
@@ -289,35 +244,11 @@ export function openGoalSheet() {
 }
 
 export function onClick(act, el) {
-  const list = plans();
-  if (act === 'fu-add') { if (list.length < 2) list.push(blank(list.length)); save(); return true; }
-  if (act === 'fu-del') { list.splice(Number(el.dataset.i), 1); save(); return true; }
-  if (act === 'fu-ready') {
-    const r = readyPlans(ctx.state, todayISO(), knownRates(ctx.state)).find((x) => x.id === el.dataset.id);
-    if (r && list.length < 2) list.push(JSON.parse(JSON.stringify(r.scenario)));
-    save();
-    return true;
-  }
   if (act === 'fu-span') { meta().futureSpan = SPANS.includes(Number(el.dataset.v)) ? Number(el.dataset.v) : 1; save(); return true; }
   if (act === 'fu-mode') { meta().futureMode = el.dataset.v === 'layers' ? 'layers' : 'total'; save(); return true; }
   if (act === 'fu-goal') { openGoalSheet(); return true; }
   return false;
 }
 
-export function onChange(el) {
-  const k = el.dataset.fu;
-  if (!k) return false;
-  const s = plans()[Number(el.dataset.i)];
-  if (!s) return true;
-  const money = (v) => { const t = String(v).trim(); if (!t) return 0; const neg = /^[−-]/.test(t); const c = evalAmount(t.replace(/^[−+-]/, '')); return c == null ? null : neg ? -c : c; };
-  if (k === 'name') s.name = el.value.trim().slice(0, 40) || 'Plan';
-  else if (k === 'income' || k === 'spend') { const c = money(el.value); if (c == null) { ctx.toast('Type a number, e.g. 3000 or -500'); return true; } s[k] = c; }
-  else if (k === 'from') s.from = Number(el.value) || 1;
-  else if (k === 'oneAmount' || k === 'oneMonth') {
-    const one = s.oneOff?.[0] || { month: 3, amount: 0, label: '' };
-    if (k === 'oneAmount') { const c = money(el.value); if (c == null) { ctx.toast('Type a number, e.g. 25000'); return true; } one.amount = c; } else one.month = Number(el.value) || 1;
-    s.oneOff = one.amount ? [one] : [{ ...one, amount: 0 }];
-  }
-  save();
-  return true;
-}
+/** Nothing on this card is typed into any more (the plans moved to js/screens/plans.js). */
+export function onChange() { return false; }

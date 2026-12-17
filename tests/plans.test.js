@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { defaultState } from '../js/model.js';
-import { savedPlans, addPlan, updatePlan, removePlan, duplicatePlan, addStep, updateStep, removeStep, toggleStep, stepsInOrder, planTotals, comparePlans, MAX_PLANS, MAX_STEPS } from '../js/plans.js';
+import { savedPlans, addPlan, updatePlan, removePlan, duplicatePlan, addStep, updateStep, removeStep, toggleStep, stepsInOrder, planTotals, comparePlans, fromScenario, adoptOldPlans, MAX_PLANS, MAX_STEPS } from '../js/plans.js';
 import { BY_ID } from '../js/settingstamp.js';
 
 const TODAY = '2026-11-15';
@@ -90,4 +90,19 @@ test('comparePlans: a step beyond the next 12 months counts on the longer lines,
   assert.equal(three.rows[0].after, 0);
   assert.equal(three.rows[0].vsBase, (36 - 14 + 1) * 200000 - 5000000);
   assert.equal(three.rows[0].points[18].value - three.base.points[18].value, 5 * 200000); // months 14..18, before the buy
+});
+
+test('quick plans of the old kind become saved plans with dated steps, once', () => {
+  const s = state();
+  const f = fromScenario({ name: 'Buy a car', spend: 300000, from: 6, oneOff: [{ month: 6, amount: 15000000, label: 'Car' }] }, TODAY, id);
+  assert.equal(f.name, 'Buy a car');
+  assert.deepEqual(f.steps.map((x) => [x.kind, x.from, x.monthly, x.oneOff, x.oneOffMonth]), [['custom', '2027-05', -300000, 0, '2027-05'], ['buy', '2027-05', 0, 15000000, '2027-05']]);
+  s.meta.scenarios = [{ name: 'Raise', income: 200000, spend: 0, from: 1, oneOff: [] }, { name: 'Empty', income: 0, spend: 0, from: 1, oneOff: [] }];
+  const before = comparePlans({ ...s, settings: { ...s.settings, savedPlans: [] } }, TODAY).base.end;
+  assert.equal(adoptOldPlans(s, TODAY, { newId: id, now: 9 }), 1); // the empty one had nothing to keep
+  assert.deepEqual(s.meta.scenarios, []);
+  assert.equal(savedPlans(s).length, 1);
+  assert.equal(savedPlans(s)[0].steps[0].from, '2026-12');
+  assert.equal(comparePlans(s, TODAY).rows[0].end, before + 12 * 200000); // the same line as the quick plan drew
+  assert.equal(adoptOldPlans(s, TODAY, { newId: id }), 0);
 });

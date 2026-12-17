@@ -8828,3 +8828,29 @@ body.plan-dragging .plan-chart[data-zoomable] { outline: 2px dashed color-mix(in
 .ag-day.drop { outline: 2px solid var(--income); outline-offset: -2px; border-radius: 8px; }
 .plan-due-all { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 8px; }
 [data-act="mc-day"].drop { outline: 2px solid var(--income); outline-offset: -2px; }
+
+/* Arrange this page (js/screens/arrange.js) and Plan's "finish the setup" line. */
+.arrange-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 8px 0 24px; }
+.arr-list { display: grid; gap: 6px; }
+.arr-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) 36px 36px; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); }
+.arr-row.off b { opacity: 0.5; text-decoration: line-through; }
+.arr-row .icon-btn { width: 34px; height: 34px; }
+.arr-row .icon-btn:disabled { opacity: 0.3; }
+.plan-setup-nudge { appearance: none; display: block; width: 100%; text-align: left; font: inherit; font-size: 14px; color: var(--text); cursor: pointer; margin: 0 0 16px; padding: 10px 14px; border-radius: var(--radius); border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent); background: color-mix(in srgb, var(--gold) 7%, transparent); }
+.plan-setup-nudge u { color: var(--gold); text-underline-offset: 3px; }
+
+/* Plan's three figures are buttons: "How?" opens the sum behind each. */
+.plan-hero .plan-answers button.pa { appearance: none; font: inherit; color: inherit; text-align: left; cursor: pointer; border-radius: 0; transition: background 0.15s; }
+.plan-hero .plan-answers button.pa:hover, .plan-hero .plan-answers button.pa:focus-visible { background: color-mix(in srgb, var(--text) 4%, transparent); outline: none; }
+.pa-how { font-style: normal; font-size: 11px; color: var(--gold); margin-left: 6px; opacity: 0.75; }
+button.pa:hover .pa-how { opacity: 1; text-decoration: underline; text-underline-offset: 3px; }
+.why-rows { display: grid; margin: 10px 0; border-radius: var(--radius); background: var(--surface-2); padding: 4px 14px; }
+.why-row { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 10px 0; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.why-row:first-child { border-top: 0; }
+.why-row span { display: grid; gap: 2px; }
+.why-row small { color: var(--muted); font-size: 12px; }
+.why-row b { white-space: nowrap; }
+.why-row.in b { color: var(--income); } .why-row.out b { color: var(--expense); }
+.why-row.sum { border-top: 2px solid var(--line-strong, var(--line)); }
+.why-row.end b { font-family: var(--display); font-size: 20px; }
+.why-row.end.bad b { color: var(--expense); }
