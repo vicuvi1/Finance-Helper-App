@@ -14,6 +14,7 @@ export const NOTES = [
     'Act on a payment where you see it: a ⋯ menu on every planned payment (log it, move it, skip it), drag it to another day, "Mark all as done" for what is due, Undo on all of it. ← → walk the forecast.',
     'The forecast follows your habits (your week, last year\'s seasons, its own past misses) once there is enough history; Plan says what it learned and has a switch back.',
     'Past & future: type a what-if or pick one ("Lose my job for 3 months"), see milestones and goals on the line, and "How sure is this?": the odds you stay above your floor, how long your money lasts with no income, what your year depends on most, and prices rising.',
+    'What you use (Settings → General): how often you open each screen in the last 30 days, and after two weeks the ones you never open. Counted on this device only; it is never synced or sent. There is an off switch.',
     'Arrange this page (Plan and Reports): put the parts you read first on top and hide the rest. "How?" on Plan\'s three top figures shows the sum behind each.',
   ] },
   { v: '1.193.0', items: [

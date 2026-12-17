@@ -7,6 +7,7 @@ import * as T from './cattree.js';
 import * as Cats from './screens/categories.js';
 import { formatMoney, evalAmount, centsToPlain } from './money.js';
 import * as Privacy from './privacy.js';
+import * as Usage from './screens/usage.js';
 import { todayISO, monthKey, monthLabel, addMonths, daysInMonth, dayLabel, dowIndex, DOW_LONG, DOW_SHORT, MONTHS, addDays } from './dates.js';
 import { convert, pairRate, formatRate, rateToBase } from './fx.js';
 import * as FxGap from './fxgap.js';
@@ -2133,7 +2134,7 @@ function viewSettings() {
   // One section at a time, picked on the left (like any settings screen).
   const sections = [
     { id: 'health', icon: '🩺', label: 'Data & health', sub: 'Space left, sync, devices', desc: 'Is everything working, how much room your data takes on the server and this device, and how long it lasts at your pace.', html: () => { DataHealth.init(); return DataHealth.card(); } },
-    { id: 'general', icon: '⚙️', label: 'General', sub: 'Look, keys', desc: 'How the app looks and the keyboard shortcuts.', html: () => cards.look + HomeCards.pickerHTML(state, esc) + Shortcuts.settingsCard() },
+    { id: 'general', icon: '⚙️', label: 'General', sub: 'Look, keys', desc: 'How the app looks and the keyboard shortcuts.', html: () => cards.look + HomeCards.pickerHTML(state, esc) + Usage.settingsCard(usageScreens()) + Shortcuts.settingsCard() },
     { id: 'spending', icon: '💸', label: 'Spending', sub: 'Spending money, limit, salary', desc: 'Which accounts Safe to spend counts, your monthly spending limit, when your salary comes, and the checks that keep the numbers real.', html: () => spendSettingsCard() + limitSettingsCard() + MoneyB.settingsCard() + cards.accounts + Checkup.settingsCard() + CashCount.settingsCard() },
     { id: 'saving', icon: '🐷', label: 'Saving', sub: 'Smart split, pay yourself, goals', desc: 'How each income is split into jars, paying yourself a fixed salary, your goals and your emergency fund.', html: () => cards.split + paySettingsCard() + cards.goals + Money3.settingsCard() },
     { id: 'extras', icon: '✨', label: 'Extras', sub: 'Your hour, music, wallpapers', desc: 'What an hour of your work is worth, moving backgrounds, wallpapers, button sounds and focus music. All optional.', html: () => WorkHour.settingsCard() + cards.extras },
@@ -4099,6 +4100,7 @@ document.addEventListener('click', (e) => {
     if (ui.tab === 'settings' && ['general', 'extras'].includes(ui.settingsTab)) render();
     return;
   }
+  if (Usage.onClick(act)) return; // What you use: counting on/off, start again
   if (RecordX.onClick(act, el)) return; // fields, tags, bulk "Set field" / "Add tag"
   if (Standalone.onClick(act, el)) return;
   if (Coach.onClick(act, el)) return;
@@ -4510,6 +4512,19 @@ const AREAS = [
   { id: 'coach', tabs: [['coach', 'AI coach']] },
   { id: 'settings', tabs: [['settings', 'Settings'], ['telegram', 'Telegram bot', 'telegram'], ['changes', 'Change history']] },
 ];
+// Every screen with its name and area, in menu order (for Settings → What you use).
+const AREA_NAMES = { home: 'Home', money: 'Money', plan: 'Plan', insights: 'Insights', coach: 'AI coach', settings: 'Settings' };
+const SUB_NAMES = { future: 'Plan: This year', review: 'Year in review', longview: 'You over time', taxes: 'Taxes', tags: 'Tags', receipts: 'Receipts', notebook: 'Notebook', clients: 'Clients', rates: 'Exchange rates' };
+function usageScreens() {
+  const out = [];
+  for (const a of AREAS) {
+    for (const [id, name] of a.tabs) {
+      out.push({ id, name, area: AREA_NAMES[a.id] || '' });
+      for (const [sub, parent] of Object.entries(NAV_PARENT)) if (parent === id && SUB_NAMES[sub]) out.push({ id: sub, name: SUB_NAMES[sub], area: AREA_NAMES[a.id] || '' });
+    }
+  }
+  return out;
+}
 const areaOf = (tab) => AREAS.find((a) => a.tabs.some(([t]) => t === tab || t === NAV_PARENT[tab])) || null;
 const NAV_PARENT = { bot: 'telegram', rates: 'accounts', clients: 'people', review: 'reports', longview: 'reports', taxes: 'reports', tags: 'reports', receipts: 'reports', notebook: 'reports', future: 'plan' };
 // Pages that became a part of Plan's two tabs: old links land on that part.
@@ -4691,6 +4706,10 @@ function route() {
   }
   const from = ui.tab;
   ui.tab = tab in SCREENS ? tab : 'home';
+  // What you use (js/usage.js): one more open of this screen, kept on this device only.
+  // (the first screen after the app opens counts too)
+  if ((ui.tab !== from || !route.counted) && Usage.note(ui.tab)) saveSoon(state);
+  route.counted = true;
   closeSheet();
   const show = () => {
     render({ enter: true });

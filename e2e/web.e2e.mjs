@@ -602,6 +602,29 @@ test('Plan: the ⋯ menu moves one payment a week later, Undo brings it back, ar
   await context.close();
 });
 
+test('What you use: screens are counted on this device and shown in Settings, with an off switch', async () => {
+  const { page, errors, context } = await openPage(browser, server.url);
+  await page.goto(`${server.url}#home`);
+  await page.waitForSelector('#app');
+  for (const tab of ['plan', 'reports', 'plan']) { await page.evaluate((t) => { location.hash = t; }, tab); await page.waitForTimeout(250); }
+  await page.evaluate(() => { location.hash = 'settings'; });
+  await page.locator('[data-act="set-tab"][data-sec="general"]').click();
+  const card = page.getByTestId('usage-card');
+  await card.waitFor();
+  assert.match(await card.innerText(), /Plan[\s\S]*2 times/);
+  const usage = await page.evaluate(async () => (await import('./js/ctx.js')).ctx.state.meta.usage);
+  const today = Object.keys(usage.tabs.plan)[0];
+  assert.equal(usage.tabs.plan[today], 2);
+  assert.equal(usage.tabs.home[today], 1);
+  await card.getByTestId('usage-toggle').click();
+  await page.waitForFunction(() => document.querySelector('[data-testid="usage-toggle"]').getAttribute('aria-checked') === 'false');
+  await page.evaluate(() => { location.hash = 'plan'; });
+  await page.waitForTimeout(250);
+  assert.equal(await page.evaluate(async () => Object.values((await import('./js/ctx.js')).ctx.state.meta.usage.tabs.plan)[0]), 2); // off: not counted
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('Your plans: a named plan with a dated step, saved in settings, switched off, copied and deleted', async () => {
   const { page, errors, context } = await openPage(browser, server.url);
   await page.goto(`${server.url}#future`);

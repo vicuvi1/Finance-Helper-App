@@ -8857,3 +8857,17 @@ button.pa:hover .pa-how { opacity: 1; text-decoration: underline; text-underline
 .tc-next { font-size: 12px; color: var(--muted); }
 .tc-next.up { color: var(--expense); } .tc-next.down { color: var(--income); }
 .plan-odds { cursor: pointer; }
+
+/* Settings → General → What you use (js/screens/usage.js). */
+.use-sum { margin: 0 0 10px; }
+.use-list { display: grid; gap: 4px; margin-bottom: 12px; }
+.use-row { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(80px, 1.4fr) auto; gap: 14px; align-items: center; padding: 8px 10px; border-radius: 10px; color: var(--text); text-decoration: none; font-variant-numeric: tabular-nums; }
+.use-row:hover, .use-row:focus-visible { background: var(--surface-2); outline: none; }
+.use-n { display: grid; gap: 1px; min-width: 0; }
+.use-n small { color: var(--muted); font-size: 12px; }
+.use-bar { height: 8px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
+.use-bar i { display: block; height: 100%; border-radius: inherit; background: var(--gold); }
+.use-c { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.use-h { margin: 14px 0 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.use-unused { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+@media (max-width: 640px) { .use-row { grid-template-columns: minmax(0, 1fr) auto; } .use-bar { grid-column: 1 / -1; grid-row: 2; } }
