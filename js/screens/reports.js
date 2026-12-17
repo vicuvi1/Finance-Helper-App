@@ -16,7 +16,8 @@ import * as M from '../model.js';
 import * as T from '../cattree.js';
 import { formatMoney } from '../money.js';
 import { todayISO, monthKey, monthLabel, addMonths, daysInMonth, isValidISO, dayLabel } from '../dates.js';
-import { trendChart, dailyChart, sankeyChart } from '../charts.js';
+import { trendChart, dailyChart, sankeyChart, lineChart } from '../charts.js';
+import { paceCompare } from '../planreal.js';
 import { moneyFlowChart, waterfallHTML, heatYearHTML, trendCardsHTML } from '../flowcharts.js';
 import { yearHeat, categoryTrends, waterfallSteps } from '../repdata.js';
 import { monthSheet } from '../importer.js';
@@ -265,6 +266,23 @@ export function view() {
   // From what came in to what was kept, one step per big category (repdata.waterfallSteps).
   const wfSteps = r.income > 0 || r.expense > 0 ? waterfallSteps(r.income, r.spending.rows.map((x) => ({ id: x.id, name: catName(x.id), amount: x.amount }))) : [];
   const waterfall = wfSteps.length > 2 ? waterfallHTML(wfSteps.map((x) => (x.id ? { ...x, act: `data-act="rep-cat" data-cat="${esc(x.id)}" data-type="expense"` } : x)), (c) => formatMoney(Math.round(c / 100) * 100, state.settings.currency, { compact: Math.abs(c) >= 10000000 }), { label: 'From what came in to what you kept' }) : '';
+  // Spending added up day by day: this period against the one just before it (planreal.paceCompare).
+  const pc = !r0.searched && rs.preset !== 'all' ? paceCompare(fs, r0.from, r0.to, today) : null;
+  const paceCard = pc && pc.days <= 370 ? (() => {
+    const cmp = (c) => formatMoney(Math.round(c / 100) * 100, state.settings.currency, { compact: true });
+    const pts = pc.before.map((v, i) => ({ label: `Day ${i + 1}`, value: v }));
+    const chart = lineChart(pts, (v) => money(v), { color: 'var(--muted)', label: 'Spending pace against the period before', yAxis: true, axis: cmp, height: 220, width: 900,
+      extra: [{ points: pc.before.map((_, i) => (i < pc.upTo ? pc.now[i] : null)), label: 'This period', color: 'var(--gold)' }] });
+    const running = pc.upTo < pc.days;
+    const d = pc.diff;
+    const line = `${running ? `By day ${pc.upTo} you spent` : 'You spent'} <b>${money(pc.spent)}</b>. The period before${running ? ', by the same day' : ''}: ${money(pc.sameDay)}. <b class="${d > 0 ? 'expense' : 'income'}">${d === 0 ? 'The same.' : `${money(Math.abs(d))} ${d > 0 ? 'more' : 'less'}.`}</b>${running ? ` It ended at ${money(pc.prevTotal)}.` : ''}`;
+    return `<section class="card rep-pace-card" data-testid="rep-pace">
+      <h2 style="margin:0 0 2px;">This period against the one before</h2>
+      <p class="rep-pace-line">${line}</p>
+      ${chart}
+      <div class="legend"><span><i style="background:var(--gold)"></i>This period</span><span><i style="background:var(--muted)"></i>The period before (${esc(pc.prev.from)} to ${esc(pc.prev.to)})</span></div>
+    </section>`;
+  })() : '';
   // The year as days, and the biggest categories month by month (whole records, not the filter's period).
   const heat = !r0.searched ? yearHeat(fs, Number(r0.to.slice(0, 4)), today) : null;
   const trends = !r0.searched ? categoryTrends(fs, today).map((x) => ({ ...x, name: catName(x.id), emoji: M.category(state, x.id)?.emoji || '', color: ctx.catColor(x.id) })) : [];
@@ -342,6 +360,8 @@ export function view() {
       </div>
     </section>
 
+
+  ${paceCard}
 
   ${waterfall ? `<section class="card rep-wf-card" data-testid="rep-waterfall">
       <h2 style="margin:0 0 2px;">From what came in to what you kept</h2>

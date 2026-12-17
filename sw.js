@@ -104,6 +104,7 @@ const SHELL = [
   './js/screens/longview.js',
   './css/longview.css',
   './js/plans.js',
+  './js/planreal.js',
   './js/screens/plans.js',
   './js/journey.js',
   './js/screens/journey.js',

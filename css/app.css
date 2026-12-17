@@ -8807,3 +8807,9 @@ button.wf-col:focus-visible { outline: 2px solid var(--gold); outline-offset: 4p
 }
 .waterfall.cut .wf-col.start i, .waterfall.cut .wf-col.end i { border-radius: 5px 5px 0 0; -webkit-mask: linear-gradient(#000 calc(100% - 14px), transparent); mask: linear-gradient(#000 calc(100% - 14px), transparent); }
 .wf-note { margin: 8px 0 0; }
+
+/* Reports: this period against the one before. */
+.rep-pace-card { padding: 22px 24px; }
+.rep-pace-line { margin: 4px 0 12px; font-size: 15px; line-height: 1.5; }
+.rep-pace-card .chart { width: 100%; height: auto; display: block; }
+.rep-pace-card .ch-legend { display: none; }

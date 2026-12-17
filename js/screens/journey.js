@@ -13,6 +13,7 @@ import * as M from '../model.js';
 import { todayISO, monthLabel, addMonths, monthKey } from '../dates.js';
 import { lineChart } from '../charts.js';
 import { SPANS, milestoneLabel, milestoneBadge, inWords } from '../future.js';
+import { goalsOnLine } from '../planreal.js';
 import { journey, journeyWords, sliderRange, isChanged, presets, GAP_MAX } from '../journey.js';
 
 const jr = { change: { income: 0, spend: 0, buy: 0, buyIn: 3, gap: 0 }, years: 1 };
@@ -73,10 +74,29 @@ function chartHTML(j) {
   const bare = (c) => formatMoney(Math.round(c / 100) * 100, '', { compact: true }).trim();
   const marks = j.milestones.filter((m) => m.i != null && m.i > 0);
   const markers = marks.map((m) => ({ i: past.length + m.i, label: milestoneLabel(m, short), badge: milestoneBadge(m, bare), kind: 'milestone' }));
+  // Your goals, on the month you reach each at your pace (when that is inside the view).
+  for (const g of goalsOnLine(ctx.state, todayISO())) {
+    if (g.months != null && g.months > 0 && g.months < j.ahead.length) markers.push({ i: past.length + g.months, label: `${g.name}: ${short(g.target)} reached`, badge: `${g.emoji} ${g.name}`.slice(0, 22), kind: 'goal' });
+  }
   const opts = { label: 'Past and future', split: past.length, band, extra, yAxis: true, axis: short, markers: markers.length ? markers : null };
   return `<div class="jr-live" data-jr-live="chart"><div class="jr-chart" data-testid="jr-chart">${lineChart(points, (v) => money(v), { ...opts, width: 1200, height: 340 })}</div>
     <div class="jr-legend muted small"><span><i class="solid"></i>So far</span><span><i class="dash"></i>If you go on like this</span>${j.ahead.some((p, i) => i && Number.isFinite(p.low)) ? '<span><i class="rng"></i>Likely range</span>' : ''}</div>
     ${marks.length ? `<div class="jr-miles" data-testid="jr-miles"><span class="jr-miles-k">Milestones</span>${marks.map((m) => `<span class="jr-mile"><b>${esc(money(m.amount))}</b><span>${esc(monthLabel(m.key))} · ${esc(inWords(m.months))}</span></span>`).join('')}</div>` : ''}</div>`;
+}
+
+// Your goals as rows: how far, when at your pace, and what a date would need.
+function goalsHTML(today) {
+  const rows = goalsOnLine(ctx.state, today);
+  if (!rows.length) return '';
+  return `<div class="jr-goals" data-testid="jr-goals"><div class="jr-h"><h2>Goals on your way</h2><button type="button" class="card-link" data-go="goals">All goals →</button></div>
+    ${rows.slice(0, 4).map((g) => {
+    const when = g.remaining === 0 ? 'Reached' : g.eta ? `${monthLabel(g.eta)} at your pace${g.months ? ` (${inWords(g.months)})` : ''}` : 'No pace yet: nothing was added lately';
+    const need = g.deadline && g.perMonth ? `Needs ${money(g.perMonth)} a month to make ${monthLabel(g.deadline, true)}${g.onTrack == null ? '' : g.onTrack ? ': on track' : ': behind'}` : '';
+    return `<div class="jr-goal${g.onTrack === false ? ' late' : ''}"><span class="jr-goal-n">${esc(g.emoji)} <b>${esc(g.name)}</b></span>
+      <span class="jr-goal-bar"><i style="width:${Math.round(g.ratio * 100)}%"></i></span>
+      <span class="jr-goal-f"><b>${esc(money(g.current))}</b> of ${esc(money(g.target))} · ${Math.round(g.ratio * 100)}%</span>
+      <span class="jr-goal-w">${esc(when)}${need ? `<small>${esc(need)}</small>` : ''}</span></div>`;
+  }).join('')}</div>`;
 }
 
 const plain = (c) => (c ? String(Math.round(c / 100)) : '');
@@ -226,6 +246,7 @@ export function view() {
   <section class="card jr-main" data-testid="jr-main">
     ${heroHTML(j, w)}
     ${hasData ? chartHTML(j) : '<div class="empty"><b>Nothing logged yet</b>Add your first records and your line starts here.</div>'}
+    ${goalsHTML(today)}
     ${changeHTML(j, today)}
     <details class="jr-how"><summary>How this is worked out</summary>
       <p class="muted small">${esc(w.past)} ${esc(w.year)}</p>

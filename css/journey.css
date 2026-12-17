@@ -145,3 +145,17 @@
 
 .jr-bar:disabled { cursor: default; }
 .jr-bar:focus-visible .jr-bar-in { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+.jr-goals { margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--line); display: grid; gap: 8px; }
+.jr-goals h2 { font-size: 16px; }
+.jr-goals .jr-h { margin-bottom: 4px; }
+.jr-goal { display: grid; grid-template-columns: minmax(140px, 1fr) minmax(120px, 1.2fr) minmax(190px, auto) minmax(0, 1.6fr); gap: 16px; align-items: center; padding: 10px 14px; border-radius: var(--radius); background: var(--surface-2); font-size: 14px; font-variant-numeric: tabular-nums; }
+.jr-goal-n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jr-goal-bar { height: 8px; border-radius: 99px; background: var(--surface); overflow: hidden; }
+.jr-goal-bar i { display: block; height: 100%; border-radius: inherit; background: var(--gold); }
+.jr-goal.late .jr-goal-bar i { background: var(--warn); }
+.jr-goal-f { color: var(--muted); white-space: nowrap; }
+.jr-goal-f b { color: var(--text); }
+.jr-goal-w { display: grid; gap: 2px; }
+.jr-goal-w small { color: var(--muted); font-size: 12px; }
+@media (max-width: 900px) { .jr-goal { grid-template-columns: 1fr; gap: 6px; } }

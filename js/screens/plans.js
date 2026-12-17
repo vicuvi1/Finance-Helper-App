@@ -14,6 +14,7 @@ import { todayISO, monthLabel, addMonths, monthKey } from '../dates.js';
 import { multiLineChart } from '../charts.js';
 import { pace, SPANS } from '../future.js';
 import { KINDS, kindOf, kindDefaults, lifeEvents } from '../lifeevents.js';
+import { planVsActual } from '../planreal.js';
 import { savedPlans, addPlan, updatePlan, removePlan, duplicatePlan, addStep, updateStep, removeStep, toggleStep, stepsInOrder, comparePlans, MAX_PLANS, MAX_STEPS } from '../plans.js';
 
 const COLORS = ['var(--income)', 'var(--info, #6aa7ff)', 'var(--c5, #c58af9)', 'var(--warn)'];
@@ -121,6 +122,36 @@ export function sectionHTML() {
       ${canAdd ? '<button type="button" class="btn primary" data-act="sp-new" data-testid="sp-new">+ New plan</button>' : `<span class="muted small">You can keep ${MAX_PLANS} plans. Delete one to make another.</span>`}
       ${canAdd && hasEvents ? '<button type="button" class="btn" data-act="sp-from-events" data-testid="sp-from-events">Make one from my life events</button>' : ''}
     </div>
+  </section>`;
+}
+
+/** "Plan against what happened": every finished month that has a remembered forecast. */
+export function realityHTML() {
+  ensureStyles();
+  const today = todayISO();
+  const p = planVsActual(ctx.state, today, { f: (c) => short(c) });
+  if (!p) {
+    return `<section class="card pr-card" id="plan-real" data-testid="plan-real"><h2>Plan against what happened</h2>
+      <p class="muted small">On the first day you open the app each month, it remembers that month's forecast. When the month is over, it is put next to what really happened here. Your first finished month shows up next month.</p></section>`;
+  }
+  const max = Math.max(1, ...p.rows.flatMap((r) => [r.planned.spent, r.actual.spent]));
+  const w = (v) => `${Math.max(1, (v / max) * 100).toFixed(1)}%`;
+  const lean = Math.abs(p.spendMiss) >= 50000 ? ` You usually spend about ${short(Math.abs(p.spendMiss))} ${p.spendMiss > 0 ? 'more' : 'less'} than it says.` : ' Spending is usually close to it.';
+  const inc = Math.abs(p.incomeMiss) >= 50000 ? ` Income comes in about ${short(Math.abs(p.incomeMiss))} ${p.incomeMiss > 0 ? 'higher' : 'lower'}.` : '';
+  const rows = p.rows.map((r) => {
+    const d = r.diff.end;
+    return `<button type="button" class="pr-row ${r.tone}" data-act="open-month" data-key="${r.month}" data-testid="pr-row" title="Open ${esc(monthLabel(r.month))} in the Log">
+      <span class="pr-m"><b>${esc(mon(r.month))}</b>${r.partial ? '<small>from the day it was made</small>' : ''}</span>
+      <span class="pr-bars" aria-hidden="true"><span><i class="plan" style="width:${w(r.planned.spent)}"></i><em>${esc(short(r.planned.spent))} planned</em></span><span><i class="real${r.diff.spent > 0 ? ' over' : ''}" style="width:${w(r.actual.spent)}"></i><em>${esc(short(r.actual.spent))} spent</em></span></span>
+      <span class="pr-end"><small>Ended at</small><b>${esc(short(r.actual.end))}</b><em class="${d >= 0 ? 'income' : 'expense'}">${d >= 0 ? '+' : '−'}${esc(short(Math.abs(d)))} against plan</em></span>
+      <span class="pr-words">${esc(r.words)}</span>
+    </button>`;
+  }).join('');
+  return `<section class="card pr-card" id="plan-real" data-testid="plan-real">
+    <h2>Plan against what happened</h2>
+    <p class="pr-sum" data-testid="pr-sum"><b>The plan held in ${p.held} of ${p.count} month${p.count === 1 ? '' : 's'}.</b>${esc(lean)}${esc(inc)}</p>
+    <div class="pr-list">${rows}</div>
+    <p class="muted small">"Held" = the month ended on the plan or above it. Each month's forecast is the one made on its first day. Click a month for its records.</p>
   </section>`;
 }
 

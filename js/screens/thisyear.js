@@ -44,6 +44,7 @@ export function view() {
   return `<header class="top"><div><h1>Plan</h1><div class="sub">This year: where your money is heading, the year so far, the long view, the big things ahead and what you want to buy · trying ideas changes no record</div></div></header>
     ${withoutHeader(Future.view())}
     ${Plans.sectionHTML()}
+    ${Plans.realityHTML()}
     ${YearLife.yearHTML()}
     ${YearLife.longHTML()}
     ${LifeEvents.sectionHTML()}${LifeEvents.affordHTML()}
