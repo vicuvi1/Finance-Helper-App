@@ -8813,3 +8813,18 @@ button.wf-col:focus-visible { outline: 2px solid var(--gold); outline-offset: 4p
 .rep-pace-line { margin: 4px 0 12px; font-size: 15px; line-height: 1.5; }
 .rep-pace-card .chart { width: 100%; height: auto; display: block; }
 .rep-pace-card .ch-legend { display: none; }
+
+/* Plan, actions on one planned payment: the ⋯ menu, drag to another day, all that is due at once. */
+.pm-btn { appearance: none; border: 0; background: none; color: var(--muted); font: inherit; font-size: 16px; line-height: 1; padding: 2px 6px; margin-left: 6px; border-radius: 6px; cursor: pointer; vertical-align: middle; }
+.pm-btn:hover, .pm-btn:focus-visible { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); outline: none; }
+.pm-menu { position: fixed; z-index: 1000; min-width: 230px; max-width: 300px; padding: 6px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-pop, 0 12px 40px rgba(0, 0, 0, 0.4)); display: grid; gap: 1px; }
+.pm-menu > b { padding: 6px 10px 8px; font-size: 12px; color: var(--muted); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pm-menu button { appearance: none; border: 0; background: none; color: var(--text); font: inherit; font-size: 14px; text-align: left; padding: 9px 10px; border-radius: 8px; cursor: pointer; }
+.pm-menu button:hover, .pm-menu button:focus-visible { background: var(--gold-soft, color-mix(in srgb, var(--gold) 14%, transparent)); outline: none; }
+.ag-item[draggable="true"] { cursor: grab; }
+body.plan-dragging .plan-chart[data-zoomable] { outline: 2px dashed color-mix(in srgb, var(--gold) 55%, transparent); outline-offset: 4px; border-radius: 8px; }
+.plan-chart .chart-point[data-drop] .point-guide { visibility: visible; stroke: var(--income); stroke-opacity: 1; stroke-width: 2; }
+.plan-drop-tip { position: absolute; top: 0; pointer-events: none; padding: 3px 8px; border-radius: 6px; background: var(--income); color: var(--bg); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.ag-day.drop { outline: 2px solid var(--income); outline-offset: -2px; border-radius: 8px; }
+.plan-due-all { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 8px; }
+[data-act="mc-day"].drop { outline: 2px solid var(--income); outline-offset: -2px; }

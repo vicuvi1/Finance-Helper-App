@@ -23,6 +23,7 @@ export const LIST = [
   ['Ctrl+C/X/V', 'Log cells: copy, cut or paste cells and columns (also from Excel)'],
   ['Delete', 'Log cell: clear it (Shift+Delete deletes the record)'],
   ['Ctrl+D', 'Log cells: fill down'],
+  ['← →', 'Plan: walk the forecast day by day (Esc leaves a zoom)'],
   ['G then H', 'Go to Home'],
   ['G then L', 'Go to Log'],
   ['G then A', 'Go to Accounts'],

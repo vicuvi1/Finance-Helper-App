@@ -506,6 +506,7 @@ function calendarTab(state, today, due, up, sugg) {
     ${due.length ? `
       <section class="card">
         <h2>Due now <span class="right muted">${due.length}</span></h2>
+      ${due.length > 1 ? `<div class="plan-due-all" data-testid="plan-due-all"><button class="btn sm primary" data-act="plan-due-all" data-kind="log">Mark all ${due.length} as done</button><button class="btn sm" data-act="plan-due-all" data-kind="skip">Skip all</button></div>` : ''}
         <div class="list">${due.map((x) => itemRow(x, today, { due: true })).join('')}</div>
         <p class="muted small" style="margin-bottom:0">"Paid" logs the planned amount on its date. Tap the name to change the amount first.</p>
       </section>
@@ -610,6 +611,164 @@ function doNowHTML(d, today) {
     ${list.map((x) => `<div class="dn-row dn-${esc(x.id)}"><span>${esc(x.text)}</span>${btn(x)}</div>`).join('')}</section>`;
 }
 
+// ---------- One planned payment: quick actions, drag to another day ----------
+
+const itemMenuBtn = (rule, slot, on, label) => `<button type="button" class="pm-btn" data-act="plan-item-menu" data-rule="${esc(rule)}" data-slot="${esc(slot)}" data-on="${esc(on)}" aria-haspopup="menu" aria-label="Actions for ${esc(label)}" title="Actions">⋯</button>`;
+
+function closeItemMenu() { document.querySelector('.pm-menu')?.remove(); }
+
+function openItemMenu(btn) {
+  closeItemMenu();
+  const { rule: ruleId, slot, on } = btn.dataset;
+  const rule = findRule(ruleId);
+  if (!rule) return;
+  const today = todayISO();
+  const isIncome = rule.type === 'income';
+  const row = (act, text, extra = '') => `<button type="button" role="menuitem" data-act="${act}" data-rule="${esc(ruleId)}" data-slot="${esc(slot)}" data-on="${esc(on)}"${extra}>${text}</button>`;
+  const menu = document.createElement('div');
+  menu.className = 'pm-menu';
+  menu.setAttribute('role', 'menu');
+  menu.innerHTML = `<b>${esc(titleOf(rule))} · ${esc(shortDay(on))}</b>
+    ${on <= today ? `<button type="button" role="menuitem" data-act="rec-log" data-id="${esc(ruleId)}" data-date="${esc(slot)}">${isIncome ? 'Got it: log it now' : 'Paid: log it now'}</button>` : ''}
+    ${row('plan-item-move', 'Move to the next day', ' data-days="1"')}
+    ${row('plan-item-move', 'Move a week later', ' data-days="7"')}
+    ${row('pay-one', 'Another day or amount…')}
+    ${row('plan-item-skip', 'Skip this one')}
+    ${row('rec-edit', `Change every ${isIncome ? 'payday' : 'time'}…`, ` data-id="${esc(ruleId)}"`)}`;
+  document.body.appendChild(menu);
+  const r = btn.getBoundingClientRect();
+  const w = menu.offsetWidth;
+  const h = menu.offsetHeight;
+  menu.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.right - w))}px`;
+  menu.style.top = `${r.bottom + h + 8 > innerHeight ? Math.max(8, r.top - h - 6) : r.bottom + 6}px`;
+  menu.querySelector('button')?.focus();
+  setTimeout(() => {
+    const off = (e) => { if (e.type === 'keydown' && e.key !== 'Escape') return; if (e.type !== 'keydown' && menu.contains(e.target) && !e.target.closest('button')) return; closeItemMenu(); document.removeEventListener('click', off, true); document.removeEventListener('keydown', off, true); };
+    document.addEventListener('click', off, true);
+    document.addEventListener('keydown', off, true);
+  }, 0);
+}
+
+// One date of a rule moves to another day (the amount it had stays). → true when it moved.
+function moveOne(ruleId, slot, to) {
+  const { state } = ctx;
+  const i = (state.recurring || []).findIndex((r) => r.id === ruleId);
+  if (i < 0 || !to || to < todayISO()) { if (i >= 0) ctx.toast('Pick today or a later day.'); return false; }
+  const rule = state.recurring[i];
+  const e = R.effective(rule, slot) || { on: slot, amount: rule.amount };
+  if (e.on === to) return false;
+  state.recurring[i] = R.withOverride(rule, slot, R.cleanOverride(rule, slot, { on: to, amount: e.amount }));
+  ctx.commit();
+  ctx.toast(`${titleOf(rule)} moved to ${shortDay(to)} (this one only)`, 'Undo', () => ctx.undo());
+  return true;
+}
+
+function skipOne(ruleId, slot) {
+  const { state } = ctx;
+  const i = (state.recurring || []).findIndex((r) => r.id === ruleId);
+  if (i < 0) return;
+  const rule = state.recurring[i];
+  state.recurring[i] = R.withOverride(rule, slot, { skip: true });
+  ctx.commit();
+  ctx.toast(`${titleOf(rule)} on ${shortDay(slot)} skipped`, 'Undo', () => ctx.undo());
+}
+
+// Everything that is due, in one go: logged (or skipped) with one Undo for all of it.
+function dueMany(kind) {
+  const { state } = ctx;
+  const items = R.dueItems(state, todayISO());
+  let done = 0;
+  let left = 0;
+  for (const it of items) {
+    const rule = it.rule;
+    if (kind === 'log') {
+      const id = txId(rule, it.date);
+      if (!state.tx.some((t) => t.id === id)) {
+        const tx = txFor(rule, it.date, id);
+        if (!tx) { left += 1; continue; } // needs an amount or a rate typed in: left for you
+        if (state.deleted[id]) tx.updatedAt = Math.max(tx.updatedAt, state.deleted[id]) + 1;
+        state.tx.push(tx);
+        delete state.deleted[id];
+      }
+    }
+    R.markDone(rule, it.date);
+    done += 1;
+  }
+  if (!done) { ctx.toast(left ? 'These need a look one by one.' : 'Nothing is due.'); return; }
+  ctx.commit();
+  ctx.toast(`${kind === 'log' ? 'Logged' : 'Skipped'} ${done} payment${done === 1 ? '' : 's'}${left ? `; ${left} need${left === 1 ? 's' : ''} a look` : ''}`, 'Undo', () => ctx.undo());
+}
+
+// Drag a planned payment (Coming up) onto the forecast, another day of the list or a day of
+// the small calendar: that one date moves there. Mouse only (HTML drag); on a phone the ⋯ menu does the same.
+function bindItemDrag() {
+  if (typeof document === 'undefined') return;
+  let drag = null;
+  const clear = () => {
+    document.querySelector('.chart-point[data-drop]')?.removeAttribute('data-drop');
+    document.querySelector('.ag-day.drop, [data-act="mc-day"].drop')?.classList.remove('drop');
+    document.querySelector('.plan-drop-tip')?.remove();
+  };
+  const target = (e) => {
+    const pt = e.target.closest?.('.plan-chart[data-zoomable] .chart-point[data-n]');
+    if (pt) { const p = ctx.ui.fcView?.t?.points?.[Number(pt.dataset.n)]; return p ? { date: p.date, el: pt, chart: pt.closest('.plan-chart') } : null; }
+    const day = e.target.closest?.('.ag-day[data-date], [data-act="mc-day"][data-date]');
+    return day ? { date: day.dataset.date, el: day } : null;
+  };
+  document.addEventListener('dragstart', (e) => {
+    const it = e.target.closest?.('.ag-item[draggable="true"]');
+    if (!it) return;
+    drag = { rule: it.dataset.rule, slot: it.dataset.slot };
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', it.textContent.trim());
+    document.body.classList.add('plan-dragging');
+  });
+  document.addEventListener('dragover', (e) => {
+    if (!drag) return;
+    const t = target(e);
+    clear();
+    if (!t) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    if (t.chart) {
+      t.el.setAttribute('data-drop', '');
+      const tip = document.createElement('div');
+      tip.className = 'plan-drop-tip';
+      tip.textContent = `Move to ${shortDay(t.date)}`;
+      const r = t.chart.getBoundingClientRect();
+      tip.style.left = `${Math.max(0, Math.min(r.width - 120, e.clientX - r.left - 50))}px`;
+      t.chart.appendChild(tip);
+    } else t.el.classList.add('drop');
+  });
+  document.addEventListener('drop', (e) => {
+    if (!drag) return;
+    const t = target(e);
+    const d = drag;
+    drag = null;
+    clear();
+    document.body.classList.remove('plan-dragging');
+    if (!t) return;
+    e.preventDefault();
+    moveOne(d.rule, d.slot, t.date);
+  });
+  document.addEventListener('dragend', () => { drag = null; clear(); document.body.classList.remove('plan-dragging'); });
+}
+
+// On Plan, with nothing focused: ← → walk the forecast day by day, Esc leaves the zoom.
+function bindPlanKeys() {
+  if (typeof document === 'undefined') return;
+  document.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || !['ArrowLeft', 'ArrowRight', 'Escape'].includes(e.key)) return;
+    const slider = document.querySelector('.plan-fc [data-fc-slider]');
+    if (!slider || document.querySelector('#sheet-root')?.firstChild || document.querySelector('.pm-menu')) return;
+    const a = document.activeElement;
+    if (a && a !== document.body && a.closest('input, textarea, select, [contenteditable], .chart-point, .line-reader, summary')) return;
+    if (e.key === 'Escape') { if (ctx.ui.fcZoom) { delete ctx.ui.fcZoom; ctx.render(); e.preventDefault(); } return; }
+    e.preventDefault();
+    chooseDay(slider, Number(slider.value) + (e.key === 'ArrowLeft' ? -1 : 1));
+  });
+}
+
 // Selection and purchase previews stay in this device's open page only.
 
 function dayDetail(i) {
@@ -618,7 +777,7 @@ function dayDetail(i) {
   const row = (e) => {
     const label = esc(e.label);
     const link = e.rule && e.slot ? `<button class="card-link" data-act="pay-one" data-rule="${esc(e.rule)}" data-slot="${esc(e.slot)}" title="Review this payment">${label} ›</button>` : label;
-    return `<div><span>${link}</span><b class="${e.amount < 0 ? 'fd-out' : 'fd-in'}">${ctx.money(e.amount, { sign: true })}</b></div>`;
+    return `<div><span>${link}</span><b class="${e.amount < 0 ? 'fd-out' : 'fd-in'}">${ctx.money(e.amount, { sign: true })}${e.rule && e.slot ? itemMenuBtn(e.rule, e.slot, date, e.label) : ''}</b></div>`;
   };
   const delta = closing - opening;
   const after = trial?.points[i];
@@ -871,19 +1030,20 @@ function agendaHTML(d) {
   const days = agenda(d.t, { days: d.days });
   if (!days.length) return '<section class="card"><h2>Coming up</h2><p class="muted" style="margin:0">Nothing planned yet. Add your bills and income with + Add.</p></section>';
   const limit = ctx.ui.planAgendaAll ? days.length : 12;
+  let g0 = null; // the day being drawn
   const item = (x) => {
     const v = x.amount || x.all || 0;
     const orig = x.orig ? ` <span class="muted small">${esc(formatMoney(x.orig.amount * Math.sign(v || 1), x.orig.currency))}</span>` : '';
     const tag = x.kind === 'usual' ? ' <span class="pill">estimate</span>' : x.kind === 'save' ? ' <span class="pill">plan</span>' : '';
-    const tap = x.rule ? ` data-act="pay-one" data-rule="${esc(x.rule)}" data-slot="${esc(x.slot)}" role="button" tabindex="0" title="Change this one only: another day, another amount, or skip"` : '';
-    return `<div class="ag-item ag-${esc(x.kind)}${x.rule ? ' tappable' : ''}"${tap}><span>${esc(x.label)}${tag}</span><b class="${v > 0 ? 'income' : x.kind === 'save' ? '' : 'expense'}">${ctx.money(lei(v), { sign: true })}${orig}</b></div>`;
+    const tap = x.rule ? ` data-act="pay-one" data-rule="${esc(x.rule)}" data-slot="${esc(x.slot)}" role="button" tabindex="0" draggable="true" title="Click to change this one only. Drag it onto the chart, another day or the calendar to move it."` : '';
+    return `<div class="ag-item ag-${esc(x.kind)}${x.rule ? ' tappable' : ''}"${tap}><span>${esc(x.label)}${tag}</span><b class="${v > 0 ? 'income' : x.kind === 'save' ? '' : 'expense'}">${ctx.money(lei(v), { sign: true })}${orig}</b>${x.rule ? itemMenuBtn(x.rule, x.slot, g0.date, x.label) : ''}</div>`;
   };
   return `<section class="card plan-agenda" data-testid="plan-agenda"><h2>Coming up <span class="right muted small">${d.days} days</span></h2>
-    ${days.slice(0, limit).map((g) => `<div class="ag-day${g.balance != null && g.balance < d.floor ? ' tight' : ''}">
+    ${days.slice(0, limit).map((g) => (g0 = g, `<div class="ag-day${g.balance != null && g.balance < d.floor ? ' tight' : ''}" data-date="${g.date}">
       <div class="ag-date"><b>${esc(shortDay(g.date))}</b><span class="muted small">${esc(dayLabel(g.date).split(',')[0])}</span></div>
       <div class="ag-items">${g.items.map(item).join('')}</div>
       <div class="ag-bal" title="Spending money at the end of the day">${g.balance != null ? esc(compactM(g.balance)) : ''}</div>
-    </div>`).join('')}
+    </div>`)).join('')}
     ${days.length > limit ? `<button class="btn sm" data-act="plan-agenda-all">Show all ${days.length} days</button>` : ''}
   </section>`;
 }
@@ -1103,6 +1263,7 @@ function comingTab(state, today, due, up, sugg) {
   const budget = M.budgetStatus(state, monthKey(today), today);
   const side = `${due.length ? `<section class="card">
       <h2>Due now <span class="right muted">${due.length}</span></h2>
+      ${due.length > 1 ? `<div class="plan-due-all" data-testid="plan-due-all"><button class="btn sm primary" data-act="plan-due-all" data-kind="log">Mark all ${due.length} as done</button><button class="btn sm" data-act="plan-due-all" data-kind="skip">Skip all</button></div>` : ''}
       <div class="list">${due.map((x) => itemRow(x, today, { due: true })).join('')}</div>
     </section>` : ''}
     <section class="card plan-side-sum"><h2>This month</h2>
@@ -1245,7 +1406,7 @@ function logNow(rule, date) {
   R.markDone(rule, date);
   ctx.ui.flashId = id;
   ctx.commit();
-  ctx.toast(`Logged ${titleOf(rule)} ${ruleMoney(rule)}`);
+  ctx.toast(`Logged ${titleOf(rule)} ${ruleMoney(rule)}`, 'Undo', () => ctx.undo());
 }
 
 function logWithSheet(rule, date) {
@@ -1264,7 +1425,7 @@ function logWithSheet(rule, date) {
 function skip(rule, date) {
   R.markDone(rule, date);
   ctx.commit();
-  ctx.toast(`Skipped ${titleOf(rule)} on ${dayLabel(date)}`);
+  ctx.toast(`Skipped ${titleOf(rule)} on ${dayLabel(date)}`, 'Undo', () => ctx.undo());
 }
 
 // Rules set to "log by itself": add every due date
@@ -1295,6 +1456,8 @@ export function initPlan() {
   setTimeout(runAuto, 1500);
   setInterval(runAuto, 60 * 60000);
   bindZoom();
+  bindItemDrag();
+  bindPlanKeys();
 }
 
 // Drag across the forecast (mouse or pen) to zoom into those days. A plain click still picks
@@ -1646,6 +1809,10 @@ export function onClick(act, el) {
     ctx.render();
     return true;
   }
+  if (act === 'plan-item-menu') { openItemMenu(el); return true; }
+  if (act === 'plan-item-move') { const d = el.dataset; closeItemMenu(); moveOne(d.rule, d.slot, addDays(d.on, Number(d.days) || 1)); return true; }
+  if (act === 'plan-item-skip') { closeItemMenu(); skipOne(el.dataset.rule, el.dataset.slot); return true; }
+  if (act === 'plan-due-all') { dueMany(el.dataset.kind === 'skip' ? 'skip' : 'log'); return true; }
   if (act === 'plan-layer') {
     const id = el.dataset.id;
     const meta = (ctx.state.meta ||= {});

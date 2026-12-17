@@ -555,6 +555,39 @@ test('Plan has two tabs; old #calendar and #wishlist links land on their part', 
   await context.close();
 });
 
+test('Plan: the ⋯ menu moves one payment a week later, Undo brings it back, arrows walk the forecast', async () => {
+  const { page, errors, context } = await openPage(browser, server.url);
+  await page.goto(`${server.url}#plan`);
+  await page.waitForSelector('[data-testid="plan-forecast"]');
+  const start = await page.evaluate(async () => {
+    const { ctx } = await import('./js/ctx.js');
+    const { todayISO, addDays } = await import('./js/dates.js');
+    const day = addDays(todayISO(), 3);
+    ctx.state.recurring.push({ id: 'made-up-bill', type: 'expense', amount: 12300, currency: ctx.state.settings.currency, account: ctx.state.settings.accounts[0].id, category: 'home', note: 'made-up bill', every: 'month', start: day, updatedAt: Date.now() });
+    ctx.commit();
+    return day;
+  });
+  const row = page.locator('[data-testid="plan-agenda"] .ag-item', { hasText: 'made-up bill' }).first();
+  await row.waitFor();
+  await row.locator('.pm-btn').click();
+  await page.locator('.pm-menu button', { hasText: 'Move a week later' }).click();
+  await page.waitForFunction(() => document.querySelector('.pm-menu') === null);
+  const overrides = () => page.evaluate(() => JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).recurring.find((r) => r.id === 'made-up-bill').overrides || null);
+  const moved = await overrides();
+  assert.equal(Object.keys(moved)[0], start);
+  assert.equal(moved[start].date > start, true);
+  await page.keyboard.press('Control+z');
+  await page.waitForFunction(() => !JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).recurring.find((r) => r.id === 'made-up-bill').overrides);
+  const slider = page.locator('[data-fc-slider]');
+  await slider.press('Home');
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await slider.inputValue(), '2');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('Your plans: a named plan with a dated step, saved in settings, switched off, copied and deleted', async () => {
   const { page, errors, context } = await openPage(browser, server.url);
   await page.goto(`${server.url}#future`);
