@@ -23,3 +23,14 @@ test('pay calendar combines same-day pay, bills and savings once and preserves a
   assert.deepEqual(march.map(d=>[d.i,d.below]),[[2,false],[3,true]]);
   assert.deepEqual(payCalendar(t,'2028-04',0),[]);
 });
+
+import { shortfallWindows } from '../js/planmath.js';
+test('a run below the floor has one peak gap and ends at exact recovery',()=>{
+  const t=sample();
+  t.points=t.points.map((p,i)=>({...p,value:[-1,0,100,99][i]}));
+  const windows=shortfallWindows(t,100);
+  assert.deepEqual(windows.map(w=>[w.start,w.end,w.low,w.gap,w.recovery,w.negative]),
+    [[0,1,0,101,2,1],[3,3,3,1,null,0]]);
+  assert.equal(shortfallWindows(t,0).length,1);
+  assert.deepEqual(shortfallWindows({points:[]},0),[]);
+});

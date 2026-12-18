@@ -212,3 +212,24 @@ export function payCalendar(t,key,floor) {
   }
   return [...days.values()];
 }
+
+// A deficit is a balance, not a daily expense. Count one peak gap per run.
+export function shortfallWindows(t,floor) {
+  const runs = [];
+  let run = null;
+  t.points.forEach(({value},i)=>{
+    if (value >= floor) {
+      if (run) run.recovery=i;
+      run=null;
+      return;
+    }
+    if (!run) {
+      run={start:i,end:i,low:i,gap:floor-value,recovery:null,negative:0};
+      runs.push(run);
+    }
+    run.end=i;
+    if (value<0) run.negative++;
+    if (floor-value>run.gap) { run.low=i; run.gap=floor-value; }
+  });
+  return runs;
+}

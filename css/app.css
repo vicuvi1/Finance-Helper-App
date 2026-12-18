@@ -9180,3 +9180,10 @@ body:not(.locked) .app > .coach-dock { position:relative; inset:auto; margin:16p
   .pc-date span { display:block; float:none; font-size:11px; min-height:14px; }
   .pc-date small { display:none; }
 }
+
+.pc-warnings { margin:12px 0; background:color-mix(in srgb,var(--expense) 6%,var(--surface)); border-left:3px solid var(--expense); border-radius:10px; font-size:14px; padding:0 14px; }
+.pc-warnings summary { cursor:pointer; padding:12px 0; font-weight:650; }
+.pc-warning { border-top:1px solid var(--line); padding:12px 0; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; }
+.pc-warning p { margin:4px 0; overflow-wrap:anywhere; }
+.pc-warning .chips { flex-wrap:wrap; gap:5px; }
+.pc-warnings[open] { padding-bottom:4px; }

@@ -14,7 +14,7 @@ import { bigEvents, timeline, cycles, agenda, QUICK, quickScenario, isPayday } f
 import { allowanceTable } from './brief.js';
 import { stressPlan } from '../decisions.js';
 import { payOn } from '../model.js';
-import { payCalendar, purchaseDates, forecastSpan, forecastDay, FLOOR_CHIPS, floorPick, floorAmount, applyFloor } from '../planmath.js';
+import { shortfallWindows, payCalendar, purchaseDates, forecastSpan, forecastDay, FLOOR_CHIPS, floorPick, floorAmount, applyFloor } from '../planmath.js';
 import { accuracy, pastLine } from '../monthcheck.js';
 import { payParts, nextPaydays } from '../payplan.js';
 import { planSetup, confirmSetup } from '../plansetup.js';
@@ -983,6 +983,27 @@ function pathHTML(t, amtOf, startV, endV, days) {
   </div>`;
 }
 
+function riskWindowsHTML(t,floor) {
+  if (isMoneyHidden()) return '';
+  const runs = shortfallWindows(t,floor);
+  if (!runs.length) return '';
+  const date = i => esc(dayLabel(t.points[i].date)+' '+t.points[i].date.slice(0,4));
+  const jump = (i,label) => `<button class="chip" data-act="pc-open" data-n="${i}">${label}</button>`;
+  return `<details class="pc-warnings"><summary>Below ${ctx.money(floor)} from ${date(runs[0].start)} · Largest gap ${ctx.money(Math.max(...runs.map(w=>w.gap)))}</summary>
+    <p class="muted small">Base forecast · ${t.points[0].date} to ${t.points.at(-1).date}. Each gap is the amount needed at the lowest close.</p>
+    ${runs.map(w=>{
+      const trigger = forecastDay(t,w.start).rows.filter(r=>r.amount<0).sort((a,b)=>a.amount-b.amount)[0];
+      const length=w.end-w.start+1;
+      return `<div class="pc-warning">
+        <div><b>${length} day${length===1?'':'s'} below the floor · ${w.negative} below zero</b>
+        <p>${trigger?`Largest outflow on the first day · ${esc(trigger.label)} ${ctx.money(trigger.amount)}`:'Opening balance already below the floor.'}</p>
+        <p>Low ${ctx.money(t.points[w.low].value)} · Gap ${ctx.money(w.gap)}</p></div>
+        <div class="chips">${jump(w.start,'Start · '+date(w.start))}${w.low!==w.start?jump(w.low,'Low · '+date(w.low)):''}
+        ${w.recovery==null?'No recovery in this forecast':jump(w.recovery,'Recovery · '+date(w.recovery))}</div>
+      </div>`;
+    }).join('')}</details>`;
+}
+
 function forecastCard(d, today) {
   const { t, days, floor } = d;
   const mode = ctx.ui.planMode === 'all' ? 'all' : 'spend';
@@ -1083,6 +1104,7 @@ function forecastCard(d, today) {
         ${dayReader(selected, low, risk)}
       </div>
     </div>
+    ${all?'':riskWindowsHTML(t,floor)}
     ${compact ? `<details class="fc-fold"><summary>How you get there</summary>${path}</details>` : path}
     <button class="card-link" data-act="stress-open">Compare a combined scenario ›</button>
     <details class="plan-fc-more" data-testid="plan-fc-more"${ctx.ui.planFcMore || whatIfs().size ? ' open' : ''}><summary data-act="plan-fc-more">What if… and how this is worked out</summary>
