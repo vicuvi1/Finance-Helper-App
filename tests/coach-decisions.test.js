@@ -109,3 +109,40 @@ test('spending evidence compares matching days and traces net changes to split l
   assert.doesNotMatch(JSON.stringify(r),/private note/);
   assert.equal(runReadTool(defaultState(),'spending_evidence',{},today).change,null);
 });
+
+test('purchase follow-ups compare the requested day with late pay and report exact headroom',()=>{
+  const s=example();
+  const before=JSON.stringify(s);
+  const ask=(date,price=300)=>runReadTool(s,'purchase_timing',{price,date},today);
+  const early=ask('2028-02-29');
+  assert.equal(early.selected.normal.low,'100');
+  assert.equal(early.selected.late.low,'-200');
+  assert.equal(early.selected.late.low_date,'2028-03-01');
+  assert.equal(early.selected.max_price_both,'0');
+  const later=ask('2028-03-07');
+  assert.equal(later.selected.max_price_both,'300');
+  assert.equal(later.selected.gap,'0');
+  assert.equal(ask('2028-03-07',300.01).selected.gap,'0.01');
+  for(const date of ['2028-02-26','2028-02-30','2029-02-20']) assert.ok(ask(date).error);
+  assert.equal(JSON.stringify(s),before);
+});
+
+test('connected coach reads local briefing, category evidence and a dated follow-up without writing',async()=>{
+  const {runTurn}=await import('../js/ai.js');
+  const s=example(), before=JSON.stringify(s);
+  const calls=['daily_brief','spending_evidence','purchase_timing'].map((name,i)=>({
+    type:'tool_use',id:'t'+i,name,input:i===2?{date:'2028-03-07',price:300}:{}
+  }));
+  const sent=[];
+  const res=await runTurn({state:s,today,provider:'claude',model:'claude-opus-5-5',text:'Check the date again',
+    send:async body=>{
+      sent.push(JSON.stringify(body.messages));
+      return sent.length===1?{stop_reason:'tool_use',content:calls}:
+        {stop_reason:'end_turn',content:[{type:'text',text:'I checked your forecast.'}]};
+    }});
+  assert.match(sent[1],/payday_basis/);
+  assert.match(sent[1],/max_price_both/);
+  assert.match(sent[1],/Negative amounts are refunds/);
+  assert.equal(res.proposals.length,0);
+  assert.equal(JSON.stringify(s),before);
+});

@@ -353,7 +353,7 @@ const ESTIMATE = 'No real price yet? Ask for it in ONE question (reply buttons w
 export const PLAYBOOKS = {
   afford: [
     'Get the cost: use the owner\'s number. ' + ESTIMATE,
-    'Run afford_check with the price (and the month when it is later); for a range, check the high end too. "When is best?": solve kind best_month.',
+    'Run afford_check with the price (and the month when it is later); for a range, check the high end too. Use purchase_timing for a day and a one-week delay, solve kind best_month for a month.',
     'Read the brief: Safe to spend today, Free to plan with, the next income date and the lowest point in the next 90 days.',
     'Answer low / likely / high: yes, yes if…, or not yet (and from when), with the deciding figure.',
     'Say which money pays: spending money or Free to plan with; never the safety money or business money.',
@@ -364,7 +364,7 @@ export const PLAYBOOKS = {
     'Missing dates, nights or number of people? Ask that one question first.',
   ],
   status: [
-    'Start from the brief: this month for you (income, spent, kept) against your pace, and Safe to spend. "Why do I have less/more?": explain_change.',
+    'Call daily_brief for the priority and spending_evidence for matched days. Start from the brief: this month for you (income, spent, kept) against your pace, and Safe to spend. "Why do I have less/more?": explain_change.',
     'One win and one risk, each with its figure (month_summary or show_card kind "month" for the proof).',
     'Check the Known gaps first: if a figure is off because of a gap, say so and propose the fix.',
     'End with ONE action for this week.',

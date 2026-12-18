@@ -18,7 +18,8 @@ import { sound } from '../audio.js';
 import { todayISO, dayLabel, addMonths, addDays } from '../dates.js';
 import { parseQuick } from '../telegram.js';
 import { fxGaps } from '../fxgap.js';
-import { formatMoney, evalAmount, isMoneyHidden } from '../money.js';
+import { purchaseFollowup } from '../planmath.js';
+import { formatMoney, evalAmount, centsToPlain, isMoneyHidden } from '../money.js';
 import { isEncrypted } from '../store.js';
 import { cloudEngine } from '../standalone.js';
 import { lineChart } from '../charts.js';
@@ -1645,6 +1646,36 @@ function evidenceHTML() {
     </details>`).join('')}`;
 }
 
+function checkLocalPurchase(el) {
+  const panel = el.closest('[data-trial]');
+  const amount = panel.querySelector('[data-price]');
+  const date = panel.querySelector('[data-buy-on]');
+  const out = panel.querySelector('[data-result]');
+  const price = evalAmount(amount.value);
+  const t = today();
+  if (el.dataset.when) date.value = el.dataset.when;
+  if (el.dataset.less && price>0) amount.value = centsToPlain(Math.round(price*0.9));
+  const result = purchaseFollowup(ctx.state,t,evalAmount(amount.value),date.value);
+  if (result.error) { out.textContent=result.error; return; }
+  const {normal,late,margin,maxPrice,floor,through,paths} = result;
+  const first = paths.cautious?.date;
+  const tryDate = (label,d) => `<button type="button" class="chip" data-act="coach-trial-check" data-when="${d}">${label}</button>`;
+  const low = (label,x)=>`<div><span>${label}<small>Low on ${x.date}</small></span><b>${esc(fm(x.low))}</b></div>`;
+  out.innerHTML = `<h3>${margin>=0?'Both forecasts meet the floor':'Below the floor by '+esc(fm(-margin))}</h3>
+    <p>${esc(fm(result.price))} on ${result.date} · Floor ${esc(fm(floor))}</p>
+    <div class="coach-lows">${low('Base forecast',normal)}${low('Pay 7 days late',late)}</div>
+    ${result.payBasis==='none'?'<p>No income is forecast to delay. Both scenarios use the same cash flows.</p>':
+      result.payBasis==='estimated'?'<p>Includes estimated income based on past records.</p>':''}
+    <p>Maximum price on that date in both forecasts <b>${esc(fm(maxPrice))}</b></p>
+    <p>${first?`First date that works in both forecasts · <b>${first}</b>`:'No qualifying date in this forecast.'}</p>
+    <p class="muted">Projected end-of-day balances through ${through}, keeping planned savings and at least 30 days of checks after buying.</p>
+    <div class="coach-local-actions">${tryDate('Today',t)}${tryDate('In 30 days',addDays(t,30))}
+      ${first && first!==date.value?tryDate('Try first date',first):''}
+      ${result.price>5?'<button type="button" class="chip" data-act="coach-trial-check" data-less="1">Try 10% less</button>':''}
+      ${ready()?'<button type="button" class="chip" data-act="coach-trial-draft">Draft AI follow-up</button>':''}
+    </div>`;
+}
+
 function localBriefHTML() {
   const {s,bill,priority,available,paydayBasis} = P.dailyBrief(ctx.state,today());
   const [heading,detail,route,action] = {
@@ -1663,7 +1694,15 @@ function localBriefHTML() {
     ${priority==='setup' ? '' : `<p class="muted">${paydayBasis==='fallback'?'Planning boundary (payday unknown)':'Scheduled payday'} · ${esc(s.payday)}</p>`}
     <div class="coach-local-actions"><a class="chip" href="#${route}">${action}</a>
       <button class="chip" type="button" data-act="coach-calculation" aria-expanded="false">How much today?</button>
-      <button class="chip" type="button" data-act="coach-evidence" aria-expanded="false">What changed?</button></div>
+      <button class="chip" type="button" data-act="coach-evidence" aria-expanded="false">What changed?</button>
+      <button class="chip" type="button" data-act="coach-trial" aria-expanded="false">Can I buy it?</button></div>
+    <div data-trial hidden>
+      ${isMoneyHidden()?'<p>Show amounts to try a purchase.</p>':`<div class="coach-trial-fields">
+        <label>Price (${esc(ctx.state.settings.currency)})<input type="text" data-price inputmode="decimal" placeholder="500 + 25"></label>
+        <label>Purchase date<input type="date" data-buy-on min="${today()}" max="${addDays(today(),335)}" value="${today()}"></label>
+        <button class="btn sm primary" type="button" data-act="coach-trial-check">Check price</button>
+      </div><div data-result aria-live="polite"></div>`}
+    </div>
     <div data-evidence hidden></div>
     <div data-calculation hidden>${[
       ['Spending balance',s.liquid],['Add back today’s everyday spending',s.spentToday],['Bills',-s.billsTotal],
@@ -2000,17 +2039,31 @@ function answer(qid, a) {
 export function onClick(act, el) {
   if (act.startsWith('cl-')) return CL.onClick(act, el, { message: (i) => C.messages[i], dock: (on) => { C.dock = on; }, split: (on) => setPrefs({ split: on }), prefill });
   if (!act.startsWith('coach-')) return false;
-  if (act === 'coach-evidence') {
-    const panel = el.closest('.coach-local').querySelector('[data-evidence]');
-    panel.hidden = !panel.hidden;
-    if (!panel.hidden) panel.innerHTML = evidenceHTML();
-    el.setAttribute('aria-expanded',String(!panel.hidden));
+  if (['coach-trial','coach-calculation','coach-evidence'].includes(act)) {
+    const card = el.closest('.coach-local');
+    const open = el.getAttribute('aria-expanded') !== 'true';
+    for (const btn of card.querySelectorAll('.coach-local-actions > [aria-expanded]')) {
+      const key = btn.dataset.act.slice(6);
+      const panel = card.querySelector('[data-'+key+']');
+      panel.hidden = !(btn === el && open);
+      btn.setAttribute('aria-expanded',String(!panel.hidden));
+      if (!panel.hidden && key==='evidence') panel.innerHTML = evidenceHTML();
+      if (!panel.hidden && key==='trial') panel.querySelector('[data-price]')?.focus();
+    }
     return true;
   }
-  if (act === 'coach-calculation') {
-    const panel = el.closest('.coach-local').querySelector('[data-calculation]');
-    panel.hidden = !panel.hidden;
-    el.setAttribute('aria-expanded',String(!panel.hidden));
+  if (act === 'coach-trial-check') { checkLocalPurchase(el); return true; }
+  if (act === 'coach-trial-draft') {
+    const panel = el.closest('[data-trial]');
+    const price = evalAmount(panel.querySelector('[data-price]').value);
+    const date = panel.querySelector('[data-buy-on]').value;
+    const input = document.getElementById('coach-input');
+    if (input) {
+      C.draft = (input.value.trim() ? input.value.trim() + '\n' : '') + `Can I spend ${centsToPlain(price)} ${ctx.state.settings.currency} on ${date}? Compare delayed pay and the impact on my goals. What would change if I waited?`;
+      input.value = C.draft;
+      input.focus();
+      grow(input);
+    }
     return true;
   }
   if (act === 'coach-open') { C.dock = false; location.hash = '#coach'; return true; }
@@ -2465,6 +2518,11 @@ export function init() {
   });
   // ↑ from an empty box goes to the reply buttons; ←/→ move between them.
   document.addEventListener('keydown', (e) => {
+    if (e.key==='Enter' && e.target?.matches?.('[data-trial] input')) {
+      e.preventDefault();
+      checkLocalPurchase(e.target);
+      return;
+    }
     if (e.target?.id === 'coach-input') {
       const list = slashMatches(e.target.value);
       if (list.length && !document.getElementById('coach-slash')?.hidden) {
@@ -2507,6 +2565,10 @@ export function init() {
     e.target.closest('form')?.requestSubmit();
   });
   document.addEventListener('input', (e) => {
+    if (e.target?.matches?.('[data-trial] input')) {
+      e.target.closest('[data-trial]').querySelector('[data-result]').replaceChildren();
+      return;
+    }
     if (e.target?.matches?.('[data-wim-cat], [data-wim-extra]')) { wimInput(e.target); return; }
     if (e.target?.matches?.('[data-pslide], [data-afford-slide]')) { dragged(e.target); return; }
     if (e.target?.id === 'coach-input') {
@@ -2571,7 +2633,8 @@ export function init() {
     if (log && log !== lastLog) {
       // A new chat opens at its end; the same chat stays where you were reading.
       const same = lastLog && view_.chat === C.active;
-      log.scrollTop = !same || view_.atEnd ? log.scrollHeight : view_.top;
+      log.scrollTop = log.querySelector('.coach-welcome') ? (same ? view_.top : 0)
+        : !same || view_.atEnd ? log.scrollHeight : view_.top;
       lastLog = log;
       view_.chat = C.active;
     }

@@ -162,7 +162,7 @@ export function purchaseDates(state,today,price,floor=floorAmount(state,today)) 
   const regular = timeline(state,today,{days:365,keep:floor});
   const late = timeline(state,today,{days:365,keep:floor,delayIncome:7});
   const lower = regular.points.map((p,i)=>({date:p.date,value:Math.min(p.value,late.points[i].value)}));
-  return { regular, normal:firstPurchaseDate(regular,price,floor),
+  return { regular, late, normal:firstPurchaseDate(regular,price,floor),
     delayed:firstPurchaseDate(late,price,floor), cautious:firstPurchaseDate({points:lower},price,floor) };
 }
 
@@ -174,4 +174,23 @@ export function dailyComparison(state, today, cycle = null) {
   const available = safe.pool <= 0 ? 0 : Math.max(0,safe.leftToday);
   cycle ??= payCycles(timeline(state,today,{days:90,keep:floor}),{max:1,floor})[0];
   return { safe, available, cycle, floor };
+}
+
+// Keep a full month of checks beyond the requested day, just like firstPurchaseDate.
+export function purchaseFollowup(state,today,price,date=today) {
+  if (!Number.isSafeInteger(price) || price<=0) return {error:'Enter a positive price in the main currency.'};
+  const floor = floorAmount(state,today);
+  const paths = purchaseDates(state,today,price,floor);
+  const i = paths.regular.points.findIndex(p=>p.date===date);
+  if (i<0 || i+30>=paths.regular.points.length) return {error:`Choose a date from ${today} to ${paths.regular.points.at(-31).date}.`};
+  function check(t) {
+    const p = t.points.slice(i).reduce((a,b)=>a.value<=b.value?a:b);
+    return {low:p.value-price,date:p.date};
+  }
+  const normal = check(paths.regular), late = check(paths.late);
+  const margin = Math.min(normal.low,late.low)-floor;
+  const income = paths.regular.events.filter(e=>e.amount>0 && (e.income || e.kind==='salary'));
+  const payBasis = !income.length ? 'none' : income.some(e=>e.kind==='usual') ? 'estimated' : 'scheduled';
+  return {paths,date,price,floor,normal,late,margin,payBasis,maxPrice:Math.max(0,price+margin),
+    through:paths.regular.points.at(-1).date};
 }
