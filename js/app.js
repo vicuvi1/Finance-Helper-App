@@ -135,7 +135,7 @@ import { openPalette, closePalette, isPaletteOpen } from './palette.js';
 import { isMoneyHidden } from './money.js';
 import { brief, briefAction, allowanceTable } from './screens/brief.js';
 import { forecastDay } from './planmath.js';
-import { bindLineReader, bindSankeyHover, noteChartWidth } from './charts.js';
+import { chartDetails, bindLineReader, bindSankeyHover, noteChartWidth } from './charts.js';
 import { APP_VERSION } from './version.js';
 import { countsAsSpending, countsAsIncome, signed, isRefund, isNotCounted } from './catshare.js';
 import * as E from './everyday.js';
@@ -2355,6 +2355,7 @@ const graphSelector = [
 
 function chartTools(root = app) {
   bindSankeyHover(root);
+  for (const chart of root.querySelectorAll('svg.chart')) chartDetails(chart,money);
   const groups = new Map();
   for (const graph of root.querySelectorAll(graphSelector)) {
     const host = graph.closest('.plan-fc,.coach-card,.card,.ph-panel,.sheet,section') || graph.closest('div');
@@ -2420,6 +2421,7 @@ function chartTools(root = app) {
 // Sheet previews and streamed coach cards can arrive after the page render.
 new MutationObserver(records=>{
   if (!records.some(r=>[...r.addedNodes].some(n=>n.nodeType===1 && (n.matches(graphSelector) || n.querySelector(graphSelector))))) return;
+  for (const chart of app.querySelectorAll('svg.chart:not([data-details])')) chartDetails(chart,money);
   for (const panel of document.querySelectorAll('.sheet,.coach-card')) chartTools(panel);
 }).observe(document.body,{subtree:true,childList:true});
 document.addEventListener('keydown', e => {
@@ -5081,6 +5083,7 @@ Privacy.subscribe((hidden) => {
 
 Spending.bindHover(app);
 bindLineReader(app, money);
+bindLineReader(sheetRoot, money);
 bindTilt(document);
 requestPersistence();
 if (!DEMO) Security.initLock();

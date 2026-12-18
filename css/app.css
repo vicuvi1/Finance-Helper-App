@@ -9122,3 +9122,18 @@ body:not(.locked) .app > .coach-dock { position:relative; inset:auto; margin:16p
 .money-flow .mf-node.highlight .mf-bar { stroke:var(--text); stroke-width:1.5; }
 .money-flow .mf-node { cursor:pointer; }
 .plot-wide .rep-sankey-wrap svg.chart { max-height:64dvh; }
+
+.chart-access { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin-block:8px; }
+.chart-access .chip { font-size:13px; min-height:34px; }
+.chart-access .chip[aria-expanded=true] { color:var(--gold); }
+.chart-table { flex:0 0 100%; min-width:0; max-height:min(45dvh,420px); scroll-margin-block:80px 110px; overflow:auto; border:1px solid var(--line); border-radius:10px; }
+.chart-table table { width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums; }
+.chart-table caption { padding:10px; font-weight:650; }
+.chart-table :is(th,td) { padding:9px 12px; text-align:left; border-bottom:1px solid var(--line); white-space:nowrap; }
+.chart-table thead th { position:sticky; top:0; background:var(--surface-2); z-index:1; }
+.chart-table tbody th { background:var(--surface); position:sticky; left:0; font-weight:500; }
+.chart-table tbody tr:nth-child(even) { background:var(--surface-2); }
+.chart-table tbody tr:hover { background:color-mix(in srgb,var(--gold) 12%,transparent); }
+.chart-table button { border:none; background:none; color:var(--gold); text-decoration:underline; cursor:pointer; }
+.chart-access :focus-visible { outline:2px solid var(--gold); outline-offset:-2px; }
+.line-reader [hidden] { display:none; }

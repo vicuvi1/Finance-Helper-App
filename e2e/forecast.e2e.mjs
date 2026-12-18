@@ -100,6 +100,16 @@ test('forecast by day and purchase preview on desktop and phone', async () => {
       assert.equal(await graph.locator('[data-pin]').count(), 0);
       await graph.getByLabel('Close chart details').click();
       assert.equal(await output.count(), 0);
+      await graph.getByText('Explore',{exact:true}).click();
+      await graph.getByText('View table').click();
+      assert.equal(await graph.locator('tbody tr').count(),await points.count());
+      assert.match(await graph.innerText('tbody'),/MDL/);
+      await graph.getByText('Hide table').click();
+      await page.evaluate(async () => (await import('./js/privacy.js')).setHidden(true));
+      await graph.getByText('View table').click();
+      assert.equal(await graph.locator('[data-values]').count(),0);
+      assert.match(await graph.innerText('tbody'),/••••/);
+      assert.doesNotMatch(await graph.innerText('tbody'),/\d MDL/);
       assert.deepEqual(errors, []);
       await context.close();
     }

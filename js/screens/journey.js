@@ -81,7 +81,7 @@ function chartHTML(j) {
     if (g.months != null && g.months > 0 && g.months < j.ahead.length) markers.push({ i: past.length + g.months, label: `${g.name}: ${short(g.target)} reached`, badge: `${g.emoji} ${g.name}`.slice(0, 22), kind: 'goal' });
   }
   const opts = { label: 'Past and future', split: past.length, band, extra, yAxis: true, axis: short, markers: markers.length ? markers : null };
-  return `<div class="jr-live" data-jr-live="chart"><div class="jr-chart" data-testid="jr-chart">${lineChart(points, (v) => money(v), { ...opts, width: 1200, height: 340 })}</div>
+  return `<div class="jr-live" data-jr-live="chart"><div class="jr-chart" data-testid="jr-chart">${lineChart(points, (v) => formatMoney(v,cur()), { ...opts, width: 1200, height: 340 })}</div>
     <div class="jr-legend muted small"><span><i class="solid"></i>So far</span><span><i class="dash"></i>If you go on like this</span>${j.ahead.some((p, i) => i && Number.isFinite(p.low)) ? '<span><i class="rng"></i>Likely range</span>' : ''}</div>
     ${marks.length ? `<div class="jr-miles" data-testid="jr-miles"><span class="jr-miles-k">Milestones</span>${marks.map((m) => `<span class="jr-mile"><b>${esc(money(m.amount))}</b><span>${esc(monthLabel(m.key))} · ${esc(inWords(m.months))}</span></span>`).join('')}</div>` : ''}</div>`;
 }

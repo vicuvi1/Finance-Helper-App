@@ -450,8 +450,8 @@ function plotLines(list, fmt, { W, H, top, bottom, label, axis, split, markers, 
     const values = single
       ? [p.value, ...extras.map(e => e.vals[i]), ...(badVals ? [badVals[i]] : [])]
       : list.map(s => stack ? s.points[i]?.own : s.points[i]?.value);
-    const data = p.inspect || isMoneyHidden() ? '' :
-      ` data-when="${escapeText(rows[0].text)}" data-values="${escapeText(JSON.stringify(values))}"`;
+    const data = isMoneyHidden() ? '' :
+      ` data-when="${escapeText(rows[0].text)}" data-notes="${escapeText(rows.filter(r => r.t === 'note').map(r => r.text).join(' · '))}" data-values="${escapeText(JSON.stringify(values))}"`;
     return `<g class="chart-point" ${inspect}${data} aria-label="${escapeText(tip)}"><rect class="point-hit" x="${f(Math.max(0, x - step / 2))}" y="0" width="${f(Math.min(step, W))}" height="${f(base)}" fill="transparent"/><line class="point-guide" x1="${f(x)}" x2="${f(x)}" y1="${top - 4}" y2="${f(base)}"/>${pts}${hoverCard(x, W, rows, f)}</g>`;
   }).join('');
 
@@ -975,6 +975,63 @@ export function bindSankeyHover(root) {
   }
 }
 
+// Build rows only when requested. Use the same points and labels as the visible
+// chart, so zoomed dates, forecast notes and privacy agree with the drawing.
+export function chartDetails(chart, money) {
+  if (chart.hasAttribute('data-details')) return;
+  const points = [...chart.querySelectorAll('.chart-point,.ch-click')];
+  if (!points.length) return;
+  chart.setAttribute('data-details','');
+  chart.setAttribute('role','group');
+  const line = points[0].matches('.chart-point');
+  const canRead = line && !points[0].dataset.act;
+  if (canRead) {
+    for (const p of points.slice(1)) p.setAttribute('tabindex','-1');
+  }
+  const panel = document.createElement('div');
+  panel.className = 'chart-access';
+  panel.innerHTML = `${canRead ? '<button type="button" class="chip">Explore</button>' : ''}
+    <button type="button" class="chip" aria-expanded="false">View table</button>`;
+  const button = panel.lastElementChild;
+  if (canRead) panel.firstElementChild.onclick = () => {
+    const point = chart.querySelector('[tabindex="0"].chart-point');
+    point.focus({preventScroll:true});
+    chart.nextElementSibling.querySelector('input')?.focus({preventScroll:true});
+    chart.nextElementSibling.scrollIntoView({block:'nearest'});
+  };
+  const box = chart.closest('.plan-chart');
+  const anchor = box?.nextElementSibling?.matches('.plan-flow') ? box.nextElementSibling : box || chart;
+  anchor.after(panel);
+  button.onclick = () => {
+    const old = panel.querySelector('.chart-table');
+    button.setAttribute('aria-expanded',String(!old));
+    button.textContent = old ? 'View table' : 'Hide table';
+    if (old) { old.remove(); return; }
+    const names = points[0].dataset.values ? JSON.parse(chart.dataset.series) : [];
+    const notes = points.some(p => p.dataset.notes);
+    const headings = names.length ? ['Period', ...names, ...(notes ? ['Notes'] : [])] : ['Period','Details'];
+    const rows = points.map((p,i) => {
+      const label = p.getAttribute('aria-label');
+      const split = label.indexOf(': ');
+      const cells = names.length ? [p.dataset.when,...valuesOf(p).map(v => Number.isFinite(v) ? money(v) : '—'),
+        ...(notes ? [p.dataset.notes] : [])] : split < 0 ? [i+1,label] : [label.slice(0,split),label.slice(split+2)];
+      const first = line ? escapeText(cells[0]) : `<button type="button" data-row="${i}">${escapeText(cells[0])}</button>`;
+      return `<tr><th scope="row">${first}</th>${cells.slice(1).map(c => `<td>${escapeText(c)}</td>`).join('')}</tr>`;
+    });
+    panel.insertAdjacentHTML('beforeend',`<div class="chart-table" tabindex="0" role="region" aria-label="Chart data">
+      <table><caption>${escapeText(chart.getAttribute('aria-label'))}</caption>
+      <thead><tr>${headings.map(h => `<th scope="col">${escapeText(h)}</th>`).join('')}</tr></thead>
+      <tbody>${rows.join('')}</tbody></table></div>`);
+    const table = panel.lastElementChild;
+    table.onclick = e => {
+      const link = e.target.closest('[data-row]');
+      if (link) points[link.dataset.row].dispatchEvent(new MouseEvent('click',{bubbles:true}));
+    };
+    table.focus({preventScroll:true});
+    table.scrollIntoView({block:'nearest'});
+  };
+}
+
 // Delegate so charts replaced by sliders and route changes work immediately.
 // Plan has its own detailed reader and range control.
 export function chartChanges(from, to) {
@@ -1065,7 +1122,7 @@ export function bindLineReader(root, money) {
     if (!reader?.matches('.line-reader')) {
       reader = document.createElement('div');
       reader.className = 'line-reader';
-      reader.innerHTML = '<button type="button" aria-label="Previous point">‹</button><output></output><button type="button" aria-label="Next point">›</button><button type="button" aria-label="Close chart details">×</button><button type="button" data-compare></button><div class="line-diff" aria-live="polite"></div>';
+      reader.innerHTML = '<button type="button" aria-label="Previous point">‹</button><output></output><button type="button" aria-label="Next point">›</button><button type="button" data-close aria-label="Close chart details">×</button><button type="button" data-compare></button><div class="line-diff" aria-live="polite"></div>';
       const points = [...chart.querySelectorAll('.chart-point')];
       const rows = point.dataset.values ? points.map(valuesOf) : null;
       const names = JSON.parse(chart.dataset.series);
@@ -1089,7 +1146,7 @@ export function bindLineReader(root, money) {
           read(active);
           return;
         }
-        if (btn.hasAttribute('aria-label') && btn.getAttribute('aria-label') === 'Close chart details') { close(active); return; }
+        if (btn.hasAttribute('data-close')) { close(active); return; }
         const next = btn === reader.firstElementChild ? active.previousElementSibling : active.nextElementSibling;
         if (next?.matches('.chart-point')) read(next);
       });
@@ -1107,6 +1164,7 @@ export function bindLineReader(root, money) {
     point.closest('svg').querySelector('[data-pin]')?.removeAttribute('data-pin');
     point.removeAttribute('data-reading');
     point.blur();
+    point.closest('svg').nextElementSibling?.querySelector('.chip')?.focus({preventScroll:true});
   }
   root.addEventListener('click', e => {
     const p = pointFor(e.target);
