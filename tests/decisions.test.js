@@ -68,3 +68,13 @@ test('health excludes empty months and keeps debts in original currencies',()=>{
   assert.equal(h.months,1);
   assert.deepEqual(h.debts,{USD:5000,MDL:10});
 });
+
+import {inboxItems} from '../js/inbox.js';
+test('late income uses its changed date and amount and never logs money',()=>{
+  const s=defaultState();
+  s.recurring=[{id:'r',type:'income',currency:'MDL',amount:101,start:'2028-02-29',every:'once',account:'card',overrides:{'2028-02-29':{date:'2028-03-01',amount:211}}}];
+  const missing=t=>inboxItems(s,t).find(x=>x.kind==='missing');
+  assert.equal(missing('2028-03-01'),undefined);
+  assert.equal(missing('2028-03-02').amount,211);
+  assert.equal(s.tx.length,0);
+});

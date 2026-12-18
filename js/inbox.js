@@ -34,6 +34,8 @@ import { doctorIssues, fixAction, applyFix, rateItem, suggestAccount, KIND_TITLE
 import { rateFromText } from './ratedate.js';
 import { lastChecked, noBankCheck } from './lastcheck.js';
 import { finishAccount, newCheckId, guardFlags, markRight, flagWhy } from './reality.js';
+import { dueItems } from './recurring.js';
+import { findSubscriptions } from './subs.js';
 import { linkItems, applyLinkAction } from './linkcheck.js';
 
 export const BALANCE_DAYS = 7;
@@ -242,6 +244,22 @@ export function inboxItems(state, today, { statementRows } = {}) {
   }
   // Link and tidy (js/linkcheck.js): a bill that may be a rule's date, two records that are one move, a price rise.
   out.push(...linkItems(state, today));
+  const seen = state.meta?.reviewSeen || {};
+  const recent = addDays(today,-30);
+  for (const {rule, date, on, amount} of dueItems(state,today)) {
+    const id = 'missing:'+rule.id+':'+date;
+    if (rule.type !== 'income' || on >= today || on < recent || seen[id] || out.some(x=>x.ruleId===rule.id && x.ruleDate===date)) continue;
+    out.push({id,kind:'missing',group:'links',date:on,ruleId:rule.id,slot:date,
+      title:rule.note || 'Expected income',detail:'Past due without a linked record. Check the account before logging.',
+      amount,currency:rule.currency,actions:[A('review-pay','Review date'),A('review-hide','Dismiss')]});
+  }
+  for (const sub of findSubscriptions(state,today)) {
+    const id = 'usage:'+sub.key+':'+sub.last;
+    if (sub.cancelled || sub.next<today || sub.next>addDays(today,7) || seen[id]) continue;
+    out.push({id,kind:'usage',group:'links',date:sub.next,title:sub.name,
+      detail:'Possible renewal in the next week. Still using it? Usage cannot be detected from payments.',
+      amount:-sub.amount,currency:sub.currency,actions:[A('review-subs','Review bills'),A('review-hide','Dismiss')]});
+  }
 
   const bal = accountBalances(state, today);
   for (const d of balancesDue(state, today)) {

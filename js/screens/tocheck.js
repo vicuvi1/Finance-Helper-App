@@ -9,6 +9,7 @@ import { ctx, esc } from '../ctx.js';
 import * as M from '../model.js';
 import { formatMoney } from '../money.js';
 import { dayLabel, todayISO } from '../dates.js';
+import { openPaydaySheet } from './paysheet.js';
 import { inboxItems, inboxCounts, applyAction, approveArrived, minutesFor, weekOf, GROUPS, GROUP_LABEL } from '../inbox.js';
 import * as Reconcile from './reconcile.js';
 import { markRight } from '../reality.js';
@@ -154,6 +155,14 @@ export function onClick(act, el) {
   const item = inboxItems(st, today).find((x) => x.id === el.dataset.id);
   if (!item) { ctx.render(); return true; }
   const a = el.dataset.a;
+  if (a === 'review-hide') {
+    ((st.meta ||= {}).reviewSeen ||= {})[item.id] = today;
+    ctx.persist({quiet:true});
+    ctx.render();
+    return true;
+  }
+  if (a === 'review-pay') { openPaydaySheet(item.ruleId,item.slot); return true; }
+  if (a === 'review-subs') { ctx.ui.planTab = 'subtable'; location.hash = '#plan'; return true; }
   const row = el.closest('.ib-row');
   if (item.kind === 'balance') st.meta.balanceWeek = weekOf(today);
   if (a === 'edit') { ctx.openTxSheet(st.tx.find((t) => t.id === item.txId)); return true; }
