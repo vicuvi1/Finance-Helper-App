@@ -11,6 +11,7 @@ import { convert } from '../fx.js';
 import { fxFee, withFee } from '../fees.js';
 import { forecast } from '../forecast.js';
 import { bigEvents, timeline, cycles, agenda, QUICK, quickScenario, isPayday } from '../timeline.js';
+import { allowanceTable } from './brief.js';
 import { stressPlan } from '../decisions.js';
 import { payOn } from '../model.js';
 import { purchaseDates, forecastSpan, forecastDay, FLOOR_CHIPS, floorPick, floorAmount, applyFloor } from '../planmath.js';
@@ -557,7 +558,7 @@ function answersHTML(d, today) {
   if (!a?.length) return '';
   const tone = (x) => (x.id === 'low' && x.value < d.floor ? 'bad' : x.id === 'low' && x.value < d.floor + d.t.daily * 7 ? 'warn' : '');
   return `<div class="plan-answers" data-testid="plan-answers">${a.map((x) => `<button type="button" class="pa ${tone(x)}" data-act="plan-why" data-id="${esc(x.id)}" data-testid="plan-answer-${esc(x.id)}" title="How this is worked out">
-    <span class="pa-k">${esc(x.title)} <i class="pa-how" aria-hidden="true">How?</i></span><b class="pa-v">${ctx.money(lei(x.value))}</b>${x.sub ? `<span class="pa-s">${esc(x.sub)}</span>` : ''}</button>`).join('')}</div>`;
+    <span class="pa-k">${x.id==='perDay'?'Plan average per day':esc(x.title)} <i class="pa-how" aria-hidden="true">How?</i></span><b class="pa-v">${ctx.money(lei(x.value))}</b>${x.sub ? `<span class="pa-s">${esc(x.sub)}</span>` : ''}</button>`).join('')}</div>`;
 }
 
 // "How?" on one of the three figures: the sum behind it, line by line (the same numbers the
@@ -569,7 +570,7 @@ function openWhySheet(id) {
   const c0 = d.cyc[0];
   if (!a || !c0) return;
   const t = d.t;
-  const m = (c) => ctx.money(lei(Math.abs(c)));
+  const m = (c) => ctx.money(id === 'perDay' ? Math.abs(c) : lei(Math.abs(c)));
   const rows = [];
   const add = (label, value, { sign = '', cls = '', note = '' } = {}) => rows.push(`<div class="why-row ${cls}"><span>${esc(label)}${note ? `<small>${esc(note)}</small>` : ''}</span><b>${sign}${m(value)}</b></div>`);
   let lead = '';
@@ -612,6 +613,7 @@ function openWhySheet(id) {
   ctx.openSheet(`<h3>${esc(a.title)} <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></h3>
     <p class="muted small" style="margin-top:0">${esc(lead)}</p>
     <div class="why-rows" data-testid="plan-why">${rows.join('')}</div>
+    ${id==='perDay'?allowanceTable(today,c0):''}
     <p class="muted small">Bills and income are your regular payments on their dates. Everyday spending is an estimate from your last 90 days.</p>
     <div class="btns" style="margin-top:12px"><button type="button" class="btn primary" data-close>Got it</button></div>`);
 }

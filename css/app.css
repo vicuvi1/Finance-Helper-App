@@ -9009,3 +9009,10 @@ body:not(.locked) .app > .coach-dock { position:relative; inset:auto; margin:16p
   .app .subtabs { margin-block:6px; }
   .app .subtabs a { min-height:40px; }
 }
+
+.allowances { margin-block:14px; font-size:13px; line-height:1.5; }
+.allowances summary { color:var(--gold); cursor:pointer; padding:10px 0; }
+.allowances table { width:100%; font-variant-numeric:tabular-nums; border-collapse:collapse; }
+.allowances :is(td,th) { padding:8px 3px; text-align:right; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
+.allowances th:first-child { text-align:left; color:var(--muted); }
+.allowances tbody tr:last-child { color:var(--gold); font-weight:600; }

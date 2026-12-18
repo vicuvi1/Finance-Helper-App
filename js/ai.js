@@ -21,7 +21,7 @@ import { buildPrompt } from './aiprompt.js';
 import { evalAmount } from './money.js';
 import { rateOnDay } from './fx.js';
 import { affordCard, whatIfMonth, paydayPlan, splitConfidence } from './coachplus.js';
-import { purchaseDates, floorAmount } from './planmath.js';
+import { dailyComparison, purchaseDates, floorAmount } from './planmath.js';
 import { checkMonth } from './monthcheck.js';
 import { likelyDuplicate } from './dupes.js';
 import { planText, timelineAt } from './planbrief.js';
@@ -1479,8 +1479,11 @@ function invoicesTool(state, today) {
 }
 
 function spendingExplanation(state, today) {
-  const s = safeToSpend(state, today);
+  const {safe:s, cycle, floor, available} = dailyComparison(state,today);
   return {
+    available_today:n(available), plan_per_day:n(cycle.perDay), plan_through:cycle.to,
+    plan_floor:n(floor), plan_savings:n(cycle.saved), plan_payments:n(cycle.bills),
+    basis:'Use available_today for Home after spending and limits. Plan is a projected daily average after the floor and scheduled savings. A negative left_today is an overrun.',
     currency: state.settings.currency, liquid: n(s.liquid), add_back_spent_today: n(s.spentToday),
     bills: s.bills.map(b => ({ title: b.label, date: b.date, cost: n(b.amount) })),
     bills_total: n(s.billsTotal), savings_remaining: n(s.savingsLeft), reserved_for_purchases: n(s.planned),

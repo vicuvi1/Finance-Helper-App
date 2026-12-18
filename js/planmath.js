@@ -16,7 +16,7 @@ import { dailySpend } from './forecast.js';
 import { timeline, cycles as payCycles } from './timeline.js';
 import { formatMoney } from './money.js';
 import { addDays, daysBetween } from './dates.js';
-import { shortDay } from './safespend.js';
+import { safeToSpend, shortDay } from './safespend.js';
 
 export const FLOOR_CHIPS = [
   { id: 'month', label: '1 month of spending' },
@@ -164,4 +164,14 @@ export function purchaseDates(state,today,price,floor=floorAmount(state,today)) 
   const lower = regular.points.map((p,i)=>({date:p.date,value:Math.min(p.value,late.points[i].value)}));
   return { regular, normal:firstPurchaseDate(regular,price,floor),
     delayed:firstPurchaseDate(late,price,floor), cautious:firstPurchaseDate({points:lower},price,floor) };
+}
+
+// Home accounts for today's purchases and the monthly cap. Plan projects
+// the current pay cycle with its scheduled savings and protected floor.
+export function dailyComparison(state, today, cycle = null) {
+  const safe = safeToSpend(state,today);
+  const floor = floorAmount(state,today);
+  const available = safe.pool <= 0 ? 0 : Math.max(0,safe.leftToday);
+  cycle ??= payCycles(timeline(state,today,{days:90,keep:floor}),{max:1,floor})[0];
+  return { safe, available, cycle, floor };
 }

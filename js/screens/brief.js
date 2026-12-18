@@ -1,5 +1,6 @@
 import { ctx, esc } from '../ctx.js';
 import { monthSummary } from '../model.js';
+import { dailyComparison } from '../planmath.js';
 import { safeToSpend } from '../safespend.js';
 import { runway } from '../outlook.js';
 import { inboxItems } from '../inbox.js';
@@ -17,7 +18,7 @@ export function brief(today) {
   const r = runway(state,today);
   const count = inboxItems(state,today).length;
   const info = {
-    today:[money(s.leftToday),'After bills and savings','plan'],
+    today:[money(s.pool<=0?0:Math.max(0,s.leftToday)),'After bills and savings','plan'],
     month:[money(m.net),money(m.income)+' in · '+money(m.expense)+' out','reports'],
     bills:[money(s.billsTotal),'Before '+s.payday,'plan'],
     buffer:[r?.months == null ? 'No burn estimate' : r.months+(r.more ? '+' : '')+' months','All funds at projected spending','journey'],
@@ -53,4 +54,22 @@ export function editBrief() {
       }
     };
   });
+}
+
+export function allowanceTable(today,cycle) {
+  const {safe:s,available,cycle:c,floor} = dailyComparison(ctx.state,today,cycle);
+  const m = ctx.money;
+  const row = (label,a,b) => `<tr><th scope="row">${label}</th><td>${a}</td><td>${b}</td></tr>`;
+  return `<details class="allowances" data-testid="allowances"><summary>Compare Home and Plan</summary>
+    <table><thead><tr><th>Daily figures</th><th>Home</th><th>Plan</th></tr></thead><tbody>
+    ${row('Days',s.days,c.days)}
+    ${row('Starting cash',m(s.liquid+s.spentToday),m(c.start))}
+    ${row('Income ahead','—',m(c.income))}
+    ${row('Payments',m(s.billsTotal+s.planned),m(c.bills))}
+    ${row('Savings',m(s.savingsLeft),m(c.saved))}
+    ${row('Cash floor','—',m(floor))}
+    ${row('Per day',m(s.perDay),m(c.perDay))}
+    </tbody></table>
+    <p>Home leaves <b>${m(available)}</b> today after ${m(s.spentToday)} spent${s.byLimit?' and the monthly limit':''}. It reserves outstanding monthly savings and purchases until ${s.payday}.</p>
+    <p>Plan averages cash through ${c.to} after scheduled savings and the floor. Both daily shares round down to whole lei.</p></details>`;
 }

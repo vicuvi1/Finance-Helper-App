@@ -420,7 +420,9 @@ export function view() {
       ${heatYearHTML(heat, (c) => money(c))}
     </section>` : ''}
 
-  ${mark('habits')}${lifestyleCard(state,today)}${spendingReview(state,today)}${habitsCard(fs, r0)}
+  ${mark('habits')}${habitsCard(fs, r0)}
+  ${state.tx.length ? `<p class="muted small" data-testid="comparison-scope">Spending comparisons · all accounts · latest completed months${filtered ? ' · excludes your report filters' : ''}</p>` : ''}
+  ${lifestyleCard(state,today)}${spendingReview(state,today)}
 
   ${mark('sources')}${IncomeSources.reportCard(today)}
 

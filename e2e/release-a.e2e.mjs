@@ -24,6 +24,14 @@ test('Home layout and daily figures on desktop and phone', async()=>{
         assert.ok((await page.locator('.safe-hero').boundingBox()).height<340,'wallet and allowance share one row');
       }
       assert.equal(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),true);
+      await page.getByTestId('safe-how').first().click();
+      await page.getByTestId('allowances').locator('summary').click();
+      const figures = await page.locator('.allowances tbody').innerText();
+      await page.keyboard.press('Escape');
+      await page.evaluate(()=>location.hash='plan');
+      await page.getByTestId('plan-answer-perDay').click();
+      await page.getByTestId('allowances').locator('summary').click();
+      assert.equal(await page.locator('.allowances tbody').innerText(),figures);
       assert.deepEqual(errors,[]);
       await context.close();
     }

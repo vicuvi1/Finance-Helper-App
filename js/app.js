@@ -133,7 +133,7 @@ import { sound } from './audio.js';
 import { AmbientMusic } from './ambient.js';
 import { openPalette, closePalette, isPaletteOpen } from './palette.js';
 import { isMoneyHidden } from './money.js';
-import { brief, editBrief } from './screens/brief.js';
+import { brief, editBrief, allowanceTable } from './screens/brief.js';
 import { forecastDay } from './planmath.js';
 import { bindLineReader, bindSankeyHover, noteChartWidth } from './charts.js';
 import { APP_VERSION } from './version.js';
@@ -1038,6 +1038,7 @@ function openSafeHowSheet() {
       ${w.spentToday ? `<div class="kv"><span>Spent today</span><b>${signed(-w.spentToday)}</b></div>` : ''}
       <div class="kv sw-total" data-testid="safe-how-left"><span>Safe to spend today</span><b>${money(Math.max(0, w.left))}</b></div>
     </div>
+    ${allowanceTable(today)}
     <p class="muted small">Bills and repeating payments don't count as today's spending: they are taken out above. Whole lei, rounded down.</p>
     <div class="btns"><button type="button" class="btn" data-sw="spend">Which accounts count</button><button type="button" class="btn" data-sw="limit">${w.limitShare != null ? 'Change the limit' : 'Set a limit'}</button>${Coach.ready() ? '<button type="button" class="btn" data-sw="coach" data-what="safe">Ask the coach</button>' : ''}</div>`, (sheet) => {
     sheet.addEventListener('click', (e) => {
