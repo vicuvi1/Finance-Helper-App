@@ -6,6 +6,12 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.200.0', items: [
+    'In Plan, open Payday to payday for a monthly calendar. Select a day to inspect its payments, savings and closing balance on the graph.',
+    'Expand a shortfall warning to see when the gap starts, how large it gets and when your balance recovers.',
+    'Under What if, delay pay by 1, 7 or 14 days. Compare the selected day, lowest balance and end result for each scenario.',
+    'Open Forecast vs actual to compare saved forecasts with recorded months. Partial months are marked separately.',
+  ]},
   { v: '1.199.0', items: [
     'Open a new AI coach chat for a daily briefing and the calculation behind today’s spending room. These checks work without an AI key.',
     'Bill warnings now use revised dates and amounts, earlier bills on the same account and conversion fees.',
