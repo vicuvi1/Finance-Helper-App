@@ -6,6 +6,12 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.203.0', items: [
+    'AI Coach can now read your Balance Sheet & assets, foreign-currency FX impact, and credit card cycles / 0% installments directly.',
+    'Home nudges and Telegram Heads-up now warn before credit card due dates and when card utilization crosses 70%.',
+    'Reports and Year in review include an interactive Executive PDF Statement preview (with Balance Sheet, FX impact, prior-period comparisons and toggleable sections), also available from Ctrl+K.',
+    'Cleaner architecture: split app.css and app.js into focused modules (coach-screen.css, plan-v2.css, conditional life-embed.css, theming.js, charttools.js, exportio.js) with new Playwright E2E and theme regression coverage.',
+  ]},
   { v: '1.202.0', items: [
     'Receipts, AI coach conversations, your Money notebook and pinned Home cards now sync across devices (and stay encrypted when encryption is enabled).',
     'Settings are organized into 4 groups with instant search, Reports folds secondary views into a clean More menu, and To check, Reality check and Control center share a unified health strip.',

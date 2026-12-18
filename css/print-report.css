@@ -1,5 +1,7 @@
 /* Executive printable PDF statement + in-app preview sheet (Phase 17). */
-.rp-preview-sheet { max-width: 860px; width: min(94vw, 860px); }
+.sheet:has(.rp-preview-sheet) { max-width: min(94vw, 880px); width: min(94vw, 880px); background: var(--surface); }
+.rp-preview-sheet { width: 100%; max-width: 100%; min-width: 0; }
+.rp-preview-sheet .btns { flex-wrap: wrap; }
 .rp-sec-checks { display: flex; flex-wrap: wrap; gap: 10px 14px; margin: 10px 0 12px; }
 .rp-sec-checks label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); cursor: pointer; }
 .rp-paper-wrap { max-height: 58vh; overflow: auto; border-radius: var(--radius-sm); border: 1px solid var(--line); background: #fff; color: #111; box-shadow: var(--lift); }

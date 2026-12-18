@@ -93,7 +93,8 @@ export function reportSheets(state, d) {
     { name: 'Months', rows: [['Month', `Earned (${cur})`, `Spent (${cur})`, `Kept (${cur})`], ...d.months.map((m) => [monthLabel(m.key), lei(m.income), lei(m.expense), lei(m.kept)])] },
     { name: 'Subscriptions', rows: [['Name', 'Amount', 'Currency', 'How often', 'Next payment', `A month (${cur})`], ...d.subscriptions.map((s) => [s.name, lei(s.amount), s.currency, s.every, s.next || '', s.monthly == null ? '' : lei(s.monthly)])] },
     { name: 'Accounts', rows: [['Account', 'Balance now', 'Currency'], ...d.accounts.map((a) => [a.name, lei(a.balance), a.currency])] },
-    ...(d.balanceSheet ? [{
+    { name: 'Records', rows: txRows(state, d.records), filterRows: d.records.length },
+    ...(d.balanceSheet && (d.balanceSheet.assets.length || d.balanceSheet.debts.length) ? [{
       name: 'Balance sheet',
       rows: [
         ['Section', 'Item', `Amount (${cur})`, 'Notes'],
@@ -105,7 +106,6 @@ export function reportSheets(state, d) {
         ...d.balanceSheet.debts.map((x) => ['Liability', x.name, -(x.inBase != null ? lei(x.inBase) : lei(x.left)), x.utilPct != null ? `${x.utilPct}% limit used` : x.kind]),
       ],
     }] : []),
-    { name: 'Records', rows: txRows(state, d.records), filterRows: d.records.length },
   ];
 }
 
