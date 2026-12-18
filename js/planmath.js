@@ -13,7 +13,7 @@
 // Money in bani, main currency. Dates 'YYYY-MM-DD'.
 
 import { dailySpend } from './forecast.js';
-import { timeline, cycles as payCycles } from './timeline.js';
+import { timeline, isPayday, cycles as payCycles } from './timeline.js';
 import { formatMoney } from './money.js';
 import { addDays, daysBetween } from './dates.js';
 import { safeToSpend, shortDay } from './safespend.js';
@@ -193,4 +193,22 @@ export function purchaseFollowup(state,today,price,date=today) {
   const payBasis = !income.length ? 'none' : income.some(e=>e.kind==='usual') ? 'estimated' : 'scheduled';
   return {paths,date,price,floor,normal,late,margin,payBasis,maxPrice:Math.max(0,price+margin),
     through:paths.regular.points.at(-1).date};
+}
+
+// Dates and balances come from the same timeline as the graph, including moved bills.
+export function payCalendar(t,key,floor) {
+  const days = new Map();
+  t.points.forEach(({date,value},i)=>{
+    if (date.startsWith(key+'-')) days.set(date,{i,date,value,pay:0,estimated:false,bills:0,saved:0,below:value<floor});
+  });
+  for (const e of t.events) {
+    const d = days.get(e.date);
+    if (!d) continue;
+    if (isPayday(e)) {
+      d.pay += e.amount;
+      d.estimated ||= e.kind==='usual';
+    } else if (e.kind==='save') d.saved -= e.amount;
+    else if (e.amount<0) d.bills -= e.amount;
+  }
+  return [...days.values()];
 }

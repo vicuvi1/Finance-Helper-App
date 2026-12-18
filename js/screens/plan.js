@@ -5,7 +5,7 @@ import { ctx, esc } from '../ctx.js';
 import * as M from '../model.js';
 import * as T from '../cattree.js';
 import * as R from '../recurring.js';
-import { todayISO, dayLabel, daysBetween, addDays, monthKey, monthLabel, daysInMonth } from '../dates.js';
+import { dowIndex, DOW_SHORT, todayISO, dayLabel, daysBetween, addDays, monthKey, monthLabel, daysInMonth } from '../dates.js';
 import { isMoneyHidden, evalAmount, formatMoney, centsToPlain } from '../money.js';
 import { convert } from '../fx.js';
 import { fxFee, withFee } from '../fees.js';
@@ -14,7 +14,7 @@ import { bigEvents, timeline, cycles, agenda, QUICK, quickScenario, isPayday } f
 import { allowanceTable } from './brief.js';
 import { stressPlan } from '../decisions.js';
 import { payOn } from '../model.js';
-import { purchaseDates, forecastSpan, forecastDay, FLOOR_CHIPS, floorPick, floorAmount, applyFloor } from '../planmath.js';
+import { payCalendar, purchaseDates, forecastSpan, forecastDay, FLOOR_CHIPS, floorPick, floorAmount, applyFloor } from '../planmath.js';
 import { accuracy, pastLine } from '../monthcheck.js';
 import { payParts, nextPaydays } from '../payplan.js';
 import { planSetup, confirmSetup } from '../plansetup.js';
@@ -1117,8 +1117,27 @@ function floorChipsHTML(d) {
 function cyclesHTML(d) {
   if (!d.cyc.length) return '<p class="muted">No forecast yet.</p>';
   const row = (k, v, cls = '') => `<div class="kv"><span>${k}</span><b class="${cls}">${v}</b></div>`;
-  return `<div class="plan-cycles" data-testid="plan-cycles">${d.cyc.map((c, i) => `<div class="pc-card${c.low.value < d.floor ? ' bad' : ''}">
-    <h3>${i === 0 ? 'Now' : 'From'} ${esc(shortDay(c.from))} → ${esc(shortDay(c.to))} <span class="muted small">${c.days} day${c.days === 1 ? '' : 's'}</span></h3>
+  const months = [...new Set(d.t.points.map(p=>monthKey(p.date)))];
+  const pos = Math.max(0,months.indexOf(ctx.ui.payCalendarMonth));
+  const key = months[pos];
+  const days = payCalendar(d.t,key,d.floor);
+  const nav = (step,label) => `<button class="chip" data-act="pc-month" data-key="${months[pos+step] || ''}" ${months[pos+step]?'':'disabled'} aria-label="${label} month">${step<0?'‹':'›'}</button>`;
+  const cell = day => {
+    const tags = [[day.pay,day.estimated?'Estimated pay':'Pay','↑'],[day.bills,'Payments','↓'],[day.saved,'To savings','◆']].filter(x=>x[0]);
+    const text = [day.date,...tags.map(([v,k])=>k+' '+ctx.money(v)),'Closing balance '+ctx.money(day.value),day.below?'Below floor':''].join(' ');
+    return `<button type="button" class="pc-date${day.below?' pc-risk':''}${day.pay?' pc-pay':''}" data-act="pc-open" data-n="${day.i}" title="${esc(text)}" aria-label="${esc(text)}">
+      <b>${Number(day.date.slice(8))}</b>${day.below?' <strong>!</strong>':''}
+      <span>${tags.map(([,k,icon])=>`<i>${k==='Estimated pay'?'≈':''}${icon}</i>`).join('')}</span>
+      <small>${esc(formatMoney(day.value,'',{compact:true}))}</small></button>`;
+  };
+  const periods = cycles(d.t,{max:d.t.points.length,floor:d.floor}).filter(c=>monthKey(c.from)<=key && monthKey(c.to)>=key);
+  return `<div class="pc-calendar">
+    <div class="pc-nav">${nav(-1,'Previous')}<b>${esc(monthLabel(key))}</b>${nav(1,'Next')}</div>
+    <p class="muted small">↑ Pay · ≈ Estimate · ↓ Payments · ◆ Savings · ! Below floor</p>
+    <div class="pc-grid">${DOW_SHORT.map(x=>`<small>${x}</small>`).join('')}${'<span></span>'.repeat(dowIndex(days[0].date))}${days.map(cell).join('')}</div>
+    <p class="small muted">Closing balances (${esc(base())}) · Select a day for exact amounts on the graph.</p></div>
+    <div class="plan-cycles" data-testid="plan-cycles">${periods.map(c => `<div class="pc-card${c.low.value < d.floor ? ' bad' : ''}">
+    <h3>${c.from === d.t.points[0].date ? 'Now' : 'From'} ${esc(shortDay(c.from))} → ${esc(shortDay(c.to))} <span class="muted small">${c.days} day${c.days === 1 ? '' : 's'}</span></h3>
     ${row('You start with', ctx.money(lei(c.start)))}
     ${c.income ? row('Comes in', ctx.money(lei(c.income), { sign: true }), 'income') : ''}
     ${c.bills ? row('Bills', ctx.money(-lei(c.bills)), 'expense') : ''}
@@ -1819,6 +1838,24 @@ function openStress() {
 }
 
 export function onClick(act, el) {
+  if (act === 'pc-month') {
+    ctx.ui.payCalendarMonth=el.dataset.key;
+    ctx.render();
+    document.querySelector('.pc-nav button:not(:disabled)')?.focus({preventScroll:true});
+    return true;
+  }
+  if (act === 'pc-open') {
+    ctx.ui.planMode='spend';
+    ctx.ui.planView='line';
+    ctx.ui.fcIndex=Number(el.dataset.n);
+    delete ctx.ui.fcZoom;
+    delete ctx.ui.fcAnchor;
+    ctx.render();
+    const slider=document.querySelector('[data-fc-slider]');
+    slider?.focus({preventScroll:true});
+    slider?.scrollIntoView({block:'center'});
+    return true;
+  }
   if (act === 'stress-open') { openStress(); return true; }
   if (Budgets.onClick(act, el)) return true;
   if (act === 'sub-make-rec' || act === 'sub-cancel' || act === 'sub-uncancel' || act === 'sub-hide') {

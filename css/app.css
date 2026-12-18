@@ -9159,3 +9159,24 @@ body:not(.locked) .app > .coach-dock { position:relative; inset:auto; margin:16p
 .coach-lows div { background:var(--surface); border-radius:12px; padding:12px; }
 .coach-lows small { display:block; margin:4px 0 8px; color:var(--muted); }
 .coach-lows b { font-size:18px; }
+
+.pc-calendar { margin-block:12px 18px; }
+.pc-nav { display:flex; align-items:center; justify-content:center; gap:16px; }
+.pc-nav button { font-size:20px; min-width:40px; }
+.pc-nav button:disabled { opacity:.35; }
+.pc-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:5px; }
+.pc-grid > small { color:var(--muted); text-align:center; }
+.pc-date { min-width:0; border:1px solid var(--line); background:var(--surface-2); color:var(--text); border-radius:10px; padding:9px; text-align:left; cursor:pointer; }
+.pc-date span { float:right; color:var(--gold); }
+.pc-date i { font-style:normal; }
+.pc-date small { display:block; clear:both; margin-top:6px; font-variant-numeric:tabular-nums; color:var(--muted); overflow-wrap:anywhere; }
+.pc-date.pc-pay { border-color:var(--income); }
+.pc-date.pc-risk { background:color-mix(in srgb,var(--expense) 11%,var(--surface)); }
+.pc-date strong { color:var(--expense); }
+.pc-date:is(:focus-visible,:hover) { outline:2px solid var(--gold); }
+@media(max-width:760px) {
+  .pc-grid { gap:3px; }
+  .pc-date { padding:4px 1px; text-align:center; min-height:50px; }
+  .pc-date span { display:block; float:none; font-size:11px; min-height:14px; }
+  .pc-date small { display:none; }
+}
