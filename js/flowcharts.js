@@ -72,7 +72,7 @@ export function moneyFlowChart(data, fmt, { label = 'Money flow', max = 7 } = {}
     const c = (x1 - x0) * 0.5;
     return `M${f1(x0)} ${f1(y0)} C${f1(x0 + c)} ${f1(y0)} ${f1(x1 - c)} ${f1(y1)} ${f1(x1)} ${f1(y1)} L${f1(x1)} ${f1(y1 + h)} C${f1(x1 - c)} ${f1(y1 + h)} ${f1(x0 + c)} ${f1(y0 + h)} ${f1(x0)} ${f1(y0 + h)} Z`;
   };
-  const share = (n) => `${Math.max(1, Math.round((n.amount / total) * 100))}%`;
+  const share = (n) => n.amount * 100 < total ? '&lt;1%' : `${Math.round((n.amount / total) * 100)}%`;
   const act = (n) => (n.id && n.type ? ` data-act="rep-cat" data-cat="${esc(n.id)}" data-type="${n.type}" tabindex="0" role="button"` : '');
   const text = (n, x, anchor) => {
     const cy = n.y + n.h / 2;
@@ -83,13 +83,13 @@ export function moneyFlowChart(data, fmt, { label = 'Money flow', max = 7 } = {}
   const leftG = L.map((n) => {
     const d = ribbon(xL + nodeW, n.y, xa, ty, n.amount * k);
     ty += n.amount * k;
-    return `<g class="mf-node${n.id && n.type ? ' mf-click' : ''}"${act(n)} style="--c:${esc(n.color || 'var(--income)')}"><title>${esc(n.name)}: ${esc(fmt(n.amount))}</title><path class="mf-ribbon" d="${d}"/><rect class="mf-bar" x="${f1(xL)}" y="${f1(n.y)}" width="${nodeW}" height="${f1(n.h)}" rx="3"/>${text(n, xL - 10, 'end')}</g>`;
+    return `<g class="mf-node${n.id && n.type ? ' mf-click' : ''}"${act(n)} style="--c:${esc(n.color || 'var(--income)')}"><title>${esc(n.name)}: ${esc(fmt(n.amount))} · ${share(n)} of total</title><path class="mf-ribbon" d="${d}"/><rect class="mf-bar" x="${f1(xL)}" y="${f1(n.y)}" width="${nodeW}" height="${f1(n.h)}" rx="3"/>${text(n, xL - 10, 'end')}</g>`;
   }).join('');
   ty = trunkTop;
   const rightG = R.map((n) => {
     const d = ribbon(xb, ty, xR, n.y, n.amount * k);
     ty += n.amount * k;
-    return `<g class="mf-node${n.type === 'kept' ? ' mf-kept' : ''}${n.id && n.type ? ' mf-click' : ''}"${act(n)} style="--c:${esc(n.color || 'var(--expense)')}"><title>${esc(n.name)}: ${esc(fmt(n.amount))}</title><path class="mf-ribbon" d="${d}"/><rect class="mf-bar" x="${f1(xR)}" y="${f1(n.y)}" width="${nodeW}" height="${f1(n.h)}" rx="3"/>${text(n, xR + nodeW + 10, 'start')}</g>`;
+    return `<g class="mf-node${n.type === 'kept' ? ' mf-kept' : ''}${n.id && n.type ? ' mf-click' : ''}"${act(n)} style="--c:${esc(n.color || 'var(--expense)')}"><title>${esc(n.name)}: ${esc(fmt(n.amount))} · ${share(n)} of total</title><path class="mf-ribbon" d="${d}"/><rect class="mf-bar" x="${f1(xR)}" y="${f1(n.y)}" width="${nodeW}" height="${f1(n.h)}" rx="3"/>${text(n, xR + nodeW + 10, 'start')}</g>`;
   }).join('');
   const trunk = `<rect class="mf-trunk" x="${f1(xa)}" y="${f1(trunkTop)}" width="${f1(trunkW)}" height="${f1(total * k)}"/>`;
   const heads = `<text class="mf-head" x="${f1(xL + nodeW)}" y="16" text-anchor="end">Came from</text><text class="mf-head" x="${f1(mid)}" y="16" text-anchor="middle">${esc(fmt(total))}</text><text class="mf-head" x="${f1(xR)}" y="16" text-anchor="start">Went to</text>`;

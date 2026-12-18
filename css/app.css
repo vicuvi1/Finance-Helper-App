@@ -9112,3 +9112,13 @@ body:not(.locked) .app > .coach-dock { position:relative; inset:auto; margin:16p
 .line-range button { flex:1 1 160px; font-size:13px; padding:6px; font-variant-numeric:tabular-nums; }
 .line-reader button:hover:not(:disabled) { box-shadow:inset 0 0 0 1px var(--gold); }
 .line-reader :focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
+
+.flow-reader { display:flex; flex-wrap:wrap; align-items:center; gap:8px; background:var(--surface-2); border-radius:12px; margin-block:12px; padding:12px; }
+.flow-reader select { flex:1 1 180px; min-width:0; max-width:100%; font-size:14px; }
+.flow-reader output { width:100%; color:var(--muted); font-size:13px; overflow-wrap:anywhere; }
+.flow-reader [hidden] { display:none; }
+.flow-muted { opacity:.4; }
+.money-flow .mf-node.highlight .mf-ribbon { opacity:.83; }
+.money-flow .mf-node.highlight .mf-bar { stroke:var(--text); stroke-width:1.5; }
+.money-flow .mf-node { cursor:pointer; }
+.plot-wide .rep-sankey-wrap svg.chart { max-height:64dvh; }

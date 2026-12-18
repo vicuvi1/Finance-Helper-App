@@ -143,6 +143,19 @@ test('automatic purchase previews and full-screen report charts',async()=>{
       });
       assert.match(await page.innerText('.lifestyle'),/Possible lifestyle inflation/);
       await page.click('[data-act=report-view][data-view=charts]');
+      for (const mode of ['jars','detailed','flow']) {
+        await page.click(`[data-act=rep-sankey-mode][data-mode=${mode}]`);
+        const flow = page.getByLabel('Trace money flow');
+        await flow.selectOption('0');
+        assert.match(await page.innerText('.flow-reader output'),/MDL/);
+        assert.ok(await page.locator('.rep-sankey-wrap .highlight').count());
+        if (mode !== 'flow') {
+          await flow.selectOption({index:await flow.locator('option').count()-1});
+          assert.equal(await page.locator('.sankey-ribbon.highlight').count(),1);
+        }
+        await flow.selectOption('');
+        assert.equal(await page.locator('.rep-sankey-wrap .highlight').count(),0);
+      }
       for(const graph of ['.waterfall','.money-flow','.heat-year','.trend-cards']) {
         const card=page.locator('.card').filter({has:page.locator(graph)}).first();
         await card.locator('.plot-tools button').first().click();

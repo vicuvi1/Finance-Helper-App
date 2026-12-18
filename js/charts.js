@@ -902,47 +902,78 @@ function sankeyDetailed(data, fmt, { width = 760, height = 440 } = {}) {
   </svg>`;
 }
 
-// Hovering a node highlights its ribbons and connected nodes; hovering a ribbon highlights it.
+// Keep direct category links. A select also reaches small ribbons on touch screens.
 export function bindSankeyHover(root) {
-  if (!root) return;
-  root.addEventListener('mouseover', (e) => {
-    const node = e.target.closest('.sankey-node');
-    const ribbon = e.target.closest('.sankey-ribbon');
-    const chart = (node || ribbon)?.closest('.sankey-chart');
-    if (!chart) return;
-    if (node) {
-      const id = node.dataset.nodeId;
-      for (const r of chart.querySelectorAll('.sankey-ribbon')) {
-        const match = r.dataset.sourceId === id || r.dataset.targetId === id;
-        r.classList.toggle('highlight', match);
-        r.classList.toggle('dimmed', !match);
+  for (const chart of root.querySelectorAll('.rep-sankey-wrap svg')) {
+    const wrap = chart.parentElement;
+    if (wrap.nextElementSibling?.matches('.flow-reader')) continue;
+    const nodes = [...chart.querySelectorAll('.mf-node,.sankey-node')];
+    const paths = [...chart.querySelectorAll('.sankey-ribbon')];
+    const items = [...nodes,...paths];
+    if (!items.length) continue;
+    chart.setAttribute('role','group');
+    const panel = document.createElement('div');
+    panel.className = 'flow-reader';
+    panel.innerHTML = `<select aria-label="Trace money flow"><option value="">All flows</option></select>
+      <button class="chip" type="button" hidden>Open records</button><output></output>`;
+    const select = panel.querySelector('select');
+    const open = panel.querySelector('button');
+    const output = panel.querySelector('output');
+    const describe = el => el.querySelector('title').textContent;
+    const hint = paths.length ? 'Choose a category or ribbon. Connections show allocations, not individual transfers.'
+      : 'Choose a flow to highlight its share of the total.';
+    items.forEach((el,i) => {
+      const text = describe(el);
+      select.add(new Option(text,String(i)));
+      if (i >= nodes.length) return;
+      el.setAttribute('tabindex','0');
+      el.setAttribute('role','button');
+      el.setAttribute('aria-label',text);
+    });
+    const pinned = () => items[select.value];
+    function show(item) {
+      const connected = new Set();
+      for (const path of paths) {
+        const {sourceId,targetId} = path.dataset;
+        const id = item?.dataset.nodeId;
+        const on = path === item || (id != null && (sourceId === id || targetId === id));
+        path.classList.toggle('highlight',on);
+        path.classList.toggle('dimmed',!!item && !on);
+        if (on) { connected.add(sourceId); connected.add(targetId); }
       }
-      for (const n of chart.querySelectorAll('.sankey-node')) {
-        n.classList.toggle('highlight', n.dataset.nodeId === id);
+      for (const node of nodes) {
+        const on = node === item || connected.has(node.dataset.nodeId);
+        node.classList.toggle('highlight',on);
+        node.classList.toggle('flow-muted',!!item && !on);
       }
-    } else if (ribbon) {
-      for (const r of chart.querySelectorAll('.sankey-ribbon')) {
-        r.classList.toggle('highlight', r === ribbon);
-        r.classList.toggle('dimmed', r !== ribbon);
-      }
+      output.textContent = item ? describe(item) : hint;
+      open.hidden = !pinned()?.dataset.act;
     }
-  });
-
-  root.addEventListener('mouseout', (e) => {
-    const chart = e.target.closest('.sankey-chart');
-    if (!chart) return;
-    const related = e.relatedTarget?.closest('.sankey-chart');
-    if (related !== chart) {
-      for (const r of chart.querySelectorAll('.sankey-ribbon')) {
-        r.classList.remove('highlight', 'dimmed');
-      }
-      for (const n of chart.querySelectorAll('.sankey-node')) {
-        n.classList.remove('highlight');
-      }
+    function pin(item) {
+      select.value = item === pinned() ? '' : String(items.indexOf(item));
+      show(pinned());
     }
-  });
+    const find = e => e.target.closest('.mf-node,.sankey-node,.sankey-ribbon');
+    select.onchange = () => show(pinned());
+    open.onclick = () => pinned()?.dispatchEvent(new MouseEvent('click',{bubbles:true}));
+    chart.onmouseover = e => show(find(e) || pinned());
+    chart.addEventListener('focusin',e => show(find(e) || pinned()));
+    chart.onmouseleave = () => show(pinned());
+    chart.addEventListener('focusout',() => show(pinned()));
+    chart.onclick = e => {
+      const item = find(e);
+      if (item && !item.dataset.act) pin(item);
+    };
+    chart.onkeydown = e => {
+      if (!find(e) || !['Enter',' '].includes(e.key)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      find(e).dispatchEvent(new MouseEvent('click',{bubbles:true}));
+    };
+    show();
+    wrap.after(panel);
+  }
 }
-
 
 // Delegate so charts replaced by sliders and route changes work immediately.
 // Plan has its own detailed reader and range control.

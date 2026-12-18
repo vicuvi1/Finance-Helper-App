@@ -2354,6 +2354,7 @@ const graphSelector = [
 ].join(',');
 
 function chartTools(root = app) {
+  bindSankeyHover(root);
   const groups = new Map();
   for (const graph of root.querySelectorAll(graphSelector)) {
     const host = graph.closest('.plan-fc,.coach-card,.card,.ph-panel,.sheet,section') || graph.closest('div');
@@ -5079,7 +5080,6 @@ Privacy.subscribe((hidden) => {
 });
 
 Spending.bindHover(app);
-bindSankeyHover(app);
 bindLineReader(app, money);
 bindTilt(document);
 requestPersistence();

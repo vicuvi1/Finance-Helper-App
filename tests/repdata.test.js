@@ -70,3 +70,9 @@ test('moneyFlowChart: sources left, categories and Kept right, no flow without m
   assert.doesNotMatch(over, /mf-kept/);
   assert.match(moneyFlowChart({ income: 0, expense: 0 }, fmt), /No cash flow recorded/);
 });
+
+test('small flow shares display below one percent and names stay plain text', () => {
+  const html = moneyFlowChart({income:50000,expense:1,categories:[{id:'fee',name:'<fee>',amount:1}]},String);
+  assert.match(html,/&lt;fee&gt;: 1 · &lt;1% of total/);
+  assert.doesNotMatch(html,/<fee>/);
+});
