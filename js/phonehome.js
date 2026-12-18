@@ -28,7 +28,7 @@ export function phoneHomeData(state, today) {
   const sf = safeToSpend(state, today);
   const share = Math.max(0, sf.perDay);
   const used = share > 0 ? Math.min(1, Math.max(0, sf.spentToday / share)) : sf.spentToday > 0 ? 1 : 0;
-  const bills = upcomingItems(state, today, 31).filter((x) => x.rule.type === 'expense' && (!sf.payday || x.date <= sf.payday)).slice(0, 3);
+  const bills = upcomingItems(state, today, 31).filter((x) => x.rule.type === 'expense' && (!sf.payday || (x.on || x.date) <= sf.payday)).slice(0, 3);
 
   const s = monthSummary(state, key);
   const line = running(state, key, day);

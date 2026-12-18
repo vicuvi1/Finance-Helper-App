@@ -59,7 +59,7 @@ export function view(today, parts) {
   const t = d.today;
   const m = d.month;
   const sa = d.safety;
-  const fm = (c) => ctx.money(Math.round(c / 100) * 100);
+  const fm = (c) => ctx.money(c);
   const yes = !t.empty && t.left > 0;
   const answer = !state.tx.length ? 'Log your first record' : t.empty ? `Wait until ${shortDay(t.payday)}` : yes ? `Yes, ${fm(t.left)}` : `Better not, ${fm(-t.left)} over`;
   const monthName = monthLabel(m.key).split(' ')[0];
@@ -72,7 +72,7 @@ export function view(today, parts) {
       ${state.tx.length ? `<p class="ph-sub">${esc(fm(t.spent))} of today's ${esc(fm(t.share))} spent${t.payday ? ` · payday ${esc(shortDay(t.payday))}` : ''}. <button type="button" class="linkish" data-act="safe-how" data-testid="safe-how">How?</button></p>
       ${parts.hint ? `<p class="sh-hint ph-hint" data-testid="sh-income-hint"><span>${esc(parts.hint.text)}</span><button type="button" class="btn sm" data-act="pay-open" data-testid="sh-income-days">Set your pay</button></p>` : ''}
       <div class="ph-center">${ring(t.used, `${Math.round(t.used * 100)}% of today's share used`, fm(Math.max(0, t.left)), !yes)}</div>
-      ${t.bills.length ? `<div class="ph-box">${t.bills.map((x) => `<div class="ph-row"><span>${esc(x.rule.note || 'Bill')} · ${esc(shortDay(x.date))}</span><b>${esc(formatMoney(x.rule.amount, x.rule.currency))}</b></div>`).join('')}</div>` : ''}` : ''}
+      ${t.bills.length ? `<div class="ph-box">${t.bills.map((x) => `<div class="ph-row"><span>${esc(x.rule.note || 'Bill')} · ${esc(shortDay(x.on || x.date))}</span><b>${esc(formatMoney(x.amount ?? x.rule.amount, x.rule.currency))}</b></div>`).join('')}</div>` : ''}` : ''}
       <div class="ph-qa">${parts.quickAdd}</div>` },
     { id: 'month', label: 'This month', html: `
       <p class="ph-q">How is ${esc(monthName)} going?</p>
