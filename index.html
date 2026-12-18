@@ -15,6 +15,8 @@
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/coach-screen.css">
+  <link rel="stylesheet" href="css/plan-v2.css">
   <link rel="stylesheet" href="css/tax.css">
   <link rel="stylesheet" href="css/money3.css">
   <link rel="stylesheet" href="css/flow.css">
@@ -32,7 +34,14 @@
       // The theme is kept in a small key of its own (the data itself is in IndexedDB, which can't be read this early).
       const st = JSON.parse(localStorage.getItem('finance-helper.paint') || 'null') || JSON.parse(localStorage.getItem('finance-helper.state') || '{}')?.settings || {};
       const r = document.documentElement;
-      if (inLife) { r.dataset.inLife = '1'; r.setAttribute('data-calm', ''); }
+      if (inLife) {
+        r.dataset.inLife = '1';
+        r.setAttribute('data-calm', '');
+        const ll = document.createElement('link');
+        ll.rel = 'stylesheet';
+        ll.href = 'css/life-embed.css';
+        document.head.appendChild(ll);
+      }
       let t = inLife ? st.themeInLife || 'life' : st.theme || JSON.parse(localStorage.getItem('finance-helper.head') || '{}')?.theme;
       if (t === 'life') {
         let m = '';

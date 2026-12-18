@@ -1,0 +1,79 @@
+/* ---------- Inside Life System (html[data-in-life]) ----------
+   From 720px wide Finance Helper keeps its OWN sidebar (balance card top-left,
+   sections, search), exactly like standalone. Below that, Life's header is the
+   only one: a slim strip of sections at the top and no bottom bar. No robot or
+   floating buttons, and room at the bottom so Life's pop-ups never sit on the
+   app's buttons. */
+.life-tabs { display: none; }
+html[data-in-life] .buddy,
+html[data-in-life] .buddy-card,
+html[data-in-life] .calc-fab,
+html[data-in-life] .theme-atmosphere,
+html[data-in-life] .theme-wallpaper { display: none !important; }
+html[data-in-life] .life-tabs:not([hidden]) {
+  display: flex; align-items: center; gap: 8px;
+  position: sticky; top: 0; z-index: 20;
+  padding: 8px 16px; min-height: 48px;
+  background: var(--bg); border-bottom: 1px solid var(--line);
+}
+html[data-in-life] .lt-scroll {
+  display: flex; gap: 2px; min-width: 0; flex: 1 1 auto;
+  overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;
+}
+html[data-in-life] .lt-scroll::-webkit-scrollbar { display: none; }
+html[data-in-life] .lt-scroll > a,
+html[data-in-life] .lt-more {
+  flex: none; padding: 7px 12px; border-radius: 9px; border: 0; background: none;
+  color: var(--muted); font-size: 13.5px; font-weight: 550; text-decoration: none; white-space: nowrap;
+  transition: background-color 0.15s, color 0.15s;
+  display: inline-flex; align-items: center; gap: 7px;
+}
+html[data-in-life] .lt-i {
+  display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 7px;
+  color: var(--nc, var(--muted)); background: color-mix(in srgb, var(--nc, var(--muted)) 14%, transparent);
+  transition: transform 0.15s, background-color 0.15s;
+}
+html[data-in-life] .lt-i svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+html[data-in-life] .lt-more .lt-i svg { fill: currentColor; stroke: none; }
+html[data-in-life] .lt-scroll > a:hover .lt-i { transform: scale(1.08); }
+html[data-in-life] .lt-scroll > a[aria-current] .lt-i { background: color-mix(in srgb, var(--nc, var(--muted)) 26%, transparent); }
+html[data-in-life] .lt-scroll > a:hover,
+html[data-in-life] .lt-more:hover { color: var(--text); background: var(--surface-2); }
+html[data-in-life] .lt-scroll > a[aria-current],
+html[data-in-life] .lt-more[aria-pressed="true"] { color: var(--text); background: var(--surface-3); }
+html[data-in-life] .lt-add {
+  flex: none; display: inline-flex; align-items: center; gap: 6px;
+  padding: 7px 14px; border-radius: 10px; border: 0;
+  background: var(--btn-bg); color: var(--btn-ink); font-weight: 650; font-size: 13.5px;
+}
+html[data-in-life] .lt-add svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+html[data-in-life] .app {
+  max-width: none;
+  padding: 18px 16px 88px !important;
+}
+@media (max-width: 719px) {
+  html[data-in-life] .tabbar { display: none !important; }
+  html[data-in-life] .app { margin-left: 0 !important; }
+}
+@media (min-width: 720px) {
+  /* The sidebar does the sections; the strip is for phones only. */
+  html[data-in-life] .life-tabs { display: none !important; }
+}
+html[data-in-life] .sheet { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 76px); }
+html[data-in-life] .toast { left: 50% !important; bottom: 84px; }
+@media (min-width: 760px) {
+  html[data-in-life] .app { padding: 24px 28px 88px !important; }
+}
+@media (min-width: 1100px) {
+  html[data-in-life] .app { padding: 28px 36px 88px !important; }
+}
+@media (max-width: 759px) {
+  /* One header on a phone: Life's. The screen title stays small. */
+  html[data-in-life] .top { margin: 0 0 12px; }
+  html[data-in-life] .top h1 { font-size: 22px; }
+  html[data-in-life] .top .today-chip { display: none; }
+  html[data-in-life] .lt-add span { display: none; }
+  html[data-in-life] .lt-add { padding: 7px 10px; }
+  html[data-in-life] .life-tabs:not([hidden]) { padding: 6px 10px; }
+}
+

@@ -85,6 +85,9 @@ import * as GridEdit from './gridedit.js';
 import * as ChangesScreen from './screens/changes.js';
 import * as RecordX from './screens/recordx.js'; // your own fields, split records, colour tags
 import { ACCENTS, accentVars, isHex } from './accent.js';
+import { inLifeNow, themeChoice, themePicker, applyWallpaper, applyTheme, applyAccent, setAccent, accentPicker, initTheming } from './screens/theming.js';
+import { chartTools as runChartTools, fitCharts as runFitCharts, initChartTools } from './screens/charttools.js';
+import { download, exportJSON, exportCSV, exportExcel, exportMonthExcel as exportMonthXlsx, copyTable as copyTableRows } from './screens/exportio.js';
 import * as BudgetWarn from './screens/budgetwarn.js';
 import * as IncomeSources from './screens/incomesources.js';
 import * as IS from './incomesources.js';
@@ -174,23 +177,6 @@ let installPrompt = null;
 let toastTimer = null;
 // The live preview on claude.ai runs with example data and no downloads.
 const DEMO = globalThis.FH_DEMO === true;
-// Only undo a theme we set ourselves; the host page may set its own.
-let ownTheme = false;
-// Inside Life System (its Money page): Life's light/dark, a slim tab strip
-// instead of the sidebar, no robot, and the data syncs to your Life database.
-const inLifeNow = () => document.documentElement.dataset.inLife === '1';
-// The look: inside Life "Match Life System" unless you picked another one
-// there (themeInLife, this device only); on its own, your usual pick.
-const themeChoice = () => (inLifeNow() ? state.settings.themeInLife || 'life' : state.settings.theme);
-function lifeMode() {
-  const r = document.documentElement;
-  if (r.dataset.lifeMode === 'light' || r.dataset.lifeMode === 'dark') return r.dataset.lifeMode;
-  try {
-    const t = window.parent.document.documentElement.dataset.theme;
-    if (t === 'light' || t === 'dark') return t;
-  } catch {}
-  return window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-}
 
 const app = document.getElementById('app');
 const sheetRoot = document.getElementById('sheet-root');
@@ -306,136 +292,6 @@ function undoRedo(dir, force) {
   const first = grp && Changes.entries().find((x) => x.grp === grp)?.id;
   finishRevert(dir, e.label, first);
 }
-
-const THEME_STYLES = [
-  ['dark', 'Midnight', 'Golden stars in a midnight sky', '#0b0d12', '#e3b95f'],
-  ['ocean', 'Ocean', 'Blue tides and drifting bubbles', '#08131f', '#82caff'],
-  ['forest', 'Forest', 'Soft greens and falling leaves', '#0b1712', '#b8d88d'],
-  ['paper', 'Paper', 'Warm pages and floating flecks', '#f5f0e6', '#875523'],
-  ['samurai', 'Samurai', 'Sakura petals, blood moon & bushido spirit', '#0c080e', '#ff4d6d'],
-  ['light', 'Classic light', 'Clean whites and a soft shimmer', '#f3f4f7', '#8a6a22'],
-  ['system', 'Follow system', 'Matches your device appearance', '#303b4b', '#c6d3e2'],
-];
-function themePicker(st) {
-  const styles = inLifeNow() ? [['life', 'Match Life System', 'Life’s light or dark, and it follows when you switch', '#11151d', '#c8f135'], ...THEME_STYLES] : THEME_STYLES;
-  const picked = themeChoice();
-  return '<fieldset class="style-picker"><legend>Choose your atmosphere</legend><div class="style-grid">' + styles.map(([id, name, detail, bg, accent]) =>
-    `<label class="style-choice"><input type="radio" name="app-theme" data-set="theme" value="${id}" ${picked === id ? 'checked' : ''}><span class="style-preview style-${id}" style="--preview-bg:${bg};--preview-accent:${accent}"><span class="preview-sidebar"></span><span class="preview-heading"></span><span class="preview-panel"></span><span class="preview-panel second"></span><span class="preview-motif"></span><span class="style-check" aria-hidden="true">✓</span></span><span class="style-name">${name}</span><span class="style-detail">${detail}</span></label>`
-  ).join('') + '</div></fieldset>';
-}
-let ambientKey = '';
-function applyAtmosphere() {
-  // Calm inside Life (its Match theme has no floating flecks), and never
-  // with reduced motion.
-  const active = state.settings.themeMotion === true && !window.matchMedia('(prefers-reduced-motion: reduce)').matches && themeChoice() !== 'life';
-  const key = active ? themeChoice() || 'system' : '';
-  if (key === ambientKey) return;
-  ambientKey = key;
-  document.getElementById('theme-atmosphere')?.remove();
-  if (!key) return;
-  const layer = document.createElement('div');
-  layer.id = 'theme-atmosphere';
-  layer.className = 'theme-atmosphere atmosphere-' + key;
-  layer.setAttribute('aria-hidden', 'true');
-  const count = key === 'samurai' ? 18 : 12;
-  for (let i = 0; i < count; i++) {
-    const particle = document.createElement('span');
-    particle.className = 'atmosphere-particle';
-    particle.style.cssText = `--x:${(i * 37 + 9) % 100}%;--delay:-${i * 2.7}s;--duration:${18 + i % 5 * 3}s;--size:${9 + i % 4 * 4}px;--drift:${i % 2 ? -70 : 70}px;`;
-    layer.append(particle);
-  }
-  document.body.prepend(layer);
-  layer.classList.toggle('paused', document.hidden);
-}
-document.addEventListener('visibilitychange', () => document.getElementById('theme-atmosphere')?.classList.toggle('paused', document.hidden));
-window.matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', applyAtmosphere);
-
-function applyWallpaper() {
-  document.getElementById('theme-wallpaper')?.remove();
-  let wp = state.settings.wallpaper;
-  if (!wp || wp === 'auto') {
-    if (state.settings.theme === 'samurai') wp = 'samurai-moon';
-    else if (state.settings.theme === 'paper') wp = 'paper-warm';
-    else if (state.settings.theme === 'forest') wp = 'forest-canopy';
-    else if (state.settings.theme === 'ocean') wp = 'ocean-tides';
-  }
-  if (!wp || wp === 'none') return;
-  const layer = document.createElement('div');
-  layer.id = 'theme-wallpaper';
-  layer.className = 'theme-wallpaper';
-  layer.setAttribute('aria-hidden', 'true');
-  const opacity = state.settings.wallpaperOpacity != null ? Number(state.settings.wallpaperOpacity) : 0.45;
-  layer.style.opacity = Math.max(0.05, Math.min(1, opacity));
-  if (wp === 'samurai-moon') {
-    layer.classList.add('wp-samurai-moon');
-  } else if (wp === 'samurai-katana') {
-    layer.classList.add('wp-samurai-katana');
-  } else if (wp === 'paper-warm') {
-    layer.classList.add('wp-paper-warm');
-  } else if (wp === 'forest-canopy') {
-    layer.classList.add('wp-forest-canopy');
-  } else if (wp === 'ocean-tides') {
-    layer.classList.add('wp-ocean-tides');
-  } else if (wp === 'custom' && state.settings.customWallpaper) {
-    layer.style.backgroundImage = `url("${state.settings.customWallpaper.replace(/"/g, '\\"')}")`;
-  } else {
-    return;
-  }
-  document.body.prepend(layer);
-}
-
-function applyTheme() {
-  applyAtmosphere();
-  applyWallpaper();
-  const choice = themeChoice();
-  const design = ['ocean', 'forest', 'paper', 'samurai'].includes(choice) ? choice : '';
-  document.documentElement.dataset.design = design;
-  if (choice === 'life') document.documentElement.dataset.look = 'life';
-  else delete document.documentElement.dataset.look;
-  // Calm: inside Life, or with "Living atmosphere" off, nothing loops forever.
-  document.documentElement.toggleAttribute('data-calm', inLifeNow() || state.settings.themeMotion !== true);
-  const t = choice === 'life' ? lifeMode() : design ? (design === 'paper' ? 'light' : 'dark') : choice;
-  if (t === 'dark' || t === 'light') {
-    document.documentElement.dataset.theme = t;
-    ownTheme = true;
-  } else if (ownTheme) {
-    delete document.documentElement.dataset.theme;
-    ownTheme = false;
-  }
-  applyAccent();
-}
-
-// Your own accent colour (meta.accent, this device): the accent tokens set on <html>.
-let accentKeys = [];
-function applyAccent() {
-  const root = document.documentElement;
-  for (const k of accentKeys) root.style.removeProperty(k);
-  accentKeys = [];
-  const hex = state.meta?.accent;
-  if (!isHex(hex) || themeChoice() === 'life') return;
-  const mode = root.dataset.theme || (window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
-  const bg = getComputedStyle(root).getPropertyValue('--bg').trim();
-  const vars = accentVars(hex, mode, /^#[0-9a-f]{6}$/i.test(bg) ? bg : undefined);
-  for (const [k, v] of Object.entries(vars)) { root.style.setProperty(k, v); accentKeys.push(k); }
-}
-function setAccent(hex) {
-  state.meta.accent = isHex(hex) ? hex.toLowerCase() : '';
-  persist({ quiet: true });
-  applyAccent();
-  render();
-}
-function accentPicker() {
-  const cur = state.meta?.accent || '';
-  const custom = cur && !ACCENTS.some(([c]) => c === cur);
-  return `<fieldset class="accent-picker" data-testid="accent-picker"><legend>Accent colour</legend>
-    <div class="accent-row">${ACCENTS.map(([c, name]) => `<button type="button" class="accent-sw${c ? '' : ' theme'}" data-act="accent" data-c="${c}" aria-pressed="${cur === c}" title="${name}" aria-label="${name}" style="${c ? `--sw:${c}` : ''}">${c ? '' : 'A'}</button>`).join('')}
-      <label class="accent-sw custom${custom ? ' on' : ''}" title="Pick any colour" style="${custom ? `--sw:${cur}` : ''}"><input type="color" id="accent-custom" value="${esc(cur || '#e3b95f')}" aria-label="Pick any colour"><span aria-hidden="true">+</span></label>
-    </div>
-    <p class="muted small">Buttons, highlights and charts take this colour, on this device. On a light page it is darkened so text stays readable.</p></fieldset>`;
-}
-
-// Life switched light/dark (EmbedHost sets data-life-mode and tells us).
-window.addEventListener('life-theme', () => { if (!state._sealed && !document.getElementById('life-tabs')?.dataset.ready) render(); else if (themeChoice() === 'life') applyTheme(); });
 
 AmbientMusic.subscribe(() => {
   renderSidebar();
@@ -2361,105 +2217,8 @@ function render({ enter = false } = {}) {
 // measure each one; if a width changed (first visit, a resized window), draw once more.
 // Never twice in a row, so a layout that keeps shifting can't loop.
 // Keep the expanded view through a chart redraw, including zoom and range changes.
-const graphSelector = [
-  'svg.chart','svg[role="img"]','svg.spark','svg.g-ring','.wr-canvas',
-  '.waterfall','.heat-year','.trend-cards','.hb-grid','.rep-share-bar','.rm-bar','.rise-line meter',
-  '.coach-bars','.coach-split','.coach-ring','.jr-bars','.lv-split','.lv-sbars','.src-bars',
-  '.pr-bars','.rc-bars2','.rc-ring','.rx-bars','.sh-bars','.yl-bars','.ys-bars',
-  '.ah-bar','.ly-bar','.sc-ly-bar','.ef-bar','.plan-flow','.ph-bar','.pp-flow','.cl-share-bar',
-  '.coach-goals','.sub-dist-bar','.jr-cat-bar','.jr-driver-bar','.lv-fy-bar','.use-bar','.dn-bar','.mm-bar','.cal-container','.mc-grid','.pc-grid','.ex-plot'
-].join(',');
-
-function chartTools(root = app) {
-  bindSankeyHover(root);
-  for (const chart of root.querySelectorAll('svg.chart')) chartDetails(chart,money);
-  const groups = new Map();
-  for (const graph of root.querySelectorAll(graphSelector)) {
-    const host = graph.closest('.plan-fc,.coach-card,.card,.ph-panel,.sheet,section') || graph.closest('div');
-    if (!host || host===app || host.closest('button,a') || host.querySelector(':scope > .plot-tools, :scope > .sh-week .plot-tools')) continue;
-    if (!groups.has(host)) groups.set(host,[]);
-    groups.get(host).push(graph);
-  }
-  let found = false;
-  let index = 0;
-  for (const [host,graphs] of groups) {
-    const svg = graphs.find(g=>g.matches('svg.line-chart')) || graphs.find(g=>g.matches('svg.chart'));
-    const position = index++;
-    const key = [ui.tab,host.dataset.testid || '',position,svg?.dataset.fit || ''].join('|');
-    const persistent = root===app && !host.closest('.sheet,.coach-card,.ph-panel');
-    const expanded = persistent && ui.expandedPlot === key;
-    host.classList.toggle('plot-wide',expanded);
-    found ||= expanded;
-    const bar = document.createElement('div');
-    bar.className = 'plot-tools';
-    bar.innerHTML = `<button class="chip" type="button">${expanded ? 'Exit full screen' : 'Full screen'}</button><button class="chip" type="button">Save SVG</button>`;
-    const toggle = bar.firstChild;
-    const title = host.querySelector('h2,h3')?.firstChild?.textContent?.trim() || graphs[0].getAttribute('aria-label');
-    if (title) toggle.title = title;
-    toggle.setAttribute('aria-expanded',String(expanded));
-    toggle.onclick = e => {
-      e.stopPropagation();
-      const open = !host.classList.contains('plot-wide');
-      if (persistent) {
-        ui.expandedPlot = open ? key : null;
-        render();
-        const button = app.querySelectorAll('.plot-tools > button:first-child')[position];
-        if (button) {
-          button.focus({preventScroll:true});
-          if (!open) button.scrollIntoView({block:'nearest'});
-        }
-      } else {
-        host.classList.toggle('plot-wide',open);
-        if (open) graphs[0].scrollIntoView({block:'center'});
-        toggle.textContent = open ? 'Exit full screen' : 'Full screen';
-        toggle.setAttribute('aria-expanded',String(open));
-      }
-    };
-    if (!svg) bar.lastChild.remove();
-    else bar.lastChild.onclick = () => {
-      const copy = svg.cloneNode(true);
-      const nodes = svg.querySelectorAll('*');
-      copy.querySelectorAll('*').forEach((el,i) => {
-        const style = getComputedStyle(nodes[i]);
-        for (const key of ['fill','stroke','stroke-width','stroke-dasharray','opacity','fill-opacity','stroke-opacity','font-size','font-family','font-weight','visibility','stop-color','stop-opacity']) {
-          el.style.setProperty(key, style.getPropertyValue(key));
-        }
-      });
-      copy.querySelectorAll('.chart-point,.line-selection,title').forEach(el => el.remove());
-      copy.style.background = getComputedStyle(document.body).getPropertyValue('--surface');
-      download('finance-chart.svg', new XMLSerializer().serializeToString(copy), 'image/svg+xml');
-    };
-    const heading = host.querySelector(':scope > .sh-week > .sh-week-k');
-    if (heading) heading.firstElementChild.after(bar);
-    else host.prepend(bar);
-  }
-  if (root===app && !found) delete ui.expandedPlot;
-}
-// Sheet previews and streamed coach cards can arrive after the page render.
-new MutationObserver(records=>{
-  if (!records.some(r=>[...r.addedNodes].some(n=>n.nodeType===1 && (n.matches(graphSelector) || n.querySelector(graphSelector))))) return;
-  for (const chart of app.querySelectorAll('svg.chart:not([data-details])')) chartDetails(chart,money);
-  for (const panel of document.querySelectorAll('.sheet,.coach-card')) chartTools(panel);
-}).observe(document.body,{subtree:true,childList:true});
-document.addEventListener('keydown', e => {
-  if (e.key !== 'Escape') return;
-  const root = sheetRoot.firstElementChild ? sheetRoot : document;
-  const close = root.querySelector('.plot-wide .plot-tools button');
-  if (close) {
-    e.stopImmediatePropagation();
-    close.click();
-  }
-}, true);
-
-function fitCharts() {
-  if (fitCharts.busy) { fitCharts.busy = false; return; }
-  let changed = false;
-  for (const svg of app.querySelectorAll('svg[data-fit]')) {
-    if (noteChartWidth(svg.dataset.fit, svg.getBoundingClientRect().width)) changed = true;
-  }
-  if (changed) { fitCharts.busy = true; render(); }
-}
-addEventListener('resize', () => { clearTimeout(fitCharts.t); fitCharts.t = setTimeout(() => { if (app.querySelector('svg[data-fit]')) fitCharts(); }, 200); });
+const chartTools = (root = app) => runChartTools(root, { app, download });
+const fitCharts = () => runFitCharts(app);
 
 // ---------- Bottom sheet ----------
 
@@ -3548,71 +3307,8 @@ function toast(text, actionLabel, action) {
 // "Why?" next to a figure: the coach opens beside the page, already explaining it.
 const whyBtn = (what) => (Coach.ready() ? `<button type="button" class="why-btn" data-act="coach-why" data-what="${what}" title="Ask the coach why" data-testid="why-${what}">Why?</button>` : '');
 
-function download(name, text, type) {
-  if (DEMO) {
-    toast('Downloads work in the installed app, not in this preview.');
-    return false;
-  }
-  const url = URL.createObjectURL(new Blob([text], { type }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  return true;
-}
-
-async function exportJSON() {
-  if (download(`finance-helper-backup-${todayISO()}.json`, await backupText(state), 'application/json') === false) return;
-  state.meta.lastBackup = Date.now();
-  commit();
-  toast(hasSession() ? 'Encrypted backup saved. It opens only with your PIN.' : 'Backup saved. Keep it somewhere safe (Drive, Telegram Saved Messages).');
-}
-
-const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-
-function exportCSV() {
-  // The BOM makes Excel read Romanian letters and emoji correctly.
-  download(`finance-helper-${todayISO()}.csv`, `\ufeff${toCSV(exportRows(state))}`, 'text/csv');
-}
-
-// Whole history as an Excel workbook: an overview tab per year, then one tab
-// per month, like the old Google Sheet.
-function exportExcel() {
-  const months = [...new Set(state.tx.map((t) => monthKey(t.date)))].sort();
-  if (!months.length) { toast('Nothing to export yet.'); return; }
-  const years = [...new Set(months.map((m) => m.slice(0, 4)))];
-  const sheets = [
-    ...years.map((y) => ({ name: `${y} Overview`, ...overviewSheet(state, Number(y)) })),
-    ...months.map((m) => ({ name: monthLabel(m), ...monthSheet(state, m) })),
-  ];
-  if (download(`finance-helper-${todayISO()}.xlsx`, workbook(sheets), XLSX_TYPE)) toast(`Exported ${months.length} month${months.length === 1 ? '' : 's'} to Excel`);
-}
-
-function exportMonthExcel() {
-  const list = logRecords();
-  const name = ui.search.trim() ? `Search ${ui.search.trim()}` : monthLabel(ui.month);
-  if (download(`finance-helper-${ui.month}.xlsx`, workbook([{ name, ...monthSheet(state, ui.month, list) }]), XLSX_TYPE)) toast(`${name} saved as an Excel file`);
-}
-
-async function copyTable() {
-  const text = toTSV(exportRows(state, logRecords()));
-  try {
-    await navigator.clipboard.writeText(text);
-    toast('Copied. Paste it into Excel or Google Sheets.');
-  } catch {
-    // Clipboard blocked: show the text so it can be copied by hand.
-    openSheet(`<h3>Copy table <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></h3>
-      <p style="margin-top:0" class="muted small">Press Ctrl+C (⌘C on Mac), then paste into Excel or Google Sheets.</p>
-      <textarea id="copy-text" rows="10" style="width:100%;font:13px/1.4 ui-monospace,monospace">${esc(text)}</textarea>`, (sheet) => {
-      const ta = sheet.querySelector('#copy-text');
-      ta.focus();
-      ta.select();
-    });
-  }
-}
+const exportMonthExcel = () => exportMonthXlsx(logRecords());
+const copyTable = () => copyTableRows(logRecords());
 
 // ---------- Table editing ----------
 
@@ -5192,6 +4888,8 @@ Privacy.subscribe((hidden) => {
   toast(hidden ? 'Amounts hidden' : 'Amounts shown');
 });
 
+initTheming();
+initChartTools({ app, sheetRoot, download });
 Spending.bindHover(app);
 bindLineReader(app, money);
 bindLineReader(sheetRoot, money);
