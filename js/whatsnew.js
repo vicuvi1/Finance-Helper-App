@@ -6,6 +6,9 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.203.2', items: [
+    'Reports dialog now offers both instant Preview and direct PDF (print) alongside Excel export.',
+  ]},
   { v: '1.203.1', items: [
     'Instant page headers while lazy-loaded screens open, with full end-to-end verification across desktop and phone.',
   ]},

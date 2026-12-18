@@ -82,10 +82,11 @@ export function open(preset = null) {
       <label class="field check"><input type="radio" name="rep-period" value="month"><span>A month: <input type="month" id="rep-month" value="${m}" max="${m}"></span></label>
       <label class="field check"><input type="radio" name="rep-period" value="range"><span>From <input type="month" id="rep-from-m" value="${m.slice(0, 4)}-01" max="${m}"> to <input type="month" id="rep-to-m" value="${m}" max="${m}"></span></label>
     </div>
-    <div class="btns"><button type="button" class="btn" id="rep-pdf" data-testid="rep-pdf">Preview / PDF</button><button type="button" class="btn primary" id="rep-xlsx" data-testid="rep-xlsx">Excel</button></div>`, (sheet) => {
+    <div class="btns"><button type="button" class="btn" id="rep-preview" data-testid="rep-preview">Preview</button><button type="button" class="btn" id="rep-pdf" data-testid="rep-pdf">PDF (print)</button><button type="button" class="btn primary" id="rep-xlsx" data-testid="rep-xlsx">Excel</button></div>`, (sheet) => {
     for (const id of ['rep-month', 'rep-from-m', 'rep-to-m']) sheet.querySelector(`#${id}`).addEventListener('focus', (e) => { e.target.closest('label').querySelector('input[type=radio]').checked = true; });
     sheet.querySelector('#rep-xlsx').addEventListener('click', () => { const p = pick(sheet); if (!p) return ctx.toast('Pick the months first'); excel(p); });
-    sheet.querySelector('#rep-pdf').addEventListener('click', () => { const p = pick(sheet); if (!p) return ctx.toast('Pick the months first'); ctx.closeSheet(); openPreview(p); });
+    sheet.querySelector('#rep-preview').addEventListener('click', () => { const p = pick(sheet); if (!p) return ctx.toast('Pick the months first'); ctx.closeSheet(); openPreview(p); });
+    sheet.querySelector('#rep-pdf').addEventListener('click', () => { const p = pick(sheet); if (!p) return ctx.toast('Pick the months first'); ctx.closeSheet(); printStatement(reportData(ctx.state, p.from, p.to, { title: p.label }), { balance: true, fx: true, subs: true, accounts: true }); });
   });
 }
 
