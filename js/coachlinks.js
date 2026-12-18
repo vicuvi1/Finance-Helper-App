@@ -236,7 +236,7 @@ export function addToNotebook(meta, { title = '', text = '', cards = [], q = '' 
   const sig = JSON.stringify([words, specs]);
   if (list.some((e) => JSON.stringify([e.text || '', e.cards || []]) === sig)) return null;
   const firstLine = words.split('\n').find((l) => l.trim()) || '';
-  const entry = { id: `nb${now.toString(36)}${list.length}`, at: now, title: clip(title || firstLine.replace(/[*#_`>]/g, ''), 80) || 'From the coach', ...(words ? { text: words } : {}), cards: specs, ...(q ? { q: clip(q, 200) } : {}) };
+  const entry = { id: `nb${now.toString(36)}${list.length}`, at: now, updatedAt: now, title: clip(title || firstLine.replace(/[*#_`>]/g, ''), 80) || 'From the coach', ...(words ? { text: words } : {}), cards: specs, ...(q ? { q: clip(q, 200) } : {}) };
   meta.notebook = [entry, ...list].slice(0, NOTEBOOK_MAX);
   return entry;
 }

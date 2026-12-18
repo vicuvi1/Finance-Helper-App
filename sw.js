@@ -44,6 +44,8 @@ const SHELL = [
   './js/coachedit.js',
   './js/coachlook.js',
   './js/coachlinks.js',
+  './js/coachsync.js',
+  './js/headsup.js',
   './js/coachtopics.js',
   './js/screens/coachlinks.js',
   './js/screens/notebook.js',

@@ -38,19 +38,24 @@ export function removeReceiptId(t, rid, now = Date.now()) {
   return true;
 }
 
-// 'drive' (backed up), 'local' (on this device, waiting for Drive), 'gone'
-// (removed) or 'unknown' (this device has not heard of it yet).
+// 'drive' (backed up in Drive), 'cloud' (synced to your Finance server), 'local'
+// (on this device, waiting for sync), 'gone' (removed) or 'unknown'.
 export function receiptStatus(index, rid) {
   const r = index?.[rid];
   if (!r) return 'unknown';
   if (r.gone) return 'gone';
-  return r.driveId ? 'drive' : 'local';
+  if (r.driveId) return 'drive';
+  if (r.cloud) return 'cloud';
+  return 'local';
 }
 
-// Receipts on records that are not in Drive yet (for the warning line).
+// Receipts on records that are not backed up yet (for the warning line).
 export function notInDrive(state, index) {
   let n = 0;
-  for (const t of state.tx) for (const rid of receiptIds(t)) if (receiptStatus(index, rid) !== 'drive' && receiptStatus(index, rid) !== 'gone') n++;
+  for (const t of state.tx) for (const rid of receiptIds(t)) {
+    const st = receiptStatus(index, rid);
+    if (st !== 'drive' && st !== 'cloud' && st !== 'gone') n++;
+  }
   return n;
 }
 
@@ -113,7 +118,80 @@ async function store(mode, fn) {
     tx.onerror = () => no(tx.error);
   });
 }
-const meta = (f) => ({ name: f.name, mime: f.mime, size: f.size, txId: f.txId, date: f.date, local: true });
+const meta = (f) => ({ name: f.name, mime: f.mime, size: f.size, txId: f.txId, date: f.date, local: true, ...(f.cloud ? { cloud: true } : {}) });
+
+// ---------- Cloud sync bridge (signed-in Finance server) ----------
+
+let cloudApi = null;
+let syncBusy = null;
+/** Connected by js/standalone.js: fn(op, payload) → Promise<json>, or null when signed out. */
+export function setReceiptCloud(fn) { cloudApi = typeof fn === 'function' ? fn : null; }
+export const hasReceiptCloud = () => !!cloudApi;
+
+export function bytesToB64(bytes) {
+  const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  if (typeof Buffer !== 'undefined') return Buffer.from(arr).toString('base64');
+  let bin = '';
+  for (let i = 0; i < arr.length; i += 0x8000) bin += String.fromCharCode(...arr.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+export function b64ToBytes(b64) {
+  if (typeof Buffer !== 'undefined') { const b = Buffer.from(b64, 'base64'); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); }
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out.buffer;
+}
+
+const MAX_CLOUD_BYTES = 2_500_000;
+async function pushOneToCloud(f) {
+  if (!cloudApi || !f?.bytes || f.bytes.byteLength > MAX_CLOUD_BYTES) return false;
+  await cloudApi('receipt-put', {
+    receipt: { rid: f.rid, txId: f.txId || '', date: f.date || '', note: f.note || '', name: f.name || 'receipt', mime: f.mime || 'image/jpeg', size: f.size || f.bytes.byteLength, b64: bytesToB64(f.bytes), updatedAt: f.added || Date.now() },
+  });
+  f.cloud = true;
+  await store('readwrite', (os) => os.put(f)).catch(() => null);
+  setIndex({ [f.rid]: meta(f) });
+  return true;
+}
+
+/** Syncs local receipts up to the server and pulls the server's index (deletions propagate too). */
+export async function syncReceipts() {
+  if (inLife() || !cloudApi) return { ok: false, uploaded: 0, remote: 0 };
+  if (syncBusy) return syncBusy;
+  syncBusy = (async () => {
+    let uploaded = 0;
+    const localAll = await store('readonly', (os) => os.getAll()).catch(() => []);
+    const localById = new Map((localAll || []).map((f) => [f.rid, f]));
+    const listRes = await cloudApi('receipt-list', {});
+    const remoteList = Array.isArray(listRes?.receipts) ? listRes.receipts : [];
+    const remoteById = new Map(remoteList.map((r) => [r.rid, r]));
+    const items = {};
+    for (const r of remoteList) {
+      if (r.deleted) {
+        if (localById.has(r.rid)) await store('readwrite', (os) => os.delete(r.rid)).catch(() => null);
+        items[r.rid] = { gone: true };
+      } else {
+        const loc = localById.get(r.rid);
+        if (loc && !loc.cloud) { loc.cloud = true; await store('readwrite', (os) => os.put(loc)).catch(() => null); }
+        items[r.rid] = { name: r.name, mime: r.mime, size: r.size, txId: r.txId, date: r.date, cloud: true, local: !!loc };
+      }
+    }
+    for (const f of localAll || []) {
+      const rem = remoteById.get(f.rid);
+      if (rem?.deleted) continue;
+      if (!rem) {
+        try {
+          if (await pushOneToCloud(f)) uploaded++;
+          else items[f.rid] = meta(f);
+        } catch { items[f.rid] = meta(f); }
+      }
+    }
+    if (Object.keys(items).length) setIndex(items);
+    return { ok: true, uploaded, remote: remoteList.filter((r) => !r.deleted).length };
+  })().finally(() => { syncBusy = null; });
+  return syncBusy;
+}
 
 // A photo over 1 MB is shrunk to 1600px on its longest side (JPEG), so many fit on the device.
 async function shrink(file, bytes) {
@@ -130,9 +208,10 @@ async function shrink(file, bytes) {
 
 async function keepLocal(t, file, bytes) {
   const s = await shrink(file, bytes);
-  const f = { rid: newReceiptId(), txId: t.id, date: t.date, note: t.note || '', name: file.name || 'receipt', mime: s.mime, bytes: s.bytes, size: s.bytes.byteLength, added: Date.now() };
+  const f = { rid: newReceiptId(), txId: t.id, date: t.date, note: t.note || '', name: file.name || 'receipt', mime: s.mime, bytes: s.bytes, size: s.bytes.byteLength, added: Date.now(), cloud: false };
   await store('readwrite', (os) => os.put(f));
   setIndex({ [f.rid]: meta(f) });
+  if (cloudApi) pushOneToCloud(f).catch(() => null);
   return f.rid;
 }
 
@@ -152,9 +231,10 @@ export async function receiptURL(rid) {
   return { url: URL.createObjectURL(new Blob([r.bytes], { type: r.mime || 'application/octet-stream' })), mime: r.mime, name: r.name };
 }
 
-// Deletes a receipt kept on this device (only from the gallery, after a confirm).
+// Deletes a receipt kept on this device (and on the cloud server when signed in).
 export async function deleteLocal(rid) {
   await store('readwrite', (os) => os.delete(rid));
+  if (cloudApi) await cloudApi('receipt-del', { rid }).catch(() => null);
   index = { ...index, [rid]: { gone: true } };
   for (const fn of listeners) { try { fn(index); } catch { /* gone */ } }
 }
@@ -182,19 +262,34 @@ export async function sendReceipt(t, file) {
   return r.rid || rid;
 }
 
-// What Life knows about these receipts (status, names, Drive ids).
+// What Life or Cloud Sync knows about these receipts (status, names, Drive/cloud ids).
 export async function refreshIndex(ids) {
-  if (!inLife()) { await localReceipts().catch(() => null); return index; }
+  if (!inLife()) {
+    await localReceipts().catch(() => null);
+    if (cloudApi) await syncReceipts().catch(() => null);
+    return index;
+  }
   const r = await ask('FINANCE_RECEIPT_INDEX', { ids: ids || null }).catch(() => null);
   return r ? index : index;
 }
 
-// The file for viewing: from this device, or downloaded from Drive.
+// The file for viewing: from this device, or downloaded from your Finance server / Drive.
 export async function openReceipt(rid) {
   if (inLife()) return ask('FINANCE_RECEIPT_OPEN', { rid }, { timeout: 60000 });
-  const f = await store('readonly', (os) => os.get(rid));
-  if (!f) throw new Error('This receipt was added on another device');
-  return f;
+  const f = await store('readonly', (os) => os.get(rid)).catch(() => null);
+  if (f && f.bytes) return f;
+  if (cloudApi) {
+    const res = await cloudApi('receipt-get', { rid });
+    const r = res?.receipt;
+    if (r && !r.deleted && r.b64) {
+      const bytes = b64ToBytes(r.b64);
+      const cached = { rid: r.rid, txId: r.txId || '', date: r.date || '', note: r.note || '', name: r.name || 'receipt', mime: r.mime || 'image/jpeg', bytes, size: bytes.byteLength, added: r.updatedAt || Date.now(), cloud: true };
+      await store('readwrite', (os) => os.put(cached)).catch(() => null);
+      setIndex({ [cached.rid]: meta(cached) });
+      return cached;
+    }
+  }
+  throw new Error('This receipt was added on another device');
 }
 // Sign in to Google again with Drive (only the app's own files).
 export const connectDrive = () => ask('FINANCE_RECEIPT_CONNECT', {}, { timeout: 180000 });

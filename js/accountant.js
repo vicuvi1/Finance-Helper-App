@@ -17,6 +17,7 @@ export function receiptLink(index, rid) {
   const r = index?.[rid];
   if (r?.driveId && !r.gone) return { url: driveLink(r.driveId), name: r.name || 'Receipt' };
   if (r?.gone) return { url: null, text: 'Receipt removed' };
+  if (r?.cloud) return { url: null, text: `${r.name || 'Receipt'} (synced in Finance cloud)` };
   return { url: null, text: 'Receipt not in Google Drive yet' };
 }
 

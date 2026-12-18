@@ -7,6 +7,7 @@
 import { ctx, esc } from '../ctx.js';
 import * as Coach from './coach.js';
 import * as L from '../coachlinks.js';
+import { notebookTarget } from '../coachsync.js';
 
 const day = (at) => { try { return new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); } catch { return ''; } };
 
@@ -23,28 +24,28 @@ function entryHTML(e) {
 
 export function view() {
   const { state } = ctx;
-  const list = state._sealed ? [] : L.notebook(state.meta || {});
+  const list = state._sealed ? [] : L.notebook(notebookTarget(state));
   const body = list.length
     ? list.map(entryHTML).join('')
     : `<section class="card nb-empty" data-testid="nb-empty"><h2>Nothing kept yet</h2>
         <p class="muted">Tap 📒 under a coach answer or a compare table to keep it here. Cards stay live: they are drawn again from your records every time you open this page.</p>
         <button type="button" class="btn primary" data-go="coach">Open the coach</button></section>`;
-  return `<header class="top"><div><h1>Money notebook</h1><div class="sub">Answers and cards you kept from the coach · on this device</div></div></header>
+  return `<header class="top"><div><h1>Money notebook</h1><div class="sub">Answers and cards you kept from the coach · synced across devices</div></div></header>
     <div class="nb-list">${body}</div>`;
 }
 
 export function onClick(act, el) {
-  const meta = ctx.state.meta ||= {};
+  const bag = notebookTarget(ctx.state);
   if (act === 'nb-del') {
-    const gone = L.removeFromNotebook(meta, el.dataset.id);
+    const gone = L.removeFromNotebook(bag, el.dataset.id);
     if (!gone) return true;
-    ctx.persist?.({ quiet: true });
+    ctx.commit?.({ quiet: true });
     ctx.render();
-    ctx.toast('Removed from the notebook', 'Undo', () => { L.restoreToNotebook(meta, gone.entry, gone.index); ctx.persist?.({ quiet: true }); ctx.render(); });
+    ctx.toast('Removed from the notebook', 'Undo', () => { L.restoreToNotebook(bag, gone.entry, gone.index); ctx.commit?.({ quiet: true }); ctx.render(); });
     return true;
   }
   if (act === 'nb-ask') {
-    const e = L.notebook(meta).find((x) => x.id === el.dataset.id);
+    const e = L.notebook(bag).find((x) => x.id === el.dataset.id);
     if (!e) return true;
     Coach.askHere(`I kept this in my notebook on ${day(e.at)}: "${e.title}". ${e.text ? `You said then:\n${e.text.slice(0, 1200)}\n\n` : ''}Does it still hold with today's numbers? What changed? Under 120 words. End with suggest_replies.`, `Still true? ${e.title}`.slice(0, 60));
     return true;

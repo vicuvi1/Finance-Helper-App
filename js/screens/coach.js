@@ -33,6 +33,7 @@ import { decisionParts, REWRITES, rewriteOf } from '../coachlook.js';
 import { affordCheck } from '../lifeevents.js';
 import * as CL from './coachlinks.js'; // Show me, Show on my plan, compare, notebook, point and ask
 import { chatTopic, searchChats, TOPICS } from '../coachtopics.js';
+import { slimChatsForSync, mergeCoachChats, pinnedCardsOf, MAX_PINNED_CARDS } from '../coachsync.js';
 
 const KEEP = 'fh-ai-chat';
 const C = { editErr: {}, editOpen: new Set(), history: [], messages: [], proposals: [], asked: [], busy: false, error: '', draft: '', keys: null, server: null, loaded: false, provider: '',
@@ -53,6 +54,7 @@ function saveActive() {
   for (const f of FIELDS) c[f] = C[f];
   c.at = c.at && c.touched === C.messages.length ? c.at : today();
   c.touched = C.messages.length;
+  c.updatedAt = Date.now();
 }
 // While an answer is being written it belongs to the open chat: switching away would put it
 // (its words, proposals and conversation) into whichever chat is open when it arrives.
@@ -102,27 +104,66 @@ const foldList = (on) => { try { localStorage.setItem(FOLD, on ? '1' : '0'); } c
 function wipeKept() {
   try { localStorage.removeItem(KEEP); localStorage.removeItem(CHANGES); } catch { /* private mode */ }
 }
+let lastSyncedChats = '';
+function pushChatsToState(chats) {
+  if (ctx.DEMO || !ctx.state || ctx.state._sealed) return;
+  const slim = slimChatsForSync(chats);
+  const sig = JSON.stringify(slim);
+  if (sig === lastSyncedChats) return;
+  lastSyncedChats = sig;
+  ctx.state.settings.coachChats = slim;
+  ctx.commit?.({ quiet: true });
+}
 function load() {
   if (C.loaded) return;
   C.loaded = true;
-  if (!ctx.DEMO && isEncrypted()) { wipeKept(); return; }
+  const synced = !ctx.DEMO && ctx.state && !ctx.state._sealed && Array.isArray(ctx.state.settings?.coachChats) ? ctx.state.settings.coachChats : [];
+  if (!ctx.DEMO && isEncrypted()) {
+    wipeKept();
+    if (synced.length) {
+      C.chats = mergeCoachChats([], synced, ctx.state?.deleted);
+      lastSyncedChats = JSON.stringify(slimChatsForSync(C.chats));
+      const last = C.chats[0];
+      if (last && last.at === today()) Object.assign(C, Object.fromEntries(FIELDS.map((f) => [f, last[f] ?? blank()[f]])), { active: last.id });
+    }
+    return;
+  }
+  let localChats = [];
+  let raw = null;
   try {
-    const raw = JSON.parse(localStorage.getItem(KEEP) || 'null');
-    if (!raw) return;
-    C.asked = raw.asked || [];
-    if (Array.isArray(raw.chats)) C.chats = raw.chats;
-    else if (raw.messages?.length) C.chats = [{ id: 'c0', title: raw.messages.find((m) => m.who === 'you')?.text.slice(0, 60) || 'Chat', at: today(), cost: 0, history: raw.history || [], messages: raw.messages, proposals: raw.proposals || [], provider: raw.provider || '' }];
-    // Chats kept by an older version could start in the middle of a tool round: mended here.
-    for (const c of C.chats) if (c && Array.isArray(c.history)) c.history = AI.trimHistory(c.history, 60);
-    // A new day opens on a fresh chat; yesterday's stays in the list.
-    const last = C.chats.find((x) => x.id === raw.active);
-    if (last && last.at === today()) { Object.assign(C, Object.fromEntries(FIELDS.map((f) => [f, last[f] ?? blank()[f]])), { active: last.id }); }
-    if (C.provider && C.provider !== prefs().provider) C.history = [];
+    raw = JSON.parse(localStorage.getItem(KEEP) || 'null');
+    if (raw) {
+      C.asked = raw.asked || [];
+      if (Array.isArray(raw.chats)) localChats = raw.chats;
+      else if (raw.messages?.length) localChats = [{ id: 'c0', title: raw.messages.find((m) => m.who === 'you')?.text.slice(0, 60) || 'Chat', at: today(), updatedAt: Date.now(), cost: 0, history: raw.history || [], messages: raw.messages, proposals: raw.proposals || [], provider: raw.provider || '' }];
+    }
   } catch { /* nothing kept */ }
+  C.chats = mergeCoachChats(localChats, synced, ctx.state?.deleted);
+  // Chats kept by an older version could start in the middle of a tool round: mended here.
+  for (const c of C.chats) if (c && Array.isArray(c.history)) c.history = AI.trimHistory(c.history, 60);
+  lastSyncedChats = JSON.stringify(slimChatsForSync(synced));
+  // A new day opens on a fresh chat; yesterday's stays in the list.
+  const last = C.chats.find((x) => x.id === raw?.active) || C.chats[0];
+  if (last && last.at === today()) { Object.assign(C, Object.fromEntries(FIELDS.map((f) => [f, last[f] ?? blank()[f]])), { active: last.id }); }
+  if (C.provider && C.provider !== prefs().provider) C.history = [];
+}
+export function refreshFromState() {
+  if (ctx.DEMO || !ctx.state || ctx.state._sealed || C.busy) return;
+  const synced = Array.isArray(ctx.state.settings?.coachChats) ? ctx.state.settings.coachChats : [];
+  if (!synced.length && !C.chats.length) return;
+  const merged = mergeCoachChats(C.chats, synced, ctx.state.deleted);
+  C.chats = merged;
+  lastSyncedChats = JSON.stringify(slimChatsForSync(synced));
+  if (C.active) {
+    const cur = C.chats.find((x) => x.id === C.active);
+    if (cur && (cur.messages?.length || 0) > C.messages.length) {
+      Object.assign(C, Object.fromEntries(FIELDS.map((f) => [f, cur[f] ?? blank()[f]])));
+    }
+  }
+  if (ctx.ui?.tab === 'coach') ctx.render?.();
 }
 function keep() {
   if (ctx.DEMO) return;
-  if (isEncrypted()) { wipeKept(); return; }
   saveActive();
   // The kept conversation starts at one of your questions (never inside a tool round), and each
   // message's place in it (h0, for "edit and ask again") moves with what was cut.
@@ -131,6 +172,8 @@ function keep() {
     const cut = (c.history || []).length - history.length;
     return { ...c, history, messages: (c.messages || []).slice(-80).map((m) => (cut && m.h0 != null ? { ...m, h0: Math.max(0, m.h0 - cut) } : m)) };
   });
+  pushChatsToState(slim);
+  if (isEncrypted()) { wipeKept(); return; }
   const put = (chats) => { try { localStorage.setItem(KEEP, JSON.stringify({ chats, active: C.active, asked: C.asked })); return true; } catch { return false; } };
   if (put(slim)) return;
   // The device's storage is full (many long chats): rather than keep nothing from now on, older
@@ -138,6 +181,14 @@ function keep() {
   for (const n of [40, 20, 10, 5, 1]) if (put(slim.slice(0, n).map((c) => (c.id === C.active ? c : { ...c, history: [] })))) return;
 }
 function clearChat() {
+  const now = Date.now();
+  if (ctx.state && !ctx.state._sealed) {
+    ctx.state.deleted ||= {};
+    for (const c of C.chats) if (c?.id) ctx.state.deleted[c.id] = now;
+    ctx.state.settings.coachChats = [];
+    lastSyncedChats = '[]';
+    ctx.commit?.({ quiet: true });
+  }
   Object.assign(C, blank(), { chats: [], active: '', asked: [], error: '' });
   try { localStorage.removeItem(KEEP); } catch { /* ignore */ }
 }
@@ -1088,9 +1139,9 @@ function whatIfHTML(g) {
   return `<label class="coach-whatif"><span>Save <b data-wv>${esc(fm(v))}</b> a month → there by <b data-wd>${esc(r.when)}</b> <small data-wm>(${r.months} month${r.months === 1 ? '' : 's'})</small></span><input type="range" min="${STEP}" max="${max}" step="${STEP}" value="${v}" data-whatif="${left}" aria-label="Save per month for ${esc(g.name)}"></label>`;
 }
 
-/** Cards you pinned from the coach, on Home (this device only). */
+/** Cards you pinned from the coach, on Home (synced across devices). */
 export function pinnedHome() {
-  const list = ctx.state.meta?.pinnedCards || [];
+  const list = pinnedCardsOf(ctx.state);
   if (!list.length || ctx.state._sealed) return '';
   return `<section class="card coach-pins" data-testid="coach-pins"><h2>Pinned from the coach <button class="card-link right" data-go="coach">Open coach</button></h2><div class="coach-cards">${list.map((c, i) => cardHTML(c, `home:${i}`, { home: true, idx: i })).join('')}</div></section>`;
 }
@@ -2131,21 +2182,23 @@ export function onClick(act, el) {
   if (act === 'coach-pin-card') {
     let spec;
     try { spec = JSON.parse(el.dataset.spec); } catch { return true; }
-    const list = ctx.state.meta.pinnedCards ||= [];
+    pinnedCardsOf(ctx.state);
+    const list = ctx.state.settings.pinnedCards ||= [];
     if (list.some((x) => JSON.stringify(x) === JSON.stringify(spec))) { ctx.toast('Already on Home'); return true; }
-    if (list.length >= 4) list.shift();
+    if (list.length >= MAX_PINNED_CARDS) list.shift();
     list.push(spec);
-    ctx.persist({ quiet: true });
-    ctx.toast('Pinned to Home', 'Undo', () => { const i = list.indexOf(spec); if (i >= 0) list.splice(i, 1); ctx.persist({ quiet: true }); ctx.render(); });
+    ctx.commit?.({ quiet: true });
+    ctx.toast('Pinned to Home', 'Undo', () => { const i = list.indexOf(spec); if (i >= 0) list.splice(i, 1); ctx.commit?.({ quiet: true }); ctx.render(); });
     return true;
   }
   if (act === 'coach-unpin-card') {
-    const list = ctx.state.meta.pinnedCards || [];
+    pinnedCardsOf(ctx.state);
+    const list = ctx.state.settings.pinnedCards || [];
     const i = Number(el.dataset.i);
     const gone = list.splice(i, 1)[0];
-    ctx.persist({ quiet: true });
+    ctx.commit?.({ quiet: true });
     ctx.render();
-    if (gone) ctx.toast('Removed from Home', 'Undo', () => { list.splice(i, 0, gone); ctx.persist({ quiet: true }); ctx.render(); });
+    if (gone) ctx.toast('Removed from Home', 'Undo', () => { list.splice(i, 0, gone); ctx.commit?.({ quiet: true }); ctx.render(); });
     return true;
   }
   if (act === 'coach-pin-msg') { const m = C.messages[Number(el.dataset.i)]; if (m) { m.pinned = !m.pinned; keep(); ctx.render(); } return true; }

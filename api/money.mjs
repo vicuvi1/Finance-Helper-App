@@ -13,6 +13,7 @@ import { bearer, config, readBody, requireSession, send, countCall } from './_li
 import { ANSWER_CHARS, hasParts, healCopy, incomingText, moneyStats, pushCopy, readParts, readRaw, readSlice, uploadParts } from './_money.mjs'
 import { listDevices } from './_devices.mjs'
 import { listBackups, makeBackup, readBackup, restoreBackup } from './_backups.mjs'
+import { listReceipts, putReceipt, getReceipt, deleteReceipt } from './_receipts.mjs'
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return send(res, 405, { error: 'POST only' })
@@ -83,6 +84,16 @@ export default async function handler(req, res) {
       out = { ...st, devices: dev.devices }
     } else if (op === 'heal') {
       out = await healCopy(cfg, body.text)
+    } else if (op === 'receipt-list') {
+      out = { receipts: await listReceipts(cfg) }
+    } else if (op === 'receipt-put') {
+      out = await putReceipt(cfg, body.receipt || body)
+    } else if (op === 'receipt-get') {
+      const r = await getReceipt(cfg, body.rid)
+      if (!r) return send(res, 404, { error: 'Receipt not found on server' })
+      out = { receipt: r }
+    } else if (op === 'receipt-del') {
+      out = await deleteReceipt(cfg, body.rid)
     } else {
       return send(res, 400, { error: 'Unknown op' })
     }
@@ -91,7 +102,7 @@ export default async function handler(req, res) {
   } catch (e) {
     const msg = String(e?.message || e)
     if (/piece|parts/i.test(msg)) return send(res, 409, { error: msg, damaged: true })
-    if (/Not a Money copy/.test(msg)) return send(res, 400, { error: msg })
+    if (/Not a Money copy|Invalid receipt|Unsupported receipt|too large for cloud/i.test(msg)) return send(res, 400, { error: msg })
     send(res, 503, { error: `Database not reachable: ${msg.slice(0, 200)}` })
   }
 }

@@ -25,6 +25,8 @@ import { setupItems, problems as setupProblems } from './phonesetup.js';
 import { activeAccounts, touch } from './model.js';
 import { formatMoney } from './money.js';
 import { passkeyPossible, hasReader, hasLocalPasskey, setLocalPasskey, localPasskeyId, makePasskey, usePasskey, deviceLabel } from './passkey.js';
+import { setReceiptCloud, syncReceipts } from './receipts.js';
+import { refreshFromState as refreshCoachChats } from './screens/coach.js';
 
 const isDesktop = () => typeof window !== 'undefined' && !!window.desktop?.isDesktop;
 const isWeb = () => !isDesktop() && typeof location !== 'undefined' && /^https?:$/.test(location.protocol);
@@ -80,9 +82,18 @@ function soon(ms = 3000) {
   clearTimeout(timer);
   timer = setTimeout(() => cloud?.sync().then(after), ms);
 }
+function bindReceiptCloud() {
+  if (!cloud || !cloud.config.signedIn || ctx.DEMO) { setReceiptCloud(null); return; }
+  setReceiptCloud((op, payload) => cloud.api('/api/money', { op, ...(payload || {}) }));
+}
 function after(r) {
+  bindReceiptCloud();
   // A good sync means the server holds a copy (and backs it up nightly): Home's "Make a backup" step stays away.
-  if (r?.ok && ctx.state?.meta && !ctx.state._sealed) ctx.state.meta.lastSync = Date.now();
+  if (r?.ok && ctx.state?.meta && !ctx.state._sealed) {
+    ctx.state.meta.lastSync = Date.now();
+    refreshCoachChats();
+    syncReceipts().catch(() => null);
+  }
   if (r?.again) soon(1500);
   else if (r && !r.ok && cloud.config.signedIn && cloud.config.dirty) soon(60_000);
   refreshCard();
@@ -933,7 +944,8 @@ export function init() {
       lastPull = Date.now();
       cloud.sync().then(after);
     }, 15_000);
-    cloud.subscribe(() => { if (!cloud.status.busy) lastPull = Date.now(); });
+    cloud.subscribe(() => { bindReceiptCloud(); if (!cloud.status.busy) lastPull = Date.now(); });
+    bindReceiptCloud();
     setInterval(paintStatus, 30_000);
     if (cloud.config.signedIn) soon(1500);
     // Desktop: when the always-on bot runs on the server, this computer's own bot reader stands aside

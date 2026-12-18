@@ -12,6 +12,7 @@
 import { ctx, esc } from '../ctx.js';
 import * as AI from '../ai.js';
 import * as L from '../coachlinks.js';
+import { notebookTarget } from '../coachsync.js';
 import { todayISO, monthLabel } from '../dates.js';
 import { formatMoney } from '../money.js';
 
@@ -90,10 +91,10 @@ export function onClick(act, el, bridge = {}) {
 }
 
 function keep(entry) {
-  const meta = ctx.state.meta ||= {};
-  const e = L.addToNotebook(meta, entry);
+  const bag = notebookTarget(ctx.state);
+  const e = L.addToNotebook(bag, entry);
   if (!e) { ctx.toast('Already in your notebook'); return; }
-  ctx.persist?.({ quiet: true });
+  ctx.commit?.({ quiet: true });
   ctx.toast('Kept in your Money notebook', 'Open', () => { location.hash = '#notebook'; });
 }
 
