@@ -6,6 +6,13 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.195.0', items: [
+    'Expand a line chart or save it as SVG. In Plan, select a day and choose Measure from this day to see money in, out and moved across a range. Zoom and step through it with the keyboard.',
+    'Compare a purchase, time without pay, a new income, savings and exchange rates together. See the effect on cash, total money and days below your floor before you decide.',
+    'Choose five questions for Home and put them in your order. Reports explains spending changes, and Past & future shows seven financial checks.',
+    'Preview moving a bill in the calendar. To check flags missing income and possible renewals. Refunds now reduce daily spending correctly.',
+    'Ask the coach about a forecast day or why you kept less despite earning more. On phones, swipe the forecast to switch periods and expand details when needed.',
+  ]},
   { v: '1.194.0', items: [
     'Plan, Past & future and Reports look new: each opens with the answer in one card, then the detail. Plan\'s forecast is a calm gold line with bars for money in and out under it and a waterfall "How you get there".',
     'Charts you can work with: switch layers on and off, drag across the forecast to zoom, click a bar or a day to open its records.',
