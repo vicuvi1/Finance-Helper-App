@@ -58,8 +58,8 @@ td.gx-active:focus { outline: 2px solid var(--gold); }
 .hs-pill.cur { border-color: var(--gold); background: var(--gold-soft); }
 .hs-pill b { font-size: 13px; font-weight: 600; }
 .hs-pill span { font-size: 12px; color: var(--muted); white-space: nowrap; }
-.hs-pill.warn span { color: var(--warn, #e5a93c); font-weight: 500; }
-.hs-pill.ok span { color: var(--income, #2ecc71); }
+.hs-pill.warn span { color: var(--warn); font-weight: 500; }
+.hs-pill.ok span { color: var(--income); }
 @media (max-width: 680px) { .health-strip { grid-template-columns: 1fr; } }
 
 /* Lazy screen shimmer skeleton */
@@ -82,9 +82,9 @@ td.gx-active:focus { outline: 2px solid var(--gold); }
 .cc-cycle { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 5px; }
 .cc-bar { width: 72px; height: 5px; border-radius: 99px; background: var(--line); overflow: hidden; }
 .cc-bar > i { display: block; height: 100%; border-radius: 99px; background: var(--gold); }
-.cc-bar > i.good { background: var(--income, #2ecc71); }
-.cc-bar > i.warn { background: var(--warn, #e5a93c); }
-.cc-bar > i.bad { background: var(--expense, #e74c3c); }
+.cc-bar > i.good { background: var(--income); }
+.cc-bar > i.warn { background: var(--warn); }
+.cc-bar > i.bad { background: var(--expense); }
 .bs-list { display: grid; gap: 8px; margin-top: 10px; }
 .bs-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 9px 11px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--surface-2, var(--surface)); }
 .bs-ic { font-size: 18px; }
@@ -95,10 +95,10 @@ td.gx-active:focus { outline: 2px solid var(--gold); }
 
 /* Phase 7 capture controls: voice quick-add, receipt snap, bank profile badge */
 .voice-btn { margin-left: auto; margin-right: 6px; }
-.voice-btn.listening { border-color: var(--expense, #e74c3c); color: var(--expense, #e74c3c); animation: voice-pulse 1.1s ease-in-out infinite; }
+.voice-btn.listening { border-color: var(--expense); color: var(--expense); animation: voice-pulse 1.1s ease-in-out infinite; }
 @keyframes voice-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
 .tx-snap-row { display: flex; align-items: center; gap: 8px; margin: 10px 0 4px; }
-.bank-badge { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; margin: 0 0 10px; border-radius: 99px; font-size: 12.5px; background: color-mix(in srgb, var(--income, #2ecc71) 14%, transparent); border: 1px solid color-mix(in srgb, var(--income, #2ecc71) 35%, transparent); color: var(--text); }
+.bank-badge { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; margin: 0 0 10px; border-radius: 99px; font-size: 12.5px; background: color-mix(in srgb, var(--income) 14%, transparent); border: 1px solid color-mix(in srgb, var(--income) 35%, transparent); color: var(--text); }
 
 /* Phase 8 guided setup wizard */
 .sg-banner { display: grid; gap: 10px; margin-bottom: 14px; border-color: color-mix(in srgb, var(--gold) 40%, var(--line)); }
@@ -110,7 +110,7 @@ td.gx-active:focus { outline: 2px solid var(--gold); }
 .sg-step.next { border-color: var(--gold); background: var(--gold-soft); }
 .sg-step.done { opacity: 0.78; }
 .sg-num { width: 26px; height: 26px; border-radius: 99px; display: grid; place-items: center; font-size: 12px; font-weight: 700; border: 1px solid var(--line-strong); color: var(--muted); }
-.sg-step.done .sg-num { background: color-mix(in srgb, var(--income, #2ecc71) 18%, transparent); border-color: var(--income, #2ecc71); color: var(--income, #2ecc71); }
-.sg-step.next .sg-num { background: var(--gold); border-color: var(--gold); color: var(--btn-ink, #0b0d12); }
+.sg-step.done .sg-num { background: color-mix(in srgb, var(--income) 18%, transparent); border-color: var(--income); color: var(--income); }
+.sg-step.next .sg-num { background: var(--gold); border-color: var(--gold); color: var(--btn-ink); }
 .sg-body p { margin: 2px 0 0; }
 @media (max-width: 560px) { .sg-step { grid-template-columns: 26px minmax(0, 1fr); } .sg-step > button { grid-column: 2; justify-self: start; } }

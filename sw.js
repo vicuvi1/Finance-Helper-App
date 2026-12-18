@@ -11,6 +11,7 @@ const SHELL = [
   './js/notifier.js',
   './index.html',
   './css/app.css',
+  './css/design-v3.css',
   './js/app.js',
   './js/model.js',
   './js/cattree.js',

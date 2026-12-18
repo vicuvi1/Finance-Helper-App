@@ -1,0 +1,178 @@
+/* ==========================================================================
+   Design System v3 — Cross-theme visual harmony (Midnight, Light, Ocean,
+   Forest, Paper, Samurai) at desktop (1280–1440px) and phone (390px).
+   Pure CSS tokens only: zero layout regressions, unified elevation, focus
+   rings, metric tiles, tables, empty states and interactive popovers.
+   ========================================================================== */
+
+:root {
+  --ds-ring: 0 0 0 3px var(--gold-soft);
+  --ds-card-border: color-mix(in srgb, var(--line-strong) 48%, transparent);
+  --ds-tile-bg: color-mix(in srgb, var(--surface-2) 86%, var(--surface));
+  --ds-tile-border: color-mix(in srgb, var(--line) 75%, transparent);
+  --ds-hover-bg: color-mix(in srgb, var(--text) 4.5%, transparent);
+  --ds-table-head: color-mix(in srgb, var(--surface-2) 92%, var(--surface));
+  --ds-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root[data-theme="light"],
+:root[data-design="paper"] {
+  --ds-card-border: color-mix(in srgb, var(--line-strong) 55%, transparent);
+  --ds-tile-bg: color-mix(in srgb, var(--surface-2) 72%, var(--surface));
+  --ds-hover-bg: color-mix(in srgb, var(--text) 4%, transparent);
+}
+
+:root[data-design="ocean"] {
+  --ds-card-border: color-mix(in srgb, var(--gold) 18%, var(--line));
+}
+
+:root[data-design="samurai"] {
+  --ds-card-border: color-mix(in srgb, var(--gold) 24%, var(--line));
+}
+
+/* Unified card elevation & hairline consistency across every screen and theme */
+.card,
+.cc-card,
+.nb-entry,
+.sg-banner {
+  border-color: var(--ds-card-border);
+  border-radius: var(--radius);
+  transition: border-color 0.18s var(--ds-ease), box-shadow 0.18s var(--ds-ease);
+}
+
+/* Unified metric tiles (FX P&L, Balance sheet, Health strip, Setup steps) */
+.fx-kpi,
+.bs-row,
+.sg-step,
+.ra-row {
+  background: var(--ds-tile-bg);
+  border-color: var(--ds-tile-border);
+  border-radius: var(--radius-sm);
+}
+
+.fx-kpi {
+  padding: 12px 14px;
+  gap: 4px;
+}
+.fx-kpi b {
+  font-family: var(--display);
+  font-weight: 500;
+  font-size: clamp(16px, 1.35vw, 19px);
+  letter-spacing: -0.01em;
+}
+
+/* Crisp accessible keyboard focus rings everywhere */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  border-color: var(--gold);
+  box-shadow: var(--ds-ring);
+}
+
+/* Tables: consistent header weight, subtle row hover, clean tabular numbers */
+.table-wrap table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.table-wrap thead th {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  border-bottom: 1px solid var(--ds-card-border);
+}
+.table-wrap tbody tr {
+  transition: background-color 0.12s ease;
+}
+.table-wrap tbody tr:hover td {
+  background: var(--ds-hover-bg);
+}
+.money,
+.num,
+td.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Empty states: calm centered rhythm with clear primary CTA */
+.empty {
+  padding: 28px 20px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--surface-2) 55%, transparent);
+  border: 1px dashed var(--ds-card-border);
+  text-align: center;
+}
+.empty b {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 15px;
+  color: var(--text);
+}
+
+/* Settings navigation & Reports overflow polish across all 6 themes */
+.set-group-h {
+  color: var(--faint);
+}
+.set-tab[aria-current="page"] {
+  border-color: color-mix(in srgb, var(--gold) 36%, transparent);
+}
+.sub-more-menu {
+  background: var(--surface);
+  border-color: var(--ds-card-border);
+  backdrop-filter: blur(12px);
+}
+.hs-pill {
+  background: var(--surface);
+  border-color: var(--ds-card-border);
+  box-shadow: var(--lift);
+}
+.hs-pill.cur {
+  border-color: var(--gold);
+  background: color-mix(in srgb, var(--gold) 11%, var(--surface));
+}
+
+/* Theme-specific light/paper card & popover contrast */
+:root[data-theme="light"] .sub-more-menu,
+:root[data-design="paper"] .sub-more-menu {
+  box-shadow: 0 10px 30px rgb(20 24 34 / 12%);
+}
+:root[data-design="paper"] .card,
+:root[data-design="paper"] .hs-pill {
+  border-color: var(--line);
+}
+:root[data-design="samurai"] .card {
+  border-color: var(--ds-card-border);
+}
+
+/* Phone & tablet consistency (390px–720px): touch targets & zero horizontal clipping */
+@media (max-width: 719px) {
+  .page-nav {
+    gap: 8px;
+  }
+  .sub-more-menu {
+    right: 0;
+    left: auto;
+    min-width: 168px;
+  }
+  .sub-more-menu a,
+  .set-tab,
+  .hs-pill {
+    min-height: 40px;
+    align-items: center;
+  }
+  .bs-row,
+  .sg-step {
+    padding: 12px;
+  }
+  .btns .btn {
+    min-height: 40px;
+  }
+}
