@@ -11,7 +11,7 @@ import { convert } from '../fx.js';
 import { fxFee, withFee } from '../fees.js';
 import { forecast } from '../forecast.js';
 import { bigEvents, timeline, cycles, agenda, QUICK, quickScenario, isPayday } from '../timeline.js';
-import { forecastDay, FLOOR_CHIPS, floorPick, floorAmount, applyFloor } from '../planmath.js';
+import { forecastSpan, forecastDay, FLOOR_CHIPS, floorPick, floorAmount, applyFloor } from '../planmath.js';
 import { accuracy, pastLine } from '../monthcheck.js';
 import { payParts, nextPaydays } from '../payplan.js';
 import { planSetup, confirmSetup } from '../plansetup.js';
@@ -830,6 +830,18 @@ function bindPlanKeys() {
 
 // Selection and purchase previews stay in this device's open page only.
 
+function measure(i) {
+  const { t, all } = ctx.ui.fcView;
+  const a = ctx.ui.fcAnchor;
+  if (!t.points[a]) return '<button class="chip" data-act="fc-anchor">Measure from this day</button>';
+  const { incoming, out, moves, net } = forecastSpan(t, a, i, all);
+  return `<div class="fc-measure"><b>${shortDay(t.points[Math.min(a,i)].date)} – ${shortDay(t.points[Math.max(a,i)].date)}</b>
+    <div>In ${ctx.money(incoming)} · Out ${ctx.money(out)}</div>
+    ${moves ? 'Internal moves ' + ctx.money(moves, {sign:true}) : ''}
+    <div>Net <b>${ctx.money(net,{sign:true})}</b></div>
+    <button class="chip" data-act="fc-anchor">Clear range</button></div>`;
+}
+
 function dayDetail(i) {
   const { t, all, floor, trial } = ctx.ui.fcView;
   const { date, opening, closing, rows } = forecastDay(t, i, all);
@@ -845,7 +857,7 @@ function dayDetail(i) {
     <b class="${(all ? delta : closing - floor) < 0 ? 'fd-out' : 'fd-in'}">${ctx.money(all ? delta : Math.abs(closing - floor), { sign: all })}</b></div></div>
     <div class="fd-lines"><div><span>Opening balance</span><b>${ctx.money(opening)}</b></div>
     ${rows.map(row).join('') || '<div>No expected movement</div>'}
-    ${after ? `<div class="fd-trial"><span>With purchase</span><b>${ctx.money(all ? after.total : after.value)}</b></div>` : ''}</div>`;
+    ${after ? `<div class="fd-trial"><span>With purchase</span><b>${ctx.money(all ? after.total : after.value)}</b></div>` : ''}</div>${measure(i)}`;
 }
 
 function chooseDay(control, index) {
@@ -883,7 +895,7 @@ function dayReader(i, low, risk) {
 
 // What the forecast chart shows: each part can be switched off. Kept on this device (meta).
 const LAYERS = [
-  ['range', 'Likely range'], ['marks', 'Paydays'], ['flow', 'In and out bars'], ['floor', 'Your floor'],
+  ['range', 'Likely range'], ['marks', 'Events'], ['flow', 'In and out bars'], ['floor', 'Your floor'],
   ['bad', 'Bad case'], ['last', 'Last forecast'],
 ];
 const LAYER_OFF = new Set(['bad']); // off until asked for
@@ -972,13 +984,13 @@ function forecastCard(d, today) {
   const markers = bigEvents(all ? t.events.map(e => ({ ...e, amount: e.all })) : t.events, all ? t.start + t.other : t.start).map((e) => ({
     i: daysBetween(today, e.date),
     label: `${e.label} ${e.amount > 0 ? '+' : '−'}${compactM(Math.abs(e.amount || e.all))}`,
-    kind: e.kind === 'usual' ? 'estimate' : e.mark,
+    kind: e.kind === 'usual' ? 'estimate' : e.all === 0 ? 'save' : e.mark,
   }));
   if (mode === 'spend') {
     for (const e of t.events.filter((x) => x.kind === 'save')) markers.push({ i: daysBetween(today, e.date), label: `${e.label} −${compactM(-e.amount)}`, kind: 'save' });
   }
-  // On the line: only money coming in and moves to savings. Bills are the bars under the chart.
-  const ms = layerOn('marks') ? markers.filter((m) => m.i >= za && m.i <= zb && (m.kind === 'save' || m.label.includes(' +'))).map((m) => ({ ...m, i: m.i - za })) : [];
+  // The line and bars share the same date window.
+  const ms = layerOn('marks') ? markers.filter((m) => m.i >= za && m.i <= zb).map((m) => ({ ...m, i: m.i - za })) : [];
   const showBad = layerOn('bad');
   // What-ifs: each switched-on one is a second line on the same chart.
   const extra = [];
@@ -1021,7 +1033,7 @@ function forecastCard(d, today) {
   // Which layers make sense now: the bad case and the range belong to spending money, the last forecast to all money.
   const usable = (id) => (id === 'last' ? all && Boolean(pastLine(ctx.state, today)) : id === 'marks' || id === 'flow' ? true : !all && (id !== 'floor' || floor > 0));
   const layers = `<div class="plan-layers" role="group" aria-label="What the chart shows" data-testid="plan-layers"><span class="muted small">Show</span>${LAYERS.filter(([id]) => usable(id)).map(([id, name]) => `<button type="button" class="chip" data-act="plan-layer" data-id="${id}" aria-pressed="${layerOn(id)}" data-testid="plan-layer-${id}">${esc(name)}</button>`).join('')}
-    ${zoom ? `<span class="plan-zoom" data-testid="plan-zoom"><b>${esc(shortDay(t.points[za].date))} – ${esc(shortDay(t.points[zb].date))}</b><button type="button" class="chip" data-act="plan-zoom-out">Show all ${days} days</button></span>` : '<span class="plan-zoom-hint muted small">Drag across the chart to zoom in</span>'}</div>`;
+    ${zoom ? `<span class="plan-zoom" data-testid="plan-zoom"><b>${esc(shortDay(t.points[za].date))} – ${esc(shortDay(t.points[zb].date))}</b><button class="chip" data-act="fc-pan" data-n="-1">Earlier</button><button class="chip" data-act="fc-pan" data-n="1">Later</button><button type="button" class="chip" data-act="plan-zoom-out">Show all ${days} days</button></span>` : '<span class="plan-zoom-hint muted small">Drag across the chart to zoom in</span>'}</div>`;
   const amtOf = (e) => (all ? e.all ?? e.amount : e.amount) || 0;
   const flow = layerOn('flow') ? flowStripHTML(t, amtOf, today, za, zb) : '';
   const path = pathHTML(t, amtOf, all ? t.start + t.other : t.start, val(endP), days);
@@ -1852,6 +1864,20 @@ export function onClick(act, el) {
     return true;
   }
   if (act === 'budget-auto-off') { BudgetAuto.stopBudgetAuto(ctx.state); ctx.commit(); ctx.toast('Budgets stay as they are now'); return true; }
+  if (act === 'fc-anchor') {
+    ctx.ui.fcAnchor = ctx.ui.fcAnchor == null ? Number(el.closest('.plan-fc').querySelector('[data-fc-slider]').value) : null;
+    ctx.render();
+    return true;
+  }
+  if (act === 'fc-pan') {
+    const z = ctx.ui.fcZoom;
+    const width = z.b - z.a;
+    const a = Math.max(0, Math.min(ctx.ui.fcView.t.points.length - 1 - width, z.a + width * Number(el.dataset.n)));
+    ctx.ui.fcZoom = { a, b: a + width };
+    ctx.ui.fcIndex = a;
+    ctx.render();
+    return true;
+  }
   if (act === 'fc-pick' || act === 'fc-step') {
     const offset = act === 'fc-step' ? Number(el.closest('.plan-fc').querySelector('[data-fc-slider]').value) : 0;
     chooseDay(el, offset + Number(el.dataset.n));
@@ -1871,7 +1897,7 @@ export function onClick(act, el) {
     ctx.render();
     return true;
   }
-  if (act === 'fc-days') { delete ctx.ui.fcIndex; delete ctx.ui.fcZoom; ctx.ui.fcDays = Number(el.dataset.n); ctx.ui.planView = 'line'; ctx.render(); return true; }
+  if (act === 'fc-days') { delete ctx.ui.fcAnchor; delete ctx.ui.fcIndex; delete ctx.ui.fcZoom; ctx.ui.fcDays = Number(el.dataset.n); ctx.ui.planView = 'line'; ctx.render(); return true; }
   if (act === 'plan-view') { ctx.ui.planView = el.dataset.v; ctx.render(); return true; }
   if (act === 'plan-mode') { ctx.ui.planMode = el.dataset.m; ctx.render(); return true; }
   if (act === 'plan-agenda-all') { ctx.ui.planAgendaAll = true; ctx.render(); return true; }

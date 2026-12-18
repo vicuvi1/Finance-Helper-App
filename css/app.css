@@ -8898,3 +8898,11 @@ button.pa:hover .pa-how { opacity: 1; text-decoration: underline; text-underline
 @media(max-width:719px) {
   body:has(.plan-fc) :is(.calc-fab,.coach-dock) { position:static; display:inline-flex; margin:8px 12px calc(100px + env(safe-area-inset-bottom)); }
 }
+
+.plot-tools { display:flex; justify-content:flex-end; gap:6px; margin-bottom:8px; }
+.plot-tools .chip { background:none; color:var(--muted); border-color:transparent; }
+.plot-tools .chip:hover { background:var(--surface-2); color:var(--gold); }
+body:has(.plot-wide) { overflow:hidden; }
+.card.plot-wide { position:fixed; inset:0; z-index:35; overflow:auto; margin:0; max-width:none; border-radius:0; }
+.fc-measure { margin:10px 0; padding:12px; border-left:3px solid var(--gold); line-height:1.6; }
+.plan-fc .plan-zoom { flex-wrap:wrap; }

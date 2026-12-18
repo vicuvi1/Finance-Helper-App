@@ -121,6 +121,7 @@ const KIND_ORDER = ['goal', 'milestone', 'bill', 'income', 'estimate', 'buy', 's
 // A marker dot: income solid, an estimated income hollow, money put aside a small muted dot with a down arrow.
 function markerDot(m, x, y, fallback, f, title) {
   const cls = `lc-marker${FIRST.has(m.kind) || m.kind === 'estimate' || m.kind === 'save' ? ` lc-m-${m.kind}` : ''}`;
+  if (['bill','buy'].includes(m.kind)) return `<rect class="${cls}" x="${f(x-4)}" y="${f(y-4)}" width="8" height="8" rx="1" transform="rotate(${m.kind === 'buy' ? 45 : 0} ${f(x)} ${f(y)})" style="fill:var(--expense)"><title>${title}</title></rect>`;
   if (m.kind === 'estimate') return `<circle class="${cls}" cx="${f(x)}" cy="${f(y)}" r="4" style="fill:var(--surface);stroke:var(--income)"><title>${title}</title></circle>`;
   if (m.kind === 'save') {
     return `<g class="${cls}"><title>${title}</title><circle cx="${f(x)}" cy="${f(y)}" r="3.5" style="fill:var(--muted)"/>`
@@ -395,7 +396,7 @@ function plotLines(list, fmt, { W, H, top, bottom, label, axis, split, markers, 
 
   // x labels: every few points; or, when points carry `tick` (e.g. "2028", "Jul"), only
   // those, thinned to fit (the ones marked `major` first), never overlapping.
-  const fits = Math.max(2, Math.min(n > 30 ? 12 : 6, Math.floor(W / (n > 30 ? 62 : 95))));
+  const fits = Math.max(2, Math.min(n > 30 ? 12 : 6, Math.floor(W / (n > 30 ? 88 : 105))));
   let show;
   if (lead.points.some((p) => p.tick)) {
     let cand = lead.points.map((p, i) => (p.tick ? i : -1)).filter((i) => i >= 0);

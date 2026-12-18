@@ -143,3 +143,15 @@ export function firstPurchaseDate(t, price, floor) {
   }
   return first;
 }
+
+export function forecastSpan(t, a, b, all = false) {
+  let incoming = 0, out = 0, moves = 0;
+  for (let i = Math.min(a,b); i <= Math.max(a,b); i++) {
+    for (const e of forecastDay(t, i, all).rows) {
+      if (!all && e.all === 0) moves += e.amount;
+      else if (e.amount > 0) incoming += e.amount;
+      else out -= e.amount;
+    }
+  }
+  return { incoming, out, moves, net: incoming - out + moves };
+}

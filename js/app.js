@@ -2320,6 +2320,7 @@ function render({ enter = false } = {}) {
   }
   if (ui.tab === 'settings') updateJarSum();
   renderSidebar();
+  chartTools();
   fitCharts();
   clearTimeout(render.ms);
   render.ms = setTimeout(() => Goals.checkMilestones(), 700);
@@ -2328,6 +2329,47 @@ function render({ enter = false } = {}) {
 // Line charts are drawn at their real width (js/charts.js noteChartWidth): after a render,
 // measure each one; if a width changed (first visit, a resized window), draw once more.
 // Never twice in a row, so a layout that keeps shifting can't loop.
+// Keep the expanded view through a chart redraw, including zoom and range changes.
+function chartTools() {
+  let found = false;
+  for (const svg of app.querySelectorAll('.card svg.line-chart[data-fit]')) {
+    const host = svg.closest('.plan-fc') || svg.closest('.card');
+    if (host.querySelector('.plot-tools') || host.closest('button,a')) continue;
+    const expanded = ui.expandedPlot === svg.dataset.fit;
+    host.classList.toggle('plot-wide', expanded);
+    found ||= expanded;
+    const bar = document.createElement('div');
+    bar.className = 'plot-tools';
+    bar.innerHTML = `<button class="chip" type="button">${expanded ? 'Exit full screen' : 'Full screen'}</button><button class="chip" type="button">Save SVG</button>`;
+    bar.firstChild.onclick = () => {
+      ui.expandedPlot = expanded ? null : svg.dataset.fit;
+      render();
+      app.querySelector('.plot-wide .plot-tools button')?.focus();
+    };
+    bar.lastChild.onclick = () => {
+      const copy = svg.cloneNode(true);
+      const nodes = svg.querySelectorAll('*');
+      copy.querySelectorAll('*').forEach((el,i) => {
+        const style = getComputedStyle(nodes[i]);
+        for (const key of ['fill','stroke','stroke-width','stroke-dasharray','opacity','fill-opacity','stroke-opacity','font-size','font-family','font-weight','visibility','stop-color','stop-opacity']) {
+          el.style.setProperty(key, style.getPropertyValue(key));
+        }
+      });
+      copy.querySelectorAll('.chart-point,title').forEach(el => el.remove());
+      copy.style.background = getComputedStyle(document.body).getPropertyValue('--surface');
+      download('finance-chart.svg', new XMLSerializer().serializeToString(copy), 'image/svg+xml');
+    };
+    host.prepend(bar);
+  }
+  if (!found) delete ui.expandedPlot;
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && ui.expandedPlot && !document.querySelector('#sheet-root > *')) {
+    e.stopImmediatePropagation();
+    app.querySelector('.plot-wide .plot-tools button')?.click();
+  }
+}, true);
+
 function fitCharts() {
   if (fitCharts.busy) { fitCharts.busy = false; return; }
   let changed = false;
