@@ -950,7 +950,55 @@ export function chartChanges(from, to) {
   return from.map((v,i) => Number.isSafeInteger(v) && Number.isSafeInteger(to[i]) ? to[i] - v : null);
 }
 
+export function rangeExtremes(rows, start, end, series) {
+  let low, high;
+  for (let i = Math.min(start,end); i <= Math.max(start,end); i++) {
+    const v = rows[i][series];
+    if (!Number.isSafeInteger(v)) continue;
+    if (low == null || v < rows[low][series]) low = i;
+    if (high == null || v > rows[high][series]) high = i;
+  }
+  return low == null ? null : {low,high};
+}
+
 const valuesOf = point => JSON.parse(point.dataset.values);
+
+function explore(chart, reader, point, money, points, rows) {
+  const at = points.indexOf(point);
+  const slider = reader.querySelector('input');
+  slider.max = points.length - 1;
+  slider.value = at;
+  slider.setAttribute('aria-valuetext', point.getAttribute('aria-label'));
+  slider.hidden = points.length < 2;
+  const tools = reader.querySelector('.line-range');
+  tools.hidden = !rows || points.length < 2;
+  if (tools.hidden) return;
+  const pin = points.findIndex(p => p.hasAttribute('data-pin'));
+  const start = pin < 0 ? 0 : Math.min(pin,at);
+  const end = pin < 0 ? points.length - 1 : Math.max(pin,at);
+  const band = chart.querySelector('.line-selection');
+  if (pin < 0) band?.remove();
+  else {
+    const rect = band || document.createElementNS(chart.namespaceURI, 'rect');
+    const x = i => Number(points[i].querySelector('.point-guide').getAttribute('x1'));
+    rect.setAttribute('class','line-selection');
+    rect.setAttribute('x', x(start));
+    rect.setAttribute('width', x(end) - x(start));
+    rect.setAttribute('height', point.querySelector('.point-hit').getAttribute('height'));
+    if (!band) points[0].before(rect);
+  }
+  tools.querySelector('small').textContent = pin < 0 ? 'Whole chart' : 'Selected range';
+  const series = tools.querySelector('select').selectedIndex;
+  const bounds = rangeExtremes(rows,start,end,series);
+  for (const key of ['low','high']) {
+    const btn = tools.querySelector('.line-' + key);
+    const i = bounds?.[key];
+    btn.disabled = i == null;
+    btn.dataset.jump = i ?? '';
+    const label = key === 'low' ? 'Low' : 'High';
+    btn.textContent = i == null ? label + ' —' : `${label}  ${money(rows[i][series])} · ${points[i].dataset.when}`;
+  }
+}
 
 function comparison(chart, reader, point, money) {
   const pin = chart.querySelector('[data-pin]');
@@ -987,11 +1035,22 @@ export function bindLineReader(root, money) {
       reader = document.createElement('div');
       reader.className = 'line-reader';
       reader.innerHTML = '<button type="button" aria-label="Previous point">‹</button><output></output><button type="button" aria-label="Next point">›</button><button type="button" aria-label="Close chart details">×</button><button type="button" data-compare></button><div class="line-diff" aria-live="polite"></div>';
+      const points = [...chart.querySelectorAll('.chart-point')];
+      const rows = point.dataset.values ? points.map(valuesOf) : null;
+      const names = JSON.parse(chart.dataset.series);
+      reader.insertAdjacentHTML('beforeend', `<input type="range" min="0" aria-label="Explore chart points">
+        <div class="line-range"><small></small><select aria-label="Line for highs and lows" ${names.length < 2 ? 'hidden' : ''}>
+          ${names.map(name => `<option>${escapeText(name)}</option>`).join('')}
+        </select><button type="button" class="line-low"></button><button type="button" class="line-high"></button></div>`);
       chart.after(reader);
+      reader.updateRange = current => explore(chart,reader,current,money,points,rows);
+      reader.querySelector('input').oninput = e => read(points[e.target.value]);
+      reader.querySelector('select').onchange = () => reader.updateRange(chart.querySelector('[data-reading]'));
       reader.addEventListener('click', e => {
         const active = chart.querySelector('[data-reading]');
         const btn = e.target.closest('button');
         if (!btn || !active) return;
+        if (btn.hasAttribute('data-jump')) { read(points[btn.dataset.jump]); return; }
         if (btn.hasAttribute('data-compare')) {
           const pin = chart.querySelector('[data-pin]');
           if (pin) pin.removeAttribute('data-pin');
@@ -1004,6 +1063,7 @@ export function bindLineReader(root, money) {
         if (next?.matches('.chart-point')) read(next);
       });
     }
+    reader.updateRange(point);
     comparison(chart, reader, point, money);
     reader.querySelector('output').textContent = point.getAttribute('aria-label');
     reader.firstElementChild.disabled = !point.previousElementSibling?.matches('.chart-point');
@@ -1012,6 +1072,7 @@ export function bindLineReader(root, money) {
   function close(point) {
     const reader = point.closest('svg').nextElementSibling;
     if (reader?.matches('.line-reader')) reader.remove();
+    point.closest('svg').querySelector('.line-selection')?.remove();
     point.closest('svg').querySelector('[data-pin]')?.removeAttribute('data-pin');
     point.removeAttribute('data-reading');
     point.blur();

@@ -89,7 +89,14 @@ test('forecast by day and purchase preview on desktop and phone', async () => {
       await graph.getByLabel('Next point').click();
       assert.equal(await points.nth(1).getAttribute('data-pin'), '');
       assert.match(await graph.locator('.line-diff').innerText(), /MDL/);
+      const scrub = graph.getByLabel('Explore chart points');
+      await scrub.press('End');
+      assert.equal(await scrub.inputValue(),String(await points.count()-1));
+      assert.ok(Number(await graph.locator('.line-selection').getAttribute('width')) > 0);
+      await graph.locator('.line-low').click();
+      assert.equal(await scrub.inputValue(),await graph.locator('.line-low').getAttribute('data-jump'));
       await graph.getByText('Clear comparison').click();
+      assert.equal(await graph.locator('.line-selection').count(),0);
       assert.equal(await graph.locator('[data-pin]').count(), 0);
       await graph.getByLabel('Close chart details').click();
       assert.equal(await output.count(), 0);

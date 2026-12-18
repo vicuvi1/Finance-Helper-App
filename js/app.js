@@ -2406,7 +2406,7 @@ function chartTools(root = app) {
           el.style.setProperty(key, style.getPropertyValue(key));
         }
       });
-      copy.querySelectorAll('.chart-point,title').forEach(el => el.remove());
+      copy.querySelectorAll('.chart-point,.line-selection,title').forEach(el => el.remove());
       copy.style.background = getComputedStyle(document.body).getPropertyValue('--surface');
       download('finance-chart.svg', new XMLSerializer().serializeToString(copy), 'image/svg+xml');
     };

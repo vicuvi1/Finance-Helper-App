@@ -459,3 +459,12 @@ test('comparison uses each stacked component and keeps hidden figures private', 
   try { assert.doesNotMatch(chart(), /data-values=/); }
   finally { setMoneyHidden(hidden); }
 });
+
+import { rangeExtremes } from '../js/charts.js';
+
+test('range extrema include both endpoints, accept backwards selection and skip gaps', () => {
+  const rows = [[-100,5],[0,null],[200,null],[-1,null],[500,10]];
+  assert.deepEqual(rangeExtremes(rows,3,1,0),{low:3,high:2});
+  assert.deepEqual(rangeExtremes(rows,1,3,1),null);
+  assert.deepEqual(rangeExtremes(rows,1,1,0),{low:1,high:1});
+});

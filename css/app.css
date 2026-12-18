@@ -9103,3 +9103,12 @@ body:not(.locked) .app > .coach-dock { position:relative; inset:auto; margin:16p
 .line-chart [data-pin] :is(.point-guide,.point-mark) { visibility:visible; stroke:var(--gold); stroke-width:2; stroke-opacity:1; }
 .line-chart [data-when] { cursor:crosshair; }
 @media(max-width:640px) { .line-reader [data-compare] { width:100%; } }
+
+.line-selection { fill:var(--gold); opacity:.11; pointer-events:none; }
+.line-reader input[type=range] { flex:1 0 100%; accent-color:var(--gold); height:32px; cursor:ew-resize; margin:0; padding:0; }
+.line-range:not([hidden]) { display:flex; width:100%; align-items:center; flex-wrap:wrap; gap:6px; }
+.line-range small { color:var(--muted); font-size:12px; margin-right:4px; }
+.line-range select { width:auto; max-width:100%; font-size:13px; }
+.line-range button { flex:1 1 160px; font-size:13px; padding:6px; font-variant-numeric:tabular-nums; }
+.line-reader button:hover:not(:disabled) { box-shadow:inset 0 0 0 1px var(--gold); }
+.line-reader :focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
