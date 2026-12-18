@@ -5080,7 +5080,7 @@ Privacy.subscribe((hidden) => {
 
 Spending.bindHover(app);
 bindSankeyHover(app);
-bindLineReader(app);
+bindLineReader(app, money);
 bindTilt(document);
 requestPersistence();
 if (!DEMO) Security.initLock();

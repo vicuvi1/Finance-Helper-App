@@ -85,6 +85,12 @@ test('forecast by day and purchase preview on desktop and phone', async () => {
       assert.equal(await output.textContent(), await points.nth(2).getAttribute('aria-label'));
       await graph.getByLabel('Previous point').click();
       assert.equal(await output.textContent(), await points.nth(1).getAttribute('aria-label'));
+      await graph.getByText('Compare from here').click();
+      await graph.getByLabel('Next point').click();
+      assert.equal(await points.nth(1).getAttribute('data-pin'), '');
+      assert.match(await graph.locator('.line-diff').innerText(), /MDL/);
+      await graph.getByText('Clear comparison').click();
+      assert.equal(await graph.locator('[data-pin]').count(), 0);
       await graph.getByLabel('Close chart details').click();
       assert.equal(await output.count(), 0);
       assert.deepEqual(errors, []);

@@ -9091,3 +9091,15 @@ body:not(.locked) .app > .coach-dock { position:relative; inset:auto; margin:16p
   .view-plan .page-nav .quick-pages { padding-inline:7px; }
   .view-reports > .tip-card { margin-block:8px; padding-block:6px; }
 }
+
+/* Point comparison stays with the chart, including in full screen. */
+.line-reader { flex-wrap:wrap; }
+.line-reader [data-compare] { font-size:13px; padding:6px 12px; color:var(--gold); font-weight:650; }
+.line-diff { width:100%; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.line-diff:empty { display:none; }
+.line-diff > div { display:flex; align-items:center; flex-wrap:wrap; gap:4px 12px; padding-top:6px; margin-top:6px; border-top:1px solid var(--line); }
+.line-diff span { color:var(--muted); }
+.line-diff b { margin-left:auto; }
+.line-chart [data-pin] :is(.point-guide,.point-mark) { visibility:visible; stroke:var(--gold); stroke-width:2; stroke-opacity:1; }
+.line-chart [data-when] { cursor:crosshair; }
+@media(max-width:640px) { .line-reader [data-compare] { width:100%; } }

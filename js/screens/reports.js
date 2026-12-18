@@ -308,7 +308,7 @@ export function view() {
   const paceCard = pc && pc.days <= 370 ? (() => {
     const cmp = (c) => formatMoney(Math.round(c / 100) * 100, state.settings.currency, { compact: true });
     const pts = pc.before.map((v, i) => ({ label: `Day ${i + 1}`, value: v }));
-    const chart = lineChart(pts, (v) => money(v), { color: 'var(--muted)', label: 'Spending pace against the period before', yAxis: true, axis: cmp, height: 220, width: 900,
+    const chart = lineChart(pts, (v) => money(v), { color: 'var(--muted)', label: 'Spending pace against the period before', primary: 'Previous period', yAxis: true, axis: cmp, height: 220, width: 900,
       extra: [{ points: pc.before.map((_, i) => (i < pc.upTo ? pc.now[i] : null)), label: 'This period', color: 'var(--gold)' }] });
     const running = pc.upTo < pc.days;
     const d = pc.diff;

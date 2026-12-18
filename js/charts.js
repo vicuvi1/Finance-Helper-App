@@ -1,5 +1,6 @@
 // Tiny inline-SVG charts. Colors come from CSS variables so both themes work.
 
+import { isMoneyHidden } from './money.js';
 import { monthLabel } from './dates.js';
 const escapeText = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -410,6 +411,9 @@ function plotLines(list, fmt, { W, H, top, bottom, label, axis, split, markers, 
   const labels = [...show].map(([i, text]) => `<text class="lc-x" x="${f(X(i))}" y="${H - 5}" text-anchor="${n === 1 ? 'middle' : i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}">${escapeText(text)}</text>`).join('');
 
   const range = (b) => `likely ${fmt(Math.min(b.low, b.high))} – ${fmt(Math.max(b.low, b.high))}`;
+  const names = single
+    ? [more.primary || 'Value', ...extras.map(e => e.label), ...(badVals ? ['Bad case'] : [])]
+    : list.map(s => s.name);
   const hovers = lead.points.map((p, i) => {
     const x = X(i);
     const when = niceDate(p.date) || p.label;
@@ -443,7 +447,12 @@ function plotLines(list, fmt, { W, H, top, bottom, label, axis, split, markers, 
     const pts = (single ? [lead] : list).filter((s) => s.points[i] && Number.isFinite(s.points[i].value))
       .map((s) => `<circle class="point-mark" cx="${f(x)}" cy="${f(Y(s.points[i].value))}" r="${single ? 5 : 4.5}" style="fill:${s.color}"/>`).join('');
     const inspect = p.inspect ? `tabindex="-1" data-act="fc-pick" data-n="${Number.isInteger(p.n) ? p.n : i}"${p.picked ? ' data-picked' : ''}${p.danger ? ' data-danger' : ''}` : 'tabindex="0"';
-    return `<g class="chart-point" ${inspect} aria-label="${escapeText(tip)}"><rect class="point-hit" x="${f(Math.max(0, x - step / 2))}" y="0" width="${f(Math.min(step, W))}" height="${f(base)}" fill="transparent"/><line class="point-guide" x1="${f(x)}" x2="${f(x)}" y1="${top - 4}" y2="${f(base)}"/>${pts}${hoverCard(x, W, rows, f)}</g>`;
+    const values = single
+      ? [p.value, ...extras.map(e => e.vals[i]), ...(badVals ? [badVals[i]] : [])]
+      : list.map(s => stack ? s.points[i]?.own : s.points[i]?.value);
+    const data = p.inspect || isMoneyHidden() ? '' :
+      ` data-when="${escapeText(rows[0].text)}" data-values="${escapeText(JSON.stringify(values))}"`;
+    return `<g class="chart-point" ${inspect}${data} aria-label="${escapeText(tip)}"><rect class="point-hit" x="${f(Math.max(0, x - step / 2))}" y="0" width="${f(Math.min(step, W))}" height="${f(base)}" fill="transparent"/><line class="point-guide" x1="${f(x)}" x2="${f(x)}" y1="${top - 4}" y2="${f(base)}"/>${pts}${hoverCard(x, W, rows, f)}</g>`;
   }).join('');
 
   const defs = gid ? `<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${lead.color};stop-opacity:.3"/><stop offset="1" style="stop-color:${lead.color};stop-opacity:0"/></linearGradient></defs>` : '';
@@ -451,7 +460,7 @@ function plotLines(list, fmt, { W, H, top, bottom, label, axis, split, markers, 
   const chip = (name, color, style, faint) => `<span class="ch-chip${faint ? ' ch-faint' : ''}"><i style="border-top-color:${color};border-top-style:${style}"></i>${escapeText(name)}</span>`;
   const legend = extras.length || badD
     ? `<div class="ch-legend">${extras.map((e) => chip(e.label, e.color, e.dash ? 'dashed' : 'solid', e.faint)).join('')}${badD ? chip('Bad case', lead.color, 'dotted', false) : ''}</div>` : '';
-  return `<svg class="chart line-chart${single ? '' : ' multi-line'}" viewBox="0 0 ${W} ${H}" data-fit="${escapeText(label)}" role="group" aria-label="${escapeText(label)}">${defs}${future}${grid}${floorZone}${today}${todayMark}`
+  return `<svg class="chart line-chart${single ? '' : ' multi-line'}" viewBox="0 0 ${W} ${H}" data-fit="${escapeText(label)}" data-series="${escapeText(JSON.stringify(names))}" role="group" aria-label="${escapeText(label)}">${defs}${future}${grid}${floorZone}${today}${todayMark}`
     + `${drawn.map((d) => d.band).join('')}${drawn.map((d) => d.area).join('')}${goal}${floorLine}${extraLines}${badLine}${drawn.map((d) => d.lines).join('')}${marks}${lowMark}${badges}${drawn.map((d) => d.end).join('')}${labels}${hovers}</svg>${legend}`;
 }
 
@@ -477,10 +486,10 @@ function plotLines(list, fmt, { W, H, top, bottom, label, axis, split, markers, 
 //           or { value }, one per point), each with a legend chip under the chart and a hover row
 //   bad     [values] (or points carrying `bad`): a thin dotted "bad case" line
 // The extras add a <div class="ch-legend"> after the <svg> when extra or bad is given.
-export function lineChart(points, fmt, { color = 'var(--gold)', label = 'Savings over time', width = 620, height = 170, axis = null, band = null, split = null, markers = null, yAxis = false, today = null, floor = null, lowest = false, lowestNote = '', extra = null, bad = null } = {}) {
+export function lineChart(points, fmt, { color = 'var(--gold)', label = 'Savings over time', width = 620, height = 170, axis = null, band = null, split = null, markers = null, yAxis = false, today = null, floor = null, lowest = false, lowestNote = '', extra = null, bad = null, primary = 'Value' } = {}) {
   if (!points?.length) return '';
   const [W, H] = fitSize(label, width, height);
-  return plotLines([{ name: '', color, points, band }], fmt, { W, H, top: 26, bottom: 22, label, axis, split, markers, single: true }, { yAxis, today, floor, lowest, lowestNote, extra, bad });
+  return plotLines([{ name: '', color, points, band }], fmt, { W, H, top: 26, bottom: 22, label, axis, split, markers, single: true }, { yAxis, today, floor, lowest, lowestNote, extra, bad, primary });
 }
 
 // Several lines over the same months (Plan → Future: as now and up to two plans).
@@ -937,7 +946,35 @@ export function bindSankeyHover(root) {
 
 // Delegate so charts replaced by sliders and route changes work immediately.
 // Plan has its own detailed reader and range control.
-export function bindLineReader(root) {
+export function chartChanges(from, to) {
+  return from.map((v,i) => Number.isSafeInteger(v) && Number.isSafeInteger(to[i]) ? to[i] - v : null);
+}
+
+const valuesOf = point => JSON.parse(point.dataset.values);
+
+function comparison(chart, reader, point, money) {
+  const pin = chart.querySelector('[data-pin]');
+  const button = reader.querySelector('[data-compare]');
+  const result = reader.querySelector('.line-diff');
+  button.hidden = !point.dataset.values || !chart.querySelector('.chart-point + .chart-point');
+  button.textContent = pin ? 'Clear comparison' : 'Compare from here';
+  result.replaceChildren();
+  if (!pin) return;
+  if (pin === point) {
+    result.textContent = `Pinned ${pin.dataset.when}. Choose a second point or use the arrows.`;
+    return;
+  }
+  const names = JSON.parse(chart.dataset.series);
+  const from = valuesOf(pin), to = valuesOf(point);
+  const rows = chartChanges(from,to).map((change,i) => {
+    const amount = v => Number.isSafeInteger(v) ? escapeText(money(v)) : '—';
+    return `<div><strong>${escapeText(names[i])}</strong><span>${amount(from[i])} → ${amount(to[i])}</span>
+      <b>${change == null ? 'Unavailable' : escapeText(money(change,{sign:true}))}</b></div>`;
+  });
+  result.innerHTML = `<strong>${escapeText(pin.dataset.when)} → ${escapeText(point.dataset.when)}</strong>${rows.join('')}`;
+}
+
+export function bindLineReader(root, money) {
   const pointFor = target => target.closest('.line-chart .chart-point:not([data-act])');
   function read(point) {
     const chart = point.closest('svg');
@@ -949,17 +986,25 @@ export function bindLineReader(root) {
     if (!reader?.matches('.line-reader')) {
       reader = document.createElement('div');
       reader.className = 'line-reader';
-      reader.innerHTML = '<button type="button" aria-label="Previous point">‹</button><output></output><button type="button" aria-label="Next point">›</button><button type="button" aria-label="Close chart details">×</button>';
+      reader.innerHTML = '<button type="button" aria-label="Previous point">‹</button><output></output><button type="button" aria-label="Next point">›</button><button type="button" aria-label="Close chart details">×</button><button type="button" data-compare></button><div class="line-diff" aria-live="polite"></div>';
       chart.after(reader);
       reader.addEventListener('click', e => {
         const active = chart.querySelector('[data-reading]');
         const btn = e.target.closest('button');
         if (!btn || !active) return;
-        if (btn === reader.lastElementChild) { close(active); return; }
+        if (btn.hasAttribute('data-compare')) {
+          const pin = chart.querySelector('[data-pin]');
+          if (pin) pin.removeAttribute('data-pin');
+          else active.setAttribute('data-pin','');
+          read(active);
+          return;
+        }
+        if (btn.hasAttribute('aria-label') && btn.getAttribute('aria-label') === 'Close chart details') { close(active); return; }
         const next = btn === reader.firstElementChild ? active.previousElementSibling : active.nextElementSibling;
         if (next?.matches('.chart-point')) read(next);
       });
     }
+    comparison(chart, reader, point, money);
     reader.querySelector('output').textContent = point.getAttribute('aria-label');
     reader.firstElementChild.disabled = !point.previousElementSibling?.matches('.chart-point');
     reader.querySelectorAll('button')[1].disabled = !point.nextElementSibling?.matches('.chart-point');
@@ -967,6 +1012,7 @@ export function bindLineReader(root) {
   function close(point) {
     const reader = point.closest('svg').nextElementSibling;
     if (reader?.matches('.line-reader')) reader.remove();
+    point.closest('svg').querySelector('[data-pin]')?.removeAttribute('data-pin');
     point.removeAttribute('data-reading');
     point.blur();
   }

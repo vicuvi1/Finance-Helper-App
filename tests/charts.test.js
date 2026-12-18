@@ -441,3 +441,21 @@ test('lineChart estimate and save markers next to a confirmed income', () => {
   assert.match(html, /class="lc-marker lc-m-estimate"[^>]*style="fill:var\(--surface\);stroke:var\(--income\)"/);
   assert.match(html, /class="lc-marker lc-m-save"><title>To savings<\/title>.*class="lc-save-arrow"/);
 });
+
+import { chartChanges } from '../js/charts.js';
+import { isMoneyHidden, setMoneyHidden } from '../js/money.js';
+
+test('compare exact endpoints without dividing by zero or inventing missing amounts', () => {
+  assert.deepEqual(chartChanges([0,-50,201,null],[1,20,0,21]),[1,70,-201,null]);
+  assert.deepEqual(chartChanges([99,21],[99,null]),[0,null]);
+});
+
+test('comparison uses each stacked component and keeps hidden figures private', () => {
+  const chart = () => multiLineChart(['A','B'].map((name,i)=>({name,points:[{label:'Now',value:12345+i}]})),String,{stack:true});
+  const hidden = isMoneyHidden();
+  setMoneyHidden(false);
+  assert.match(chart(), /data-values="\[12345,12346\]"/);
+  setMoneyHidden(true);
+  try { assert.doesNotMatch(chart(), /data-values=/); }
+  finally { setMoneyHidden(hidden); }
+});
