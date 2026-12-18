@@ -101,3 +101,26 @@ export function waterfallSteps(income, rows, { top = 5 } = {}) {
 
 /** Days of a month as 'YYYY-MM-DD' (for callers that walk a month). */
 export const monthDays = (key) => Array.from({ length: daysInMonth(key) }, (_, i) => `${key}-${String(i + 1).padStart(2, '0')}`);
+
+// The input is Report.list, already filtered and expanded into split lines.
+// Totals use signed base amounts. Count a split receipt once per group.
+export function spendingGroups(lines,by='category') {
+  const groups = new Map();
+  const ids = new Set();
+  let purchases=0, refunds=0;
+  for (const t of lines) {
+    if (!countsAsSpending(t)) continue;
+    const id = by==='weekday' ? String(dowIndex(t.date)) : String(t[by] ?? '');
+    if (!groups.has(id)) groups.set(id,{id,net:0,lines:[]});
+    const group=groups.get(id);
+    const amount=signed(t,B(t));
+    if (t.type==='income') refunds-=amount;
+    else purchases+=amount;
+    group.net+=amount;
+    group.lines.push(t);
+    ids.add(t.id);
+  }
+  const rows=[...groups.values()].map(g=>({...g,count:new Set(g.lines.map(t=>t.id)).size}));
+  rows.sort((a,b)=>by==='weekday'?Number(a.id)-Number(b.id):b.net-a.net || a.id.localeCompare(b.id));
+  return {purchases,refunds,net:purchases-refunds,count:ids.size,groups:rows};
+}

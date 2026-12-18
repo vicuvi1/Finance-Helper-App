@@ -14,14 +14,14 @@ import { streaks, streakLine } from '../streaks.js';
 import * as ReportSheet from './report.js';
 import * as M from '../model.js';
 import * as T from '../cattree.js';
-import { formatMoney } from '../money.js';
-import { todayISO, monthKey, monthLabel, addMonths, daysInMonth, isValidISO, dayLabel } from '../dates.js';
+import { formatMoney, isMoneyHidden } from '../money.js';
+import { DOW_LONG, todayISO, monthKey, monthLabel, addMonths, daysInMonth, isValidISO, dayLabel } from '../dates.js';
 import { trendChart, dailyChart, sankeyChart, lineChart } from '../charts.js';
 import { paceCompare } from '../planreal.js';
 import { mark } from '../arrange.js';
 import * as Arrange from './arrange.js';
 import { moneyFlowChart, waterfallHTML, heatYearHTML, trendCardsHTML } from '../flowcharts.js';
-import { yearHeat, categoryTrends, waterfallSteps } from '../repdata.js';
+import { spendingGroups, yearHeat, categoryTrends, waterfallSteps } from '../repdata.js';
 import { monthSheet } from '../importer.js';
 import { workbook } from '../xlsx.js';
 import { parseQuery, searchTx, relRange } from '../search.js';
@@ -47,6 +47,7 @@ const rs = {
   preset: 'month', month: null, from: null, to: null, sankeyMode: 'flow',
   drill: { cat: null, sub: null }, zoom: null, origin: null,
   q: '', acc: '', tag: '', person: '',
+  groupBy: 'category', groupId: null,
 };
 
 function range() {
@@ -257,6 +258,37 @@ function spendingReview(state,today) {
     <p class="muted small">${c.essential==null?'Mark essential categories in Emergency fund to see the split.':'Essential '+ctx.money(c.essential)+' · Other '+ctx.money(c.expense-c.essential)}</p></section>`;
 }
 
+function groupName(by,id) {
+  if (by==='weekday') return DOW_LONG[Number(id)];
+  if (by==='account') return M.account(ctx.state,id)?.name || 'Unknown account';
+  return M.category(ctx.state,id)?.name || 'Uncategorized';
+}
+
+function explorerHTML(r,fs,r0,today,filtered) {
+  const by=rs.groupBy;
+  const data=spendingGroups(r.list,by);
+  const group=data.groups.find(g=>g.id===rs.groupId);
+  const selected=group?spendingGroups(group.lines,by):data;
+  const name=group?groupName(by,group.id):'All spending';
+  const max=data.groups.reduce((v,g)=>Math.max(v,Math.abs(g.net)),1);
+  const metric=(label,value)=>`<div><span>${label}</span><b>${ctx.money(value)}</b></div>`;
+  const row=(id,label,value,count)=>`<button type="button" data-act="rx-group" ${id===null?'':`data-id="${esc(id)}"`} aria-pressed="${id===(group?.id??null)}">
+    <span>${esc(label)} <small>${count}</small></span><b>${ctx.money(value)}</b>
+    ${id!==null && !isMoneyHidden()?`<i><i style="width:${100*Math.abs(value)/max}%;background:var(${value<0?'--income':'--gold'})"></i></i>`:''}</button>`;
+  return `<section class="card ex-panel" data-testid="explorer">
+    <div class="ex-head"><h2>Spending explorer</h2><div class="chips" role="group" aria-label="Group spending by">
+    ${['category','account','weekday'].map(key=>`<button class="chip" data-act="rx-by" data-by="${key}" aria-pressed="${by===key}">${key[0].toUpperCase()+key.slice(1)}</button>`).join('')}</div></div>
+    <p class="small muted">${esc(r0.from)} → ${esc(r0.to)}${filtered?' · Filters active':''} · Net spending after refunds</p>
+    <div class="ex-grid"><div class="ex-groups" role="group" aria-label="Spending groups">
+      ${row(null,'All spending',data.net,data.count)}
+      ${data.groups.map(g=>row(g.id,groupName(by,g.id),g.net,g.count)).join('')}
+    </div><div class="ex-focus">
+      <h3>${esc(name)} · ${selected.count} record${selected.count===1?'':'s'}</h3>
+      <div class="ex-metrics">${metric('Purchases',selected.purchases)}${metric('Refunds',selected.refunds)}${metric('Net spending',selected.net)}</div>
+      ${!selected.count?'<p>No purchases or refunds match. Try a different period or clear the filters.</p>':''}
+    </div></div></section>`;
+}
+
 export function view() {
   const { state } = ctx;
   const { r0, fs, filtered } = scope();
@@ -337,9 +369,9 @@ export function view() {
 
   ReportSheet.init();
   const view = ctx.ui?.reportView || (state.meta?.pageLayout?.reports ? 'all' : 'overview');
-  const sections = {overview:['tips','where','biggest','habits'], charts:['flow','pace','waterfall','trends','heat'], details:['sources','tables']};
+  const sections = {explore:[],overview:['tips','where','biggest','habits'], charts:['flow','pace','waterfall','trends','heat'], details:['sources','tables']};
   const omit = view==='all' ? [] : REPORT_SECTIONS.map(([id])=>id).filter(id=>!sections[view].includes(id));
-  const page = `<header class="top"><div><h1>Reports</h1><div class="sub">${esc(r0.label)} · ${r.days} day${r.days === 1 ? '' : 's'} · ${r.count} record${r.count === 1 ? '' : 's'}${filtered ? ' · filtered' : ''}</div></div>
+  const header = `<header class="top"><div><h1>Reports</h1><div class="sub">${esc(r0.label)} · ${r.days} day${r.days === 1 ? '' : 's'} · ${r.count} record${r.count === 1 ? '' : 's'}${filtered ? ' · filtered' : ''}</div></div>
     <div class="btns rep-head-btns"><button class="btn" data-act="recap-open" data-key="${rs.preset === 'month' ? rs.month || monthKey(today) : addMonths(monthKey(today), -1)}">✨ ${rs.preset === 'month' && (rs.month || monthKey(today)) === monthKey(today) ? 'Recap so far' : 'Month recap'}</button><button class="btn" data-act="rep-export">Export to Excel</button><button class="btn primary" data-rep-open data-testid="report-open">📄 Report</button></div></header>
   <div class="rep-bar">
     <select id="rep-period-select" aria-label="Report period">${PRESETS.map(x=>opt(x.id,x.name,rs.preset)).join('')}</select>
@@ -355,8 +387,10 @@ export function view() {
     ${state.people.length ? `<select id="rep-person" aria-label="Person">${opt('', 'Anyone', rs.person)}${state.people.map((x) => opt(x.id, x.name, rs.person)).join('')}</select>` : ''}
     ${anyFilter ? '<button type="button" class="btn small" data-act="rep-clear">Clear</button>' : ''}
   </div></details>
-  <div class="report-views" role="group" aria-label="Report view">${['overview','charts','details','all'].map(v=>`<button class="chip" data-act="report-view" data-view="${v}" aria-pressed="${v===view}">${v==='all'?'Show all':v[0].toUpperCase()+v.slice(1)}</button>`).join('')}</div>
-  ${summaryCard(r, savingsPct, money, kpi, netClass, savingsClass, state)}
+  <div class="report-views" role="group" aria-label="Report view">${['overview','explore','charts','details','all'].map(v=>`<button class="chip" data-act="report-view" data-view="${v}" aria-pressed="${v===view}">${v==='all'?'Show all':v[0].toUpperCase()+v.slice(1)}</button>`).join('')}</div>
+  `;
+  if (view==='explore') return header+explorerHTML(r,fs,r0,today,filtered);
+  const page = header+`${summaryCard(r, savingsPct, money, kpi, netClass, savingsClass, state)}
 
   ${mark('tips')}${tipsCard(tips)}
 
@@ -560,6 +594,16 @@ function drill(el) {
 }
 
 export function onClick(act, el) {
+  if (act==='rx-by' || act==='rx-group') {
+    if (act==='rx-by') rs.groupBy=el.dataset.by;
+    rs.groupId=el.dataset.id??null;
+    const top=el.closest('.ex-groups')?.scrollTop || 0;
+    ctx.render();
+    const list=document.querySelector('.ex-groups');
+    if (list) list.scrollTop=top;
+    document.querySelector(`[data-act="${act}"][aria-pressed="true"]`)?.focus({preventScroll:true});
+    return true;
+  }
   if(act==='report-view') {
     ctx.ui.reportView=el.dataset.view;
     rs.filters=document.querySelector('.report-options')?.open;
