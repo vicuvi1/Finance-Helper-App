@@ -11,6 +11,7 @@ import * as YearSummary from './yearsummary.js';
 import * as YearMonths from './year.js';
 import * as Tips from '../tips.js';
 import { openYearStory } from './recap.js';
+import * as ReportSheet from './report.js';
 
 let year = null;
 const curYear = () => year || Number(todayISO().slice(0, 4));
@@ -40,7 +41,7 @@ export function view() {
   const hasData = r.records > 0;
 
   return `<header class="top"><div><h1>${y} in review</h1><div class="sub">${r.partial ? `So far, up to ${dayLabel(today)}` : 'The whole year'} · ${r.records} records</div></div>
-    <div class="top-actions">${hasData ? '<button type="button" class="btn primary yr-play" data-act="yr-story" data-testid="yr-story">▶ Play your year</button>' : ''}<div class="month-switch"><button class="icon-btn" data-act="yr-step" data-step="-1" aria-label="Previous year">‹</button><b>${y}</b><button class="icon-btn" data-act="yr-step" data-step="1" aria-label="Next year" ${y >= Number(today.slice(0, 4)) ? 'disabled' : ''}>›</button></div></div></header>
+    <div class="top-actions">${hasData ? '<button type="button" class="btn" data-act="yr-pdf" data-testid="pdf-report-btn">📄 PDF statement</button><button type="button" class="btn primary yr-play" data-act="yr-story" data-testid="yr-story">▶ Play your year</button>' : ''}<div class="month-switch"><button class="icon-btn" data-act="yr-step" data-step="-1" aria-label="Previous year">‹</button><b>${y}</b><button class="icon-btn" data-act="yr-step" data-step="1" aria-label="Next year" ${y >= Number(today.slice(0, 4)) ? 'disabled' : ''}>›</button></div></div></header>
   ${!hasData ? Tips.EMPTY.year(y) : `
   <section class="card yr-hero">
     <div class="yr-big"><span class="k">You kept</span><span class="fig">${ctx.countUp(r.net, 'yr-net')}</span><span class="yr-pct">${kept} of what you earned</span>${vsLine(r.net, r.vs?.net)}</div>
@@ -110,5 +111,12 @@ export function onClick(act, el) {
   if (act === 'yr-step') { year = curYear() + Number(el.dataset.step); ctx.render({ enter: true }); return true; }
   if (act === 'yr-tax-export') { exportTax(); return true; }
   if (act === 'yr-story') { openYearStory(curYear()); return true; }
+  if (act === 'yr-pdf') {
+    const y = curYear();
+    const today = todayISO();
+    const to = y === Number(today.slice(0, 4)) ? today.slice(0, 7) : `${y}-12`;
+    ReportSheet.openPreview({ from: `${y}-01`, to, label: `${y} Financial Statement` });
+    return true;
+  }
   return false;
 }

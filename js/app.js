@@ -4629,6 +4629,7 @@ function searchEverywhere() {
     openCalc: () => Calc.toggle(),
     lock: () => { if (Security.hasLock()) Security.lock(); },
     exportExcel: () => exportExcel(),
+    openPdfReport: () => import('./screens/report.js').then((m) => m.open()),
     backupJSON: () => exportJSON(),
     openSetupGuide: () => import('./screens/setupguide.js').then((m) => m.openSetupWizard()),
   });

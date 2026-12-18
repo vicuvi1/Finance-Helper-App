@@ -1,0 +1,56 @@
+/* Executive printable PDF statement + in-app preview sheet (Phase 17). */
+.rp-preview-sheet { max-width: 860px; width: min(94vw, 860px); }
+.rp-sec-checks { display: flex; flex-wrap: wrap; gap: 10px 14px; margin: 10px 0 12px; }
+.rp-sec-checks label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); cursor: pointer; }
+.rp-paper-wrap { max-height: 58vh; overflow: auto; border-radius: var(--radius-sm); border: 1px solid var(--line); background: #fff; color: #111; box-shadow: var(--lift); }
+.rp-paper-wrap .report,
+#print-root .report { font: 13px/1.45 var(--font, system-ui), sans-serif; color: #111; background: #fff; padding: 26px 30px; max-width: 800px; margin: 0 auto; }
+.rp-paper-wrap .report header,
+#print-root .report header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; border-bottom: 2px solid #111; padding-bottom: 12px; margin-bottom: 16px; }
+.rp-kicker { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #666; font-weight: 600; margin-bottom: 3px; }
+.rp-cur-pill { padding: 4px 10px; border-radius: 99px; border: 1px solid #ccc; font-size: 12px; font-weight: 700; color: #222; }
+.rp-paper-wrap .report h1,
+#print-root .report h1 { margin: 0; font: 600 26px/1.2 var(--display, Georgia), serif; color: #111; }
+.rp-paper-wrap .report header p,
+#print-root .report header p { margin: 4px 0 0; color: #555; }
+.rp-paper-wrap .report h2,
+#print-root .report h2 { font-size: 14.5px; margin: 18px 0 8px; color: #111; border-bottom: 1px solid #e5e5e5; padding-bottom: 4px; }
+.rp-paper-wrap .report .rp-totals,
+#print-root .report .rp-totals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.rp-paper-wrap .report .rp-totals div,
+#print-root .report .rp-totals div { border: 1px solid #ddd; border-radius: 8px; padding: 9px 11px; }
+.rp-paper-wrap .report .rp-totals span,
+#print-root .report .rp-totals span { display: block; color: #555; font-size: 11.5px; }
+.rp-paper-wrap .report .rp-totals b,
+#print-root .report .rp-totals b { display: block; font-size: 16px; color: #111; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.rp-delta { display: block; font-size: 11px; color: #666; margin-top: 2px; }
+.rp-delta.pos { color: #1a7f4b; }
+.rp-delta.neg { color: #b83232; }
+.rp-paper-wrap .report table,
+#print-root .report table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+.rp-paper-wrap .report th,
+.rp-paper-wrap .report td,
+#print-root .report th,
+#print-root .report td { text-align: left; padding: 5px 6px; border-bottom: 1px solid #e5e5e5; color: #111; }
+.rp-paper-wrap .report th,
+#print-root .report th { font-size: 11.5px; color: #555; }
+.rp-paper-wrap .report td:last-child,
+.rp-paper-wrap .report th:last-child,
+#print-root .report td:last-child,
+#print-root .report th:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.rp-paper-wrap .report .rp-bar,
+#print-root .report .rp-bar { display: inline-block; width: 120px; height: 7px; background: #eee; border-radius: 4px; overflow: hidden; vertical-align: middle; }
+.rp-paper-wrap .report .rp-bar i,
+#print-root .report .rp-bar i { display: block; height: 100%; background: #a8823c; }
+.rp-paper-wrap .report .rp-sum td,
+#print-root .report .rp-sum td { font-weight: 600; }
+.rp-paper-wrap .report .rp-foot,
+#print-root .report .rp-foot { color: #555; margin-top: 16px; font-size: 12px; }
+.rp-sec { break-inside: avoid; page-break-inside: avoid; }
+@media (max-width: 640px) {
+  .rp-paper-wrap .report .rp-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media print {
+  @page { margin: 14mm; }
+  .rp-paper-wrap { max-height: none; border: 0; box-shadow: none; }
+}

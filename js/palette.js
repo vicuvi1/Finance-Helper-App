@@ -62,6 +62,7 @@ function getCommands(ctx) {
     { id: 'settings', icon: '⚙️', title: 'Settings', shortcut: 'S', desc: 'Themes, sync, backups, and bot settings', run: () => ctx.go('settings') },
     ...(ctx.openSetupGuide ? [{ id: 'setup-guide', icon: '🧭', title: 'Setup guide', desc: 'Step-by-step checklist for accounts, plan, sync and capture', run: () => ctx.openSetupGuide() }] : []),
     { id: 'export-xlsx', icon: '📥', title: 'Export to Excel', desc: 'Download current data as .xlsx workbook', run: () => ctx.exportExcel() },
+    ...(ctx.openPdfReport ? [{ id: 'pdf-report', icon: '📄', title: 'Printable PDF financial statement', desc: 'Preview and print monthly or annual statement with Balance Sheet & FX', run: () => ctx.openPdfReport() }] : []),
     { id: 'export-json', icon: '💾', title: 'Backup JSON', desc: 'Download full encrypted device backup', run: () => ctx.backupJSON() },
     { id: 'lock', icon: '🔒', title: 'Lock application', shortcut: 'L', desc: 'Secure the app with your PIN', run: () => ctx.lock() },
   ];

@@ -124,6 +124,7 @@ const SHELL = [
   './js/screens/journey.js',
   './css/journey.css',
   './css/plans.css',
+  './css/print-report.css',
   './js/tax.js',
   './js/taxprofiles.js',
   './js/accountant.js',

@@ -1,10 +1,12 @@
-// Reports → Report: pick a period, get an Excel file or a printable page (Save as PDF).
-// Numbers and files: js/report.js.
+// Reports → Report: pick a period, preview an executive financial statement
+// (Income Statement + Balance Sheet + FX Impact + Categories + Subscriptions),
+// print / save as PDF, or export Excel. Numbers & HTML: js/report.js.
 
 import { ctx, esc } from '../ctx.js';
 import { todayISO, monthLabel } from '../dates.js';
 import { workbook } from '../xlsx.js';
 import { isMoneyHidden } from '../money.js';
+import { ensureCSS } from '../lazy.js';
 import { periods, reportData, reportSheets, reportHTML } from '../report.js';
 
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -23,33 +25,67 @@ function excel(per) {
   if (ctx.download(name, workbook(reportSheets(state, d)), XLSX)) ctx.toast(`${d.title}: Excel file saved`);
 }
 
-function pdf(per) {
-  const d = reportData(ctx.state, per.from, per.to, { title: per.label });
+function printStatement(d, sections) {
+  ensureCSS('css/print-report.css');
   const root = document.getElementById('print-root');
-  root.innerHTML = reportHTML(d, { hidden: isMoneyHidden() });
+  root.innerHTML = reportHTML(d, { hidden: isMoneyHidden(), sections });
   document.body.classList.add('printing');
   const done = () => { document.body.classList.remove('printing'); root.innerHTML = ''; window.removeEventListener('afterprint', done); };
   window.addEventListener('afterprint', done);
-  if (ctx.DEMO) { setTimeout(done, 4000); ctx.toast('This is how it prints. In the app, choose "Save as PDF" in the print window.'); return; }
+  if (ctx.DEMO) { setTimeout(done, 4000); ctx.toast('Print preview ready. In the app, choose "Save as PDF" in the print dialog.'); return; }
   ctx.toast('In the print window choose "Save as PDF" (or "Microsoft Print to PDF").');
   setTimeout(() => window.print(), 80);
 }
 
-export function open() {
+/** Interactive preview sheet before printing / saving as PDF (toggle sections live). */
+export function openPreview(per) {
+  ensureCSS('css/print-report.css');
+  const d = reportData(ctx.state, per.from, per.to, { title: per.label });
+  const sections = { balance: true, fx: true, subs: true, accounts: true };
+  ctx.openSheet(`<div class="rp-preview-sheet" data-testid="pdf-preview-sheet">
+    <h3>Executive statement preview <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></h3>
+    <div class="rp-sec-checks">
+      <label><input type="checkbox" data-rp-sec="balance" checked> Balance sheet &amp; assets</label>
+      <label><input type="checkbox" data-rp-sec="fx" checked> FX impact</label>
+      <label><input type="checkbox" data-rp-sec="subs" checked> Subscriptions</label>
+      <label><input type="checkbox" data-rp-sec="accounts" checked> Accounts</label>
+    </div>
+    <div class="rp-paper-wrap" id="rp-preview-body">${reportHTML(d, { hidden: isMoneyHidden(), sections })}</div>
+    <div class="btns" style="margin-top:12px">
+      <button type="button" class="btn" data-close>Close</button>
+      <button type="button" class="btn" id="rp-prev-xlsx">Excel (.xlsx)</button>
+      <button type="button" class="btn primary" id="rp-prev-print" data-testid="rp-prev-print">🖨️ Print / Save PDF</button>
+    </div>
+  </div>`, (sheet) => {
+    sheet.addEventListener('change', (e) => {
+      const k = e.target?.dataset?.rpSec;
+      if (!k) return;
+      sections[k] = e.target.checked;
+      const body = sheet.querySelector('#rp-preview-body');
+      if (body) body.innerHTML = reportHTML(d, { hidden: isMoneyHidden(), sections });
+    });
+    sheet.querySelector('#rp-prev-xlsx')?.addEventListener('click', () => excel(per));
+    sheet.querySelector('#rp-prev-print')?.addEventListener('click', () => { ctx.closeSheet(); printStatement(d, sections); });
+  });
+}
+
+export function open(preset = null) {
+  ensureCSS('css/print-report.css');
+  if (preset && preset.from && preset.to) { openPreview(preset); return; }
   const today = todayISO();
   const ps = periods(today);
   const m = today.slice(0, 7);
-  ctx.openSheet(`<h3>Report <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></h3>
-    <p class="muted" style="margin-top:0">Totals, where the money went, month by month, subscriptions, accounts and every record.</p>
+  ctx.openSheet(`<h3>Financial statement &amp; export <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></h3>
+    <p class="muted" style="margin-top:0">Income statement, balance sheet &amp; assets, FX impact, categories, subscriptions and accounts — preview as a printable PDF statement or export to Excel.</p>
     <div class="rep-periods" role="radiogroup" aria-label="Period">
       ${ps.map((p, i) => `<label class="field check"><input type="radio" name="rep-period" value="${p.id}" ${i === 1 ? 'checked' : ''}><span>${esc(p.label)}</span></label>`).join('')}
       <label class="field check"><input type="radio" name="rep-period" value="month"><span>A month: <input type="month" id="rep-month" value="${m}" max="${m}"></span></label>
       <label class="field check"><input type="radio" name="rep-period" value="range"><span>From <input type="month" id="rep-from-m" value="${m.slice(0, 4)}-01" max="${m}"> to <input type="month" id="rep-to-m" value="${m}" max="${m}"></span></label>
     </div>
-    <div class="btns"><button type="button" class="btn" id="rep-pdf" data-testid="rep-pdf">PDF (print)</button><button type="button" class="btn primary" id="rep-xlsx" data-testid="rep-xlsx">Excel</button></div>`, (sheet) => {
+    <div class="btns"><button type="button" class="btn" id="rep-pdf" data-testid="rep-pdf">Preview / PDF</button><button type="button" class="btn primary" id="rep-xlsx" data-testid="rep-xlsx">Excel</button></div>`, (sheet) => {
     for (const id of ['rep-month', 'rep-from-m', 'rep-to-m']) sheet.querySelector(`#${id}`).addEventListener('focus', (e) => { e.target.closest('label').querySelector('input[type=radio]').checked = true; });
     sheet.querySelector('#rep-xlsx').addEventListener('click', () => { const p = pick(sheet); if (!p) return ctx.toast('Pick the months first'); excel(p); });
-    sheet.querySelector('#rep-pdf').addEventListener('click', () => { const p = pick(sheet); if (!p) return ctx.toast('Pick the months first'); ctx.closeSheet(); pdf(p); });
+    sheet.querySelector('#rep-pdf').addEventListener('click', () => { const p = pick(sheet); if (!p) return ctx.toast('Pick the months first'); ctx.closeSheet(); openPreview(p); });
   });
 }
 
