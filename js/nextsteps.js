@@ -274,7 +274,7 @@ export function nextSteps(state, today, { hidden = {}, max = 3, demo = false, co
 
   // 10e. A bill is due in the next 2 days and its card holds less: move the gap in one tap.
   for (const b of billChecks(state, today).slice(0, 1)) {
-    add({ id: `billcover:${b.ruleId}:${b.date}`, level: 'warn', icon: '⚠️', title: `${b.note} needs ${formatMoney(b.amount, b.currency)} ${b.date === today ? 'today' : `on ${shortDay(b.date)}`}`, text: `${b.accountName} has ${formatMoney(Math.max(0, b.has), b.currency)}.${b.from ? ` Move ${formatMoney(b.short, b.currency)} from ${b.fromName}?` : ' Top it up before it hits.'}`, btn: b.from ? `Move ${formatMoney(b.short, b.currency)}` : 'Open accounts', ...(b.from ? { act: 'coach-bill-cover', data: { rule: b.ruleId, date: b.date } } : { go: 'accounts' }) });
+    add({ id: `billcover:${b.ruleId}:${b.date}`, level: 'warn', icon: '⚠️', title: `${b.note} needs ${formatMoney(b.amount, b.currency)} ${b.date === today ? 'today' : `on ${shortDay(b.date)}`}`, text: `${b.accountName} before this bill: ${formatMoney(b.has, b.currency)}. Gap: ${formatMoney(b.gap, b.currency)}.${b.from ? ` Move ${formatMoney(b.short, b.currency)} from ${b.fromName}?` : ' Top it up before it hits.'}`, btn: b.from ? `Move ${formatMoney(b.short, b.currency)}` : 'Open accounts', ...(b.from ? { act: 'coach-bill-cover', data: { rule: b.ruleId, date: b.date } } : { go: 'accounts' }) });
   }
 
   // 10f. An account went far below zero while money in another currency would cover it: a missing exchange.

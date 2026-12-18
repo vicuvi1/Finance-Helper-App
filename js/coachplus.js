@@ -4,6 +4,8 @@
 // what a question will cost before it is sent, the answer read as it streams
 // (Claude), and undoing one accepted change.
 
+import { convert, pairRate } from './fx.js';
+import { fxFee, withFee } from './fees.js';
 import * as M from './model.js';
 import { safeToSpend, isEveryday } from './safespend.js';
 import { upcomingItems, dueItems } from './recurring.js';
@@ -89,28 +91,50 @@ export function spikes(state, today) {
  */
 export function billChecks(state, today) {
   const bal = M.accountBalances(state, today);
-  const items = [...dueItems(state, today).filter((x) => x.date === today), ...upcomingItems(state, today, 2)]
-    .filter((x) => x.rule.type !== 'income' && x.rule.account);
+  const base = state.settings.currency;
+  const rates = M.knownRates(state);
+  const accounts = state.settings.accounts.filter(a => !a.archived);
+  const free = { ...bal };
+  const items = [...dueItems(state,today).filter(x => x.on === today), ...upcomingItems(state,today,2)];
+  const bills = [];
+  for (const {rule,on,amount} of items) {
+    const acc = accounts.find(a => a.id === rule.account);
+    if (!acc || rule.type === 'income') continue;
+    const currency = acc.currency || base;
+    const source = rule.currency || base;
+    const raw = convert(amount,source,currency,rates);
+    if (raw == null) {
+      // An unknown debit means we cannot promise this account as a donor.
+      free[acc.id] = 0;
+      continue;
+    }
+    const cost = source === currency || rule.type === 'transfer' ? raw : withFee(raw,fxFee(state),false);
+    free[acc.id] -= cost;
+    bills.push({rule,acc,currency,date:on,amount:cost});
+  }
   const out = [];
-  for (const { rule, date } of items) {
-    const acc = state.settings.accounts.find((a) => a.id === rule.account);
-    if (!acc || acc.archived) continue;
-    const cur = acc.currency || state.settings.currency;
-    if ((rule.currency || state.settings.currency) !== cur) continue;
-    const has = bal[acc.id] || 0;
-    if (has >= rule.amount) continue;
-    const short = Math.ceil((rule.amount - has) / 10000) * 10000; // up to the next 100
-    const from = state.settings.accounts
-      .filter((a) => a.id !== acc.id && !a.archived && (a.currency || state.settings.currency) === cur && (bal[a.id] || 0) >= short)
-      .sort((a, b) => (bal[b.id] || 0) - (bal[a.id] || 0))[0] || null;
-    out.push({ ruleId: rule.id, note: rule.note || catName(state, rule.category), date, amount: rule.amount, currency: cur, account: acc.id, accountName: acc.name, has, short, from: from?.id || null, fromName: from?.name || '' });
+  for (const {rule,acc,currency,date,amount} of bills) {
+    const has = bal[acc.id];
+    bal[acc.id] -= amount;
+    if (has >= amount) continue;
+    const gap = amount - has;
+    const short = Math.ceil(gap / 10000) * 10000;
+    const from = pairRate(currency,base,rates) && accounts
+      .filter(a => a.id !== acc.id && (a.currency || base) === currency && free[a.id] >= short)
+      .sort((a,b) => free[b.id] - free[a.id])[0];
+    if (from) free[from.id] -= short;
+    out.push({ruleId:rule.id, note:rule.note || catName(state,rule.category), date,amount,currency,
+      account:acc.id, accountName:acc.name, has,gap,short,from:from?.id || null,fromName:from?.name || ''});
   }
   return out;
 }
 
-/** The transfer that covers a bill (same shape as the coach's "move money"). */
 export function coverTransfer(state, check, today, now = Date.now()) {
-  return { id: M.uid(), createdAt: now, updatedAt: now, type: 'transfer', date: today, amount: check.short, currency: check.currency, rate: 1, base: check.short, from: check.from, to: check.account, note: `For ${check.note}` };
+  const rate = pairRate(check.currency,state.settings.currency,M.knownRates(state));
+  if (!rate || !check.from) return null;
+  return M.touch({ id:M.uid(), createdAt:now, type:'transfer', date:today, amount:check.short,
+    currency:check.currency, rate, base:Math.round(check.short * rate), from:check.from, to:check.account,
+    note:`For ${check.note}` },now);
 }
 
 // ---------- "Can I afford it?" and "What if" ----------

@@ -266,7 +266,7 @@ export function coachBrief(state, today, { max = BRIEF_MAX } = {}) {
       for (const q of qs) kinds[q.kind] = (kinds[q.kind] || 0) + 1;
       out.push(`Questions about records: ${qs.length} (${Object.entries(kinds).map(([k, v]) => `${v} ${k}`).join(', ')}).`);
     }
-    for (const b of (safe(() => billChecks(state, today), []) || []).slice(0, 2)) out.push(`Bill ${clip(b.note, 24)} ${m(b.amount)} on ${b.date}: ${clip(b.accountName, 20)} holds only ${m(b.has)}${b.fromName ? `; ${clip(b.fromName, 20)} can cover it` : ''}.`);
+    for (const b of (safe(() => billChecks(state, today), []) || []).slice(0, 2)) out.push(`Bill ${clip(b.note, 24)} ${n(b.amount)} ${b.currency} on ${b.date}: ${clip(b.accountName, 20)} after earlier bills ${n(b.has)} ${b.currency}, gap ${n(b.gap)} ${b.currency}${b.fromName ? `; ${clip(b.fromName, 20)} can cover it` : ''}.`);
     return out;
   });
 

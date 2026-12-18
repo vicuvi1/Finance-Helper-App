@@ -252,3 +252,37 @@ test('tgAnswer: text, the list of changes and a ✓ / ✕ row for each', () => {
   assert.equal(b.text, 'Just words');
   assert.equal(b.extra, undefined);
 });
+
+const bill = (id,amount,start,extra={}) => ({id,type:'expense',amount,start,every:'once',currency:'MDL',account:'card',...extra});
+
+test('coach uses moved dates, revised amounts, skips and money left after earlier bills', () => {
+  const s=defaultState();
+  s.tx=[tx('a','income',10000,'2028-02-27')];
+  s.recurring=[bill('x',99999,'2028-03-05',{overrides:{'2028-03-05':{date:'2028-02-29',amount:7031}}}),
+    bill('y',2970,'2028-03-01'),bill('z',50000,'2028-03-02',{overrides:{'2028-03-02':{skip:true}}})];
+  assert.deepEqual(P.billChecks(s,'2028-02-29').map(b=>[b.ruleId,b.has,b.gap]),[['y',2969,1]]);
+  s.tx=[];
+  const b=P.billChecks(s,'2028-02-29')[0];
+  assert.deepEqual([b.date,b.amount],['2028-02-29',7031]);
+});
+
+test('coach converts a foreign bill with the fee and reserves donor bills before proposing a move', () => {
+  const s=defaultState();
+  s.rates={usd:{MDL:18}};
+  s.settings.fees={fx:1.5};
+  s.tx=[tx('a','income',20000,'2028-02-27',{account:'wallet'})];
+  s.recurring=[bill('x',1000,'2028-02-29',{currency:'USD'}),bill('y',5000,'2028-03-01',{account:'wallet'})];
+  const b=P.billChecks(s,'2028-02-29')[0];
+  assert.deepEqual([b.amount,b.currency,b.from],[18270,'MDL',null]);
+});
+
+test('foreign account cover uses its base rate and preserves a negative starting balance',()=>{
+  const s=defaultState();
+  s.rates={usd:{MDL:18}};
+  for(const a of s.settings.accounts) if(['card','wallet'].includes(a.id)) a.currency='USD';
+  s.tx=[tx('a','income',30000,'2028-02-27',{account:'wallet',currency:'USD'}),tx('b','expense',1,'2028-02-27',{currency:'USD'})];
+  s.recurring=[bill('x',10000,'2028-02-29',{currency:'USD'})];
+  const b=P.billChecks(s,'2028-02-29')[0];
+  const t=P.coverTransfer(s,b,'2028-02-29',42);
+  assert.deepEqual([b.gap,t.rate,t.base,t.updatedAt],[10001,18,360000,42]);
+});
