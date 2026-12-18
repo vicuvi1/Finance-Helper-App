@@ -8871,3 +8871,30 @@ button.pa:hover .pa-how { opacity: 1; text-decoration: underline; text-underline
 .use-h { margin: 14px 0 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
 .use-unused { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 @media (max-width: 640px) { .use-row { grid-template-columns: minmax(0, 1fr) auto; } .use-bar { grid-column: 1 / -1; grid-row: 2; } }
+
+/* A quieter surface for financial charts, in both palettes. */
+.card:has(.line-chart), .plan-fc {
+  border-color: color-mix(in srgb, var(--line) 70%, transparent);
+  background: linear-gradient(155deg, color-mix(in srgb,var(--gold) 4%,var(--surface)),var(--surface) 42%);
+  border-radius: 20px;
+}
+.card:has(.line-chart) h2, .plan-fc h2 {
+  font: 550 clamp(20px,2vw,26px)/1.25 var(--display);
+  letter-spacing: -.025em;
+  margin-bottom: 16px;
+}
+.plan-fc .plan-mode { margin-bottom: 18px; }
+.plan-fc .fd-reader { padding: 16px; background: var(--surface-2); border-radius: 16px; }
+.plan-fc .fd-lines { font-variant-numeric: tabular-nums; }
+.plan-fc .fd-lines > div { gap: 12px; padding-block: 7px; }
+.plan-fc .fd-lines b { flex-shrink: 0; }
+.plan-fc .plan-path { padding-top: 18px; margin-top: 20px; border-top: 1px solid var(--line); }
+.plan-fc .plan-zoom-hint { display:none; }
+.plan-fc .chip:focus-visible, .card summary:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+@media(min-width:1101px) {
+  .plan-fc-grid { grid-template-columns: minmax(0,1.7fr) minmax(330px,1fr); }
+  .plan-fc .plan-layers { margin-top:0; }
+}
+@media(max-width:719px) {
+  body:has(.plan-fc) :is(.calc-fab,.coach-dock) { position:static; display:inline-flex; margin:8px 12px calc(100px + env(safe-area-inset-bottom)); }
+}

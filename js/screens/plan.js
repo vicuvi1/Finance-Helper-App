@@ -1039,7 +1039,7 @@ function forecastCard(d, today) {
         </div>
       </div>
       <div class="plan-fc-right">
-        <p class="fd-hint">Pick a day on the line, or drag here, to see what changed.</p>
+        <p class="fd-hint">Select a day to see what changes.</p>
         ${dayReader(selected, low, risk)}
       </div>
     </div>
