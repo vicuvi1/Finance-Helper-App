@@ -209,3 +209,14 @@ export function noSpendWords(m, today) {
   const head = m.noSpend ? `${m.noSpend} no-spend day${m.noSpend === 1 ? '' : 's'}` : `Something spent every day${m.key === monthKey(today) ? ' so far' : ''}`;
   return `${head}${cmp}`;
 }
+
+// Hold all other scheduled amounts constant. A delayed bill changes the
+// balance from the original day through the day before the new date.
+export function calendarOptions(state,today,date,bills) {
+  const end = addDays(date,30);
+  const line = [...moneyLine(state,today,end)].filter(([d])=>d>=date);
+  const later = addDays(date,7);
+  const low = amount => Math.min(...line.map(([d,p])=>p.left+(d<later?amount:0)));
+  const price = Math.max(0,low(0)-floorOf(state));
+  return { price, later, low:low(0), delayed:bills.map(b=>low(b.amount)) };
+}

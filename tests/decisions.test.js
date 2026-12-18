@@ -47,3 +47,13 @@ test('calendar daily spend deducts refunds like Reports',()=>{
   s.tx=[{type:'expense',date:'2028-02-29',amount:101},{type:'income',refund:true,date:'2028-02-29',amount:100}];
   assert.equal(monthCalendar(s,'2028-03-01','2028-02').days.at(-1).spent,1);
 });
+
+import {calendarOptions} from '../js/moneycal.js';
+test('a delayed bill still counts on its new date',()=>{
+  const s=defaultState();
+  s.recurring=[{id:'r',type:'expense',currency:'MDL',amount:101,start:'2028-02-29',every:'once',account:'card'}];
+  const p=calendarOptions(s,'2028-02-28','2028-02-29',[{amount:101}]);
+  assert.equal(p.low,-101);
+  assert.equal(p.delayed[0],-101);
+  assert.equal(p.price,0);
+});

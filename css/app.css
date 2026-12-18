@@ -8949,3 +8949,6 @@ body:has(.plan-fc) .buddy { right:0; }
 .stress-table { font-size:13px; width:100%; text-align:right; font-variant-numeric:tabular-nums; }
 .stress-table :is(td,th) { padding:8px 3px; border-bottom:1px solid var(--line); }
 .stress-table th:first-child { text-align:left; }
+
+.mc-cell.mc-negative { outline:1px solid var(--expense); outline-offset:-2px; }
+.mc-cell.mc-safe { border-bottom:2px solid color-mix(in srgb,var(--gold) 60%,transparent); }
