@@ -336,7 +336,7 @@ export function view() {
   const anyFilter = rs.acc || rs.tag || rs.person || rs.q;
 
   ReportSheet.init();
-  const view = rs.view || (state.meta?.pageLayout?.reports ? 'all' : 'overview');
+  const view = ctx.ui?.reportView || (state.meta?.pageLayout?.reports ? 'all' : 'overview');
   const sections = {overview:['tips','where','biggest','habits'], charts:['flow','pace','waterfall','trends','heat'], details:['sources','tables']};
   const omit = view==='all' ? [] : REPORT_SECTIONS.map(([id])=>id).filter(id=>!sections[view].includes(id));
   const page = `<header class="top"><div><h1>Reports</h1><div class="sub">${esc(r0.label)} · ${r.days} day${r.days === 1 ? '' : 's'} · ${r.count} record${r.count === 1 ? '' : 's'}${filtered ? ' · filtered' : ''}</div></div>
@@ -537,7 +537,7 @@ function exportReport() {
 
 // Opens Reports on one category (or subcategory), e.g. from Home.
 export function drillTo(cat, sub = null) {
-  rs.view='overview';
+  ctx.ui.reportView='overview';
   rs.drill = { cat: cat || null, sub: sub || null };
   rs.zoom = 'in';
   rs.origin = null;
@@ -554,14 +554,14 @@ function drill(el) {
   const tm = el.dataset.tm?.split(',').map(Number);
   rs.origin = tm ? { x: (tm[0] + tm[2] / 2).toFixed(1), y: (tm[1] + tm[3] / 2).toFixed(1) } : null;
   const fromBelow = !el.closest('#rep-where');
-  if(fromBelow && rs.view==='charts') rs.view='overview';
+  if(fromBelow && ctx.ui.reportView==='charts') ctx.ui.reportView='overview';
   ctx.render();
   if (fromBelow) document.getElementById('rep-where')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
 }
 
 export function onClick(act, el) {
   if(act==='report-view') {
-    rs.view=el.dataset.view;
+    ctx.ui.reportView=el.dataset.view;
     rs.filters=document.querySelector('.report-options')?.open;
     ctx.render();
     document.querySelector('[data-act="report-view"][aria-pressed="true"]')?.focus({preventScroll:true});
