@@ -133,6 +133,7 @@ import { sound } from './audio.js';
 import { AmbientMusic } from './ambient.js';
 import { openPalette, closePalette, isPaletteOpen } from './palette.js';
 import { isMoneyHidden } from './money.js';
+import { brief, editBrief } from './screens/brief.js';
 import { forecastDay } from './planmath.js';
 import { bindLineReader, bindSankeyHover, noteChartWidth } from './charts.js';
 import { APP_VERSION } from './version.js';
@@ -1373,6 +1374,7 @@ function logHeadingWeek(h, today) {
 }
 // Home's own taps: "Set a goal" opens the goal sheet; the "calmer Home" step opens the picker.
 function homeAct(act) {
+  if (act === 'brief-edit') { editBrief(); return true; }
   if (act === 'hd-goal') { openGoalSheet(); return true; }
   if (act === 'home-unused') {
     state.meta.homeUse = { ...(state.meta.homeUse || {}), asked: todayISO() };
@@ -1392,7 +1394,7 @@ function viewHome() {
     const h = headingTiles(state, today);
     logHeadingWeek(h, today);
     const m = h.known && h.milestone?.words ? `${money(h.milestone.amount, { compact: true })} ${h.milestone.words}` : null;
-    return PhoneHome.view(today, { steps: stepsCard(today), quickAdd: MoneyB.topHTML(), coming: Plan.homeCard(), heading: headingStrip(today, h), ahead: m, hint: incomeHint(state, safeToSpend(state, today)) });
+    return brief(today) + PhoneHome.view(today, { steps: stepsCard(today), quickAdd: MoneyB.topHTML(), coming: Plan.homeCard(), heading: headingStrip(today, h), ahead: m, hint: incomeHint(state, safeToSpend(state, today)) });
   }
   const key = monthKey(today);
   const s = M.monthSummary(state, key);
@@ -1464,6 +1466,7 @@ function viewHome() {
   // Home answers three questions first: can I spend today, how is my month, where am I heading.
   return `<header class="top home-top v-${v.tone}"><div><div class="eyebrow">${esc(monthLabel(key))} · ${hello}</div><h1>${esc(v.title)}</h1><div class="sub home-verdict">${esc(v.sub)}</div></div><div class="hm-side"><span class="sub">${dayLabel(today)}</span>${checkChip}</div></header>
   ${note}
+  ${brief(today)}
   ${Updates.updateBanner()}
   ${Telegram.alertBanner()}
   ${Reprice.banner()}

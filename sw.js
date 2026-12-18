@@ -244,6 +244,7 @@ const SHELL = [
   './js/screens/rules.js',
   './js/screens/clients.js',
   './js/screens/bankimport.js',
+  './js/screens/brief.js',
   './js/screens/plan.js',
   './js/csv.js',
   './js/importer.js',

@@ -8930,5 +8930,14 @@ body:has(.plan-fc) .buddy { right:0; }
   .plan-fc .fd-nav { display:none; }
   .plan-fc .plan-flow { display:none; }
   .plan-fc:has(.fc-fold[open]) .plan-flow { display:block; }
-  .plan-fc .plot-tools { float:right; margin-top:-6px; }
+  .plan-fc .plot-tools { position:absolute; right:12px; top:8px; }
+  .plan-fc h2 { display:grid; grid-template-columns:minmax(0,1fr); }
 }
+
+.brief-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr)); gap:10px; margin-block:12px; }
+.brief-grid a { display:grid; gap:8px; align-content:start; padding:16px; background:var(--surface-2); color:var(--muted); text-decoration:none; border-radius:14px; font-size:13px; overflow-wrap:anywhere; }
+.brief-grid a:hover { background:var(--surface-3); }
+.brief-grid strong { color:var(--text); font:550 21px/1.25 var(--display); }
+.brief-grid a:first-child strong { color:var(--gold); }
+.brief-edit { display:flex; gap:8px; align-items:center; margin:8px 0; }
+.brief-edit label { flex:1; }
