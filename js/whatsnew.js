@@ -6,6 +6,12 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.197.0', items: [
+    'Home has Daily and Planning views. Customize each one, move tiles, choose their width and add an interactive cash forecast. Phone and desktop layouts are independent.',
+    'Open How? on Home or Plan to compare what is left today with the planned daily average, including the cash floor, bills and savings.',
+    'Jump opens pinned and recently visited pages. Reports opens with a shorter overview. Choose Charts, Details or Show all to explore further.',
+    'Phone Home now shows moved bills on their revised dates and uses the revised amounts.',
+  ]},
   { v: '1.196.0', items: [
     'Plan → Compare a purchase suggests when you could buy while keeping your savings and spending floor. It checks a year ahead and tries a week of delayed income too. Tap a date to preview it.',
     'Reports compares the last six completed months for possible lifestyle inflation. Mark essentials in Emergency fund to separate other spending from necessary costs.',
