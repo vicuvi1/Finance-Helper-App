@@ -128,6 +128,8 @@ import { APP_VERSION } from './version.js';
 import { countsAsSpending, countsAsIncome, signed, isRefund, isNotCounted } from './catshare.js';
 import * as E from './everyday.js';
 import { groupSettings, filterSettings, splitSubTabs, healthHub } from './navgroups.js';
+import { parseVoice, voiceSupported, listenOnce } from './voice.js';
+import { sendReceipt, addReceiptId, checkFile } from './receipts.js';
 
 // The data lives in IndexedDB: open it (and move an old copy out of localStorage) before the first read.
 await storeReady();
@@ -2660,6 +2662,9 @@ function openTxSheet(existing = null, preset = {}) {
   // Income source (js/incomesources.js): the one you used last for this note or category is pre-filled until you pick.
   let srcTouched = !!existing || !!preset.incomeSource;
   let addingSrc = false;
+  let queuedReceipt = null;
+  let stopVoice = null;
+  let voiceListening = false;
   if (!existing && !draft.incomeSource) draft.incomeSource = null;
   const srcShown = () => draft.type === 'income' && !draft.refund && !draft.loan;
   const reSrc = () => {
@@ -2788,7 +2793,7 @@ function openTxSheet(existing = null, preset = {}) {
     const segBtn = (t, label) => `<button type="button" data-type="${t}" aria-pressed="${draft.type === t}">${label}</button>`;
     const people = state.people.map((p) => `<option value="${esc(p.name)}">`).join('');
     return `<form id="tx-form" novalidate>
-      <h3>${existing ? 'Edit record' : 'New record'} <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></h3>
+      <h3>${existing ? 'Edit record' : 'New record'} ${!existing && voiceSupported() ? `<button type="button" class="btn sm voice-btn${voiceListening ? ' listening' : ''}" data-act="tx-voice" data-testid="tx-voice" title="Speak a record (EN / RO / RU)">${voiceListening ? '🎙️ Listening…' : '🎤 Speak'}</button>` : ''}<button type="button" class="icon-btn" data-close aria-label="Close">✕</button></h3>
       ${picks.some((p) => p.type === draft.type) ? `<div class="picks" role="group" aria-label="Quick picks">${picks.map((p, i) => p.type !== draft.type ? '' : `<button type="button" class="pick" data-pick="${i}" title="${p.fav ? 'Favorite' : `Logged ${p.count} times lately`}">${p.fav ? '<span class="gold">★</span> ' : ''}${esc(p.note || catOf(p.category).name)} <b class="${p.type === 'income' ? 'income' : ''}">${formatMoney(p.type === 'income' ? p.amount : p.amount, p.currency, { compact: true })}</b></button>`).join('')}</div>` : ''}
       <div class="seg" role="group" aria-label="Type">${segBtn('expense', 'Spent')}${segBtn('income', 'Earned')}${segBtn('transfer', 'Move')}</div>
       <div class="amount-input"><input id="tx-amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(amountText)}" aria-label="Amount in ${entryOn() ? entryCur : cur}">${isT ? `<span class="cur">${esc(cur)}</span>`
@@ -2830,6 +2835,12 @@ function openTxSheet(existing = null, preset = {}) {
       ${existing ? Taxes.sheetRow(existing.id) : ''}
       </details>`;
       })()}
+      ${existing ? '' : `<div class="tx-snap-row" data-testid="tx-snap-row">
+        <input type="file" id="tx-snap-file" accept="image/*,application/pdf" capture="environment" hidden>
+        ${queuedReceipt
+          ? `<span class="chip on">🧾 ${esc(queuedReceipt.name)} <button type="button" class="linkish small" data-act="tx-snap-clear" aria-label="Remove receipt">✕</button></span>`
+          : `<button type="button" class="btn sm" data-act="tx-snap" data-testid="tx-snap">📷 Attach receipt</button>`}
+      </div>`}
       <div id="dupe-slot">${dupeHTML()}</div>
       <div class="btns">
         ${existing ? '<button type="button" class="btn danger" data-act="tx-delete">Delete</button>' : ''}
@@ -3094,6 +3105,14 @@ function openTxSheet(existing = null, preset = {}) {
     if (tx.type === 'income' || (tx.type === 'transfer' && tx.to === state.settings.savingsAccount)) sound.income(state);
     else if (tx.type === 'expense') sound.expense(state);
     commit();
+    if (!existing && queuedReceipt) {
+      const fileToSave = queuedReceipt;
+      queuedReceipt = null;
+      sendReceipt(tx, fileToSave).then((rid) => {
+        if (rid && addReceiptId(tx, rid)) commit({ quiet: true });
+      }).catch((err) => toast(err?.message || 'Could not attach receipt'));
+    }
+    if (stopVoice) { stopVoice(); stopVoice = null; }
     closeSheet();
     // Changed the category: offer to always file records like this there.
     if (existing && Rules.afterCorrection(existing, tx)) return;
@@ -3111,7 +3130,54 @@ function openTxSheet(existing = null, preset = {}) {
   openSheet('', (sheet) => {
     Taxes.bindSheet(sheet);
     RecordX.bind(sheet, { draft, repaint: () => { paint(sheet, false); updateHint(sheet); }, readAll: () => readInputs(sheet), total: () => evalAmount(sheet.querySelector('#tx-amount')?.value) || 0, cur: () => curOf() });
+    sheet.addEventListener('change', (e) => {
+      if (e.target?.id === 'tx-snap-file') {
+        const f = e.target.files?.[0];
+        if (!f) return;
+        const bad = checkFile(f);
+        if (bad) { toast(bad); e.target.value = ''; return; }
+        queuedReceipt = f;
+        readInputs(sheet);
+        paint(sheet, false);
+      }
+    });
     sheet.addEventListener('click', (e) => {
+      if (e.target.closest('[data-act="tx-snap"]')) {
+        sheet.querySelector('#tx-snap-file')?.click();
+        return;
+      }
+      if (e.target.closest('[data-act="tx-snap-clear"]')) {
+        queuedReceipt = null;
+        readInputs(sheet);
+        paint(sheet, false);
+        return;
+      }
+      if (e.target.closest('[data-act="tx-voice"]')) {
+        if (voiceListening && stopVoice) { stopVoice(); stopVoice = null; voiceListening = false; paint(sheet, false); return; }
+        readInputs(sheet);
+        voiceListening = true;
+        paint(sheet, false);
+        stopVoice = listenOnce({
+          onState: (st) => { voiceListening = st === 'listening'; },
+          onError: (msg) => { voiceListening = false; stopVoice = null; toast(msg); paint(sheet, false); },
+          onResult: (transcript) => {
+            voiceListening = false;
+            stopVoice = null;
+            const r = parseVoice(state, transcript, { today: draft.date || todayISO() });
+            if (!r.ok) { toast(r.error || `Heard "${transcript}" — could not read amount`); paint(sheet, false); return; }
+            draft.type = r.type;
+            amountText = centsToPlain(r.amount);
+            draft.note = r.note || draft.note;
+            if (r.category) { draft.category = r.category; catTouched = true; }
+            if (r.account) { draft.account = r.account; accTouched = true; }
+            if (r.currency && r.currency !== curOf()) { entryCur = r.currency; entryRateText = defaultEntryRate(r.currency); }
+            paint(sheet, false);
+            updateHint(sheet);
+            toast(`Heard: "${transcript}"`);
+          },
+        });
+        return;
+      }
       const seg = e.target.closest('.seg button');
       if (seg) {
         readInputs(sheet);

@@ -6,6 +6,7 @@
 import { ctx, esc } from '../ctx.js';
 import * as M from '../model.js';
 import { FIELDS, guessMapping, parseStatement, signature } from '../bank.js';
+import { detectBankProfile } from '../bankprofiles.js';
 import { parseCSV } from '../csv.js';
 import { pdfText, statementRows } from '../pdfstatement.js';
 import { readWorkbook } from '../xlsx-read.js';
@@ -94,12 +95,18 @@ export function openBankImport(rows, { fileName = '' } = {}) {
   const { state } = ctx;
   const accounts = M.activeAccounts(state);
   const preset = findPreset(rows);
+  const detected = detectBankProfile(rows);
   const guess = guessMapping(rows);
+  const pickedBank = preset || detected || guess;
+  const bankAcc = detected
+    ? accounts.find((a) => new RegExp(detected.id, 'i').test(`${a.bank || ''} ${a.name || ''}`))
+      || accounts.find((a) => a.currency === detected.currency && a.kind === 'card')
+    : null;
   const cfg = {
-    headerRow: preset?.headerRow ?? guess?.headerRow ?? 0,
-    map: { ...(preset?.map || guess?.map || {}) },
-    flip: !!preset?.flip,
-    account: accounts.some((a) => a.id === preset?.account) ? preset.account : accounts.find((a) => a.kind === 'card')?.id || accounts[0]?.id,
+    headerRow: pickedBank?.headerRow ?? 0,
+    map: { ...(pickedBank?.map || {}) },
+    flip: !!(preset?.flip ?? detected?.flip),
+    account: accounts.some((a) => a.id === preset?.account) ? preset.account : bankAcc?.id || accounts.find((a) => a.kind === 'card')?.id || accounts[0]?.id,
   };
   let res = null;
   // Rows in another currency without a rate: a rate you set, or skipped (never 1:1).
@@ -172,6 +179,7 @@ export function openBankImport(rows, { fileName = '' } = {}) {
   };
 
   const html = () => `<div class="grab"></div><h3>Import bank statement <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></h3>
+    ${detected ? `<div class="bank-badge" data-testid="bank-profile-badge">🏦 Recognized bank: <b>${esc(detected.name)}</b></div>` : ''}
     ${fileName ? `<p class="muted small" style="margin-top:0">${esc(fileName)}${preset ? ' · same layout as last time, settings remembered' : ''}</p>` : ''}
     <div class="row2">
       <label class="field"><span>Account</span><select id="bk-acc">${accounts.map((a) => `<option value="${esc(a.id)}" ${a.id === cfg.account ? 'selected' : ''}>${esc(a.name)} · ${esc(a.currency)}</option>`).join('')}</select></label>
