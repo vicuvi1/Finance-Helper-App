@@ -8906,3 +8906,29 @@ body:has(.plot-wide) { overflow:hidden; }
 .card.plot-wide { position:fixed; inset:0; z-index:35; overflow:auto; margin:0; max-width:none; border-radius:0; }
 .fc-measure { margin:10px 0; padding:12px; border-left:3px solid var(--gold); line-height:1.6; }
 .plan-fc .plan-zoom { flex-wrap:wrap; }
+
+@media(max-width:719px) {
+  .plan-fc .chip, .plan-fc summary, .plan-fc .card-link { min-height:40px; }
+  .plan-fc .fd-hint,.plan-fc .lc-last,.plan-fc .ch-low :is(rect,text) { display:none; }
+  .plan-fc .fd-reader { padding:10px; }
+  .plan-fc .plan-mode { margin-bottom:4px; }
+  .plan-fc-grid { gap:10px; }
+  .plan-fc .plan-fc-chips { width:100%; flex-wrap:nowrap; overflow-x:auto; }
+  .plan-fc .plan-fc-chips button { padding-inline:8px; white-space:nowrap; }
+  .plan-fc .plan-chart { touch-action:pan-y pinch-zoom; }
+  .fc-fold summary { color:var(--gold); padding-block:10px; cursor:pointer; }
+  .plan-fc .fd-nav { flex-wrap:nowrap; overflow-x:auto; }
+  .plan-fc .fd-nav button { white-space:nowrap; }
+}
+
+.fc-movements summary { cursor:pointer; color:var(--muted); padding-block:10px; font-size:13px; }
+body:has(.plan-fc) .buddy { right:0; }
+@media(max-width:719px) {
+  body:has(.plan-fc) .buddy { position:static; margin:0 auto 100px; }
+  .plan-fc .plan-fc-chips button { font:500 12px/1.2 system-ui; padding-inline:6px; }
+  .plan-fc .plan-fc-chips { justify-content:space-between; }
+  .plan-fc .fd-nav { display:none; }
+  .plan-fc .plan-flow { display:none; }
+  .plan-fc:has(.fc-fold[open]) .plan-flow { display:block; }
+  .plan-fc .plot-tools { float:right; margin-top:-6px; }
+}

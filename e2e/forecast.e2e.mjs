@@ -13,6 +13,7 @@ test('forecast by day and purchase preview on desktop and phone', async () => {
       await card.waitFor();
       const records = () => page.evaluate(() => JSON.parse(globalThis.__fhStore.getItem('finance-helper.state'))?.tx || []);
       const before = await records();
+      if (width < 720) await card.locator('.fc-fold summary').first().click();
       // Layers switch parts of the chart off and on; a drag across it zooms in (mouse only).
       await card.getByTestId('plan-layer-flow').click();
       assert.equal(await card.getByTestId('plan-layer-flow').getAttribute('aria-pressed'), 'false');
@@ -39,6 +40,14 @@ test('forecast by day and purchase preview on desktop and phone', async () => {
       await card.locator('[data-act=fc-days][data-n="7"]').click();
       await card.locator('.chart-point[data-n="4"] .point-hit').click();
       assert.equal(await slider.inputValue(), '4');
+      if (width < 720) await card.locator('.fc-movements summary').click();
+      await card.locator('[data-act=fc-anchor]').click();
+      await slider.press('ArrowLeft');
+      await card.locator('.fc-measure').waitFor();
+      await card.locator('[data-act=fc-anchor]').click();
+      await card.locator('.plot-tools button').first().click();
+      await page.locator('.plot-wide').waitFor();
+      await page.keyboard.press('Escape');
       await card.locator('.fd-buy summary').click();
       await card.locator('[data-fc-price]').fill('500+20');
       await card.locator('[data-act=fc-compare]').click();
