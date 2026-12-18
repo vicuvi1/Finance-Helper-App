@@ -69,3 +69,25 @@ export function indicators(state,today) {
     debts, fund:emergencyFund(state,today), forecast:accuracy(state,today)
   };
 }
+
+// Median monthly values limit the effect of a single exceptional purchase.
+// Without marked essentials report total spending only, never infer intent.
+export function lifestyleTrend(state,today) {
+  const essential = essentialIds(state);
+  const months = Array.from({length:6},(_,i)=>{
+    const m = monthSummary(state,addMonths(today.slice(0,7),i-6));
+    if (m.income<=0 || m.expense<=0) return null;
+    const spend = m.byCategory.reduce((sum,c)=>sum+(essential?.has(c.id)?0:c.amount),0);
+    return {key:m.key,income:m.income,spend,share:spend/m.income};
+  });
+  if (months.includes(null)) return null;
+  const period = rows=>{
+    const median = key=>rows.map(r=>r[key]).sort((a,b)=>a-b)[1];
+    return {from:rows[0].key,to:rows[2].key,income:median('income'),spend:median('spend'),share:median('share')};
+  };
+  const older=period(months.slice(0,3)), newer=period(months.slice(3));
+  const monthly=newer.spend-older.spend;
+  const flag=!!essential && older.spend>=0 && newer.income>older.income &&
+    monthly>0 && newer.spend>=older.spend*1.05 && newer.share>=older.share+0.02-1e-12;
+  return {older,newer,monthly,flag,split:!!essential};
+}

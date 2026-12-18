@@ -222,8 +222,26 @@ function whereItWent(state, fs, r, r0) {
   </section>`;
 }
 
-import { spendingChanges } from '../decisions.js';
+import { spendingChanges, lifestyleTrend } from '../decisions.js';
 import { isMoneyHidden as hideFigures } from '../money.js';
+
+function lifestyleCard(state,today) {
+  const r = lifestyleTrend(state,today);
+  if (!r) return '';
+  const {older,newer,monthly,split,flag} = r;
+  const pct = n => (100*n).toFixed(1)+'%';
+  const row = p => `<div><span>${p.from} – ${p.to}</span><strong>${ctx.money(p.spend)}</strong>
+    <span>${hideFigures()?'•••':pct(p.share)} of income</span>
+    <small>Income ${ctx.money(p.income)}</small></div>`;
+  return `<section class="card lifestyle" data-testid="lifestyle"><h2>${flag?'Possible lifestyle inflation':'Spending and income'}</h2>
+    <p>${split?'Spending outside marked essentials':'Total spending'} · ${ctx.money(monthly,{sign:true})} per typical month</p>
+    <div class="brief-grid">${row(older)}${row(newer)}</div>
+    <p>${!split?'Mark essential categories in Emergency fund to enable lifestyle detection.':flag?
+      'Spending is taking more of your higher income. If the difference continues, that is '+ctx.money(monthly*12)+' more per year. Review recurring costs and price changes.':
+      'No sustained increase meeting all three conditions.'}</p>
+    <details><summary>How this works</summary><p class="muted small">Each figure is the median of three completed months. We flag rising income when spending outside essentials grows by at least 5% and its share of income rises by at least 2 percentage points. Price changes can also cause this pattern.</p></details>
+  </section>`;
+}
 
 function spendingReview(state,today) {
   const c = spendingChanges(state,today);
@@ -402,7 +420,7 @@ export function view() {
       ${heatYearHTML(heat, (c) => money(c))}
     </section>` : ''}
 
-  ${mark('habits')}${spendingReview(state,today)}${habitsCard(fs, r0)}
+  ${mark('habits')}${lifestyleCard(state,today)}${spendingReview(state,today)}${habitsCard(fs, r0)}
 
   ${mark('sources')}${IncomeSources.reportCard(today)}
 

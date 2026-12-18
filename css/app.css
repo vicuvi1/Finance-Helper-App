@@ -8963,3 +8963,8 @@ body:has(.plan-fc) .buddy { right:0; }
 .buy-dates { display:grid; gap:9px; padding:12px; border-radius:12px; background:var(--surface); font-size:13px; line-height:1.5; }
 .buy-dates small { color:var(--muted); font-size:12px; }
 .buy-dates .chip { color:var(--gold); white-space:normal; }
+
+.lifestyle .brief-grid > div { display:grid; gap:6px; padding:16px; background:var(--surface-2); border-radius:14px; font-size:13px; }
+.lifestyle strong { font:550 22px/1.25 var(--display); }
+.lifestyle .brief-grid > div:last-child strong { color:var(--gold); }
+.lifestyle :is(summary,small) { color:var(--muted); }

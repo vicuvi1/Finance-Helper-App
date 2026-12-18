@@ -105,3 +105,32 @@ test('a future bill and at least 30 days of follow-up constrain the purchase',()
   assert.equal(purchaseDates(s,'2028-01-01',10000,0).normal,null);
   assert.equal(purchaseDates(s,'2028-01-01',9999,0).normal.low,0);
 });
+
+import { lifestyleTrend } from '../js/decisions.js';
+function sixMonths(recent) {
+  const s=defaultState();
+  s.settings.emergency={essential:['food']};
+  s.tx=['2027-10','2027-11','2027-12','2028-01','2028-02','2028-03'].flatMap((m,i)=>
+    [['income','work',i<3?10000:12000],['expense','food',1000],['expense','fun',i<3?2000:recent[i-3]]]
+      .map(([type,category,amount])=>({type,category,amount,date:m+'-01',account:'card',currency:'MDL'})));
+  return s;
+}
+test('persistent optional spending growth consumes more of a raise',()=>{
+  const s=sixMonths([3501,3601,3701]);
+  s.tx.push({date:'2028-04-01',type:'expense',amount:900000,category:'fun'});
+  const r=lifestyleTrend(s,'2028-04-30');
+  assert.equal(r.flag,true);
+  assert.equal(r.monthly,1601);
+  assert.equal(r.newer.income,12000);
+  assert.equal(r.older.spend,2000);
+});
+test('one spike, proportional growth, incomplete history and missing categories are not lifestyle signals',()=>{
+  const read=s=>lifestyleTrend(s,'2028-04-01');
+  assert.equal(read(sixMonths([2000,99999,2000])).flag,false);
+  assert.equal(read(sixMonths([2400,2400,2400])).flag,false);
+  const s=sixMonths([3500,3500,3500]);
+  s.settings.emergency={};
+  assert.equal(read(s).flag,false);
+  s.tx.shift();
+  assert.equal(read(s),null);
+});
