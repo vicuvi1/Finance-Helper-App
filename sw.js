@@ -102,6 +102,7 @@ const SHELL = [
   './js/split.js',
   './js/fxsmart.js',
   './js/fxgap.js',
+  './js/fxpnl.js',
   './js/yearreview.js',
   './js/sheetview.js',
   './js/screens/yearreview.js',

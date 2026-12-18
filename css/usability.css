@@ -71,3 +71,9 @@ td.gx-active:focus { outline: 2px solid var(--gold); }
 .lazy-bar.w65 { width: 65%; }
 @keyframes lazy-shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .lazy-bar { animation: none; } }
+
+/* FX impact KPI strip (Accounts → Rates) */
+.fx-kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
+.fx-kpi { padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-2, var(--surface)); border: 1px solid var(--line); display: grid; gap: 3px; }
+.fx-kpi b { font-size: 15px; }
+@media (max-width: 720px) { .fx-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

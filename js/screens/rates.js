@@ -8,8 +8,10 @@ import { rateAdvice, adviceText, heldIn } from '../fxsmart.js';
 import { accountBalances } from '../model.js';
 import { todayISO } from '../dates.js';
 import { rateDateHTML } from './moneytidy.js';
+import { fxWalletSummary } from '../fxpnl.js';
 
 const conv = { amount: '100', from: 'USD', to: 'MDL' };
+let pnlScope = 'year';
 
 function ago(ts) {
   if (!ts) return 'never';
@@ -63,6 +65,7 @@ export function view() {
     <button class="btn" data-act="rates-refresh" ${ctx.ui.ratesBusy ? 'disabled' : ''}>${ctx.ui.ratesBusy ? 'Updating…' : 'Update now'}</button></header>
   <div class="rates-col">
   ${adviceCards()}
+  ${fxPnlCard(state, base)}
   <section class="card"><h2>Currencies <span class="right muted">in ${esc(base)}</span></h2>
     <div class="table-wrap"><table><thead><tr><th>Currency</th><th>1 unit = ${esc(base)}</th><th>1 ${esc(base)} =</th></tr></thead><tbody>${fiatRows}</tbody></table></div>
     <p class="muted small" style="margin-bottom:0">${src.mdl ? `MDL: official rate of the ${esc(src.mdl.name)}${src.mdl.date ? ` (${esc(src.mdl.date)})` : ''}. ` : ''}${src.fiat ? `Others: ${esc(src.fiat.name)}.` : 'No rates downloaded yet.'}</p>
@@ -120,7 +123,39 @@ export function onClick(act) {
     ctx.updateRates({ force: true, announce: true });
     return true;
   }
+  if (act === 'fxpnl-scope') {
+    pnlScope = pnlScope === 'year' ? 'all' : 'year';
+    ctx.render();
+    return true;
+  }
   return false;
+}
+
+function fxPnlCard(state, base) {
+  const fx = fxWalletSummary(state, todayISO(), { scope: pnlScope });
+  if (!fx.wallets.length) return '';
+  const t = fx.totals;
+  const fm = (v, sign = false) => esc(formatMoney(v, base, { sign }));
+  const tone = (v) => (v > 0 ? 'income' : v < 0 ? 'expense' : 'muted');
+  const rows = fx.wallets.map((w) => `<tr>
+    <td><b>${esc(w.name)}</b> <span class="code-tag">${esc(w.currency)}</span></td>
+    <td class="num">${esc(formatMoney(w.balance, w.currency))}</td>
+    <td class="num">${w.avgCostRate ? formatRate(w.avgCostRate) : '–'} <span class="muted small">→ ${w.liveRate ? formatRate(w.liveRate) : '–'}</span></td>
+    <td class="num ${tone(w.unrealized)}">${w.balance > 0 ? fm(w.unrealized, true) : '–'}</td>
+    <td class="num ${tone(w.realized)}">${w.realized ? fm(w.realized, true) : '–'}</td>
+  </tr>`).join('');
+  return `<section class="card fx-pnl-card" data-testid="fx-pnl-card">
+    <div class="st-top"><div><h2 style="margin:0">Currency &amp; FX impact</h2>
+      <p class="muted small" style="margin:3px 0 0">How exchange-rate moves and bank spreads affected your foreign wallets (${pnlScope === 'year' ? esc(fx.year || 'this year') : 'all time'}).</p></div>
+      <button type="button" class="chip" data-act="fxpnl-scope" data-testid="fxpnl-scope">${pnlScope === 'year' ? 'This year ▾' : 'All time ▾'}</button></div>
+    <div class="fx-kpi-grid">
+      <div class="fx-kpi"><span class="muted small">Unrealized FX</span><b class="money ${tone(t.unrealized)}">${fm(t.unrealized, true)}</b></div>
+      <div class="fx-kpi"><span class="muted small">Realized FX</span><b class="money ${tone(t.realized)}">${fm(t.realized, true)}</b></div>
+      <div class="fx-kpi"><span class="muted small">Bank spreads</span><b class="money ${t.spread ? 'expense' : 'muted'}">${t.spread ? `−${fm(t.spread)}` : fm(0)}</b></div>
+      <div class="fx-kpi"><span class="muted small">Net FX impact</span><b class="money ${tone(t.netImpact)}">${fm(t.netImpact, true)}</b></div>
+    </div>
+    <div class="table-wrap"><table><thead><tr><th>Wallet</th><th class="num">Balance</th><th class="num">Avg cost → Now</th><th class="num">Unrealized</th><th class="num">Realized</th></tr></thead><tbody>${rows}</tbody></table></div>
+  </section>`;
 }
 
 // ---------- Convert now? ----------
