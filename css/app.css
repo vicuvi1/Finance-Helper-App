@@ -9117,7 +9117,7 @@ body:not(.locked) .app > .coach-dock { position:relative; inset:auto; margin:16p
 .flow-reader select { flex:1 1 180px; min-width:0; max-width:100%; font-size:14px; }
 .flow-reader output { width:100%; color:var(--muted); font-size:13px; overflow-wrap:anywhere; }
 .flow-reader [hidden] { display:none; }
-.flow-muted { opacity:.4; }
+.flow-muted { opacity:.65; }
 .money-flow .mf-node.highlight .mf-ribbon { opacity:.83; }
 .money-flow .mf-node.highlight .mf-bar { stroke:var(--text); stroke-width:1.5; }
 .money-flow .mf-node { cursor:pointer; }

@@ -166,6 +166,13 @@ test('automatic purchase previews and full-screen report charts',async()=>{
         await flow.selectOption('');
         assert.equal(await page.locator('.rep-sankey-wrap .highlight').count(),0);
       }
+      assert.ok(await page.locator('.money-flow').evaluate(svg => {
+        const box = svg.getBoundingClientRect();
+        return [...svg.querySelectorAll('.mf-name,.mf-amt')].every(el => {
+          const r = el.getBoundingClientRect();
+          return r.left >= box.left - 1 && r.right <= box.right + 1;
+        });
+      }), 'flow labels stay within the drawing');
       for(const graph of ['.waterfall','.money-flow','.heat-year','.trend-cards']) {
         const card=page.locator('.card').filter({has:page.locator(graph)}).first();
         await card.locator('.plot-tools button').first().click();

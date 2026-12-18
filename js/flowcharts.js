@@ -77,7 +77,7 @@ export function moneyFlowChart(data, fmt, { label = 'Money flow', max = 7 } = {}
   const text = (n, x, anchor) => {
     const cy = n.y + n.h / 2;
     const name = narrow && n.name.length > 16 ? `${n.name.slice(0, 15)}…` : n.name;
-    return `<text class="mf-name" x="${f1(x)}" y="${f1(cy - 2)}" text-anchor="${anchor}">${esc(name)}</text><text class="mf-amt" x="${f1(x)}" y="${f1(cy + 13)}" text-anchor="${anchor}">${esc(fmt(n.amount))} · ${share(n)}</text>`;
+    return `<text class="mf-name" x="${f1(x)}" y="${f1(cy - 2)}" text-anchor="${anchor}">${esc(name)}</text><text class="mf-amt" x="${f1(x)}" y="${f1(cy + 13)}" text-anchor="${anchor}">${esc(fmt(n.amount))}${narrow ? '' : ' · ' + share(n)}</text>`;
   };
   let ty = trunkTop;
   const leftG = L.map((n) => {

@@ -912,6 +912,16 @@ export function bindSankeyHover(root) {
     const items = [...nodes,...paths];
     if (!items.length) continue;
     chart.setAttribute('role','group');
+    // Limit long names and amounts to their own column. Full text remains
+    // available through the selector and the live readout.
+    for (const label of chart.querySelectorAll('.mf-name,.mf-amt')) {
+      const x = Number(label.getAttribute('x'));
+      const room = (label.getAttribute('text-anchor') === 'end' ? x : chart.viewBox.baseVal.width - x) - 4;
+      if (room > 0 && label.getComputedTextLength() > room) {
+        label.setAttribute('lengthAdjust','spacingAndGlyphs');
+        label.setAttribute('textLength',room);
+      }
+    }
     const panel = document.createElement('div');
     panel.className = 'flow-reader';
     panel.innerHTML = `<select aria-label="Trace money flow"><option value="">All flows</option></select>
