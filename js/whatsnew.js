@@ -6,6 +6,11 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.196.0', items: [
+    'Plan → Compare a purchase suggests when you could buy while keeping your savings and spending floor. It checks a year ahead and tries a week of delayed income too. Tap a date to preview it.',
+    'Reports compares the last six completed months for possible lifestyle inflation. Mark essentials in Emergency fund to separate other spending from necessary costs.',
+    'Open charts full screen across the app, including cash flow, waterfalls, heat maps and the purchase simulator. Press Escape or use Exit full screen to return.',
+  ]},
   { v: '1.195.0', items: [
     'Expand a line chart or save it as SVG. In Plan, select a day and choose Measure from this day to see money in, out and moved across a range. Zoom and step through it with the keyboard.',
     'Compare a purchase, time without pay, a new income, savings and exchange rates together. See the effect on cash, total money and days below your floor before you decide.',
