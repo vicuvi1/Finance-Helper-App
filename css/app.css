@@ -9273,3 +9273,15 @@ body:not(.locked) .app > .coach-dock { position:relative; inset:auto; margin:16p
 .ex-story p { margin:8px 0; }
 .ex-driver { display:flex; flex-wrap:wrap; gap:4px 12px; justify-content:space-between; padding:5px 0; border-top:1px solid var(--line); }
 .ex-story [aria-expanded=true] { color:var(--gold); }
+
+.ex-scale { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 8px; margin-top:12px; color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; }
+.ex-trend [data-act=rx-step] { padding:4px 14px; min-width:40px; font-size:20px; }
+.ex-trend [data-act=rx-step]:disabled { opacity:.4; }
+.ex-plot button:is(:hover,:focus-visible)::after { content:attr(data-hint); position:absolute; top:8px; left:50%; transform:translateX(-50%); padding:6px 10px; border-radius:8px; z-index:2; font-size:13px; background:var(--surface); border:1px solid var(--line); color:var(--text); width:max-content; max-width:210px; pointer-events:none; }
+.ex-plot button:nth-child(-n+8)::after { left:0; transform:none; }
+.ex-plot button:nth-last-child(-n+8)::after { right:0; left:auto; transform:none; }
+@media (max-width:760px) {
+  .ex-metrics > div:last-child { grid-column:1/-1; grid-template-columns:1fr auto; align-items:center; }
+  .ex-plot button:is(:hover,:focus-visible)::after { display:none; }
+  .ex-trend [aria-live] { scroll-margin-block:80px 110px; }
+}

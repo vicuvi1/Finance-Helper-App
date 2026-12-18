@@ -301,7 +301,9 @@ function storyHTML(data,comparison,dates,label,active) {
 
 function trendHTML(selected,r0,comparison,dates,name) {
   if (!selected.count || isMoneyHidden()) return '';
-  const rows=spendingTrend(selected,r0.from,r0.to);
+  // Keep future entries if already recorded, without drawing empty future days.
+  const last=selected.groups.reduce((date,g)=>g.lines.reduce((d,t)=>t.date>d?t.date:d,date),todayISO());
+  const rows=spendingTrend(selected,r0.from,r0.to<last?r0.to:last);
   if (!rows.length) return '';
   const peak=rows.reduce((a,b)=>Math.abs(a.net)>=Math.abs(b.net)?a:b);
   const active=rows.find(x=>x.from===rs.bucket);
@@ -314,24 +316,29 @@ function trendHTML(selected,r0,comparison,dates,name) {
     .sort((a,b)=>b.date.localeCompare(a.date) || M.B(b)-M.B(a));
   const limit=rs.lineLimit || 10;
   const live=new Set(ctx.state.tx.map(t=>t.id));
+  const pos=rows.indexOf(active);
+  const step=(n,label)=>`<button type="button" class="chip" data-act="rx-step" data-step="${n}" aria-label="${label} bar" ${pos>=0 && !rows[pos+n]?'disabled':''}>${n<0?'‹':'›'}</button>`;
+  const ticks=[...new Set([0,Math.floor((rows.length-1)/2),rows.length-1])];
+  const tick=d=>rows[0].unit==='year'?d.slice(0,4):rows[0].unit==='month'?monthLabel(d.slice(0,7),true):dayLabel(d).split(', ')[1];
   const story=storyHTML(active?spendingGroups(active.lines):selected,active?null:comparison,dates,
     name+' · '+(active?label(active):r0.label),active);
   return `${story}<div class="ex-trend">
     <div class="ex-head"><b>Net spending by ${rows[0].unit}</b>
-      <button type="button" class="chip" data-act="rx-bucket" aria-pressed="${!active}">All dates</button></div>
+      <div class="chips">${step(-1,'Previous')}<button type="button" class="chip" data-act="rx-bucket" aria-pressed="${!active}">All dates</button>${step(1,'Next')}</div></div>
+    <div class="ex-scale"><span>High ${ctx.money(high)}</span><span>Low ${ctx.money(low)}</span></div>
     <div class="ex-plot" role="group" aria-label="Select a date range" style="--axis:${zero}%">
       ${rows.map(x=>{
         const title=label(x)+' · '+ctx.money(x.net)+(x.lines.length?'':' · No records');
-        return `<button type="button" data-act="rx-bucket" data-date="${x.from}" aria-label="${esc(title)}" title="${esc(title)}" aria-pressed="${active===x}"
+        return `<button type="button" data-act="rx-bucket" data-date="${x.from}" aria-label="${esc(title)}" data-hint="${esc(title)}" aria-pressed="${active===x}"
           tabindex="${(active||peak)===x?0:-1}"><i style="bottom:${(Math.min(x.net,0)-low)*100/span}%;height:${Math.abs(x.net)*100/span}%;background:var(${x.net<0?'--income':'--gold'})"></i></button>`;
       }).join('')}
     </div>
-    <div class="ex-axis"><span>${r0.from}</span><span>${r0.to}</span></div>
+    <div class="ex-axis">${ticks.map(i=>`<span>${esc(tick(rows[i].from))}</span>`).join('')}</div>
     <p class="small muted">Choose a bar or use ← → · Refunds reduce spending.</p>
     <div class="ex-head" aria-live="polite"><b>${active?label(active):'All dates'} · ${ctx.money(active?active.net:selected.net)}</b>
       <span class="small muted">${lines.length} line${lines.length===1?'':'s'}</span></div>
     ${lines.slice(0,limit).map(t=>`<button type="button" class="ex-entry" data-act="rx-record" data-id="${esc(t.id)}" ${live.has(t.id)?'':'disabled'}>
-      <span>${esc(t.note || groupName('category',t.category))}<small>${t.date} · ${esc(groupName('account',t.account))}${t.lineOf?' · Split':''}${isRefund(t)?' · Refund':''}${live.has(t.id)?'':' · Archived'}</small></span>
+      <span>${esc(t.note || groupName('category',t.category))}<small>${esc(t.date)} · ${esc(groupName('account',t.account))}${t.lineOf?' · Split':''}${isRefund(t)?' · Refund':''}${live.has(t.id)?'':' · Archived'}</small></span>
       <b>${ctx.money(signed(t,M.B(t)))}</b></button>`).join('') || '<p>No purchases or refunds on these dates.</p>'}
     ${lines.length>limit?`<button type="button" class="chip" data-act="rx-more">Show ${Math.min(20,lines.length-limit)} more</button>`:''}
   </div>`;
@@ -686,19 +693,32 @@ export function onClick(act, el) {
     document.querySelector('.ex-trend [aria-live]')?.scrollIntoView({block:'center'});
     return true;
   }
+  if (act==='rx-step') {
+    const bars=[...el.closest('.ex-trend').querySelectorAll('.ex-plot button')];
+    const i=bars.findIndex(b=>b.getAttribute('aria-pressed')==='true');
+    const step=Number(el.dataset.step);
+    bars[i<0?(step>0?0:bars.length-1):i+step]?.click();
+    document.querySelector(`[data-act="rx-step"][data-step="${step}"]:not(:disabled)`)?.focus({preventScroll:true});
+    return true;
+  }
   if (act==='rx-record') {
     const t=ctx.state.tx.find(t=>t.id===el.dataset.id);
     if (t) ctx.openTxSheet(t);
     return true;
   }
   if (act==='rx-bucket' || act==='rx-more') {
-    const top=el.closest('.ex-panel').querySelector('.ex-groups').scrollTop;
+    const host=el.closest('.ex-panel');
+    const top=host.querySelector('.ex-groups').scrollTop;
+    const plotY=host.querySelector('.ex-plot').getBoundingClientRect().top;
     const more=act==='rx-more';
     if (!more) rs.bucket=el.dataset.date || null;
     rs.lineLimit=more?(rs.lineLimit||10)+20:10;
     ctx.render();
     const panel=document.querySelector('.ex-panel');
     panel.querySelector('.ex-groups').scrollTop=top;
+    // The coach's explanation changes height when selecting a bar.
+    const offset=panel.querySelector('.ex-plot').getBoundingClientRect().top-plotY;
+    if (offset && !more) (panel.classList.contains('plot-wide')?panel:window).scrollBy({top:offset,behavior:'instant'});
     const focus=more?panel.querySelectorAll('.ex-entry')[rs.lineLimit-20]:panel.querySelector('[data-act="rx-bucket"][aria-pressed=true]');
     focus?.focus({preventScroll:true});
     return true;
