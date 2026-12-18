@@ -13,6 +13,8 @@
 // the app keeps integer bani. Records are named by their id.
 
 import * as M from './model.js';
+import { spendingChanges } from './decisions.js';
+import { emergencyFund } from './emergency.js';
 import { safeToSpend, limitStatus } from './safespend.js';
 import { addDays, addMonths, monthKey } from './dates.js';
 import { buildPrompt } from './aiprompt.js';
@@ -256,6 +258,7 @@ How you answer (the app shows your words in a chat):
 - "Undo that", "that was wrong", "the fee was 120 not 100", "the lei that arrived were 81 000": call my_recent_changes, find the record, then propose_edit_record (amount, received for an exchange, category, account…) or propose_delete_record. Never tell them to fix it by hand.
 - When the owner changed your proposal before accepting it, the app tells you what they changed. If it looks like a lasting habit (the top-up cash comes from one wallet, a shop goes in one category), call propose_remember once so you get it right next time.
 - A photo of a receipt or a bill: read the shop, the date and the total (and the lines when they belong to different categories), then call propose_add_record once per category (amounts as printed, the receipt's date, the shop as the note). Say what you could not read.
+- For the best decision this month, spending cuts, savings falling despite higher earnings, or changes since last month, call decision_review. Explain net change as income change minus expense change. Never infer that all small purchases are optional. For a car or large purchase also check purchase_timing and afford_check. Keep emergency reserves separate and disclose uncertainty.
 - For the first day to buy, use purchase_timing and give the delayed-income result, horizon and floor. Use afford_check for goal delay. Explain today's allowance with explain_spending. For missed forecasts, call forecast_review. Only suggest changing assumptions when repeated complete months support it. Never invent missing history.
 - "Can I afford X?": show_card kind "afford" with the price. In a later month ("in March"): afford_check with the month first, then answer from it. "What if I spent less on…": show_card kind "whatif". Money just came in (a salary): show_card kind "payday", then propose_move_money for the savings part.
 - Answers look like a card: the bold first line is the verdict, then (when numbers matter) show_card kind "numbers" with the 2-3 figures that prove it, then the details. Don't repeat those figures in the text.
@@ -392,6 +395,7 @@ export const TOOLS = [
     schema: obj({}) },
   { name: 'categories_and_accounts', kind: 'read', description: 'Every category (with type) and account (with currency and balance). Use the exact names in proposals.',
     schema: obj({}) },
+  { name: 'decision_review', kind: 'read', description: 'Two completed months, rising costs, small purchases, emergency reserves and current shortfall for a decision.', schema: obj({}) },
   { name: 'purchase_timing', kind: 'read', description: 'Earliest purchase day that preserves scheduled savings and the safety floor, plus a one-week income delay and buying now vs waiting 30 days.', schema: obj({ price: num('Price in main currency') }, ['price']) },
   { name: 'explain_spending', kind: 'read', description: 'Show the exact Safe to spend calculation including bill rows, planned purchases, savings, daily limit and spending today.', schema: obj({}) },
   { name: 'forecast_review', kind: 'read', description: 'Recorded forecasts versus real income, spending and ending balance for the previous six months, including differences.', schema: obj({}) },
@@ -1516,6 +1520,21 @@ function forecastReview(state, today) {
 
 /** Runs a READ tool. */
 export function runReadTool(state, name, input = {}, today) {
+  if (name === 'decision_review') {
+    const c = spendingChanges(state,today);
+    const fund = emergencyFund(state,today);
+    const safe = safeToSpend(state,today);
+    return {
+      currency:state.settings.currency, gap_before_payday:n(safe.short), payday:safe.payday,
+      reserves:n(fund.savings), monthly_cost:fund.ok?n(fund.monthly):null, cost_basis:fund.basis,
+      current:c.key, previous:c.prior, comparison:c.comparable ? {
+        income_delta:n(c.incomeChange), spending_delta:n(c.expenseChange), net_delta:n(c.netChange),
+        largest_increases:c.rises.slice(0,4).map(r=>({category:r.name,change:n(r.delta)})),
+        small_purchases_before_refunds:n(c.small), small_count:c.count,
+        if_reduced_by_ten_percent:n(Math.round(c.small/10))
+      } : null, assumptions:'Completed months only. A null comparison means missing activity. The reduction is illustrative. Do not assume reserves are spendable.'
+    };
+  }
   if (name === 'purchase_timing') return purchaseTiming(state, today, toBani(input?.price));
   if (name === 'explain_spending') return spendingExplanation(state, today);
   if (name === 'forecast_review') return forecastReview(state, today);
@@ -1913,6 +1932,7 @@ export function stepLabel(name, input = {}) {
     case 'ask_about_record': return 'Noting a question about a record';
     case 'propose_remember': return 'Noting something to remember';
     case 'propose_plan': return 'Writing a plan';
+    case 'decision_review': return 'Checking income, spending and reserves';
     case 'purchase_timing': return 'Checking purchase dates and delayed income';
     case 'explain_spending': return 'Breaking down your daily allowance';
     case 'forecast_review': return 'Comparing forecasts with actual months';

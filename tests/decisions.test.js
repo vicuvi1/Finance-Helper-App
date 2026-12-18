@@ -31,3 +31,12 @@ test('MDL stress revalues USD and EUR independently',()=>{
   const {trial}=stressPlan(s,'2028-01-01',{usd:10,eur:-10});
   assert.equal(trial.points[0].total,4450);
 });
+
+import {runReadTool} from '../js/ai.js';
+test('coach uses main currency and explains lower savings despite higher earnings',()=>{
+  const s=defaultState();
+  s.tx=['2028-01','2028-02'].flatMap((m,i)=>['income','expense'].map(type=>({date:m+'-01',type,amount:type==='income'?10000+i*1000:2000+i*2500,category:'food',account:'card'})));
+  const {comparison:c}=runReadTool(s,'decision_review',{},'2028-03-01');
+  assert.equal(c.income_delta,'10');
+  assert.equal(c.net_delta,'-15');
+});
