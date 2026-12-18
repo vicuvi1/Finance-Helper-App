@@ -73,3 +73,19 @@ test('trend preserves refunds, zero days, leap day and split receipt links',()=>
     assert.equal(buckets.at(-1).to,to);
   }
 });
+
+import { spendingStory } from '../js/repdata.js';
+test('offline explanation includes disappearing categories and separates refunds from purchase changes',()=>{
+  const lines=[expense('before','2028-02-02',400),expense('a','2028-03-01',100,{category:'fun'}),
+    expense('b','2028-03-01',200,{type:'income',refund:true,category:'fun'})];
+  const dates=comparisonDates({from:'2028-03-01',to:'2028-03-31',months:1},'2028-03-02');
+  const c=compareSpending(lines,dates,'account');
+  const result=spendingStory(c.current,c);
+  assert.deepEqual(result.drivers,[{id:'food',delta:-400},{id:'fun',delta:-100}]);
+  assert.equal(result.purchaseChange,-300);
+  assert.equal(result.refundChange,200);
+  assert.deepEqual(result.peak,{date:'2028-03-01',amount:100});
+  assert.equal(spendingStory(c.current,null).drivers.length,0);
+  assert.equal(spendingStory(spendingGroups([]),null).peak,null);
+  assert.doesNotMatch(JSON.stringify(result),/before|note/);
+});

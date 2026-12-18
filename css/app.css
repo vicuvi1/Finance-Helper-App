@@ -9266,3 +9266,10 @@ body:not(.locked) .app > .coach-dock { position:relative; inset:auto; margin:16p
 .ex-entry b { flex-shrink:0; }
 .plot-wide .ex-plot { height:38dvh; }
 .ex-panel :focus-visible { outline:2px solid var(--gold); outline-offset:1px; }
+
+.ex-story { margin-block:14px; padding:12px; border-radius:12px; background:var(--surface-2); font-size:14px; line-height:1.5; }
+.ex-story .muted { margin-left:6px; }
+.ex-story > div { margin-top:10px; overflow-wrap:anywhere; }
+.ex-story p { margin:8px 0; }
+.ex-driver { display:flex; flex-wrap:wrap; gap:4px 12px; justify-content:space-between; padding:5px 0; border-top:1px solid var(--line); }
+.ex-story [aria-expanded=true] { color:var(--gold); }

@@ -179,3 +179,28 @@ export function spendingTrend(data,from,to) {
   }
   return rows;
 }
+
+// Only aggregate evidence leaves this helper. Never infer motives from a category.
+export function spendingStory(data,comparison) {
+  const daily=new Map();
+  for (const g of data.groups) for (const t of g.lines) {
+    if (t.type==='expense') daily.set(t.date,(daily.get(t.date)||0)+B(t));
+  }
+  let peak=null;
+  for (const [date,amount] of daily) {
+    if (!peak || amount>peak.amount || (amount===peak.amount && date<peak.date)) peak={date,amount};
+  }
+  if (comparison?.delta==null) return {peak,drivers:[]};
+  const {current,previous}=comparison;
+  const changes=new Map();
+  for (const period of [current,previous]) {
+    const direction=period===current?1:-1;
+    for (const g of period.groups) for (const t of g.lines) {
+      const id=t.category;
+      changes.set(id,(changes.get(id)||0)+direction*signed(t,B(t)));
+    }
+  }
+  const drivers=[...changes].map(([id,delta])=>({id,delta})).filter(x=>x.delta)
+    .sort((a,b)=>Math.abs(b.delta)-Math.abs(a.delta) || String(a.id).localeCompare(String(b.id)));
+  return {peak,drivers,purchaseChange:current.purchases-previous.purchases,refundChange:current.refunds-previous.refunds};
+}

@@ -21,7 +21,7 @@ import { paceCompare } from '../planreal.js';
 import { mark } from '../arrange.js';
 import * as Arrange from './arrange.js';
 import { moneyFlowChart, waterfallHTML, heatYearHTML, trendCardsHTML } from '../flowcharts.js';
-import { spendingTrend, comparisonDates, compareSpending, spendingGroups, yearHeat, categoryTrends, waterfallSteps } from '../repdata.js';
+import { spendingStory, spendingTrend, comparisonDates, compareSpending, spendingGroups, yearHeat, categoryTrends, waterfallSteps } from '../repdata.js';
 import { monthSheet } from '../importer.js';
 import { workbook } from '../xlsx.js';
 import { parseQuery, searchTx, relRange } from '../search.js';
@@ -278,7 +278,28 @@ function comparisonHTML(dates,comparison) {
     <div><span>Change in net spending</span><b>${diff}</b></div></section>`;
 }
 
-function trendHTML(selected,r0) {
+function storyHTML(data,comparison,dates,label,active) {
+  const story=spendingStory(data,comparison);
+  const change=n=>ctx.money(n,{sign:true});
+  const drivers=story.drivers.slice(0,3);
+  const peak=story.peak;
+  return `<div class="ex-story">
+    <button type="button" class="chip" data-act="rx-explain" aria-expanded="${!!rs.explain}">Explain this selection</button>
+    <span class="small muted">Offline coach</span>
+    ${rs.explain?`<div aria-live="polite">
+      <b>${esc(label)}</b>
+      <p>${data.count?`Purchases of ${ctx.money(data.purchases)} less ${ctx.money(data.refunds)} in refunds leave ${ctx.money(data.net)} in net spending.`:'No recorded purchases or refunds in this selection.'}</p>
+      ${data.net<0?'<p>Refunds exceeded purchases in this period. The difference reduces spending.</p>':''}
+      ${comparison?.delta!=null?`<p>Across the ${dates.days} matched days, net spending changed by <b>${change(comparison.delta)}</b>. Purchases changed by ${change(story.purchaseChange)} and refunds by ${change(story.refundChange)}.</p>
+        ${drivers.length?`<p>Largest category changes</p>${drivers.map(d=>`<div class="ex-driver"><span>${esc(groupName('category',d.id))}</span><b>${change(d.delta)}</b></div>`).join('')}`:''}`:
+        `<p class="muted">${active?'Choose All dates for a period comparison.':'A change needs spending records in both matched periods.'}</p>`}
+      ${peak?`<p>Highest purchase total before refunds · ${ctx.money(peak.amount)} on ${peak.date}</p>
+        ${active?'':`<button type="button" class="chip" data-act="rx-peak" data-date="${peak.date}">Review this date range</button>`}`:''}
+    </div>`:''}
+  </div>`;
+}
+
+function trendHTML(selected,r0,comparison,dates,name) {
   if (!selected.count || isMoneyHidden()) return '';
   const rows=spendingTrend(selected,r0.from,r0.to);
   if (!rows.length) return '';
@@ -293,7 +314,9 @@ function trendHTML(selected,r0) {
     .sort((a,b)=>b.date.localeCompare(a.date) || M.B(b)-M.B(a));
   const limit=rs.lineLimit || 10;
   const live=new Set(ctx.state.tx.map(t=>t.id));
-  return `<div class="ex-trend">
+  const story=storyHTML(active?spendingGroups(active.lines):selected,active?null:comparison,dates,
+    name+' · '+(active?label(active):r0.label),active);
+  return `${story}<div class="ex-trend">
     <div class="ex-head"><b>Net spending by ${rows[0].unit}</b>
       <button type="button" class="chip" data-act="rx-bucket" aria-pressed="${!active}">All dates</button></div>
     <div class="ex-plot" role="group" aria-label="Select a date range" style="--axis:${zero}%">
@@ -341,7 +364,7 @@ function explorerHTML(r,fs,r0,today,filtered) {
       <h3>${esc(name)} · ${selected.count} record${selected.count===1?'':'s'}</h3>
       <div class="ex-metrics">${metric('Purchases',selected.purchases)}${metric('Refunds',selected.refunds)}${metric('Net spending',selected.net)}</div>
       ${comparisonHTML(dates,comparison)}
-      ${trendHTML(selected,r0)}
+      ${trendHTML(selected,r0,comparison,dates,name)}
       ${!selected.count?'<p>No purchases or refunds match. Try a different period or clear the filters.</p>':''}
     </div></div></section>`;
 }
@@ -651,6 +674,18 @@ function drill(el) {
 }
 
 export function onClick(act, el) {
+  if (act==='rx-explain') {
+    rs.explain=!rs.explain;
+    ctx.render();
+    document.querySelector('[data-act="rx-explain"]')?.focus({preventScroll:true});
+    return true;
+  }
+  if (act==='rx-peak') {
+    const bars=[...el.closest('.ex-focus').querySelectorAll('.ex-plot button')];
+    bars.reverse().find(b=>b.dataset.date<=el.dataset.date)?.click();
+    document.querySelector('.ex-trend [aria-live]')?.scrollIntoView({block:'center'});
+    return true;
+  }
   if (act==='rx-record') {
     const t=ctx.state.tx.find(t=>t.id===el.dataset.id);
     if (t) ctx.openTxSheet(t);
