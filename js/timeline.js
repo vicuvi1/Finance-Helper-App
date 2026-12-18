@@ -151,7 +151,7 @@ const saveAmount = (target, available) => Math.max(0, Math.floor(Math.min(target
  * the likely range).
  * Events from a rule or invoice in another currency keep `orig: { amount, currency }`.
  */
-export function timeline(state, today, { days = 365, months = null, scenario = null, save = null, shift = null, incomeScale = 1, keep = null, purchase = null, delayIncome = 0 } = {}) {
+export function timeline(state, today, { days = 365, months = null, scenario = null, save = null, shift = null, incomeScale = 1, keep = null, purchase = null, delayIncome = 0, stress = null } = {}) {
   const key = monthKey(today);
   if (months != null) days = daysBetween(today, lastDay(addMonths(key, months)));
   days = Math.max(0, Math.min(MAX_DAYS, Math.round(days)));
@@ -251,13 +251,14 @@ export function timeline(state, today, { days = 365, months = null, scenario = n
     add({ date: purchase.date, amount: -purchase.amount, label: 'Trial purchase', kind: 'buy' });
 
   // Savings moves (see above).
-  const rate = saveRateOf(state, today).rate;
+  const rate = stress?.rate ?? saveRateOf(state, today).rate;
   const saving = !pay && rate > 0 && (save == null ? true : !!save);
   const saveRate = saving ? rate : 0;
   const nowLeft = saving ? savingsLeftNow(state, today, spend, rate) : 0;
   // The what-ifs (shift, incomeScale), then the savings moves, applied to a copy of the events.
   const shape = (list, mods) => {
-    let out = list;
+    let out = stress ? list.filter(e => !e.income || e.date >= stress.resume)
+      .map(e => e.kind === 'scenario' && e.amount > 0 ? { ...e, income:true } : e) : list;
     for (const m of mods) {
       if (!m) continue;
       out = out.map((e) => {

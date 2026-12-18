@@ -8945,3 +8945,7 @@ body:has(.plan-fc) .buddy { right:0; }
 .rise-line { display:grid; gap:4px; margin:16px 0; }
 .rise-line meter { width:100%; height:12px; }
 .rise-line meter::-webkit-meter-optimum-value { background:var(--gold); }
+
+.stress-table { font-size:13px; width:100%; text-align:right; font-variant-numeric:tabular-nums; }
+.stress-table :is(td,th) { padding:8px 3px; border-bottom:1px solid var(--line); }
+.stress-table th:first-child { text-align:left; }

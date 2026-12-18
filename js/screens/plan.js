@@ -11,6 +11,8 @@ import { convert } from '../fx.js';
 import { fxFee, withFee } from '../fees.js';
 import { forecast } from '../forecast.js';
 import { bigEvents, timeline, cycles, agenda, QUICK, quickScenario, isPayday } from '../timeline.js';
+import { stressPlan } from '../decisions.js';
+import { payOn } from '../model.js';
 import { forecastSpan, forecastDay, FLOOR_CHIPS, floorPick, floorAmount, applyFloor } from '../planmath.js';
 import { accuracy, pastLine } from '../monthcheck.js';
 import { payParts, nextPaydays } from '../payplan.js';
@@ -1058,6 +1060,7 @@ function forecastCard(d, today) {
       </div>
     </div>
     ${compact ? `<details class="fc-fold"><summary>How you get there</summary>${path}</details>` : path}
+    <button class="card-link" data-act="stress-open">Compare a combined scenario ›</button>
     <details class="plan-fc-more" data-testid="plan-fc-more"${ctx.ui.planFcMore || whatIfs().size ? ' open' : ''}><summary data-act="plan-fc-more">What if… and how this is worked out</summary>
     <div class="chips plan-whatif" role="group" aria-label="What if"><span class="muted small">What if:</span>${QUICK.map((q) => `<button class="chip" data-act="plan-whatif" data-id="${q.id}" aria-pressed="${whatIfs().has(q.id)}" data-testid="plan-whatif-${q.id}">${esc(q.label)}</button>`).join('')}</div>
     <p class="muted small" style="margin-bottom:0">${t.usual ? `Your pay isn't entered, so this guesses about ${ctx.money(lei(t.usual.amount))} a month ${t.usual.days ? `around the ${t.usual.days[0]} and ${t.usual.days[1]}` : `around day ${t.usual.day}`}; hollow dots are guesses. ` : ''}${mode === 'spend' ? `Cards and cash you live from. ${t.saveRate > 0 ? `On each payday ${Math.round(t.saveRate * 100)}% moves to savings, as you usually do. ` : ''}` : 'Everything you have, savings and crypto included. '}About ${ctx.money(lei(t.daily))} a day of everyday spending (your last 90 days).${t.usual ? ' The dotted line is a bad case: estimated income 30% smaller and a week late.' : ''}${t.fresh ? ' The range is wider because your balances weren\'t compared with the bank lately.' : ''}</p>
@@ -1733,7 +1736,48 @@ function floorSheetOrSet(kind) {
 
 const findRule = (id) => (ctx.state.recurring || []).find((r) => r.id === id);
 
+function openStress() {
+  const today = todayISO();
+  const end = addDays(today,365);
+  const field = (name,label,attrs='inputmode="decimal"') => `<label class="field">${label}<input name="${name}" ${attrs}></label>`;
+  const percent = 'type="number" min="-90" max="100" step="1"';
+  ctx.openSheet(`<h2>One year, two paths</h2><p class="muted">Preview only · ${esc(base())}. Leave a field blank to keep your plan.</p>
+    <form id="stress-form"><div class="brief-grid">
+    ${field('price','Car, home or trip cost')}${field('date','Purchase date',`type="date" required min="${today}" max="${end}" value="${today}"`)}
+    ${field('pause','Skip outside income for months (including this month)','type="number" min="0" max="12"')}
+    ${field('extra','New monthly income from next month')}
+    ${payOn(ctx.state)?'<p>Internal salary continues. Pay yourself controls savings.</p>':field('rate','Set aside on paydays (%)','type="number" min="0" max="100"')}
+    ${base()==='MDL'?field('usd','USD vs MDL (%)',percent)+field('eur','EUR vs MDL (%)',percent):''}
+    ${field('target','Target for all money')}</div>
+    <button class="btn primary">Compare paths</button></form><div id="stress-output" aria-live="polite"></div>`,sheet=>{
+    const form = sheet.querySelector('form');
+    const out = sheet.querySelector('#stress-output');
+    form.onsubmit = e=>{
+      e.preventDefault();
+      const fields = Object.fromEntries(new FormData(form));
+      const opts = {date:fields.date,pause:+fields.pause,rate:fields.rate?+fields.rate/100:null,usd:+fields.usd||0,eur:+fields.eur||0};
+      for (const key of ['price','extra','target']) {
+        const n = fields[key] ? evalAmount(fields[key]) : 0;
+        if (!Number.isSafeInteger(n) || n<0) { out.textContent='Enter a valid positive amount.'; return; }
+        opts[key]=n;
+      }
+      let result;
+      try { result = stressPlan(ctx.state,today,opts); }
+      catch (error) { out.textContent = error.message; return; }
+      const { baseline,trial,before,after,floor } = result;
+      const points = baseline.points.map(p=>({label:shortDay(p.date),date:p.date,value:p.value}));
+      const row = (title,k,fmt=ctx.money)=>`<tr><th>${title}</th><td>${fmt(before[k])}</td><td>${fmt(after[k])}</td></tr>`;
+      out.innerHTML = `<h3>Spending money · floor ${ctx.money(floor)}</h3>
+        ${lineChart(points,fmtChart,{label:'Original and preview',width:Math.max(280,out.clientWidth),height:220,yAxis:true,extra:[{points:trial.points.map(p=>p.value),label:'Preview',dash:true,color:'var(--income)'}]})}
+        <table class="stress-table"><thead><tr><th>365 days</th><th>Original</th><th>Preview</th></tr></thead><tbody>
+        ${row('End','close')}${row('Low','low')}${row('Days below floor','days',String)}${row('To savings','saved')}${opts.target?row('Target reached','reached',String):''}</tbody></table>`;
+      out.scrollIntoView({block:'nearest'});
+    };
+  });
+}
+
 export function onClick(act, el) {
+  if (act === 'stress-open') { openStress(); return true; }
   if (Budgets.onClick(act, el)) return true;
   if (act === 'sub-make-rec' || act === 'sub-cancel' || act === 'sub-uncancel' || act === 'sub-hide') {
     const st = ctx.state;

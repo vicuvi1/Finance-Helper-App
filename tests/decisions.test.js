@@ -13,3 +13,21 @@ test('completed months cross years, net refunds and exclude transfers',()=>{
   assert.equal(c.small,201);
   assert.equal(c.netChange,-100);
 });
+
+import { stressPlan } from '../js/decisions.js';
+test('income pause excludes old pay but keeps new income and the purchase',()=>{
+  const s=defaultState();
+  s.recurring=[{id:'a',start:'2028-02-29',every:'month',type:'income',amount:50000,account:'card',currency:'MDL'}];
+  const before=JSON.stringify(s);
+  const result=stressPlan(s,'2028-02-28',{pause:1,extra:10001,price:30001,date:'2028-02-29',rate:0});
+  assert.equal(result.trial.points[1].total,-30001);
+  assert.equal(result.trial.points[2].total,-20000);
+  assert.equal(JSON.stringify(s),before);
+});
+test('MDL stress revalues USD and EUR independently',()=>{
+  const s=defaultState();
+  s.rates={usd:{MDL:20,EUR:0.8}};
+  s.settings.accounts.push({id:'u',currency:'USD',start:100},{id:'e',currency:'EUR',start:100});
+  const {trial}=stressPlan(s,'2028-01-01',{usd:10,eur:-10});
+  assert.equal(trial.points[0].total,4450);
+});
