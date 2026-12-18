@@ -9187,3 +9187,10 @@ body:not(.locked) .app > .coach-dock { position:relative; inset:auto; margin:16p
 .pc-warning p { margin:4px 0; overflow-wrap:anywhere; }
 .pc-warning .chips { flex-wrap:wrap; gap:5px; }
 .pc-warnings[open] { padding-bottom:4px; }
+
+.pc-delays { margin-block:10px; font-size:13px; align-items:center; flex-wrap:wrap; }
+.pc-scenarios { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(232px,100%),1fr)); gap:10px; margin-block:12px; }
+.pc-case { border-top:3px solid var(--case-color); padding:12px; background:var(--surface-2); border-radius:12px; font-size:13px; font-variant-numeric:tabular-nums; }
+.pc-case > div { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; margin-top:8px; }
+.pc-case span { color:var(--muted); }
+.pc-case .chip { margin-top:4px; }

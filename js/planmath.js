@@ -233,3 +233,16 @@ export function shortfallWindows(t,floor) {
   });
   return runs;
 }
+
+export function scenarioStats(base,values,floor,start,end) {
+  let low=start, first=-1, below=0;
+  for (let i=start;i<=end;i++) {
+    if (values[i]<values[low]) low=i;
+    if (values[i]<floor) {
+      if (first<0) first=i;
+      below++;
+    }
+  }
+  const bottom=values[low];
+  return {low,bottom,end:values[end],change:values[end]-base[end],below,first,gap:Math.max(0,floor-bottom)};
+}

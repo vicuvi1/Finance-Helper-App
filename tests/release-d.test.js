@@ -34,3 +34,10 @@ test('a run below the floor has one peak gap and ends at exact recovery',()=>{
   assert.equal(shortfallWindows(t,0).length,1);
   assert.deepEqual(shortfallWindows({points:[]},0),[]);
 });
+
+import { scenarioStats } from '../js/planmath.js';
+test('what-if statistics use the selected window and do not add up repeated shortfalls',()=>{
+  const a=[-500,200,0,-99],b=[999,-3,-3,400];
+  assert.deepEqual(scenarioStats(a,b,0,1,2),{low:1,bottom:-3,end:-3,change:-3,below:2,first:1,gap:3});
+  assert.deepEqual(scenarioStats(a,a,0,1,2),{low:2,bottom:0,end:0,change:0,below:0,first:-1,gap:0});
+});

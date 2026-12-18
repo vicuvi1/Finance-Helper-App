@@ -14,7 +14,7 @@ import { bigEvents, timeline, cycles, agenda, QUICK, quickScenario, isPayday } f
 import { allowanceTable } from './brief.js';
 import { stressPlan } from '../decisions.js';
 import { payOn } from '../model.js';
-import { shortfallWindows, payCalendar, purchaseDates, forecastSpan, forecastDay, FLOOR_CHIPS, floorPick, floorAmount, applyFloor } from '../planmath.js';
+import { scenarioStats, shortfallWindows, payCalendar, purchaseDates, forecastSpan, forecastDay, FLOOR_CHIPS, floorPick, floorAmount, applyFloor } from '../planmath.js';
 import { accuracy, pastLine } from '../monthcheck.js';
 import { payParts, nextPaydays } from '../payplan.js';
 import { planSetup, confirmSetup } from '../plansetup.js';
@@ -878,6 +878,10 @@ function chooseDay(control, index) {
     document.querySelector('[data-fc-slider]')?.focus();
     return;
   }
+  for (const node of card.querySelectorAll('[data-pc-value]')) {
+    node.textContent=ctx.money(ctx.ui.fcView.cases[Number(node.dataset.pcValue)][i]);
+  }
+  for (const node of card.querySelectorAll('[data-pc-day]')) node.textContent=shortDay(ctx.ui.fcView.t.points[i].date);
   slider.value = i;
   if (!ctx.ui.fcView.trial) card.querySelector('[data-fc-date]').value = ctx.ui.fcView.t.points[i].date;
   slider.setAttribute('aria-valuetext', dayLabel(ctx.ui.fcView.t.points[i].date));
@@ -1004,6 +1008,30 @@ function riskWindowsHTML(t,floor) {
     }).join('')}</details>`;
 }
 
+function scenarioHTML(t,lines,baseValues,floor,a,b,selected,all) {
+  if (isMoneyHidden()) return '';
+  const date = i => esc(shortDay(t.points[i].date));
+  const delay = ctx.ui.payDelay || 0;
+  const buttons = [0,1,7,14].map(n=>`<button type="button" class="chip" data-act="pc-delay" data-days="${n}" aria-pressed="${delay===n}">${n?n+' days':'Off'}</button>`).join('');
+  const controls = `<div class="chips pc-delays" role="group" aria-label="Delay all pay"><span>Delay all pay</span>${buttons}</div>`;
+  if (!lines.length) return controls;
+  const jump = (i,label) => `<button type="button" class="chip" data-act="pc-jump" data-n="${i}">${label} · ${date(i)}</button>`;
+  const cases = [{label:'Base forecast',points:baseValues,color:'var(--gold)'},...lines];
+  return `${controls}<p class="small muted">${t.points[a].date} to ${t.points[b].date} · Each change is compared separately with the base forecast.</p>
+    <div class="pc-scenarios">${cases.map((line,k)=>{
+      const r=scenarioStats(baseValues,line.points,floor,a,b);
+      return `<div class="pc-case" style="--case-color:${line.color}">
+        <b>${esc(line.label)}</b>
+        <div><span data-pc-day>${date(selected)}</span><b data-pc-value="${k}">${ctx.money(line.points[selected])}</b></div>
+        <div><span>End</span><b>${ctx.money(r.end)}</b></div>
+        <div><span>Change at end</span><b>${ctx.money(r.change,{sign:true})}</b></div>
+        <div><span>Lowest</span><b>${ctx.money(r.bottom)}</b></div>
+        <p>${r.below?`${r.below} day${r.below===1?'':'s'} below ${all?'zero':'floor'} · Gap ${ctx.money(r.gap)}`:`${all?'No negative closes':'Floor holds'}`}</p>
+        ${jump(r.low,'Lowest')} ${r.first>=0 && r.first!==r.low?jump(r.first,'First gap'):''}
+      </div>`;
+    }).join('')}</div>`;
+}
+
 function forecastCard(d, today) {
   const { t, days, floor } = d;
   const mode = ctx.ui.planMode === 'all' ? 'all' : 'spend';
@@ -1051,6 +1079,13 @@ function forecastCard(d, today) {
     const w = timeline(ctx.state, today, { days, keep: floor, ...o });
     extra.push({ points: w.points.map((p) => val(p)), label: q.label, color: colors[n % colors.length], dash: true });
   });
+  if (ctx.ui.payDelay) {
+    const w=timeline(ctx.state,today,{days,keep:floor,delayIncome:ctx.ui.payDelay});
+    extra.push({points:w.points.map(val),label:`All pay ${ctx.ui.payDelay} days late`,color:'var(--gold)',dash:true});
+  }
+  const baseValues=t.points.map(val);
+  ctx.ui.fcView.cases=[baseValues,...extra.map(e=>e.points)];
+  const scenarios=scenarioHTML(t,extra,baseValues,all?0:floor,za,zb,selected,all);
   // Last month's forecast next to what happened (only once the log has its line).
   const past = mode === 'all' && layerOn('last') ? pastLine(ctx.state, today) : null;
   if (past?.points?.length) {
@@ -1109,6 +1144,7 @@ function forecastCard(d, today) {
     <button class="card-link" data-act="stress-open">Compare a combined scenario ›</button>
     <details class="plan-fc-more" data-testid="plan-fc-more"${ctx.ui.planFcMore || whatIfs().size ? ' open' : ''}><summary data-act="plan-fc-more">What if… and how this is worked out</summary>
     <div class="chips plan-whatif" role="group" aria-label="What if"><span class="muted small">What if:</span>${QUICK.map((q) => `<button class="chip" data-act="plan-whatif" data-id="${q.id}" aria-pressed="${whatIfs().has(q.id)}" data-testid="plan-whatif-${q.id}">${esc(q.label)}</button>`).join('')}</div>
+    ${scenarios}
     <p class="muted small" style="margin-bottom:0">${t.usual ? `Your pay isn't entered, so this guesses about ${ctx.money(lei(t.usual.amount))} a month ${t.usual.days ? `around the ${t.usual.days[0]} and ${t.usual.days[1]}` : `around day ${t.usual.day}`}; hollow dots are guesses. ` : ''}${mode === 'spend' ? `Cards and cash you live from. ${t.saveRate > 0 ? `On each payday ${Math.round(t.saveRate * 100)}% moves to savings, as you usually do. ` : ''}` : 'Everything you have, savings and crypto included. '}About ${ctx.money(lei(t.daily))} a day of everyday spending (your last 90 days).${t.usual ? ' The dotted line is a bad case: estimated income 30% smaller and a week late.' : ''}${t.fresh ? ' The range is wider because your balances weren\'t compared with the bank lately.' : ''}</p>
     ${smartHTML(t)}
     </details>
@@ -1860,6 +1896,20 @@ function openStress() {
 }
 
 export function onClick(act, el) {
+  if (act === 'pc-delay') {
+    ctx.ui.payDelay=Number(el.dataset.days);
+    ctx.ui.planFcMore=true;
+    ctx.render();
+    document.querySelector('.pc-delays [aria-pressed=true]')?.focus({preventScroll:true});
+    return true;
+  }
+  if (act === 'pc-jump') {
+    chooseDay(el,Number(el.dataset.n));
+    const slider=el.closest('.plan-fc').querySelector('[data-fc-slider]');
+    slider.focus({preventScroll:true});
+    slider.scrollIntoView({block:'center'});
+    return true;
+  }
   if (act === 'pc-month') {
     ctx.ui.payCalendarMonth=el.dataset.key;
     ctx.render();
