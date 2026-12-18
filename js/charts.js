@@ -745,7 +745,7 @@ export function sankeyChart(data, fmt, { mode = 'jars', width = 760, height = 36
   // Node rects & labels
   const leftSvg = srcNodes.map((n) => {
     const tip = `${escapeText(n.name)}: ${escapeText(fmt(n.amount))}`;
-    return `<g class="sankey-node" data-node-id="${escapeText(n.id)}" data-act="rep-cat" data-cat="${escapeText(n.id)}" data-type="income" tabindex="0">
+    return `<g class="sankey-node" data-node-id="${escapeText(n.id)}" ${n.id === '_reserves' ? '' : `data-act="rep-cat" data-cat="${escapeText(n.id)}" data-type="income"`} tabindex="0">
       <title>${tip}</title>
       <rect x="${n.x.toFixed(1)}" y="${n.y.toFixed(1)}" width="${nodeW}" height="${n.h.toFixed(1)}" rx="3" fill="${n.color}"/>
       <text x="${(n.x - 8).toFixed(1)}" y="${(n.y + n.h / 2).toFixed(1)}" text-anchor="end" class="sankey-label">

@@ -468,3 +468,9 @@ test('range extrema include both endpoints, accept backwards selection and skip 
   assert.deepEqual(rangeExtremes(rows,1,3,1),null);
   assert.deepEqual(rangeExtremes(rows,1,1,0),{low:1,high:1});
 });
+
+test('reserves covering a shortfall are not an income category', () => {
+  const html = sankeyChart({income:0,expense:101,categories:[{id:'x',name:'Lunch',amount:101}]},String);
+  assert.match(html,/data-node-id="_reserves"/);
+  assert.doesNotMatch(html,/data-cat="_reserves"/);
+});
