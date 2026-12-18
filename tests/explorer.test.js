@@ -57,3 +57,19 @@ test('weekday alignment uses whole non-overlapping weeks',()=>{
   const d=comparisonDates({from:'2028-03-01',to:'2028-03-31',weekdays:true},'2028-03-08');
   assert.deepEqual([d.days,d.priorFrom,d.priorTo],[8,'2028-02-16','2028-02-23']);
 });
+
+import { spendingTrend } from '../js/repdata.js';
+test('trend preserves refunds, zero days, leap day and split receipt links',()=>{
+  const r=report({...defaultState(),tx:sample()},'2028-02-27','2028-03-01');
+  const data=spendingGroups(r.list);
+  const rows=spendingTrend(data,'2028-02-27','2028-03-01');
+  assert.deepEqual(rows.map(x=>x.net),[0,99,351,0]);
+  assert.equal(rows[2].lines.filter(t=>t.id==='a').length,2);
+  assert.equal(spendingTrend(spendingGroups(data.groups.find(g=>g.id==='food').lines),'2028-02-29','2028-02-29')[0].net,-50);
+  for(const [from,to] of [['2028-02-01','2028-04-12'],['2027-12-31','2028-12-31'],['2020-01-01','2028-12-31']]) {
+    const buckets=spendingTrend(data,from,to);
+    assert.equal(buckets.reduce((s,b)=>s+b.net,0),data.net);
+    assert.equal(buckets[0].from,from);
+    assert.equal(buckets.at(-1).to,to);
+  }
+});

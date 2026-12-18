@@ -2350,7 +2350,7 @@ const graphSelector = [
   '.coach-bars','.coach-split','.coach-ring','.jr-bars','.lv-split','.lv-sbars','.src-bars',
   '.pr-bars','.rc-bars2','.rc-ring','.rx-bars','.sh-bars','.yl-bars','.ys-bars',
   '.ah-bar','.ly-bar','.sc-ly-bar','.ef-bar','.plan-flow','.ph-bar','.pp-flow','.cl-share-bar',
-  '.coach-goals','.sub-dist-bar','.jr-cat-bar','.jr-driver-bar','.lv-fy-bar','.use-bar','.dn-bar','.mm-bar','.cal-container','.mc-grid','.pc-grid'
+  '.coach-goals','.sub-dist-bar','.jr-cat-bar','.jr-driver-bar','.lv-fy-bar','.use-bar','.dn-bar','.mm-bar','.cal-container','.mc-grid','.pc-grid','.ex-plot'
 ].join(',');
 
 function chartTools(root = app) {

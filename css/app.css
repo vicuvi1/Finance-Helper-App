@@ -9250,3 +9250,19 @@ body:not(.locked) .app > .coach-dock { position:relative; inset:auto; margin:16p
 .ex-match > div:not(.ex-head) { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:4px 12px; margin-top:10px; font-variant-numeric:tabular-nums; }
 .ex-match span { color:var(--muted); }
 .ex-match .chip { font-size:12px; padding:7px 10px; }
+
+.ex-trend { margin-top:16px; font-size:14px; }
+.ex-plot { display:flex; position:relative; height:185px; margin-block:12px 6px; background:repeating-linear-gradient(to top,var(--line) 0 1px,transparent 1px 25%); }
+.ex-plot::after { content:''; position:absolute; bottom:var(--axis); height:1px; width:100%; background:var(--muted); pointer-events:none; }
+.ex-plot button { position:relative; flex:1; padding:0; border:0; min-width:0; cursor:pointer; background:none; }
+.ex-plot button i { position:absolute; width:min(75%,60px); left:50%; transform:translateX(-50%); border-radius:4px; }
+.ex-plot button:is(:hover,[aria-pressed=true],:focus-visible) { background:color-mix(in srgb,var(--gold) 15%,transparent); outline:1px solid var(--gold); }
+.ex-axis { display:flex; justify-content:space-between; font-size:12px; color:var(--muted); }
+.ex-entry { display:flex; width:100%; align-items:center; justify-content:space-between; text-align:left; padding:12px 4px; background:none; border:none; border-bottom:1px solid var(--line); color:var(--text); font-size:14px; gap:12px; cursor:pointer; }
+.ex-entry:disabled { cursor:default; }
+.ex-entry:hover { background:var(--surface-2); }
+.ex-entry span { overflow-wrap:anywhere; }
+.ex-entry small { display:block; margin-top:3px; color:var(--muted); }
+.ex-entry b { flex-shrink:0; }
+.plot-wide .ex-plot { height:38dvh; }
+.ex-panel :focus-visible { outline:2px solid var(--gold); outline-offset:1px; }

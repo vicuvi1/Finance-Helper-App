@@ -21,7 +21,7 @@ import { paceCompare } from '../planreal.js';
 import { mark } from '../arrange.js';
 import * as Arrange from './arrange.js';
 import { moneyFlowChart, waterfallHTML, heatYearHTML, trendCardsHTML } from '../flowcharts.js';
-import { comparisonDates, compareSpending, spendingGroups, yearHeat, categoryTrends, waterfallSteps } from '../repdata.js';
+import { spendingTrend, comparisonDates, compareSpending, spendingGroups, yearHeat, categoryTrends, waterfallSteps } from '../repdata.js';
 import { monthSheet } from '../importer.js';
 import { workbook } from '../xlsx.js';
 import { parseQuery, searchTx, relRange } from '../search.js';
@@ -278,6 +278,42 @@ function comparisonHTML(dates,comparison) {
     <div><span>Change in net spending</span><b>${diff}</b></div></section>`;
 }
 
+function trendHTML(selected,r0) {
+  if (!selected.count || isMoneyHidden()) return '';
+  const rows=spendingTrend(selected,r0.from,r0.to);
+  if (!rows.length) return '';
+  const peak=rows.reduce((a,b)=>Math.abs(a.net)>=Math.abs(b.net)?a:b);
+  const active=rows.find(x=>x.from===rs.bucket);
+  const high=Math.max(0,...rows.map(x=>x.net));
+  const low=Math.min(0,...rows.map(x=>x.net));
+  const span=high-low || 1;
+  const zero=-low/span*100;
+  const label=x=>x.from===x.to?x.from:x.from+' → '+x.to;
+  const lines=(active?active.lines:rows.flatMap(x=>x.lines)).slice()
+    .sort((a,b)=>b.date.localeCompare(a.date) || M.B(b)-M.B(a));
+  const limit=rs.lineLimit || 10;
+  const live=new Set(ctx.state.tx.map(t=>t.id));
+  return `<div class="ex-trend">
+    <div class="ex-head"><b>Net spending by ${rows[0].unit}</b>
+      <button type="button" class="chip" data-act="rx-bucket" aria-pressed="${!active}">All dates</button></div>
+    <div class="ex-plot" role="group" aria-label="Select a date range" style="--axis:${zero}%">
+      ${rows.map(x=>{
+        const title=label(x)+' · '+ctx.money(x.net)+(x.lines.length?'':' · No records');
+        return `<button type="button" data-act="rx-bucket" data-date="${x.from}" aria-label="${esc(title)}" title="${esc(title)}" aria-pressed="${active===x}"
+          tabindex="${(active||peak)===x?0:-1}"><i style="bottom:${(Math.min(x.net,0)-low)*100/span}%;height:${Math.abs(x.net)*100/span}%;background:var(${x.net<0?'--income':'--gold'})"></i></button>`;
+      }).join('')}
+    </div>
+    <div class="ex-axis"><span>${r0.from}</span><span>${r0.to}</span></div>
+    <p class="small muted">Choose a bar or use ← → · Refunds reduce spending.</p>
+    <div class="ex-head" aria-live="polite"><b>${active?label(active):'All dates'} · ${ctx.money(active?active.net:selected.net)}</b>
+      <span class="small muted">${lines.length} line${lines.length===1?'':'s'}</span></div>
+    ${lines.slice(0,limit).map(t=>`<button type="button" class="ex-entry" data-act="rx-record" data-id="${esc(t.id)}" ${live.has(t.id)?'':'disabled'}>
+      <span>${esc(t.note || groupName('category',t.category))}<small>${t.date} · ${esc(groupName('account',t.account))}${t.lineOf?' · Split':''}${isRefund(t)?' · Refund':''}${live.has(t.id)?'':' · Archived'}</small></span>
+      <b>${ctx.money(signed(t,M.B(t)))}</b></button>`).join('') || '<p>No purchases or refunds on these dates.</p>'}
+    ${lines.length>limit?`<button type="button" class="chip" data-act="rx-more">Show ${Math.min(20,lines.length-limit)} more</button>`:''}
+  </div>`;
+}
+
 function explorerHTML(r,fs,r0,today,filtered) {
   const by=rs.groupBy;
   const data=spendingGroups(r.list,by);
@@ -305,6 +341,7 @@ function explorerHTML(r,fs,r0,today,filtered) {
       <h3>${esc(name)} · ${selected.count} record${selected.count===1?'':'s'}</h3>
       <div class="ex-metrics">${metric('Purchases',selected.purchases)}${metric('Refunds',selected.refunds)}${metric('Net spending',selected.net)}</div>
       ${comparisonHTML(dates,comparison)}
+      ${trendHTML(selected,r0)}
       ${!selected.count?'<p>No purchases or refunds match. Try a different period or clear the filters.</p>':''}
     </div></div></section>`;
 }
@@ -614,6 +651,23 @@ function drill(el) {
 }
 
 export function onClick(act, el) {
+  if (act==='rx-record') {
+    const t=ctx.state.tx.find(t=>t.id===el.dataset.id);
+    if (t) ctx.openTxSheet(t);
+    return true;
+  }
+  if (act==='rx-bucket' || act==='rx-more') {
+    const top=el.closest('.ex-panel').querySelector('.ex-groups').scrollTop;
+    const more=act==='rx-more';
+    if (!more) rs.bucket=el.dataset.date || null;
+    rs.lineLimit=more?(rs.lineLimit||10)+20:10;
+    ctx.render();
+    const panel=document.querySelector('.ex-panel');
+    panel.querySelector('.ex-groups').scrollTop=top;
+    const focus=more?panel.querySelectorAll('.ex-entry')[rs.lineLimit-20]:panel.querySelector('[data-act="rx-bucket"][aria-pressed=true]');
+    focus?.focus({preventScroll:true});
+    return true;
+  }
   if (act==='rx-match') {
     rs.weekdays=el.dataset.mode==='weekday';
     ctx.render();
@@ -621,6 +675,8 @@ export function onClick(act, el) {
     return true;
   }
   if (act==='rx-by' || act==='rx-group') {
+    rs.bucket=null;
+    rs.lineLimit=10;
     if (act==='rx-by') rs.groupBy=el.dataset.by;
     rs.groupId=el.dataset.id??null;
     const top=el.closest('.ex-groups')?.scrollTop || 0;
@@ -639,6 +695,7 @@ export function onClick(act, el) {
   }
   if (IncomeSources.onClick(act, el)) return true;
   if (AiPrompt.onClick(act, el)) return true;
+  if (['rep-preset','rep-step','rep-clear'].includes(act)) { rs.bucket=null; rs.lineLimit=10; }
   if (act === 'rep-preset') {
     rs.preset = el.dataset.preset;
     if (rs.q && relRange(parseQuery(rs.q).rel, todayISO())) rs.q = '';
@@ -689,6 +746,7 @@ export function onClick(act, el) {
 }
 
 export function onChange(el) {
+  if (el.id?.startsWith('rep-')) { rs.bucket=null; rs.lineLimit=10; }
   if(el.id==='rep-period-select') return onClick('rep-preset',{dataset:{preset:el.value}});
   if (el.id === 'rep-from' || el.id === 'rep-to') {
     rs[el.id === 'rep-from' ? 'from' : 'to'] = el.value;
@@ -707,6 +765,14 @@ export function onChange(el) {
 // Esc goes one level up in "Where it went"; Enter in the search box searches.
 export function onKey(e) {
   if (ctx.ui?.tab !== 'reports') return false;
+  if (e.target.matches?.('.ex-plot button') && ['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) {
+    const button=e.target;
+    const next=e.key==='Home'?button.parentElement.firstElementChild:e.key==='End'?button.parentElement.lastElementChild:
+      e.key==='ArrowLeft'?button.previousElementSibling:button.nextElementSibling;
+    e.preventDefault();
+    next?.click();
+    return true;
+  }
   if (e.key === 'Enter' && e.target.id === 'rep-q') { e.preventDefault(); onChange(e.target); return true; }
   if (e.key === 'Escape' && rs.drill.cat && !document.querySelector('.sheet') && !/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName || '')) {
     rs.drill = rs.drill.sub ? { cat: rs.drill.cat, sub: null } : { cat: null, sub: null };

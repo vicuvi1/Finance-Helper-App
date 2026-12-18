@@ -151,3 +151,31 @@ export function compareSpending(lines,dates,by,id=null) {
   const percent=delta!=null && previous.net>0?Math.round(delta/previous.net*100):null;
   return {current,previous,delta,percent};
 }
+
+// Short ranges use days, medium ranges seven-day blocks, then calendar
+// months or years. Empty buckets stay visible, including leap day.
+export function spendingTrend(data,from,to) {
+  if (to<from) return [];
+  const days=daysBetween(from,to)+1;
+  const unit=days<=42?'day':days<=182?'week':days<=1096?'month':'year';
+  const rows=[];
+  const lookup=new Map();
+  const key=date=>unit==='year'?date.slice(0,4):unit==='month'?monthKey(date):
+    unit==='week'?Math.floor(daysBetween(from,date)/7):date;
+  for (let start=from;start<=to;) {
+    const end=unit==='year'?start.slice(0,4)+'-12-31':unit==='month'?
+      monthKey(start)+'-'+daysInMonth(monthKey(start)):unit==='week'?addDays(start,6):start;
+    const row={from:start,to:end>to?to:end,unit,net:0,lines:[]};
+    rows.push(row);
+    lookup.set(key(start),row);
+    if (end>=to) break;
+    start=addDays(end,1);
+  }
+  for (const g of data.groups) for (const t of g.lines) {
+    if (t.date<from || t.date>to) continue;
+    const row=lookup.get(key(t.date));
+    row.lines.push(t);
+    row.net+=signed(t,B(t));
+  }
+  return rows;
+}
