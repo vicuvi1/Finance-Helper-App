@@ -8903,7 +8903,27 @@ button.pa:hover .pa-how { opacity: 1; text-decoration: underline; text-underline
 .plot-tools .chip { background:none; color:var(--muted); border-color:transparent; }
 .plot-tools .chip:hover { background:var(--surface-2); color:var(--gold); }
 body:has(.plot-wide) { overflow:hidden; }
-.card.plot-wide { position:fixed; inset:0; z-index:35; overflow:auto; margin:0; max-width:none; border-radius:0; }
+.plot-wide.plot-wide { position:fixed; inset:0; z-index:18; overflow:auto; margin:0; width:100%; height:100dvh; max-width:none; max-height:none; border-radius:0; background-color:var(--surface); padding:clamp(14px,3vw,36px); box-sizing:border-box; }
+.plot-wide:not(.plan-fc) > .plot-tools { position:sticky; top:0; z-index:3; background:var(--surface); padding-block:6px; }
+.plot-wide .fx-chart { height:55dvh; }
+.plot-wide .wf-col { grid-template-rows:auto auto auto; }
+.plot-wide .waterfall { grid-auto-columns:minmax(112px,1fr); overflow-x:auto; padding:4px 8px 12px; }
+@media(max-width:540px) {
+  .plot-wide .waterfall { grid-auto-columns:minmax(80px,1fr); padding-inline:2px; }
+  .plot-wide .wf-plot b { white-space:normal; overflow-wrap:anywhere; inset-inline:0; font-size:11px; }
+  .plot-wide .wf-plot { margin-top:36px; }
+}
+.plot-wide .wf-plot { height:clamp(180px,42dvh,520px); }
+.plot-wide :is(.jr-bars,.lv-sbars,.src-bars,.yl-bars,.ys-bars) { height:45dvh; }
+.plot-wide .dn-donut { max-width:min(86dvh,100%); margin-inline:auto; }
+.plot-wide .hy-grid { min-width:950px; }
+.plot-wide .hy-months { min-width:950px; }
+.plot-wide .trend-cards { grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr)); }
+.plot-wide .trend-card { min-height:135px; }
+.plot-wide .ph-chart { max-height:55dvh; }
+.sheet.plot-wide { animation:none; }
+body:has(.plot-wide) :is(.buddy,.coach-dock,.calc-fab,.tabbar) { visibility:hidden; }
+@media print { .plot-tools { display:none; } }
 .fc-measure { margin:10px 0; padding:12px; border-left:3px solid var(--gold); line-height:1.6; }
 .plan-fc .plan-zoom { flex-wrap:wrap; }
 

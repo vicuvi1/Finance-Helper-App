@@ -63,6 +63,10 @@ test('forecast by day and purchase preview on desktop and phone', async () => {
       await page.locator('#stress-form input[name=price]').fill('110+5');
       await page.locator('#stress-form button').click();
       assert.match(await page.locator('.stress-table').innerText(), /115/);
+      await page.locator('.sheet .plot-tools button').first().click();
+      await page.locator('.sheet.plot-wide').waitFor();
+      await page.keyboard.press('Escape');
+      await page.locator('.sheet:not(.plot-wide) .stress-table').waitFor();
       await page.keyboard.press('Escape');
       assert.deepEqual(await records(), before);
       assert.equal(await page.evaluate(() => document.body.scrollWidth <= innerWidth), true);
@@ -84,6 +88,59 @@ test('forecast by day and purchase preview on desktop and phone', async () => {
       await graph.getByLabel('Close chart details').click();
       assert.equal(await output.count(), 0);
       assert.deepEqual(errors, []);
+      await context.close();
+    }
+  } finally { await browser.close(); server.close(); }
+});
+
+test('automatic purchase previews and full-screen report charts',async()=>{
+  const server=await serve();
+  const browser=await launch();
+  try {
+    for (const width of [1366,390]) {
+      const {page,context,errors}=await openPage(browser,server.url,{width,height:900});
+      page.setDefaultTimeout(6000);
+      await page.goto(server.url+'#plan');
+      await page.waitForSelector('.plan-chart');
+      await page.evaluate(async()=>{
+        const {ctx}=await import('./js/ctx.js');
+        ctx.state.settings.accounts.find(a=>a.id==='card').start=100000;
+        ctx.render();
+      });
+      await page.click('.fd-buy summary');
+      await page.fill('[data-fc-price]','50+1');
+      await page.click('[data-act=fc-compare]');
+      const suggested=page.locator('[data-act=fc-suggest]').first();
+      const date=await suggested.getAttribute('data-date');
+      await suggested.click();
+      assert.equal(await page.inputValue('[data-fc-date]'),date);
+      assert.equal(await page.locator('[data-fc-slider]').getAttribute('max'),'365');
+      await page.evaluate(async()=>{
+        const {ctx}=await import('./js/ctx.js');
+        if(ctx.state.tx.length) throw Error('Preview changed the ledger');
+        const {todayISO,addMonths}=await import('./js/dates.js');
+        ctx.state.settings.emergency={essential:['food']};
+        for(let i=0;i<=6;i++) {
+          for(const [category,v] of [['work',i<4?1800000:1400000],['food',-300000],['fun',i<4?-600000:-200000]]) {
+            ctx.state.tx.push({id:i+category,type:v>0?'income':'expense',date:addMonths(todayISO().slice(0,7),-i)+'-01',
+              currency:'MDL',category,account:'card',amount:Math.abs(v),base:Math.abs(v)});
+          }
+        }
+        location.hash='reports';
+      });
+      assert.match(await page.innerText('.lifestyle'),/Possible lifestyle inflation/);
+      for(const graph of ['.waterfall','.money-flow','.heat-year','.trend-cards']) {
+        const card=page.locator('.card').filter({has:page.locator(graph)}).first();
+        await card.locator('.plot-tools button').first().click();
+        const wide=page.locator('.plot-wide');
+        assert.equal(Math.round((await wide.boundingBox()).width),width);
+        assert.equal(await page.locator('.tabbar').isVisible(),false);
+        if (graph==='.waterfall') assert.ok(await wide.locator('.wf-col').evaluateAll(cols=>
+          cols.every(col=>col.querySelector('.wf-k').getBoundingClientRect().top>=col.querySelector('.wf-plot').getBoundingClientRect().bottom)));
+        await page.keyboard.press('Escape');
+        assert.equal(await wide.count(),0);
+      }
+      assert.deepEqual(errors,[]);
       await context.close();
     }
   } finally { await browser.close(); server.close(); }

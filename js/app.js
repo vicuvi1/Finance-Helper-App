@@ -2335,23 +2335,60 @@ function render({ enter = false } = {}) {
 // measure each one; if a width changed (first visit, a resized window), draw once more.
 // Never twice in a row, so a layout that keeps shifting can't loop.
 // Keep the expanded view through a chart redraw, including zoom and range changes.
-function chartTools() {
+const graphSelector = [
+  'svg.chart','svg[role="img"]','svg.spark','svg.g-ring','.wr-canvas',
+  '.waterfall','.heat-year','.trend-cards','.hb-grid','.rep-share-bar','.rm-bar','.rise-line meter',
+  '.coach-bars','.coach-split','.coach-ring','.jr-bars','.lv-split','.lv-sbars','.src-bars',
+  '.pr-bars','.rc-bars2','.rc-ring','.rx-bars','.sh-bars','.yl-bars','.ys-bars',
+  '.ah-bar','.ly-bar','.sc-ly-bar','.ef-bar','.plan-flow','.ph-bar','.pp-flow','.cl-share-bar',
+  '.coach-goals','.sub-dist-bar','.jr-cat-bar','.jr-driver-bar','.lv-fy-bar','.use-bar','.dn-bar','.mm-bar','.cal-container','.mc-grid'
+].join(',');
+
+function chartTools(root = app) {
+  const groups = new Map();
+  for (const graph of root.querySelectorAll(graphSelector)) {
+    const host = graph.closest('.plan-fc,.coach-card,.card,.ph-panel,.sheet,section') || graph.closest('div');
+    if (!host || host===app || host.closest('button,a') || host.querySelector(':scope > .plot-tools')) continue;
+    if (!groups.has(host)) groups.set(host,[]);
+    groups.get(host).push(graph);
+  }
   let found = false;
-  for (const svg of app.querySelectorAll('.card svg.line-chart[data-fit]')) {
-    const host = svg.closest('.plan-fc') || svg.closest('.card');
-    if (host.querySelector('.plot-tools') || host.closest('button,a')) continue;
-    const expanded = ui.expandedPlot === svg.dataset.fit;
-    host.classList.toggle('plot-wide', expanded);
+  let index = 0;
+  for (const [host,graphs] of groups) {
+    const svg = graphs.find(g=>g.matches('svg.line-chart')) || graphs.find(g=>g.matches('svg.chart'));
+    const position = index++;
+    const key = [ui.tab,host.dataset.testid || '',position,svg?.dataset.fit || ''].join('|');
+    const persistent = root===app && !host.closest('.sheet,.coach-card,.ph-panel');
+    const expanded = persistent && ui.expandedPlot === key;
+    host.classList.toggle('plot-wide',expanded);
     found ||= expanded;
     const bar = document.createElement('div');
     bar.className = 'plot-tools';
     bar.innerHTML = `<button class="chip" type="button">${expanded ? 'Exit full screen' : 'Full screen'}</button><button class="chip" type="button">Save SVG</button>`;
-    bar.firstChild.onclick = () => {
-      ui.expandedPlot = expanded ? null : svg.dataset.fit;
-      render();
-      app.querySelector('.plot-wide .plot-tools button')?.focus();
+    const toggle = bar.firstChild;
+    const title = host.querySelector('h2,h3')?.firstChild?.textContent?.trim() || graphs[0].getAttribute('aria-label');
+    if (title) toggle.title = title;
+    toggle.setAttribute('aria-expanded',String(expanded));
+    toggle.onclick = e => {
+      e.stopPropagation();
+      const open = !host.classList.contains('plot-wide');
+      if (persistent) {
+        ui.expandedPlot = open ? key : null;
+        render();
+        const button = app.querySelectorAll('.plot-tools > button:first-child')[position];
+        if (button) {
+          button.focus({preventScroll:true});
+          if (!open) button.scrollIntoView({block:'nearest'});
+        }
+      } else {
+        host.classList.toggle('plot-wide',open);
+        if (open) graphs[0].scrollIntoView({block:'center'});
+        toggle.textContent = open ? 'Exit full screen' : 'Full screen';
+        toggle.setAttribute('aria-expanded',String(open));
+      }
     };
-    bar.lastChild.onclick = () => {
+    if (!svg) bar.lastChild.remove();
+    else bar.lastChild.onclick = () => {
       const copy = svg.cloneNode(true);
       const nodes = svg.querySelectorAll('*');
       copy.querySelectorAll('*').forEach((el,i) => {
@@ -2366,12 +2403,20 @@ function chartTools() {
     };
     host.prepend(bar);
   }
-  if (!found) delete ui.expandedPlot;
+  if (root===app && !found) delete ui.expandedPlot;
 }
+// Sheet previews and streamed coach cards can arrive after the page render.
+new MutationObserver(records=>{
+  if (!records.some(r=>[...r.addedNodes].some(n=>n.nodeType===1 && (n.matches(graphSelector) || n.querySelector(graphSelector))))) return;
+  for (const panel of document.querySelectorAll('.sheet,.coach-card')) chartTools(panel);
+}).observe(document.body,{subtree:true,childList:true});
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && ui.expandedPlot && !document.querySelector('#sheet-root > *')) {
+  if (e.key !== 'Escape') return;
+  const root = sheetRoot.firstElementChild ? sheetRoot : document;
+  const close = root.querySelector('.plot-wide > .plot-tools button');
+  if (close) {
     e.stopImmediatePropagation();
-    app.querySelector('.plot-wide .plot-tools button')?.click();
+    close.click();
   }
 }, true);
 
