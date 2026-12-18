@@ -888,12 +888,12 @@ function suggestedDates(today, amount, floor) {
   if (isMoneyHidden()) return '';
   if (M.totalBalance(ctx.state).missing.length) return '<p>Update missing exchange rates to check purchase dates.</p>';
   const {normal,cautious} = purchaseDates(ctx.state,today,amount,floor);
-  const pick = (p,label) => `<button class="chip" data-act="fc-suggest" data-date="${p.date}">${label} · ${esc(dayLabel(p.date))}</button>`;
+  const pick = (p,label) => `<button class="chip" data-act="fc-suggest" data-date="${p.date}">${label} · ${esc(dayLabel(p.date))} ${p.date.slice(0,4)}</button>`;
   return `<section class="buy-dates" aria-live="polite"><b>When could I buy?</b>
     ${normal ? pick(normal,'Earliest') : 'No qualifying date in this forecast.'}
     ${cautious ? (cautious.date===normal?.date ? 'This also works if pay arrives a week late.' : pick(cautious,'Allow a week of delay')) +
       ' Lowest balance from that date across both cases: '+ctx.money(cautious.low)+'.' : normal ? 'No date holds in both cases if pay arrives a week late.' : ''}
-    <small>Checks the next 365 days with at least 30 days after buying. Keeps planned savings and your floor of ${ctx.money(floor)}. Select a date to preview only.</small></section>`;
+    <small>Checks the next 365 days with at least 30 days after buying. Keeps planned savings and your floor of ${ctx.money(floor)}. ${normal ? 'Select a date to preview only.' : 'Try a smaller amount.'}</small></section>`;
 }
 
 function dayReader(i, low, risk) {
