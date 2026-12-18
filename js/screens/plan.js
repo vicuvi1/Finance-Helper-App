@@ -15,7 +15,7 @@ import { allowanceTable } from './brief.js';
 import { stressPlan } from '../decisions.js';
 import { payOn } from '../model.js';
 import { scenarioStats, shortfallWindows, payCalendar, purchaseDates, forecastSpan, forecastDay, FLOOR_CHIPS, floorPick, floorAmount, applyFloor } from '../planmath.js';
-import { accuracy, pastLine } from '../monthcheck.js';
+import { forecastReview, pastLine } from '../monthcheck.js';
 import { payParts, nextPaydays } from '../payplan.js';
 import { planSetup, confirmSetup } from '../plansetup.js';
 import * as Pay from './paysheet.js';
@@ -1008,6 +1008,26 @@ function riskWindowsHTML(t,floor) {
     }).join('')}</details>`;
 }
 
+function reviewHTML({checks,score,complete,meanMiss}) {
+  if (isMoneyHidden()) return '';
+  if (!score) return '<p class="small muted">Forecast review starts after the first month with a saved forecast.</p>';
+  const largest = Math.max(1,...checks.map(c=>Math.abs(c.diff.end)));
+  const signed = n=>ctx.money(n,{sign:true});
+  return `<details class="pc-review"><summary>Forecast vs actual · ${checks.length} saved month${checks.length===1?'':'s'}</summary>
+    <p>${complete?`Average absolute difference at month end · <b>${ctx.money(meanMiss)}</b> across ${complete} full month${complete===1?'':'s'}.`:'No full month yet. Partial forecasts include the days already recorded.'}</p>
+    <p class="muted small">All money, rounded to whole units. Score includes partial months. It subtracts the average percentage error from 100%, with each error capped at 100% and a minimum divisor of one currency unit.</p>
+    ${checks.slice().reverse().map(c=>{
+      const w=50*Math.abs(c.diff.end)/largest;
+      return `<details class="pc-month"><summary><span>${monthLabel(c.month)}${c.partial?' · Partial':''}</span>
+        <span class="pc-track" aria-hidden="true"><i style="left:${c.diff.end<0?50-w:50}%;width:${w}%;background:var(${c.diff.end<0?'--expense':'--income'})"></i></span>
+        <b>${signed(c.diff.end)}</b></summary>
+        <p class="small muted">Forecast made ${c.from} · Actual minus forecast</p>
+        <div class="pc-scroll"><table><thead><tr><th>Measure</th><th>Forecast</th><th>Actual</th><th>Difference</th></tr></thead><tbody>
+          ${[['income','Income'],['spent','Spent'],['end','Closing balance']].map(([k,name])=>`<tr><th scope="row">${name}</th><td>${ctx.money(c.planned[k])}</td><td>${ctx.money(c.actual[k])}</td><td>${signed(c.diff[k])}</td></tr>`).join('')}
+        </tbody></table></div></details>`;
+    }).join('')}</details>`;
+}
+
 function scenarioHTML(t,lines,baseValues,floor,a,b,selected,all) {
   if (isMoneyHidden()) return '';
   const date = i => esc(shortDay(t.points[i].date));
@@ -1099,7 +1119,7 @@ function forecastCard(d, today) {
     const n = daysBetween(t.low.date, pay.date);
     return n <= 7 ? `${n} day${n === 1 ? '' : 's'} before payday` : '';
   })();
-  const acc = accuracy(ctx.state, today);
+  const review = forecastReview(ctx.state,today);
   const endP = t.points.at(-1);
   // How often the line holds, over many possible futures (js/outlook.js): one pill, the rest on Past & future.
   const od = !all && days <= 120 ? odds(ctx.state, today, { days, floor, runs: 300, t }) : null;
@@ -1131,7 +1151,7 @@ function forecastCard(d, today) {
         <div class="plan-fc-foot">
           <span class="muted small">In ${days} days: <b>${ctx.money(val(endP))}</b>${mode === 'spend' && endP.high > endP.low ? ` (likely ${esc(compactM(endP.low))} to ${esc(compactM(endP.high))})` : ''}</span>
           ${oddsPill}
-          ${acc ? `<span class="pill plan-acc" data-testid="plan-accuracy" title="${esc(`Over the last ${acc.months} month${acc.months === 1 ? '' : 's'}: the forecast against where you really ended`)}">Forecast was ${acc.pct}% right</span>` : ''}
+          ${review.score && !isMoneyHidden()?`<button class="chip plan-acc" data-act="pc-review" data-testid="plan-accuracy">Forecast score ${review.score.pct}% · Review</button>`:''}
         </div>
       </div>
       <div class="plan-fc-right">
@@ -1140,6 +1160,7 @@ function forecastCard(d, today) {
       </div>
     </div>
     ${all?'':riskWindowsHTML(t,floor)}
+    ${reviewHTML(review)}
     ${compact ? `<details class="fc-fold"><summary>How you get there</summary>${path}</details>` : path}
     <button class="card-link" data-act="stress-open">Compare a combined scenario ›</button>
     <details class="plan-fc-more" data-testid="plan-fc-more"${ctx.ui.planFcMore || whatIfs().size ? ' open' : ''}><summary data-act="plan-fc-more">What if… and how this is worked out</summary>
@@ -1896,6 +1917,13 @@ function openStress() {
 }
 
 export function onClick(act, el) {
+  if (act === 'pc-review') {
+    const review=el.closest('.plan-fc').querySelector('.pc-review');
+    review.open=true;
+    review.querySelector('summary').focus({preventScroll:true});
+    review.scrollIntoView({block:'nearest'});
+    return true;
+  }
   if (act === 'pc-delay') {
     ctx.ui.payDelay=Number(el.dataset.days);
     ctx.ui.planFcMore=true;

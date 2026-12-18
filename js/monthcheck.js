@@ -137,15 +137,22 @@ export function checkWords(c, f) {
  * at its end was from the forecast, as a % of what it really was (at most 100%).
  * → { pct (100 − the mean error, at least 0, whole), months, last: { key, predicted, actual } } | null
  */
-export function accuracy(state, today) {
+export function accuracy(state,today) {
+  return forecastReview(state,today).score;
+}
+
+export function forecastReview(state, today) {
   const key = monthKey(today);
   const keys = forecastLog(state).map((x) => x.month).filter((m) => m < key).slice(-6);
   const checks = keys.map((m) => checkMonth(state, m, (c) => String(c))).filter(Boolean);
-  if (!checks.length) return null;
+  const full = checks.filter(c=>!c.partial);
+  const meanMiss = full.length ? Math.round(full.reduce((a,c)=>a+Math.abs(c.diff.end),0)/full.length) : null;
+  if (!checks.length) return {checks,score:null,complete:0,meanMiss};
   const errs = checks.map((c) => Math.min(100, (Math.abs(c.diff.end) / Math.max(Math.abs(c.actual.end), 100)) * 100));
   const mean = errs.reduce((a, x) => a + x, 0) / errs.length;
   const last = checks.at(-1);
-  return { pct: Math.max(0, Math.round(100 - mean)), months: checks.length, last: { key: last.month, predicted: last.planned.end, actual: last.actual.end } };
+  const score = { pct: Math.max(0, Math.round(100 - mean)), months: checks.length, last: { key: last.month, predicted: last.planned.end, actual: last.actual.end } };
+  return {checks,score,complete:full.length,meanMiss};
 }
 
 /**

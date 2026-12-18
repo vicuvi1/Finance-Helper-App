@@ -9194,3 +9194,22 @@ body:not(.locked) .app > .coach-dock { position:relative; inset:auto; margin:16p
 .pc-case > div { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; margin-top:8px; }
 .pc-case span { color:var(--muted); }
 .pc-case .chip { margin-top:4px; }
+
+.pc-review { font-size:14px; margin:12px 0; font-variant-numeric:tabular-nums; }
+.pc-review summary { cursor:pointer; font-weight:600; padding:10px 0; }
+.pc-month { border-top:1px solid var(--line); }
+.pc-month summary { display:grid; align-items:center; gap:10px; grid-template-columns:minmax(145px,1fr) 2fr minmax(125px,1fr); }
+.pc-month summary b { text-align:right; }
+.pc-month summary span:first-child::before { content:'› '; color:var(--gold); }
+.pc-month[open] summary span:first-child::before { content:'⌄ '; }
+.pc-track { height:12px; background:var(--surface-2); border-radius:4px; position:relative; }
+.pc-track::after { content:''; position:absolute; height:100%; left:50%; border-left:1px solid var(--muted); }
+.pc-track i { position:absolute; height:100%; border-radius:4px; }
+.pc-scroll { overflow:auto; }
+.pc-scroll table { width:100%; white-space:nowrap; }
+.pc-scroll :is(td,th) { text-align:right; padding:8px; }
+.pc-scroll th:first-child { text-align:left; }
+@media(max-width:700px) {
+  .pc-month summary { grid-template-columns:1fr auto; }
+  .pc-track { grid-column:1/-1; grid-row:2; }
+}

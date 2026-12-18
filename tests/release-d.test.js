@@ -41,3 +41,18 @@ test('what-if statistics use the selected window and do not add up repeated shor
   assert.deepEqual(scenarioStats(a,b,0,1,2),{low:1,bottom:-3,end:-3,change:-3,below:2,first:1,gap:3});
   assert.deepEqual(scenarioStats(a,a,0,1,2),{low:2,bottom:0,end:0,change:0,below:0,first:-1,gap:0});
 });
+
+import { forecastReview } from '../js/monthcheck.js';
+import { defaultState } from '../js/model.js';
+test('review lists partial forecasts but only scores complete prior months',()=>{
+  const s=defaultState();
+  s.netWorth=[{date:'2028-01-31',total:10000},{date:'2028-02-29',total:0}];
+  s.settings.forecastLog=['2028-01','2028-02','2028-03'].map((month,i)=>({
+    month,from:month+(i===0?'-15':'-01'),end:i===0?0:500,income:0,spent:0
+  }));
+  const review=forecastReview(s,'2028-03-19');
+  assert.deepEqual(review.checks.map(c=>c.month),['2028-01','2028-02']);
+  assert.equal(review.meanMiss,500);
+  assert.equal(review.complete,1);
+  assert.equal(forecastReview(s,'2028-02-10').meanMiss,null);
+});
