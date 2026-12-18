@@ -6,6 +6,12 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.201.0', items: [
+    'Open Reports → Explore to group purchases and refunds by category, account or weekday. Your report filters carry over.',
+    'Compare equal numbers of days or match the weekdays. Both date ranges are shown, with missing history marked separately.',
+    'Choose a spending bar to see its records. Use the arrows to move through dates or open the graph full screen.',
+    'Choose Explain this selection for an offline breakdown of refunds, category changes and your biggest purchase day. No AI key is needed.',
+  ]},
   { v: '1.200.0', items: [
     'In Plan, open Payday to payday for a monthly calendar. Select a day to inspect its payments, savings and closing balance on the graph.',
     'Expand a shortfall warning to see when the gap starts, how large it gets and when your balance recovers.',
