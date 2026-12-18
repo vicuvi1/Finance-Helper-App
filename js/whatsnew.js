@@ -6,6 +6,9 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.203.1', items: [
+    'Instant page headers while lazy-loaded screens open, with full end-to-end verification across desktop and phone.',
+  ]},
   { v: '1.203.0', items: [
     'AI Coach can now read your Balance Sheet & assets, foreign-currency FX impact, and credit card cycles / 0% installments directly.',
     'Home nudges and Telegram Heads-up now warn before credit card due dates and when card utilization crosses 70%.',

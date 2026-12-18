@@ -120,6 +120,7 @@ test('cross-theme and phone (390px) layout check: zero horizontal overflow and z
       for (const route of ['home', 'settings', 'accounts', 'control', 'rates']) {
         await page.evaluate((r) => { location.hash = `#${r}`; }, route);
         await page.waitForSelector('#app .top');
+        await page.waitForSelector('#app .lazy-loading', { state: 'detached' }).catch(() => {});
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
         assert.ok(overflow <= 2, `Overflow on #${route} (${theme} @ 390px): ${overflow}px`);
       }

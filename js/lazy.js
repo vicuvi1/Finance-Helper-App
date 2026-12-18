@@ -56,8 +56,10 @@ export function lazyScreen(loader, { css = [], def = false, rerender = null, onL
           <button type="button" class="btn primary sm" data-act="lazy-retry">Try again</button></section>`;
       }
       load().catch(() => null);
-      return `<div class="lazy-loading" aria-busy="true" aria-label="Loading${label ? ` ${label}` : ''}">
-        <div class="card lazy-card"><div class="lazy-bar w40"></div><div class="lazy-bar w85"></div><div class="lazy-bar w65"></div></div>
+      const title = label || 'Loading';
+      return `<header class="top"><div><h1>${title}</h1><div class="sub">Opening ${title.toLowerCase()}…</div></div></header>
+      <div class="lazy-loading" aria-busy="true" aria-label="Loading ${title}">
+        <div class="card lazy-card"><div class="lazy-bar w40"></div><div class="lazy-bar w85"></div><div class="lazy-bar w65"></div><p class="muted small" style="margin:4px 0 0">Loading ${title.toLowerCase()} view…</p></div>
       </div>`;
     },
     retry: () => { err = null; pending = null; return load(); },
