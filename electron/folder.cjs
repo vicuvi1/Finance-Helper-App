@@ -34,8 +34,12 @@ function findDriveFolder({ platform = process.platform, home = os.homedir(), exi
   return tries.find((p) => { try { return exists(p); } catch { return false; } }) || null;
 }
 
-function createFolderSync({ getPref, setPref, dialog, shell, win }) {
-  const root = () => getPref('syncFolder') || null;
+function createFolderSync({ getPref, setPref, dialog, shell, win, testRoot }) {
+  const isolated = testRoot !== undefined;
+  const root = () => {
+    const folder = getPref('syncFolder') || null;
+    return isolated && folder !== testRoot ? null : folder;
+  };
   const dir = () => path.join(root(), SUB);
   const snaps = () => path.join(dir(), 'Backups');
   const need = () => { if (!root()) throw new Error('No folder chosen.'); };
@@ -50,6 +54,7 @@ function createFolderSync({ getPref, setPref, dialog, shell, win }) {
 
   function use(folder) {
     const p = String(folder || '');
+    if (isolated && p !== testRoot) throw new Error('Only the isolated test folder is allowed.');
     if (!p || !fs.existsSync(p) || !fs.statSync(p).isDirectory()) throw new Error('That folder does not exist.');
     fs.mkdirSync(path.join(p, SUB), { recursive: true });
     // Test that we can write there.
@@ -61,13 +66,14 @@ function createFolderSync({ getPref, setPref, dialog, shell, win }) {
 
   function status() {
     const p = root();
-    return { connected: !!p && fs.existsSync(p), folder: p, suggested: p ? null : findDriveFolder(), mode: 'folder' };
+    return { connected: !!p && fs.existsSync(p), folder: p, suggested: p ? null : isolated ? testRoot : findDriveFolder(), mode: 'folder' };
   }
 
   return {
     status,
     use,
     async pick() {
+      if (isolated) return status();
       const r = await dialog.showOpenDialog(win(), { title: 'Choose your Google Drive folder', properties: ['openDirectory'], defaultPath: findDriveFolder() || os.homedir() });
       if (r.canceled || !r.filePaths?.[0]) return status();
       return use(r.filePaths[0]);

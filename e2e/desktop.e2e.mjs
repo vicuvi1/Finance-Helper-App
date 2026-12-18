@@ -70,7 +70,7 @@ test('desktop app opens a visible window and keeps data across restarts', { skip
 test('desktop: sync through the Google Drive folder in one click', { skip: !canRun && 'needs a display (xvfb-run)' }, async () => {
   const userData = mkdtempSync(join(tmpdir(), 'fh-e2e-'));
   const home = mkdtempSync(join(tmpdir(), 'fh-home-'));
-  const drive = join(home, 'Google Drive');
+  const drive = join(userData, 'test-drive');
   mkdirSync(drive);
   let app;
   try {

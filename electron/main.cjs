@@ -219,13 +219,12 @@ ipcMain.handle('drive-snap-delete', (_e, id) => drive.deleteSnapshot(String(id))
 
 // ---------- Sync through a folder (the Google Drive folder on this PC) ----------
 
-const folder = createFolderSync({ getPref: (k) => prefs()[k], setPref: (k, v) => savePrefs({ [k]: v }), dialog, shell, win: () => BrowserWindow.getAllWindows()[0] });
-// A test profile must never suggest the machine's mounted Drive.
-const testDrive = !app.isPackaged && process.env.FH_USER_DATA && process.env.FH_TEST_DRIVE;
-ipcMain.handle('folder-status', () => {
-  const status = folder.status();
-  return testDrive && !status.connected ? { ...status, suggested: testDrive } : status;
-});
+// Never discover a mounted drive from an automation profile.
+const isolated = !app.isPackaged && Boolean(process.env.FH_USER_DATA);
+const fixture = path.join(app.getPath('userData'), 'test-drive');
+const testRoot = isolated ? (process.env.FH_TEST_DRIVE === fixture ? fixture : null) : undefined;
+const folder = createFolderSync({ testRoot, getPref: (k) => prefs()[k], setPref: (k, v) => savePrefs({ [k]: v }), dialog, shell, win: () => BrowserWindow.getAllWindows()[0] });
+ipcMain.handle('folder-status', () => folder.status());
 ipcMain.handle('folder-use', (_e, p) => folder.use(String(p)));
 ipcMain.handle('folder-pick', () => folder.pick());
 ipcMain.handle('folder-off', () => folder.disconnect());

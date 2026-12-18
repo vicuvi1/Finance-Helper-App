@@ -45,3 +45,15 @@ test('finds Google Drive for desktop on Windows', () => {
   const ro = new Set(['H:\\Drive-ul meu']);
   assert.equal(findDriveFolder({ platform: 'win32', home: 'C:\\Users\\me', exists: (p) => ro.has(p) }), 'H:\\Drive-ul meu');
 });
+
+test('isolated profiles reject inherited or manually selected folders',async()=>{
+  const {dir,done}=setup();
+  try {
+    const folder=createFolderSync({testRoot:null,getPref:()=>dir,setPref:()=>{}});
+    assert.equal(folder.status().connected,false);
+    assert.equal(folder.status().suggested,null);
+    assert.throws(()=>folder.use(dir),/isolated/);
+    assert.throws(()=>folder.push('fixture'),/No folder/);
+    assert.equal((await folder.pick()).connected,false);
+  } finally { done(); }
+});
