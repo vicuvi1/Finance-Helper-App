@@ -158,6 +158,7 @@ const SHELL = [
   './js/screens/afford.js',
   './js/screens/wishlist.js',
   './js/planverdict.js',
+  './js/decisions.js',
   './js/planmath.js',
   './js/plansetup.js',
   './js/payplan.js',

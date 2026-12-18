@@ -222,6 +222,23 @@ function whereItWent(state, fs, r, r0) {
   </section>`;
 }
 
+import { spendingChanges } from '../decisions.js';
+import { isMoneyHidden as hideFigures } from '../money.js';
+
+function spendingReview(state,today) {
+  const c = spendingChanges(state,today);
+  if (!c.comparable) return '';
+  const signed = n => ctx.money(n,{sign:true});
+  const max = c.rises[0]?.delta || 1;
+  return `<section class="card"><h2>What changed in ${c.key}?</h2>
+    <p>Compared with ${c.prior} · Income ${signed(c.incomeChange)} · Spending ${signed(c.expenseChange)} · Net ${signed(c.netChange)}</p>
+    ${c.rises.slice(0,3).map(r=>`<div class="rise-line"><b>${esc(r.name)} · ${signed(r.delta)}</b>
+    ${hideFigures()?'':`<meter min="0" max="100" value="${Math.round(r.delta/max*100)}" aria-label="Relative increase"></meter>`}
+    <span class="muted small">${r.faster?'Outpaced income growth · ':''}${ctx.money(r.delta*12)} a year if repeated</span></div>`).join('')}
+    <p>${c.count} small purchases · ${ctx.money(c.small)} before refunds</p>
+    <p class="muted small">${c.essential==null?'Mark essential categories in Emergency fund to see the split.':'Essential '+ctx.money(c.essential)+' · Other '+ctx.money(c.expense-c.essential)}</p></section>`;
+}
+
 export function view() {
   const { state } = ctx;
   const { r0, fs, filtered } = scope();
@@ -385,7 +402,7 @@ export function view() {
       ${heatYearHTML(heat, (c) => money(c))}
     </section>` : ''}
 
-  ${mark('habits')}${habitsCard(fs, r0)}
+  ${mark('habits')}${spendingReview(state,today)}${habitsCard(fs, r0)}
 
   ${mark('sources')}${IncomeSources.reportCard(today)}
 
