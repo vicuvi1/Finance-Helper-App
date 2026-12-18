@@ -91,3 +91,16 @@ export function lifestyleTrend(state,today) {
     monthly>0 && newer.spend>=older.spend*1.05 && newer.share>=older.share+0.02-1e-12;
   return {older,newer,monthly,flag,split:!!essential};
 }
+
+import { daysInMonth } from './dates.js';
+
+export function monthProgress(state,today) {
+  const key=today.slice(0,7), prior=addMonths(key,-1);
+  const days=Math.min(Number(today.slice(8)),daysInMonth(prior));
+  const full=forRange(state,prior+'-01');
+  const actual={...full,tx:full.tx.filter(t=>t.date>=prior+'-01' && t.date<=today)};
+  const same={...actual,tx:actual.tx.filter(t=>Number(t.date.slice(8))<=days)};
+  const previous=monthSummary(same,prior);
+  return {days,net:monthSummary(actual,key).net, change:previous.income || previous.expense ?
+    monthSummary(same,key).net-previous.net : null};
+}

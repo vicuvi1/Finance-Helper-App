@@ -38,3 +38,13 @@ test('negative cash never creates a positive allowance',()=>{
   assert.equal(r.available,0);
   assert.equal(r.cycle.perDay,0);
 });
+
+import {monthProgress} from '../js/decisions.js';
+test('monthly comparison stops at equal days across leap February and excludes future records',()=>{
+  const s=defaultState();
+  s.tx=['02-29','03-29','03-30','03-31'].map((day,i)=>({date:'2028-'+day,amount:100+i,type:'income',category:'work'}));
+  const p=monthProgress(s,'2028-03-30');
+  assert.equal(p.days,29);
+  assert.equal(p.change,1);
+  assert.equal(p.net,203);
+});

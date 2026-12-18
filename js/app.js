@@ -133,7 +133,7 @@ import { sound } from './audio.js';
 import { AmbientMusic } from './ambient.js';
 import { openPalette, closePalette, isPaletteOpen } from './palette.js';
 import { isMoneyHidden } from './money.js';
-import { brief, editBrief, allowanceTable } from './screens/brief.js';
+import { brief, briefAction, allowanceTable } from './screens/brief.js';
 import { forecastDay } from './planmath.js';
 import { bindLineReader, bindSankeyHover, noteChartWidth } from './charts.js';
 import { APP_VERSION } from './version.js';
@@ -1374,8 +1374,8 @@ function logHeadingWeek(h, today) {
   }
 }
 // Home's own taps: "Set a goal" opens the goal sheet; the "calmer Home" step opens the picker.
-function homeAct(act) {
-  if (act === 'brief-edit') { editBrief(); return true; }
+function homeAct(act,el) {
+  if (briefAction(act,el)) return true;
   if (act === 'hd-goal') { openGoalSheet(); return true; }
   if (act === 'home-unused') {
     state.meta.homeUse = { ...(state.meta.homeUse || {}), asked: todayISO() };
@@ -4634,7 +4634,7 @@ const NAV_PARENT = { bot: 'telegram', rates: 'accounts', clients: 'people', revi
 const MOVED = { calendar: { to: 'plan', id: 'money-calendar' }, wishlist: { to: 'future', id: 'planned-buys' } };
 
 const SCREENS = {
-  home: { view: viewHome, onClick: (a, el) => homeAct(a) || Plan.onClick(a, el) || Afford.onClick(a) },
+  home: { view: viewHome, onClick: (a, el) => homeAct(a,el) || Plan.onClick(a, el) || Afford.onClick(a) },
   log: { view: viewLog },
   accounts: AccountsScreen,
   goals: Goals,

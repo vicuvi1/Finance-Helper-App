@@ -9016,3 +9016,29 @@ body:not(.locked) .app > .coach-dock { position:relative; inset:auto; margin:16p
 .allowances :is(td,th) { padding:8px 3px; text-align:right; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
 .allowances th:first-child { text-align:left; color:var(--muted); }
 .allowances tbody tr:last-child { color:var(--gold); font-weight:600; }
+
+.overview { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:14px 0 4px; }
+.overview-tile { display:flex; flex-direction:column; gap:8px; padding:16px; background:var(--surface); border-radius:16px; border:1px solid var(--line); font-size:13px; color:var(--muted); text-decoration:none; overflow-wrap:anywhere; }
+.overview-tile i { float:right; color:var(--gold); font-style:normal; }
+.overview-tile strong { font:550 clamp(18px,1.6vw,26px)/1.18 var(--display); color:var(--text); font-variant-numeric:tabular-nums; }
+.overview-tile:first-child strong { color:var(--gold); }
+.overview-tile small { font-size:12px; line-height:1.45; }
+.overview-tile:hover,.overview-tile:focus-visible { border-color:var(--gold); background:var(--surface-2); }
+.overview-tile.wide { grid-column:span 2; }
+.overview.compact .overview-tile { padding:10px 12px; gap:4px; }
+.overview.compact small { display:none; }
+.overview.detailed .overview-tile { padding:20px; gap:12px; }
+.overview-chart { grid-column:1/-1; min-width:0; margin:0; }
+.overview-controls { display:flex; gap:16px; justify-content:flex-end; align-items:center; margin:4px 2px 12px; }
+.overview-controls .card-link { font-size:12px; min-height:32px; }
+.brief-edit { padding:6px 0; border-bottom:1px solid var(--line); cursor:grab; }
+.brief-edit .chip { min-height:36px; }
+@media(max-width:1150px){.overview {grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(max-width:600px){
+  .overview { margin:8px; gap:8px; }
+  .overview-tile,.overview.detailed .overview-tile { padding:12px; }
+  .overview-controls { justify-content:center; margin:0; }
+  .overview-controls .card-link { min-height:40px; }
+  .brief-edit { font-size:13px; gap:4px; }
+  .brief-edit .chip { padding-inline:9px; }
+}
