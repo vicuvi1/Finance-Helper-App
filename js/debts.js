@@ -8,10 +8,30 @@
 // balance: what you owed on asOf (bani). rate: yearly % (e.g. 18.5). payment: a month (bani).
 // People & loans (money between you and people you know) stays separate.
 
-import { addDays, addMonths, monthKey } from './dates.js';
+import { addDays, addMonths, daysBetween, monthKey } from './dates.js';
 import { activeAccounts, category } from './model.js';
 
 export const debtList = (state) => (Array.isArray(state.settings?.debts) ? state.settings.debts : []);
+
+/** Credit card billing cycle & utilization status for a card debt with limit / statementDay. */
+export function creditCycle(d, left, today) {
+  if (!d || d.kind !== 'card') return null;
+  const limit = Math.max(0, Math.round(Number(d.limit) || 0));
+  const stmtDay = Number(d.statementDay) >= 1 && Number(d.statementDay) <= 28 ? Math.round(Number(d.statementDay)) : 0;
+  if (!limit && !stmtDay) return null;
+  const dueDay = Math.min(28, Math.max(1, Number(d.day) || 1));
+  const curMonth = monthKey(today);
+  const pad = (n) => String(n).padStart(2, '0');
+  let nextDue = `${curMonth}-${pad(dueDay)}`;
+  if (nextDue < today) nextDue = `${addMonths(curMonth, 1)}-${pad(dueDay)}`;
+  let nextStatement = stmtDay ? `${curMonth}-${pad(stmtDay)}` : null;
+  if (nextStatement && nextStatement <= today) nextStatement = `${addMonths(curMonth, 1)}-${pad(stmtDay)}`;
+  const daysToDue = daysBetween(today, nextDue);
+  const utilization = limit > 0 ? Math.max(0, left) / limit : null;
+  const available = limit > 0 ? Math.max(0, limit - Math.max(0, left)) : null;
+  const utilizationTone = utilization == null ? 'muted' : utilization >= 0.7 ? 'bad' : utilization >= 0.3 ? 'warn' : 'good';
+  return { limit, statementDay: stmtDay, nextStatement, nextDue, daysToDue, utilization, available, utilizationTone };
+}
 
 /** Balance after k monthly payments of P at a monthly rate r. */
 export function afterPayments(balance, r, P, k) {
@@ -49,7 +69,8 @@ export function debtStatus(state, d, today) {
   const payoff = Number.isFinite(months) ? addMonths(first, Math.max(0, months - 1)) : null;
   const interestLeft = Number.isFinite(months) && !done ? Math.max(0, d.payment * months - left) : null;
   const interestMonth = Math.round(left * r);
-  return { ...d, paid, left, months, payoff, interestLeft, interestMonth, done, never: !done && !Number.isFinite(months) };
+  const cycle = creditCycle(d, left, today);
+  return { ...d, paid, left, months, payoff, interestLeft, interestMonth, done, never: !done && !Number.isFinite(months), cycle, isInstallment: d.kind === 'installment' };
 }
 
 /** How much sooner (months) and how much interest is saved by paying `extra` more a month. */
@@ -73,10 +94,24 @@ export function addDebt(state, f, { id, ruleId, now = Date.now(), today }) {
   const cur = f.currency || state.settings.currency || 'MDL';
   const account = f.account || activeAccounts(state).find((a) => (a.currency || state.settings.currency) === cur && !a.savings)?.id || '';
   const day = Math.min(28, Math.max(1, Number(f.day) || Number(today.slice(8)) || 1));
+  const kind = f.kind === 'card' ? 'card' : f.kind === 'installment' ? 'installment' : 'loan';
+  const limit = kind === 'card' && Number(f.limit) > 0 ? Math.round(Number(f.limit)) : 0;
+  const statementDay = kind === 'card' && Number(f.statementDay) >= 1 && Number(f.statementDay) <= 28 ? Math.round(Number(f.statementDay)) : 0;
   const d = {
-    id, name: String(f.name || '').trim() || (f.kind === 'card' ? 'Credit card' : 'Loan'), kind: f.kind === 'card' ? 'card' : 'loan',
-    balance: Math.max(0, Math.round(f.balance || 0)), asOf: today, rate: Math.max(0, Number(f.rate) || 0),
-    payment: Math.max(0, Math.round(f.payment || 0)), currency: cur, account, day, ruleId: null, updatedAt: now,
+    id,
+    name: String(f.name || '').trim() || (kind === 'card' ? 'Credit card' : kind === 'installment' ? '0% Installment' : 'Loan'),
+    kind,
+    balance: Math.max(0, Math.round(f.balance || 0)),
+    asOf: today,
+    rate: kind === 'installment' ? 0 : Math.max(0, Number(f.rate) || 0),
+    payment: Math.max(0, Math.round(f.payment || 0)),
+    currency: cur,
+    account,
+    day,
+    ...(limit ? { limit } : {}),
+    ...(statementDay ? { statementDay } : {}),
+    ruleId: null,
+    updatedAt: now,
   };
   if (d.payment > 0) {
     let next = `${today.slice(0, 8)}${String(day).padStart(2, '0')}`;

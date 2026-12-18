@@ -77,3 +77,18 @@ td.gx-active:focus { outline: 2px solid var(--gold); }
 .fx-kpi { padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-2, var(--surface)); border: 1px solid var(--line); display: grid; gap: 3px; }
 .fx-kpi b { font-size: 15px; }
 @media (max-width: 720px) { .fx-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Credit card cycle meter & Balance sheet assets */
+.cc-cycle { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 5px; }
+.cc-bar { width: 72px; height: 5px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.cc-bar > i { display: block; height: 100%; border-radius: 99px; background: var(--gold); }
+.cc-bar > i.good { background: var(--income, #2ecc71); }
+.cc-bar > i.warn { background: var(--warn, #e5a93c); }
+.cc-bar > i.bad { background: var(--expense, #e74c3c); }
+.bs-list { display: grid; gap: 8px; margin-top: 10px; }
+.bs-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 9px 11px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--surface-2, var(--surface)); }
+.bs-ic { font-size: 18px; }
+.bs-t, .bs-v { display: grid; gap: 2px; min-width: 0; }
+.bs-v { text-align: right; }
+.bs-acts { display: flex; gap: 4px; align-items: center; }
+@media (max-width: 640px) { .bs-row { grid-template-columns: auto minmax(0, 1fr); } .bs-v { text-align: left; } }

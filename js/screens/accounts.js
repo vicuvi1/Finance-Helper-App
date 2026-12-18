@@ -13,6 +13,7 @@ import { moneySplit } from '../accountsplit.js';
 import { spendingIds } from '../forecast.js';
 import { moneyLayers, roleRows, setRoles, ROLES, SAFETY_MONTHS } from '../layers.js';
 import { monthsText } from '../emergency.js';
+import { ASSET_KINDS, assetList, addAsset, updateAssetValue, removeAsset, balanceSheet } from '../assets.js';
 
 export const BANKS = ['Cash', 'maib', 'Victoriabank', 'Moldindconbank', 'OTP Bank', 'MICB', 'FinComBank', 'Eximbank', 'Energbank', 'ProCredit Bank', 'Paynet', 'Revolut', 'Wise', 'Paysera', 'PayPal', 'Binance'];
 
@@ -146,6 +147,7 @@ export function view() {
   </div>`}`}
   ${archived.length ? `<details class="card"><summary>Archived (${archived.length})</summary><div class="bcards" style="margin:14px 0 0">${archived.map((v) => card(v)).join('')}</div></details>` : ''}
   <div class="acc-charts">
+    ${balanceSheetCard(state)}
     ${netWorthCard(state) || ''}
     <section class="card"><h2>Savings history <span class="right">${savingsChip(3, '3 months')}${savingsChip(6, '6 months')}${savingsChip(12, '1 year')}${savingsChip(120, 'All')}</span></h2>
     <div class="kv"><span>Change over selected period</span><b>${ctx.money(Math.round(savingChange / 100) * 100, { sign: true })}</b></div>
@@ -629,7 +631,90 @@ export function onClick(act, el) {
     return true;
   }
     if (act === 'nw-range') { ctx.ui.nwRange = Number(el.dataset.n); ctx.render(); return true; }
+  if (act === 'asset-add') { openAssetSheet(); return true; }
+  if (act === 'asset-edit') { openAssetSheet(assetList(ctx.state).find((x) => x.id === el.dataset.id)); return true; }
+  if (act === 'asset-del') {
+    if (removeAsset(ctx.state, el.dataset.id)) { ctx.commit(); ctx.toast('Asset removed', 'Undo', () => ctx.undo()); }
+    return true;
+  }
   return false;
+}
+
+function balanceSheetCard(state) {
+  const bs = balanceSheet(state, todayISO());
+  const base = bs.base;
+  const fm = (v) => esc(formatMoney(v, base));
+  const kindMeta = (id) => ASSET_KINDS.find((k) => k.id === id) || ASSET_KINDS.at(-1);
+  const rows = bs.assets.map((a) => {
+    const k = kindMeta(a.kind);
+    const valText = a.inBase != null && a.currency !== base
+      ? `${esc(formatMoney(a.value, a.currency))} <small class="muted">≈ ${fm(a.inBase)}</small>`
+      : esc(formatMoney(a.value, a.currency || base));
+    const delta = a.delta ? `<small class="${a.delta > 0 ? 'income' : 'expense'}">${esc(formatMoney(a.delta, a.currency || base, { sign: true }))} vs buy</small>` : '';
+    return `<div class="bs-row" data-testid="asset-row"><span class="bs-ic" aria-hidden="true">${k.emoji}</span>
+      <span class="bs-t"><b>${esc(a.name)}</b><small class="muted">${esc(k.name)}${a.note ? ` · ${esc(a.note)}` : ''}</small></span>
+      <span class="bs-v"><b class="money">${valText}</b>${delta}</span>
+      <span class="bs-acts"><button type="button" class="btn sm" data-act="asset-edit" data-id="${esc(a.id)}">Update</button><button type="button" class="icon-btn" data-act="asset-del" data-id="${esc(a.id)}" aria-label="Remove asset" title="Remove">🗑️</button></span></div>`;
+  }).join('');
+  return `<section class="card bs-card" data-testid="balance-sheet-card">
+    <div class="st-top"><div><h2 style="margin:0">Balance sheet &amp; assets</h2>
+      <p class="muted small" style="margin:3px 0 0">Cash &amp; cards plus property, vehicles, gear and deposits, minus loans &amp; credit cards.</p></div>
+      <button type="button" class="btn sm primary" data-act="asset-add" data-testid="asset-add">+ Add asset</button></div>
+    <div class="fx-kpi-grid">
+      <div class="fx-kpi"><span class="muted small">Liquid money</span><b class="money">${fm(bs.liquid)}</b></div>
+      <div class="fx-kpi"><span class="muted small">Other assets</span><b class="money">${fm(bs.assetsTotal)}</b></div>
+      <div class="fx-kpi"><span class="muted small">Debts &amp; cards</span><b class="money ${bs.liabilitiesTotal ? 'expense' : 'muted'}">${bs.liabilitiesTotal ? `−${fm(bs.liabilitiesTotal)}` : fm(0)}</b></div>
+      <div class="fx-kpi"><span class="muted small">True net worth</span><b class="money ${bs.netWorth >= 0 ? 'income' : 'expense'}">${fm(bs.netWorth)}</b></div>
+    </div>
+    ${bs.assets.length ? `<div class="bs-list">${rows}</div>` : '<p class="muted small" style="margin:6px 0 0">Add property, a car, equipment or fixed deposits to see your complete personal balance sheet.</p>'}
+  </section>`;
+}
+
+function openAssetSheet(existing = null) {
+  const base = ctx.state.settings.currency || 'MDL';
+  const cur = existing?.currency || base;
+  ctx.openSheet(`<h3>${existing ? 'Update asset' : 'Add an asset'} <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></h3>
+    <form id="asset-form" class="sheet-form">
+      <label class="field"><span>Type</span><select id="as-kind" ${existing ? 'disabled' : ''}>${ASSET_KINDS.map((k) => `<option value="${k.id}" ${(existing?.kind || 'property') === k.id ? 'selected' : ''}>${k.emoji} ${esc(k.name)}</option>`).join('')}</select></label>
+      <label class="field"><span>Name</span><input id="as-name" type="text" value="${esc(existing?.name || '')}" placeholder="e.g. Apartment, Car, MacBook, Term deposit" required></label>
+      <div class="row2">
+        <label class="field"><span>Current value</span><input id="as-val" type="text" inputmode="decimal" value="${existing ? centsToPlain(existing.value) : ''}" placeholder="0" required></label>
+        <label class="field"><span>Currency</span><select id="as-cur" ${existing ? 'disabled' : ''}>${FIAT.map((c) => `<option value="${c.code}" ${c.code === cur ? 'selected' : ''}>${c.code}</option>`).join('')}</select></label>
+      </div>
+      ${existing ? '' : '<label class="field"><span>Purchase value (optional, for gain/loss)</span><input id="as-buy" type="text" inputmode="decimal" placeholder="Same as current"></label>'}
+      <label class="field"><span>Note (optional)</span><input id="as-note" type="text" value="${esc(existing?.note || '')}" placeholder="e.g. 6.5% APR matures Oct 2027"></label>
+      <div class="btns"><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn primary" data-testid="asset-save">${existing ? 'Save value' : 'Add asset'}</button></div>
+    </form>`, (sheet) => {
+    setTimeout(() => sheet.querySelector(existing ? '#as-val' : '#as-name')?.focus(), 30);
+    sheet.querySelector('#asset-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const value = evalAmount(sheet.querySelector('#as-val').value);
+      if (!(value >= 0)) { ctx.toast('Enter a valid amount'); return; }
+      const today = todayISO();
+      if (existing) {
+        existing.name = sheet.querySelector('#as-name').value.trim() || existing.name;
+        existing.note = sheet.querySelector('#as-note').value.trim().slice(0, 160);
+        updateAssetValue(ctx.state, existing.id, value, { today });
+        ctx.commit();
+        ctx.closeSheet();
+        ctx.toast('Asset updated', 'Undo', () => ctx.undo());
+      } else {
+        const buyRaw = sheet.querySelector('#as-buy')?.value.trim();
+        const purchaseValue = buyRaw ? evalAmount(buyRaw) : value;
+        addAsset(ctx.state, {
+          kind: sheet.querySelector('#as-kind').value,
+          name: sheet.querySelector('#as-name').value,
+          value,
+          purchaseValue: purchaseValue > 0 ? purchaseValue : value,
+          currency: sheet.querySelector('#as-cur').value,
+          note: sheet.querySelector('#as-note').value,
+        }, { id: `as-${M.uid()}`, today });
+        ctx.commit();
+        ctx.closeSheet();
+        ctx.toast('Asset added to balance sheet', 'Undo', () => ctx.undo());
+      }
+    });
+  });
 }
 
 export { editAccount, openAccount, openRoles };
