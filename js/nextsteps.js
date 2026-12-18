@@ -28,6 +28,7 @@ import { taxPlan } from './future.js';
 import { checkinDue as planCheckDue, forecastBias } from './monthcheck.js';
 import { odds, oddsWords } from './outlook.js';
 import { unusedCards } from './homecards.js';
+import { debtList, debtStatus } from './debts.js';
 
 const pctOf = (a, b) => (b > 0 ? Math.round((a / b) * 100) : 0);
 
@@ -126,6 +127,32 @@ export function nextSteps(state, today, { hidden = {}, max = 3, demo = false, co
     add({ id: `bill:${rule.id}:${date}`, level: late ? 'bad' : 'do', icon: '🔔', title: `${late ? 'Late: ' : ''}${rule.note || 'Bill'} ${formatMoney(rule.amount, rule.currency)}`,
       text: late ? `Was due ${shortDay(date)}. Paid it? Mark it so the numbers stay right.` : date === today ? 'Due today.' : 'Due tomorrow.',
       btn: 'Paid', act: 'rec-log', data: { id: rule.id, date } });
+  }
+
+  // 2a. Credit card billing cycles: due within 3 days or utilization >= 70%.
+  for (const d of debtList(state)) {
+    const st = debtStatus(state, d, today);
+    if (st.done || !st.cycle) continue;
+    const pct = st.cycle.utilization != null ? Math.round(st.cycle.utilization * 100) : null;
+    if (st.cycle.daysToDue >= 0 && st.cycle.daysToDue <= 3) {
+      add({
+        id: `ccdue:${d.id}:${st.cycle.nextDue}`,
+        level: st.cycle.daysToDue <= 1 ? 'bad' : 'do',
+        icon: '💳',
+        title: `${d.name} payment ${st.cycle.daysToDue === 0 ? 'due today' : st.cycle.daysToDue === 1 ? 'due tomorrow' : `due in ${st.cycle.daysToDue} days`}`,
+        text: `Balance ${formatMoney(st.left, st.currency)}${pct != null ? ` (${pct}% of limit)` : ''} · planned payment ${formatMoney(st.payment, st.currency)} to keep your grace period.`,
+        btn: 'See debts', go: '#plan',
+      });
+    } else if (pct != null && pct >= 70) {
+      add({
+        id: `ccutil:${d.id}:${key}`,
+        level: 'warn',
+        icon: '💳',
+        title: `${d.name} at ${pct}% of credit limit`,
+        text: `${formatMoney(st.left, st.currency)} used of ${formatMoney(st.cycle.limit, st.currency)} (${formatMoney(st.cycle.available, st.currency)} left). Next due ${shortDay(st.cycle.nextDue)}.`,
+        btn: 'See debts', go: '#plan',
+      });
+    }
   }
 
   // 2b. Client money mixed with your spending money: pay yourself a salary.

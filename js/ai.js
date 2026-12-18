@@ -36,6 +36,9 @@ import { withBrief, withPlaybook, retryNote, knownGaps, ownWords } from './coach
 import { routeModel, verifyNote, wantsReview, reviewBody, readReview, confidenceCap, capLine, clampConfidence, noteMeta, notesByType, noteType } from './coachrun.js';
 import { COACH_TOOLS, COACH_TOOL_NAMES, runCoachTool, coachStepLabel } from './coachtools.js';
 import { SHOW_TOOLS, SHOW_NAMES, runShowTool } from './coachlinks.js'; // highlight, compare, plan_line
+import { balanceSheet } from './assets.js';
+import { fxWalletSummary } from './fxpnl.js';
+import { debtList, debtStatus } from './debts.js';
 
 // The models you can pick, with what each is good at for money work and its price per
 // million tokens in US dollars (input / output / cache read / cache write). Claude prices
@@ -245,7 +248,7 @@ You can look at everything, but you can NOT change anything yourself. To change 
 When one event needs several records, propose ALL of them in the same answer (they show as one bundle the owner accepts with one tap): never do one and tell the owner to add the rest in Log. Example: "I exchanged 4 800 USD to MDL, withdrew 4 500 EUR cash, paid 100 lei fee and added some of my own cash" = propose_move_money USD account → MDL account (amount 4800, received = the MDL that arrived), propose_move_money MDL account → EUR cash (received 4500), propose_add_record for the fee, and propose_move_money from the cash they topped up from. Read categories_and_accounts first for the exact account names. Don't ask for the amount that arrived in an exchange: leave received out and the app fills it in at the rate of that day, marked as an estimate the owner corrects on the card. Ask only for what no rate can give (which account, which day), with likely answers as reply buttons.
 
 You see ALL of the app and can propose ANY change the owner can make by hand. Never say you lack access, can't see a setting or have no tool for it, and never say "look for it in Plan or Settings":
-- Read first: recurring_rules (income days, salary, bills), regular_candidates, app_settings (accounts and roles, categories, jars and the savings plan, spending money, Pay yourself, limit, salary watch, goals, life events), invoices_and_clients, find_records and the rest.
+- Read first: recurring_rules (income days, salary, bills), regular_candidates, app_settings (accounts and roles, categories, jars and the savings plan, spending money, Pay yourself, limit, salary watch, goals, life events), invoices_and_clients, balance_sheet (liquid + physical assets − debts), fx_wallets (foreign wallet avg entry rate, unrealized/realized FX P&L, bank spreads), debts_and_cards (loans, 0% installments, credit card limits & billing cycles), find_records and the rest.
 - Worked out for you (never do this math yourself): simulate (several what-ifs), solve (answers backwards), stress_test, deep_dive, subscriptions, explain_change, fx_impact, tax.
 - Then propose: propose_recurring / propose_edit_recurring / propose_delete_recurring / propose_confirm_regular (income days and bills: twice a month = days [1, 15]), propose_setting, propose_life_event, propose_invoice, propose_goal, propose_budget, propose_planned_buy…
 - Name the exact place from the app map below ("Plan → Next 90 days → Bills & subscriptions → All repeating") and call open_screen with its route, so a button takes them there. Only what no tool covers (the PIN, encryption, AI keys, the bot token, an account's currency) is done by hand there.
@@ -449,6 +452,12 @@ export const TOOLS = [
   { name: 'app_settings', kind: 'read', description: 'The app\'s settings that matter for money: accounts (role, savings, archived, counted by Safe to spend), categories (bill, budget, jar), the smart split jars and savings plan, spending money, Pay yourself, the spending limit, salary watch, goals, life events, planned buys, debts, tax and the rest. Read this before saying a setting does not exist.',
     schema: obj({}) },
   { name: 'invoices_and_clients', kind: 'read', description: 'Clients (from People → Clients & invoices) and their invoices: number, client, date, due, status (draft, sent, overdue, paid), total.',
+    schema: obj({}) },
+  { name: 'balance_sheet', kind: 'read', description: 'Complete personal balance sheet: liquid money, non-cash assets (property, car, gear, deposits), total debts & credit cards, true net worth, and debt-to-asset ratio.',
+    schema: obj({}) },
+  { name: 'fx_wallets', kind: 'read', description: 'Multi-currency FX P&L on foreign-currency wallets (USD, EUR, etc.): weighted-average entry rate, live rate, unrealized & realized FX gain/loss, and bank conversion spreads.',
+    schema: obj({ scope: str('year (default, this calendar year) or all', { enum: ['year', 'all'] }) }) },
+  { name: 'debts_and_cards', kind: 'read', description: 'Bank loans, 0% installment plans, and credit cards: balance left, monthly payment, payoff month, interest left, and credit card utilization, limit, statement day & due countdown.',
     schema: obj({}) },
   // Deeper answers worked out by the app (js/coachtools.js): what-ifs, solving backwards, bad cases, deep dives, subscriptions, why money moved, exchange rates, tax.
   ...COACH_TOOLS,
@@ -1482,6 +1491,70 @@ function invoicesTool(state, today) {
   };
 }
 
+function balanceSheetTool(state, today) {
+  const bs = balanceSheet(state, today);
+  return {
+    currency: bs.base,
+    liquid: n(bs.liquid),
+    other_assets: n(bs.assetsTotal),
+    debts_and_cards: n(bs.liabilitiesTotal),
+    true_net_worth: n(bs.netWorth),
+    debt_ratio_pct: Math.round(bs.debtRatio * 1000) / 10,
+    liquid_share_pct: Math.round(bs.liquidShare * 1000) / 10,
+    assets: bs.assets.map((a) => ({
+      id: a.id, name: a.name, kind: a.kind, currency: a.currency,
+      value: n(a.value), value_in_base: a.inBase != null ? n(a.inBase) : null,
+      change_vs_purchase: n(a.delta), ...(a.note ? { note: a.note } : {}),
+    })),
+    where: 'Accounts → Balance sheet & assets (route accounts)',
+  };
+}
+
+function fxWalletsTool(state, today, scope = 'year') {
+  const fx = fxWalletSummary(state, today, { scope: scope === 'all' ? 'all' : 'year' });
+  return {
+    base_currency: fx.base,
+    scope: fx.scope,
+    unrealized_fx: n(fx.totals.unrealized),
+    realized_fx: n(fx.totals.realized),
+    bank_spreads: n(fx.totals.spread),
+    net_fx_impact: n(fx.totals.netImpact),
+    wallets: fx.wallets.map((w) => ({
+      name: w.name, currency: w.currency, balance: n(w.balance),
+      avg_cost_rate: w.avgCostRate != null ? Math.round(w.avgCostRate * 10000) / 10000 : null,
+      live_rate: w.liveRate != null ? Math.round(w.liveRate * 10000) / 10000 : null,
+      cost_basis: n(w.costBasis), market_value: w.marketValue != null ? n(w.marketValue) : null,
+      unrealized: n(w.unrealized), realized: n(w.realized), spreads: n(w.spread),
+    })),
+    where: 'Accounts → Rates & converter (route rates)',
+  };
+}
+
+function debtsAndCardsTool(state, today) {
+  const list = debtList(state).map((d) => debtStatus(state, d, today));
+  return {
+    count: list.length,
+    items: list.map((d) => ({
+      id: d.id, name: d.name, kind: d.kind, currency: d.currency,
+      balance_left: n(d.left), monthly_payment: n(d.payment), rate_pct: d.rate,
+      due_day: d.day, done: d.done, months_left: Number.isFinite(d.months) ? d.months : null,
+      payoff_month: d.payoff, interest_left: d.interestLeft != null ? n(d.interestLeft) : null,
+      ...(d.cycle ? {
+        credit_card: {
+          limit: n(d.cycle.limit),
+          utilization_pct: d.cycle.utilization != null ? Math.round(d.cycle.utilization * 1000) / 10 : null,
+          available: d.cycle.available != null ? n(d.cycle.available) : null,
+          next_statement: d.cycle.nextStatement,
+          next_due: d.cycle.nextDue,
+          days_to_due: d.cycle.daysToDue,
+          status: d.cycle.utilizationTone,
+        },
+      } : {}),
+    })),
+    where: 'Plan → Debts (route plan)',
+  };
+}
+
 function spendingExplanation(state, today) {
   const {safe:s, cycle, floor, available} = dailyComparison(state,today);
   return {
@@ -1577,6 +1650,9 @@ export function runReadTool(state, name, input = {}, today) {
   if (name === 'regular_candidates') return candidatesTool(state, today);
   if (name === 'app_settings') return settingsTool(state, today);
   if (name === 'invoices_and_clients') return invoicesTool(state, today);
+  if (name === 'balance_sheet') return balanceSheetTool(state, today);
+  if (name === 'fx_wallets') return fxWalletsTool(state, today, input?.scope);
+  if (name === 'debts_and_cards') return debtsAndCardsTool(state, today);
   if (COACH_TOOL_NAMES.has(name)) return runCoachTool(state, name, input || {}, today);
   return { error: `unknown tool ${name}` };
 }
@@ -1972,6 +2048,9 @@ export function stepLabel(name, input = {}) {
     case 'regular_candidates': return 'Looking for what is regular';
     case 'app_settings': return 'Reading your settings';
     case 'invoices_and_clients': return 'Reading your clients and invoices';
+    case 'balance_sheet': return 'Reading your balance sheet and assets';
+    case 'fx_wallets': return 'Checking your foreign-currency FX impact';
+    case 'debts_and_cards': return 'Checking your loans, installments and credit cards';
     case 'open_screen': return 'Adding a button to the right screen';
     case 'highlight': case 'compare': case 'plan_line': return 'Drawing a card'; // js/coachlinks.js (not listed as a step)
     default: return name.startsWith('propose_') ? 'Preparing a change for you' : 'Working';

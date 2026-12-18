@@ -18,6 +18,7 @@ import { accountBalances } from './model.js';
 import { formatMoney } from './money.js';
 import { daysBetween } from './dates.js';
 import { shortDay } from './safespend.js';
+import { debtList, debtStatus } from './debts.js';
 
 export const HEADS_DEFAULT = { on: true, billDays: 3, payDays: 1 };
 export const BILL_CHOICES = [1, 2, 3, 7];
@@ -72,6 +73,28 @@ export function headsUp(state, today, prefs = headsPrefs(state)) {
     }
     out.push({ id: `heads:${rule.id}:${date}`, kind: pay ? 'pay' : 'bill', rule, date, on, days, amount, currency: rule.currency, account: acc, short });
   }
+  // Credit card billing cycles due within billDays (if not already represented by a repeating rule).
+  for (const d of debtList(state)) {
+    const st = debtStatus(state, d, today);
+    if (st.done || !st.cycle) continue;
+    if (st.cycle.daysToDue < 0 || st.cycle.daysToDue > prefs.billDays) continue;
+    if (d.ruleId && seen.has(`${d.ruleId}:${st.cycle.nextDue}`)) continue;
+    const utilPct = st.cycle.utilization != null ? Math.round(st.cycle.utilization * 100) : null;
+    out.push({
+      id: `heads:cc:${d.id}:${st.cycle.nextDue}`,
+      kind: 'card',
+      rule: { id: d.id, note: d.name, type: 'expense', amount: st.payment, currency: st.currency },
+      date: st.cycle.nextDue,
+      on: st.cycle.nextDue,
+      days: st.cycle.daysToDue,
+      amount: st.payment,
+      currency: st.currency,
+      account: null,
+      short: null,
+      balance: st.left,
+      utilPct,
+    });
+  }
   return out.sort((a, b) => a.on.localeCompare(b.on) || (a.kind === b.kind ? 0 : a.kind === 'pay' ? -1 : 1) || (b.amount - a.amount));
 }
 
@@ -88,6 +111,9 @@ export function headsUpText(state, today, { prefs = headsPrefs(state), html = tr
     if (x.kind === 'pay') {
       const late = x.days < 0 ? ' Arrived? Log it, or the plan still waits for it.' : x.days === 0 ? ' Tell me when it lands: the app asks "Did your pay arrive?".' : '';
       lines.push(`💵 ${name} +${m(x.amount, x.currency)}${x.account ? ` into ${e(x.account.name)}` : ''}: ${b(x.days === 0 ? 'today' : x.days > 0 ? `arrives ${when}` : when)}.${late}`);
+    } else if (x.kind === 'card') {
+      const due = `due ${when}`;
+      lines.push(`💳 ${name} −${m(x.amount, x.currency)} (balance ${m(x.balance, x.currency)}${x.utilPct != null ? `, ${x.utilPct}% of limit` : ''}): ${b(due)}.`);
     } else {
       const due = x.days < 0 ? when : `due ${when}`;
       lines.push(`🧾 ${name} −${m(x.amount, x.currency)}${x.account ? ` from ${e(x.account.name)}` : ''}: ${b(due)}.`);
