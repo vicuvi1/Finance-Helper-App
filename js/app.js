@@ -2154,6 +2154,7 @@ function viewSettings() {
       <h1>Settings</h1>
       <div class="sub">How it looks, your data, the bot and security</div>
     </div>
+    <button type="button" class="btn sm" data-act="setup-guide" data-testid="settings-setup-guide">🧭 Setup guide</button>
   </header>
   ${installPrompt ? '<div class="banner"><p>Install the app for one-tap access, even offline.</p><button class="btn primary" data-act="install">Install</button></div>' : ''}
   ${isIOS ? '<div class="banner"><p>To install on iPhone: tap Share, then “Add to Home Screen”.</p></div>' : ''}
@@ -4295,6 +4296,7 @@ document.addEventListener('click', (e) => {
   if (YearLife.onClick(act, el)) return; // Year so far: the bars toggle, the yearly target, last month vs plan (yl-*, plancheck-open)
   if (LifeEvents.onClick(act, el)) return; // life events and "Can I afford it?" (lev-*), wherever they are shown
   if (SCREENS[ui.tab]?.onClick?.(act, el)) return;
+  if (act === 'setup-guide') { import('./screens/setupguide.js').then((m) => m.openSetupWizard()); return; }
   if (act === 'acc-open') AccountsScreen.openAccount(el.dataset.id);
   else if (act === 'person-open') PeopleScreen.openPerson(el.dataset.id);
   else if (act === 'more') openMoreSheet();
@@ -4628,6 +4630,7 @@ function searchEverywhere() {
     lock: () => { if (Security.hasLock()) Security.lock(); },
     exportExcel: () => exportExcel(),
     backupJSON: () => exportJSON(),
+    openSetupGuide: () => import('./screens/setupguide.js').then((m) => m.openSetupWizard()),
   });
 }
 

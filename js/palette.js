@@ -60,6 +60,7 @@ function getCommands(ctx) {
     { id: 'sankey', icon: '🌊', title: 'Cash Flow Flowchart (Sankey)', desc: 'Visual distribution of income into jars and spending', run: () => ctx.go('reports') },
     ...(ctx.askCoach ? [{ id: 'coach', icon: '✦', title: 'Ask the coach', desc: 'Type a question here, or open the AI coach next to this page', run: () => ctx.askCoach('') }] : []),
     { id: 'settings', icon: '⚙️', title: 'Settings', shortcut: 'S', desc: 'Themes, sync, backups, and bot settings', run: () => ctx.go('settings') },
+    ...(ctx.openSetupGuide ? [{ id: 'setup-guide', icon: '🧭', title: 'Setup guide', desc: 'Step-by-step checklist for accounts, plan, sync and capture', run: () => ctx.openSetupGuide() }] : []),
     { id: 'export-xlsx', icon: '📥', title: 'Export to Excel', desc: 'Download current data as .xlsx workbook', run: () => ctx.exportExcel() },
     { id: 'export-json', icon: '💾', title: 'Backup JSON', desc: 'Download full encrypted device backup', run: () => ctx.backupJSON() },
     { id: 'lock', icon: '🔒', title: 'Lock application', shortcut: 'L', desc: 'Secure the app with your PIN', run: () => ctx.lock() },

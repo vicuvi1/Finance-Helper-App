@@ -13,6 +13,7 @@ import { convert } from '../fx.js';
 import { formatMoney } from '../money.js';
 import { todayISO } from '../dates.js';
 import * as Plan from './plan.js';
+import { setupBannerHTML, openSetupWizard } from './setupguide.js';
 
 const ICON = { pay: '💵', bills: '🧾', fees: '🏦', taxes: '🏛️', accounts: '💳', rules: '🧭', automation: '⚙️', health: '🩺' };
 
@@ -30,7 +31,8 @@ export function view() {
     </article>`;
   return `<header class="top"><div><h1>Control center</h1><div class="sub">Everything the app runs on: your pay, bills, fees, taxes and the rules of your plan. Change any of it here.</div></div>
       <div class="cc-score" data-testid="cc-score"><b>${sc.set} of ${sc.total}</b> <span class="muted small">set by you</span><div class="cc-bar" aria-hidden="true"><span style="width:${Math.round((sc.set / Math.max(1, sc.total)) * 100)}%"></span></div></div></header>
-    <p class="cc-legend muted small"><span class="cc-st st-set"><i></i>Set by you</span> <span class="cc-st st-guess"><i></i>Guessed by the app</span> <span class="cc-st st-missing"><i></i>Not set</span></p>
+    ${setupBannerHTML(state)}
+    <p class="cc-legend muted small"><span class="cc-st st-set"><i></i>Set by you</span> <span class="cc-st st-guess"><i></i>Guessed by the app</span> <span class="cc-st st-missing"><i></i>Not set</span> <button type="button" class="linkish small right" data-act="setup-guide">🧭 Setup guide</button></p>
     <section class="cc-grid">${cards.map(card).join('')}</section>`;
 }
 
@@ -80,5 +82,6 @@ export function onClick(act, el) {
     return true;
   }
   if (act === 'cc-fee') { openFeeSheet(); return true; }
+  if (act === 'setup-guide') { openSetupWizard(); return true; }
   return Plan.onClick(act, el);
 }

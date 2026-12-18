@@ -99,3 +99,18 @@ td.gx-active:focus { outline: 2px solid var(--gold); }
 @keyframes voice-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
 .tx-snap-row { display: flex; align-items: center; gap: 8px; margin: 10px 0 4px; }
 .bank-badge { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; margin: 0 0 10px; border-radius: 99px; font-size: 12.5px; background: color-mix(in srgb, var(--income, #2ecc71) 14%, transparent); border: 1px solid color-mix(in srgb, var(--income, #2ecc71) 35%, transparent); color: var(--text); }
+
+/* Phase 8 guided setup wizard */
+.sg-banner { display: grid; gap: 10px; margin-bottom: 14px; border-color: color-mix(in srgb, var(--gold) 40%, var(--line)); }
+.sg-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.sg-progress { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.sg-progress > i { display: block; height: 100%; border-radius: 99px; background: var(--gold); transition: width 0.25s ease; }
+.sg-list { display: grid; gap: 8px; }
+.sg-step { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 12px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--surface-2, var(--surface)); }
+.sg-step.next { border-color: var(--gold); background: var(--gold-soft); }
+.sg-step.done { opacity: 0.78; }
+.sg-num { width: 26px; height: 26px; border-radius: 99px; display: grid; place-items: center; font-size: 12px; font-weight: 700; border: 1px solid var(--line-strong); color: var(--muted); }
+.sg-step.done .sg-num { background: color-mix(in srgb, var(--income, #2ecc71) 18%, transparent); border-color: var(--income, #2ecc71); color: var(--income, #2ecc71); }
+.sg-step.next .sg-num { background: var(--gold); border-color: var(--gold); color: var(--btn-ink, #0b0d12); }
+.sg-body p { margin: 2px 0 0; }
+@media (max-width: 560px) { .sg-step { grid-template-columns: 26px minmax(0, 1fr); } .sg-step > button { grid-column: 2; justify-self: start; } }
