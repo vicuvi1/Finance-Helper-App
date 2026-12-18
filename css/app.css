@@ -9147,3 +9147,7 @@ body:not(.locked) .app > .coach-dock { position:relative; inset:auto; margin:16p
 .coach-local .chip[aria-expanded=true] { color:var(--gold); border-color:var(--gold); }
 .coach-local [data-calculation] > div { display:flex; justify-content:space-between; gap:8px; padding:7px 0; border-bottom:1px solid var(--line); }
 .coach-local b { font-variant-numeric:tabular-nums; }
+
+.coach-local details { border-top:1px solid var(--line); margin-top:6px; }
+.coach-local summary { padding:10px 0; cursor:pointer; font-weight:600; }
+.coach-local .coach-rec { width:100%; font-size:13px; }

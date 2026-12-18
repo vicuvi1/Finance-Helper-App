@@ -95,3 +95,17 @@ test('daily briefing puts account gaps before spending advice and marks fallback
   assert.equal(runReadTool(fresh,'daily_brief',{},today).priority,'setup');
   assert.equal(runReadTool(example(),'daily_brief',{},today).payday_basis,'scheduled');
 });
+
+test('spending evidence compares matching days and traces net changes to split lines and refunds',()=>{
+  const s=defaultState();
+  const row=(id,date,amount,extra={})=>({id,date,type:'expense',category:'food',amount,currency:'MDL',account:'card',...extra});
+  s.tx=[row('old','2028-02-29',300),row('split','2028-03-28',501,{note:'private note',splits:[{amount:401,category:'food'},{amount:100,category:'fun'}]}),
+    row('refund','2028-03-29',51,{type:'income',refund:true}),row('late','2028-03-30',200),row('adj','2028-03-29',55,{reconcile:true})];
+  const r=runReadTool(s,'spending_evidence',{},'2028-03-31');
+  assert.deepEqual([r.days,r.current,r.previous,r.change],[29,'4.50','3','1.50']);
+  const food=r.categories.find(x=>x.id==='food');
+  assert.equal(food.change,'0.50');
+  assert.deepEqual(food.records.map(x=>x.amount),['4.01','-0.51','3']);
+  assert.doesNotMatch(JSON.stringify(r),/private note/);
+  assert.equal(runReadTool(defaultState(),'spending_evidence',{},today).change,null);
+});

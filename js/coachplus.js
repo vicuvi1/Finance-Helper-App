@@ -5,6 +5,8 @@
 // (Claude), and undoing one accepted change.
 
 import { convert, pairRate } from './fx.js';
+import { forRange } from './archive.js';
+import { signed } from './catshare.js';
 import { fxFee, withFee } from './fees.js';
 import * as M from './model.js';
 import { safeToSpend, isEveryday } from './safespend.js';
@@ -601,4 +603,31 @@ export function dailyBrief(state,today) {
   const priority = bill ? 'bill' : empty ? 'setup' : s.short > 0 ? 'gap'
     : s.leftToday < 0 ? 'over' : !s.paydayFrom ? 'payday' : s.byLimit ? 'limit' : 'daily';
   return {priority,bill,s,available:Math.max(0,s.leftToday),paydayBasis:s.paydayFrom ? 'scheduled' : 'fallback'};
+}
+
+// Compare exactly the days available in both months, including archived records.
+// Use monthSummary for the same filters, split allocation and refund signs as Reports.
+export function spendingEvidence(state,today) {
+  const key = monthKey(today), prior = addMonths(key,-1);
+  const days = Math.min(Number(today.slice(8)),daysInMonth(prior));
+  const full = forRange(state,prior+'-01');
+  const scoped = {...full,tx:full.tx.filter(t=>t.date>=prior+'-01' && t.date<=today && Number(t.date.slice(8))<=days)};
+  const current = M.monthSummary(scoped,key), previous = M.monthSummary(scoped,prior);
+  const categories = new Map();
+  for (const period of [current,previous]) {
+    for (const t of [...period.expenses,...period.refunds]) {
+      const id = t.category;
+      if (!categories.has(id)) categories.set(id,{id,name:catName(state,id),current:0,previous:0,records:[]});
+      const group = categories.get(id);
+      const amount = signed(t,M.B(t));
+      group[period===current?'current':'previous'] += amount;
+      group.records.push({id:t.id,date:t.date,amount,split:!!t.lineOf});
+    }
+  }
+  const comparable = [current,previous].every(m=>m.expenses.length || m.refunds.length);
+  const rows = [...categories.values()].map(r=>({...r,change:comparable?r.current-r.previous:null,
+    records:r.records.sort((a,b)=>b.date.slice(0,7).localeCompare(a.date.slice(0,7)) || Math.abs(b.amount)-Math.abs(a.amount))}));
+  rows.sort((a,b)=>Math.abs(b.change)-Math.abs(a.change) || b.current-a.current);
+  return {key,prior,days,comparable,current:current.expense,previous:previous.expense,
+    change:comparable?current.expense-previous.expense:null,rows};
 }

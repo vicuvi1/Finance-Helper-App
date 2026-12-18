@@ -1626,6 +1626,25 @@ function attentionHTML() {
       <button type="button" class="btn sm" data-act="coach-starter" data-label="${esc(x.title)}" data-text="${esc(`Help me with this: ${x.title}. ${x.text} Look at my records, tell me what to do in plain words, and propose the change if one is needed.`)}">✦ Ask the coach</button></div>`).join('')}</div></div>`;
 }
 
+function evidenceHTML() {
+  const r = P.spendingEvidence(ctx.state,today());
+  const delta = x => esc(formatMoney(x,ctx.state.settings.currency,{sign:true}));
+  const active = new Set(ctx.state.tx.map(t=>t.id));
+  const records = rows => rows.map(x=>{
+    const label = `${esc(x.date)}${x.split?' · Split':''}${x.amount<0?' · Refund':''}`;
+    const entry = `<span>${label}</span><b>${esc(fm(x.amount))}</b>`;
+    return active.has(x.id) ? `<button type="button" class="coach-rec" data-act="coach-open-tx" data-id="${esc(x.id)}">${entry}</button>` :
+      `<div class="coach-rec">${entry} · Archived</div>`;
+  }).join('');
+  return `<h3>${r.comparable ? 'Spending change · '+delta(r.change) : 'More history needed'}</h3>
+    <p>Days 1–${r.days} · ${monthName(r.key)} ${esc(fm(r.current))} vs ${monthName(r.prior)} ${esc(fm(r.previous))}</p>
+    <p class="muted">${r.comparable?'Largest changes first. Refunds reduce spending.':'Both periods need spending records for a comparison.'}</p>
+    ${r.rows.map(c=>`<details><summary>${esc(c.name)} · ${r.comparable?delta(c.change):esc(fm(c.current))}</summary>
+      <p>${esc(fm(c.current))} this month · ${esc(fm(c.previous))} last month</p>
+      ${records(c.records.slice(0,6))}${c.records.length>6?`<details><summary>Show ${c.records.length-6} more lines</summary>${records(c.records.slice(6))}</details>`:''}
+    </details>`).join('')}`;
+}
+
 function localBriefHTML() {
   const {s,bill,priority,available,paydayBasis} = P.dailyBrief(ctx.state,today());
   const [heading,detail,route,action] = {
@@ -1643,7 +1662,9 @@ function localBriefHTML() {
     <h3>${esc(heading)}</h3><p>${esc(detail)}</p>
     ${priority==='setup' ? '' : `<p class="muted">${paydayBasis==='fallback'?'Planning boundary (payday unknown)':'Scheduled payday'} · ${esc(s.payday)}</p>`}
     <div class="coach-local-actions"><a class="chip" href="#${route}">${action}</a>
-      <button class="chip" type="button" data-act="coach-calculation" aria-expanded="false">How much today?</button></div>
+      <button class="chip" type="button" data-act="coach-calculation" aria-expanded="false">How much today?</button>
+      <button class="chip" type="button" data-act="coach-evidence" aria-expanded="false">What changed?</button></div>
+    <div data-evidence hidden></div>
     <div data-calculation hidden>${[
       ['Spending balance',s.liquid],['Add back today’s everyday spending',s.spentToday],['Bills',-s.billsTotal],
       ['Remaining savings',-s.savingsLeft],['Planned purchases',-s.planned],[`Pool for ${s.days} days`,s.pool],
@@ -1979,6 +2000,13 @@ function answer(qid, a) {
 export function onClick(act, el) {
   if (act.startsWith('cl-')) return CL.onClick(act, el, { message: (i) => C.messages[i], dock: (on) => { C.dock = on; }, split: (on) => setPrefs({ split: on }), prefill });
   if (!act.startsWith('coach-')) return false;
+  if (act === 'coach-evidence') {
+    const panel = el.closest('.coach-local').querySelector('[data-evidence]');
+    panel.hidden = !panel.hidden;
+    if (!panel.hidden) panel.innerHTML = evidenceHTML();
+    el.setAttribute('aria-expanded',String(!panel.hidden));
+    return true;
+  }
   if (act === 'coach-calculation') {
     const panel = el.closest('.coach-local').querySelector('[data-calculation]');
     panel.hidden = !panel.hidden;
