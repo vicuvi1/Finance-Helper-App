@@ -26,3 +26,34 @@ test('explorer reconciles split foreign purchases, refunds and excluded records 
   assert.equal(result.groups.find(g=>g.id==='fun').net,401);
   assert.equal(spendingGroups([],'account').net,0);
 });
+
+import { comparisonDates, compareSpending } from '../js/repdata.js';
+test('matched calendar dates handle leap years, shorter months, open periods and custom ranges',()=>{
+  const dates=(from,to,today,months)=>comparisonDates({from,to,months},today);
+  assert.deepEqual(dates('2028-03-01','2028-03-31','2028-03-31',1),
+    {from:'2028-03-01',to:'2028-03-29',priorFrom:'2028-02-01',priorTo:'2028-02-29',days:29});
+  assert.equal(dates('2028-01-01','2028-03-31','2028-01-08',3).priorTo,'2027-10-08');
+  assert.equal(dates('2028-01-01','2028-12-31','2028-12-31',12).days,365);
+  assert.deepEqual(dates('2028-02-27','2028-03-05','2028-03-01',0),
+    {from:'2028-02-27',to:'2028-03-01',priorFrom:'2028-02-23',priorTo:'2028-02-26',days:4});
+  assert.equal(dates('2028-03-01','2028-03-31','2028-02-29',1),null);
+});
+
+test('missing records, zero net and negative net are distinct and future records stay out',()=>{
+  const dates=comparisonDates({from:'2028-03-01',to:'2028-03-31',months:1},'2028-03-02');
+  const lines=[expense('a','2028-03-02',200),expense('b','2028-03-03',500)];
+  const compare=()=>compareSpending(lines,dates,'category','food');
+  assert.equal(compare().delta,null);
+  lines.push(expense('x','2028-02-01',100),expense('y','2028-02-02',100,{type:'income',refund:true}));
+  assert.equal(compare().delta,200);
+  assert.equal(compare().percent,null);
+  lines.push(expense('z','2028-02-02',50,{type:'income',refund:true}));
+  assert.equal(compare().delta,250);
+  assert.equal(compare().percent,null);
+  assert.equal(compareSpending(lines,dates,'account','wallet').delta,null);
+});
+
+test('weekday alignment uses whole non-overlapping weeks',()=>{
+  const d=comparisonDates({from:'2028-03-01',to:'2028-03-31',weekdays:true},'2028-03-08');
+  assert.deepEqual([d.days,d.priorFrom,d.priorTo],[8,'2028-02-16','2028-02-23']);
+});

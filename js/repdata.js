@@ -6,7 +6,7 @@
 
 import { B } from './model.js';
 import { countsAsSpending, signed } from './catshare.js';
-import { addDays, addMonths, daysInMonth, dowIndex, monthKey } from './dates.js';
+import { daysBetween, addDays, addMonths, daysInMonth, dowIndex, monthKey } from './dates.js';
 
 const spending = (state) => (state.tx || []).filter((t) => countsAsSpending(t));
 
@@ -123,4 +123,31 @@ export function spendingGroups(lines,by='category') {
   const rows=[...groups.values()].map(g=>({...g,count:new Set(g.lines.map(t=>t.id)).size}));
   rows.sort((a,b)=>by==='weekday'?Number(a.id)-Number(b.id):b.net-a.net || a.id.localeCompare(b.id));
   return {purchases,refunds,net:purchases-refunds,count:ids.size,groups:rows};
+}
+
+// Calendar presets compare the same number of elapsed days from both starts.
+// Custom ranges look back by exactly their elapsed length. Weekday matching
+// shifts by whole weeks so the two windows never overlap.
+export function comparisonDates({from,to,months=0,weekdays=false},today) {
+  if (from>today || from>to) return null;
+  let days=daysBetween(from,to<today?to:today)+1;
+  let priorFrom;
+  if (weekdays) priorFrom=addDays(from,-7*Math.ceil(days/7));
+  else if (months) {
+    priorFrom=addMonths(monthKey(from),-months)+'-01';
+    days=Math.min(days,daysBetween(priorFrom,from));
+  } else priorFrom=addDays(from,-days);
+  return {from,to:addDays(from,days-1),priorFrom,priorTo:addDays(priorFrom,days-1),days};
+}
+
+export function compareSpending(lines,dates,by,id=null) {
+  const period=(from,to)=>{
+    const data=spendingGroups(lines.filter(t=>t.date>=from && t.date<=to),by);
+    return id==null?data:spendingGroups(data.groups.find(g=>g.id===id)?.lines || [],by);
+  };
+  const current=period(dates.from,dates.to);
+  const previous=period(dates.priorFrom,dates.priorTo);
+  const delta=previous.count && current.count ? current.net-previous.net : null;
+  const percent=delta!=null && previous.net>0?Math.round(delta/previous.net*100):null;
+  return {current,previous,delta,percent};
 }

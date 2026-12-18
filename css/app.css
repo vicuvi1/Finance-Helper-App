@@ -9245,3 +9245,8 @@ body:not(.locked) .app > .coach-dock { position:relative; inset:auto; margin:16p
   .ex-groups { max-height:178px; }
   .ex-head .chips { flex-wrap:wrap; }
 }
+
+.ex-match { padding:14px 0; border-block:1px solid var(--line); font-size:14px; }
+.ex-match > div:not(.ex-head) { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:4px 12px; margin-top:10px; font-variant-numeric:tabular-nums; }
+.ex-match span { color:var(--muted); }
+.ex-match .chip { font-size:12px; padding:7px 10px; }

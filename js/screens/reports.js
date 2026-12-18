@@ -21,7 +21,7 @@ import { paceCompare } from '../planreal.js';
 import { mark } from '../arrange.js';
 import * as Arrange from './arrange.js';
 import { moneyFlowChart, waterfallHTML, heatYearHTML, trendCardsHTML } from '../flowcharts.js';
-import { spendingGroups, yearHeat, categoryTrends, waterfallSteps } from '../repdata.js';
+import { comparisonDates, compareSpending, spendingGroups, yearHeat, categoryTrends, waterfallSteps } from '../repdata.js';
 import { monthSheet } from '../importer.js';
 import { workbook } from '../xlsx.js';
 import { parseQuery, searchTx, relRange } from '../search.js';
@@ -82,7 +82,7 @@ function scope() {
   let r0 = range();
   // Archived years (js/archive.js) are read when the period, its year before or a search reaches back there.
   const cut = cutoffOf(ctx.state);
-  const state = cut && (`${Number(r0.from.slice(0, 4)) - 1}-01-01` < cut || rs.q.trim()) ? withArchive(ctx.state) : ctx.state;
+  const state = cut && (ctx.ui?.reportView==='explore' || `${Number(r0.from.slice(0, 4)) - 1}-01-01` < cut || rs.q.trim()) ? withArchive(ctx.state) : ctx.state;
   // Split records as their lines (js/splits.js), so a tag or search on one line finds that part.
   const all = expandSplits(state.tx);
   let list = all;
@@ -264,11 +264,30 @@ function groupName(by,id) {
   return M.category(ctx.state,id)?.name || 'Uncategorized';
 }
 
+function comparisonHTML(dates,comparison) {
+  if (!dates) return '<p class="muted small">Choose a period through today without a date search for a matched comparison.</p>';
+  const {current,previous,delta,percent}=comparison;
+  const value=x=>x.count?ctx.money(x.net):'No records';
+  const diff=delta==null?'Missing history':ctx.money(delta,{sign:true})+
+    (percent==null || isMoneyHidden()?'':` (${percent>0?'+':''}${percent}%)`);
+  return `<section class="ex-match"><div class="ex-head"><b>${dates.days} matched day${dates.days===1?'':'s'}</b>
+    <div class="chips">${rs.groupBy==='weekday'?'Same weekdays':`<button class="chip" data-act="rx-match" data-mode="period" aria-pressed="${!rs.weekdays}">Previous period</button>
+      <button class="chip" data-act="rx-match" data-mode="weekday" aria-pressed="${!!rs.weekdays}">Same weekdays</button>`}</div></div>
+    <div><span>${dates.from} → ${dates.to}</span><b>${value(current)}</b></div>
+    <div><span>${dates.priorFrom} → ${dates.priorTo}</span><b>${value(previous)}</b></div>
+    <div><span>Change in net spending</span><b>${diff}</b></div></section>`;
+}
+
 function explorerHTML(r,fs,r0,today,filtered) {
   const by=rs.groupBy;
   const data=spendingGroups(r.list,by);
   const group=data.groups.find(g=>g.id===rs.groupId);
   const selected=group?spendingGroups(group.lines,by):data;
+  const dates=rs.preset==='all' || r0.searched ? null : comparisonDates({
+    from:r0.from,to:r0.to,months:rs.preset==='lastyear'?12:r0.step,
+    weekdays:rs.weekdays || by==='weekday'
+  },today);
+  const comparison=dates && compareSpending(expandSplits(fs.tx),dates,by,group?.id);
   const name=group?groupName(by,group.id):'All spending';
   const max=data.groups.reduce((v,g)=>Math.max(v,Math.abs(g.net)),1);
   const metric=(label,value)=>`<div><span>${label}</span><b>${ctx.money(value)}</b></div>`;
@@ -285,6 +304,7 @@ function explorerHTML(r,fs,r0,today,filtered) {
     </div><div class="ex-focus">
       <h3>${esc(name)} · ${selected.count} record${selected.count===1?'':'s'}</h3>
       <div class="ex-metrics">${metric('Purchases',selected.purchases)}${metric('Refunds',selected.refunds)}${metric('Net spending',selected.net)}</div>
+      ${comparisonHTML(dates,comparison)}
       ${!selected.count?'<p>No purchases or refunds match. Try a different period or clear the filters.</p>':''}
     </div></div></section>`;
 }
@@ -292,7 +312,35 @@ function explorerHTML(r,fs,r0,today,filtered) {
 export function view() {
   const { state } = ctx;
   const { r0, fs, filtered } = scope();
-  const r = M.report(fs, r0.from, r0.to, { today: todayISO() });
+  const today = todayISO();
+  const r = M.report(fs, r0.from, r0.to, { today });
+  const tags = M.allTags(state);
+  const opt = (v, label, sel) => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(label)}</option>`;
+  const anyFilter = rs.acc || rs.tag || rs.person || rs.q;
+
+  ReportSheet.init();
+  const view = ctx.ui?.reportView || (state.meta?.pageLayout?.reports ? 'all' : 'overview');
+  const sections = {explore:[],overview:['tips','where','biggest','habits'], charts:['flow','pace','waterfall','trends','heat'], details:['sources','tables']};
+  const omit = view==='all' ? [] : REPORT_SECTIONS.map(([id])=>id).filter(id=>!sections[view].includes(id));
+  const header = `<header class="top"><div><h1>Reports</h1><div class="sub">${esc(r0.label)} · ${r.days} day${r.days === 1 ? '' : 's'} · ${r.count} record${r.count === 1 ? '' : 's'}${filtered ? ' · filtered' : ''}</div></div>
+    <div class="btns rep-head-btns"><button class="btn" data-act="recap-open" data-key="${rs.preset === 'month' ? rs.month || monthKey(today) : addMonths(monthKey(today), -1)}">✨ ${rs.preset === 'month' && (rs.month || monthKey(today)) === monthKey(today) ? 'Recap so far' : 'Month recap'}</button><button class="btn" data-act="rep-export">Export to Excel</button><button class="btn primary" data-rep-open data-testid="report-open">📄 Report</button></div></header>
+  <div class="rep-bar">
+    <select id="rep-period-select" aria-label="Report period">${PRESETS.map(x=>opt(x.id,x.name,rs.preset)).join('')}</select>
+    <div class="chips">${PRESETS.map((x) => `<button class="chip" data-act="rep-preset" data-preset="${x.id}" aria-pressed="${rs.preset === x.id && !r0.searched}">${x.name}</button>`).join('')}</div>
+    ${r0.step && !r0.searched ? `<div class="month-switch"><button class="icon-btn" data-act="rep-step" data-step="-1" aria-label="Previous">‹</button><b>${esc(r0.label)}</b><button class="icon-btn" data-act="rep-step" data-step="1" aria-label="Next">›</button></div>` : ''}
+    ${rs.preset === 'custom' && !r0.searched ? `<div class="rep-dates"><input type="date" id="rep-from" value="${r0.from}" aria-label="From"><span class="muted">to</span><input type="date" id="rep-to" value="${r0.to}" aria-label="To"></div>` : ''}
+  </div>
+  <details class="report-options"${anyFilter || rs.filters ? ' open' : ''}><summary>Search & filters${anyFilter?' · active':''}</summary>
+  <div class="rep-filters">
+    <label class="rep-search"><span aria-hidden="true">🔎</span><input type="search" id="rep-q" value="${esc(rs.q)}" placeholder="Search, e.g. all coffee this year" aria-label="Search records in this report" enterkeyhint="search"></label>
+    <select id="rep-acc" aria-label="Account">${opt('', 'All accounts', rs.acc)}${M.activeAccounts(state).map((a) => opt(a.id, a.name, rs.acc)).join('')}</select>
+    ${tags.length ? `<select id="rep-tag" aria-label="Tag">${opt('', 'Any tag', rs.tag)}${tags.map((g) => opt(g.tag, `#${g.tag}`, rs.tag)).join('')}</select>` : ''}
+    ${state.people.length ? `<select id="rep-person" aria-label="Person">${opt('', 'Anyone', rs.person)}${state.people.map((x) => opt(x.id, x.name, rs.person)).join('')}</select>` : ''}
+    ${anyFilter ? '<button type="button" class="btn small" data-act="rep-clear">Clear</button>' : ''}
+  </div></details>
+  <div class="report-views" role="group" aria-label="Report view">${['overview','explore','charts','details','all'].map(v=>`<button class="chip" data-act="report-view" data-view="${v}" aria-pressed="${v===view}">${v==='all'?'Show all':v[0].toUpperCase()+v.slice(1)}</button>`).join('')}</div>
+  `;
+  if (view==='explore') return header+explorerHTML(r,fs,r0,today,filtered);
   const p = r.prev;
   const money = ctx.money;
   const catName = (id) => M.category(state, id)?.name || 'Unknown';
@@ -300,7 +348,6 @@ export function view() {
   const acc = (id) => M.account(state, id)?.name || 'Unknown';
   const who = (id) => M.person(state, id)?.name || 'Unknown';
   const series = M.reportSeries(fs, r0.from, r0.to);
-  const today = todayISO();
   const chart = series.unit === 'day'
     ? dailyChart(series.rows.map((x, i) => ({ day: i + 1, iso: x.key, amount: x.expense, future: x.key > today })), (c) => money(c))
     : trendChart(series.rows.map((x) => ({ key: x.key, income: x.income, expense: x.expense })), (c) => money(c));
@@ -363,33 +410,6 @@ export function view() {
   const biggest = [...bigList].sort((a, b) => M.B(b) - M.B(a)).slice(0, 10);
   const bigWhere = d.cat ? ` in ${d.sub && d.sub !== T.NO_SUB ? T.subById(state, d.sub)?.name : catName(d.cat)}` : '';
 
-  const tags = M.allTags(state);
-  const opt = (v, label, sel) => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(label)}</option>`;
-  const anyFilter = rs.acc || rs.tag || rs.person || rs.q;
-
-  ReportSheet.init();
-  const view = ctx.ui?.reportView || (state.meta?.pageLayout?.reports ? 'all' : 'overview');
-  const sections = {explore:[],overview:['tips','where','biggest','habits'], charts:['flow','pace','waterfall','trends','heat'], details:['sources','tables']};
-  const omit = view==='all' ? [] : REPORT_SECTIONS.map(([id])=>id).filter(id=>!sections[view].includes(id));
-  const header = `<header class="top"><div><h1>Reports</h1><div class="sub">${esc(r0.label)} · ${r.days} day${r.days === 1 ? '' : 's'} · ${r.count} record${r.count === 1 ? '' : 's'}${filtered ? ' · filtered' : ''}</div></div>
-    <div class="btns rep-head-btns"><button class="btn" data-act="recap-open" data-key="${rs.preset === 'month' ? rs.month || monthKey(today) : addMonths(monthKey(today), -1)}">✨ ${rs.preset === 'month' && (rs.month || monthKey(today)) === monthKey(today) ? 'Recap so far' : 'Month recap'}</button><button class="btn" data-act="rep-export">Export to Excel</button><button class="btn primary" data-rep-open data-testid="report-open">📄 Report</button></div></header>
-  <div class="rep-bar">
-    <select id="rep-period-select" aria-label="Report period">${PRESETS.map(x=>opt(x.id,x.name,rs.preset)).join('')}</select>
-    <div class="chips">${PRESETS.map((x) => `<button class="chip" data-act="rep-preset" data-preset="${x.id}" aria-pressed="${rs.preset === x.id && !r0.searched}">${x.name}</button>`).join('')}</div>
-    ${r0.step && !r0.searched ? `<div class="month-switch"><button class="icon-btn" data-act="rep-step" data-step="-1" aria-label="Previous">‹</button><b>${esc(r0.label)}</b><button class="icon-btn" data-act="rep-step" data-step="1" aria-label="Next">›</button></div>` : ''}
-    ${rs.preset === 'custom' && !r0.searched ? `<div class="rep-dates"><input type="date" id="rep-from" value="${r0.from}" aria-label="From"><span class="muted">to</span><input type="date" id="rep-to" value="${r0.to}" aria-label="To"></div>` : ''}
-  </div>
-  <details class="report-options"${anyFilter || rs.filters ? ' open' : ''}><summary>Search & filters${anyFilter?' · active':''}</summary>
-  <div class="rep-filters">
-    <label class="rep-search"><span aria-hidden="true">🔎</span><input type="search" id="rep-q" value="${esc(rs.q)}" placeholder="Search, e.g. all coffee this year" aria-label="Search records in this report" enterkeyhint="search"></label>
-    <select id="rep-acc" aria-label="Account">${opt('', 'All accounts', rs.acc)}${M.activeAccounts(state).map((a) => opt(a.id, a.name, rs.acc)).join('')}</select>
-    ${tags.length ? `<select id="rep-tag" aria-label="Tag">${opt('', 'Any tag', rs.tag)}${tags.map((g) => opt(g.tag, `#${g.tag}`, rs.tag)).join('')}</select>` : ''}
-    ${state.people.length ? `<select id="rep-person" aria-label="Person">${opt('', 'Anyone', rs.person)}${state.people.map((x) => opt(x.id, x.name, rs.person)).join('')}</select>` : ''}
-    ${anyFilter ? '<button type="button" class="btn small" data-act="rep-clear">Clear</button>' : ''}
-  </div></details>
-  <div class="report-views" role="group" aria-label="Report view">${['overview','explore','charts','details','all'].map(v=>`<button class="chip" data-act="report-view" data-view="${v}" aria-pressed="${v===view}">${v==='all'?'Show all':v[0].toUpperCase()+v.slice(1)}</button>`).join('')}</div>
-  `;
-  if (view==='explore') return header+explorerHTML(r,fs,r0,today,filtered);
   const page = header+`${summaryCard(r, savingsPct, money, kpi, netClass, savingsClass, state)}
 
   ${mark('tips')}${tipsCard(tips)}
@@ -594,6 +614,12 @@ function drill(el) {
 }
 
 export function onClick(act, el) {
+  if (act==='rx-match') {
+    rs.weekdays=el.dataset.mode==='weekday';
+    ctx.render();
+    document.querySelector('[data-act="rx-match"][aria-pressed=true]')?.focus({preventScroll:true});
+    return true;
+  }
   if (act==='rx-by' || act==='rx-group') {
     if (act==='rx-by') rs.groupBy=el.dataset.by;
     rs.groupId=el.dataset.id??null;
