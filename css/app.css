@@ -9213,3 +9213,11 @@ body:not(.locked) .app > .coach-dock { position:relative; inset:auto; margin:16p
   .pc-month summary { grid-template-columns:1fr auto; }
   .pc-track { grid-column:1/-1; grid-row:2; }
 }
+
+@media(max-width:700px) {
+  .pc-scroll thead { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden; }
+  .pc-scroll :is(table,tbody,tr,th) { display:block; }
+  .pc-scroll td { display:flex; justify-content:space-between; flex-wrap:wrap; padding:6px; white-space:normal; }
+  .pc-scroll td::before { content:attr(data-label); color:var(--muted); }
+  .pc-scroll tbody th { background:var(--surface-2); }
+}

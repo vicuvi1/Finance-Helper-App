@@ -1023,7 +1023,7 @@ function reviewHTML({checks,score,complete,meanMiss}) {
         <b>${signed(c.diff.end)}</b></summary>
         <p class="small muted">Forecast made ${c.from} · Actual minus forecast</p>
         <div class="pc-scroll"><table><thead><tr><th>Measure</th><th>Forecast</th><th>Actual</th><th>Difference</th></tr></thead><tbody>
-          ${[['income','Income'],['spent','Spent'],['end','Closing balance']].map(([k,name])=>`<tr><th scope="row">${name}</th><td>${ctx.money(c.planned[k])}</td><td>${ctx.money(c.actual[k])}</td><td>${signed(c.diff[k])}</td></tr>`).join('')}
+          ${[['income','Income'],['spent','Spent'],['end','Closing balance']].map(([k,name])=>`<tr><th scope="row">${name}</th><td data-label="Forecast">${ctx.money(c.planned[k])}</td><td data-label="Actual">${ctx.money(c.actual[k])}</td><td data-label="Difference">${signed(c.diff[k])}</td></tr>`).join('')}
         </tbody></table></div></details>`;
     }).join('')}</details>`;
 }
@@ -1032,7 +1032,7 @@ function scenarioHTML(t,lines,baseValues,floor,a,b,selected,all) {
   if (isMoneyHidden()) return '';
   const date = i => esc(shortDay(t.points[i].date));
   const delay = ctx.ui.payDelay || 0;
-  const buttons = [0,1,7,14].map(n=>`<button type="button" class="chip" data-act="pc-delay" data-days="${n}" aria-pressed="${delay===n}">${n?n+' days':'Off'}</button>`).join('');
+  const buttons = [0,1,7,14].map(n=>`<button type="button" class="chip" data-act="pc-delay" data-days="${n}" aria-pressed="${delay===n}">${n?n+(n===1?' day':' days'):'Off'}</button>`).join('');
   const controls = `<div class="chips pc-delays" role="group" aria-label="Delay all pay"><span>Delay all pay</span>${buttons}</div>`;
   if (!lines.length) return controls;
   const jump = (i,label) => `<button type="button" class="chip" data-act="pc-jump" data-n="${i}">${label} · ${date(i)}</button>`;
@@ -1101,7 +1101,7 @@ function forecastCard(d, today) {
   });
   if (ctx.ui.payDelay) {
     const w=timeline(ctx.state,today,{days,keep:floor,delayIncome:ctx.ui.payDelay});
-    extra.push({points:w.points.map(val),label:`All pay ${ctx.ui.payDelay} days late`,color:'var(--gold)',dash:true});
+    extra.push({points:w.points.map(val),label:`All pay ${ctx.ui.payDelay} day${ctx.ui.payDelay===1?'':'s'} late`,color:'var(--c5)',dash:true});
   }
   const baseValues=t.points.map(val);
   ctx.ui.fcView.cases=[baseValues,...extra.map(e=>e.points)];
@@ -1200,7 +1200,7 @@ function cyclesHTML(d) {
   const pos = Math.max(0,months.indexOf(ctx.ui.payCalendarMonth));
   const key = months[pos];
   const days = payCalendar(d.t,key,d.floor);
-  const nav = (step,label) => `<button class="chip" data-act="pc-month" data-key="${months[pos+step] || ''}" ${months[pos+step]?'':'disabled'} aria-label="${label} month">${step<0?'‹':'›'}</button>`;
+  const nav = (step,label) => `<button class="chip" data-act="pc-month" data-step="${step}" data-key="${months[pos+step] || ''}" ${months[pos+step]?'':'disabled'} aria-label="${label} month">${step<0?'‹':'›'}</button>`;
   const cell = day => {
     const tags = [[day.pay,day.estimated?'Estimated pay':'Pay','↑'],[day.bills,'Payments','↓'],[day.saved,'To savings','◆']].filter(x=>x[0]);
     const text = [day.date,...tags.map(([v,k])=>k+' '+ctx.money(v)),'Closing balance '+ctx.money(day.value),day.below?'Below floor':''].join(' ');
@@ -1214,7 +1214,7 @@ function cyclesHTML(d) {
     <div class="pc-nav">${nav(-1,'Previous')}<b>${esc(monthLabel(key))}</b>${nav(1,'Next')}</div>
     <p class="muted small">↑ Pay · ≈ Estimate · ↓ Payments · ◆ Savings · ! Below floor</p>
     <div class="pc-grid">${DOW_SHORT.map(x=>`<small>${x}</small>`).join('')}${'<span></span>'.repeat(dowIndex(days[0].date))}${days.map(cell).join('')}</div>
-    <p class="small muted">Closing balances (${esc(base())}) · Select a day for exact amounts on the graph.</p></div>
+    <p class="small muted">Select a day to see its closing balance (${esc(base())}) and payments on the graph.</p></div>
     <div class="plan-cycles" data-testid="plan-cycles">${periods.map(c => `<div class="pc-card${c.low.value < d.floor ? ' bad' : ''}">
     <h3>${c.from === d.t.points[0].date ? 'Now' : 'From'} ${esc(shortDay(c.from))} → ${esc(shortDay(c.to))} <span class="muted small">${c.days} day${c.days === 1 ? '' : 's'}</span></h3>
     ${row('You start with', ctx.money(lei(c.start)))}
@@ -1941,7 +1941,8 @@ export function onClick(act, el) {
   if (act === 'pc-month') {
     ctx.ui.payCalendarMonth=el.dataset.key;
     ctx.render();
-    document.querySelector('.pc-nav button:not(:disabled)')?.focus({preventScroll:true});
+    const same=document.querySelector(`.pc-nav [data-step="${el.dataset.step}"]:not(:disabled)`);
+    (same || document.querySelector('.pc-nav button:not(:disabled)'))?.focus({preventScroll:true});
     return true;
   }
   if (act === 'pc-open') {
