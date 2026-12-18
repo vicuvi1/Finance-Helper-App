@@ -17,12 +17,11 @@ import { readWorkbook } from './xlsx-read.js';
 import { workbook } from './xlsx.js';
 import { refreshRates, backfillRates, recordRates } from './rates.js';
 import { ctx } from './ctx.js';
-import * as RatesScreen from './screens/rates.js';
+import { lazyScreen, ensureCSS } from './lazy.js';
 import * as AccountsScreen from './screens/accounts.js';
 import { moneyLayers } from './layers.js'; // the sidebar's "All my money" layers and Free to plan with
 import * as Spending from './screens/spending.js';
 import * as PeopleScreen from './screens/people.js';
-import * as ReportsScreen from './screens/reports.js';
 import * as Security from './screens/security.js';
 import * as Updates from './screens/updates.js';
 import * as DataHealth from './screens/datahealth.js'; // Settings → Data & health
@@ -32,7 +31,6 @@ import * as Wrapped from './screens/wrapped.js';
 import { isClosed as monthClosed } from './closemonth.js';
 import * as Coach from './screens/coach.js'; // the AI coach: chat, proposals you accept, questions about records
 import CoachScreen from './screens/coach.js';
-import Notebook from './screens/notebook.js'; // Reports → Notebook: coach answers and live cards you kept
 import { installPointAsk } from './screens/coachlinks.js'; // right-click / long-press → Ask the coach about this
 import * as AI from './ai.js';
 import * as Standalone from './standalone.js'; // standalone app: cloud sync, Life import, update badge, notifications
@@ -51,18 +49,14 @@ import * as Tidy from './screens/moneytidy.js';
 import * as CashCount from './screens/cashcount.js';
 import * as Repeating from './screens/repeating.js';
 import * as Checkup from './screens/checkup.js';
-import * as RealityScreen from './screens/reality.js';
-import * as ControlScreen from './screens/control.js';
 import * as Shortcuts from './shortcuts.js';
 import * as Bulk from './bulk.js';
 import { backupBefore, likelyDuplicate } from './dupes.js';
 import * as Plan from './screens/plan.js';
-import * as Clients from './screens/clients.js';
 import * as Rules from './screens/rules.js';
 import * as Goals from './screens/goals.js';
 import * as Telegram from './screens/telegram.js';
 import * as TgBlocks from './screens/tgblocks.js';
-import * as TelegramHub from './screens/telegram_hub.js';
 import * as Motion from './motion.js';
 import * as Flow from './flow.js';
 import { isArchived, withArchive } from './archive.js';
@@ -77,9 +71,6 @@ import * as MoneyIO from './screens/moneyio.js';
 import { isMoneyExport } from './moneyexport.js';
 import * as RateGaps from './screens/rategaps.js';
 import * as WorkHour from './screens/workhour.js';
-import * as YearReview from './screens/yearreview.js';
-import * as LongView from './screens/longview.js';
-import * as Journey from './screens/journey.js';
 import * as MoneyB2 from './screens/moneyb2.js';
 import * as Taxes from './screens/taxes.js';
 import * as MoneyCalendar from './screens/calendar.js';
@@ -93,9 +84,6 @@ import * as SavedBar from './screens/savedbar.js';
 import * as GridEdit from './gridedit.js';
 import * as ChangesScreen from './screens/changes.js';
 import * as RecordX from './screens/recordx.js'; // your own fields, split records, colour tags
-import * as TagsReport from './screens/tagsreport.js';
-import * as ReceiptsScreen from './screens/receipts.js';
-import * as ThisYear from './screens/thisyear.js'; // Plan → This year (#future)
 import { ACCENTS, accentVars, isHex } from './accent.js';
 import * as BudgetWarn from './screens/budgetwarn.js';
 import * as IncomeSources from './screens/incomesources.js';
@@ -4592,7 +4580,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && isPaletteOpen()) { e.preventDefault(); closePalette(); return; }
   // Space shows or hides every amount (never while typing in a box; see privacy.js).
   if (!Security.isLocked() && Privacy.onKey(e)) return;
-  if (Cats.onKey(e) || ReportsScreen.onKey?.(e)) return;
+  if (Cats.onKey(e) || SCREENS.reports.onKey?.(e)) return;
   if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
     e.preventDefault();
     if (isPaletteOpen()) closePalette();
@@ -4685,6 +4673,8 @@ const NAV_PARENT = { bot: 'telegram', rates: 'accounts', clients: 'people', revi
 // Pages that became a part of Plan's two tabs: old links land on that part.
 const MOVED = { calendar: { to: 'plan', id: 'money-calendar' }, wishlist: { to: 'future', id: 'planned-buys' } };
 
+const lazy = (loader, opts = {}) => lazyScreen(loader, { rerender: () => render(), ...opts });
+const telegramLazy = lazy(() => import('./screens/telegram_hub.js'), { label: 'Telegram bot' });
 const SCREENS = {
   home: { view: viewHome, onClick: (a, el) => homeAct(a,el) || Plan.onClick(a, el) || Afford.onClick(a) },
   log: { view: viewLog },
@@ -4692,27 +4682,38 @@ const SCREENS = {
   goals: Goals,
   // Next 90 days: Plan plus the money calendar's taps (days, months, safety floor).
   plan: { view: Plan.view, onClick: (a, el) => Plan.onClick(a, el) || MoneyCalendar.onClick(a, el), onChange: (el) => Plan.onChange(el) || MoneyCalendar.onChange(el), onInput: (el) => Plan.onInput(el) },
-  clients: Clients,
+  clients: lazy(() => import('./screens/clients.js'), { label: 'Clients' }),
   people: PeopleScreen,
-  reports: ReportsScreen,
-  review: YearReview,
-  longview: LongView,
-  journey: Journey,
+  reports: lazy(() => import('./screens/reports.js'), { label: 'Reports' }),
+  review: lazy(() => import('./screens/yearreview.js'), { label: 'Year in review' }),
+  longview: lazy(() => import('./screens/longview.js'), { css: ['css/longview.css'], label: 'You over time' }),
+  journey: lazy(() => import('./screens/journey.js'), { css: ['css/journey.css'], label: 'Past & future' }),
   taxes: Taxes,
-  tags: TagsReport,
-  receipts: ReceiptsScreen,
-  notebook: Notebook,
-  future: ThisYear,
+  tags: lazy(() => import('./screens/tagsreport.js'), { label: 'Tags' }),
+  receipts: lazy(() => import('./screens/receipts.js'), { label: 'Receipts' }),
+  notebook: lazy(() => import('./screens/notebook.js'), { def: true, label: 'Notebook' }),
+  future: lazy(() => import('./screens/thisyear.js'), { css: ['css/plans.css'], label: 'This year' }),
   tocheck: ToCheck,
-  changes: ChangesScreen,
-  reality: RealityScreen,
-  control: ControlScreen,
-  rates: RatesScreen,
-  telegram: TelegramHub,
-  bot: TelegramHub,
+  changes: { ...ChangesScreen, view: () => { ensureCSS('css/changes.css'); return ChangesScreen.view(); } },
+  reality: lazy(() => import('./screens/reality.js'), { css: ['css/reality.css'], label: 'Reality check' }),
+  control: lazy(() => import('./screens/control.js'), { label: 'Control center' }),
+  rates: lazy(() => import('./screens/rates.js'), { label: 'Rates' }),
+  telegram: telegramLazy,
+  bot: telegramLazy,
   coach: CoachScreen,
   settings: { view: viewSettings, onClick: (a, el) => IncomeSources.onClick(a, el) || Security.onClick(a, el) || Cats.onClick(a, el) || Rules.onClick(a, el) || Telegram.onClick(a) || TgBlocks.onClick(a, el) || Buddy.onClick(a, el) || Binance.onClick(a) || Sync.onClick(a) || SelfCheck.onClick(a) || Backups.onClick(a, el) || (a.startsWith('update-') && (Updates.onClick(a), true)), onChange: (el) => (el.id === 'accent-custom' ? (setAccent(el.value), true) : false) || Coach.onChange(el) || Security.onChange(el) || Cats.onChange(el) || Telegram.onChange(el) || Buddy.onChange(el) || WorkHour.onChange(el) },
 };
+// Preload a lazy screen when hovering or focusing its nav link for 0ms perceived latency.
+if (typeof document !== 'undefined') {
+  const warm = (e) => {
+    const a = e.target?.closest?.('a[href^="#"]');
+    if (!a) return;
+    const t = a.getAttribute('href').slice(1).split('/')[0];
+    SCREENS[t]?.preload?.();
+  };
+  document.addEventListener('pointerenter', warm, true);
+  document.addEventListener('focusin', warm, true);
+}
 
 function openMoreSheet() {
   const item = (tab, label, sub) => `<a href="#${tab}" class="tx more-item"><span class="t"><b>${label}</b><span>${sub}</span></span><span class="muted">›</span></a>`;
@@ -4771,7 +4772,7 @@ Object.assign(ctx, {
   persistSync: () => { persist(); Sync.changed(); },
   openNeedsSub: (list) => Cats.openNeedsSub(list),
   drillReports: (cat, sub) => {
-    ReportsScreen.drillTo(cat, sub);
+    SCREENS.reports.call('drillTo', cat, sub);
     if (location.hash === '#reports') render();
     else location.hash = '#reports';
   },

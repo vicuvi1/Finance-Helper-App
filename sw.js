@@ -1,7 +1,7 @@
 // Offline support. Network first so you always get the newest version when
 // online; the cache is the fallback when there is no connection.
 
-const CACHE = 'finance-helper-v75-1.84.0';
+const CACHE = 'finance-helper-v76-1.202.0';
 const SHELL = [
   './',
   './js/standalone.js',
@@ -73,6 +73,7 @@ const SHELL = [
   './js/sublogos.js',
   './js/accountsplit.js',
   './js/layers.js',
+  './js/lazy.js',
   './js/sublogos-data.js',
   './js/datahealth.js',
   './js/smartwarn.js',

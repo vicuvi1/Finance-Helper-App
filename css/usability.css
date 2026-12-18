@@ -61,3 +61,13 @@ td.gx-active:focus { outline: 2px solid var(--gold); }
 .hs-pill.warn span { color: var(--warn, #e5a93c); font-weight: 500; }
 .hs-pill.ok span { color: var(--income, #2ecc71); }
 @media (max-width: 680px) { .health-strip { grid-template-columns: 1fr; } }
+
+/* Lazy screen shimmer skeleton */
+.lazy-loading { padding: 4px 0; }
+.lazy-card { display: grid; gap: 12px; padding: 24px; }
+.lazy-bar { height: 14px; border-radius: 7px; background: linear-gradient(90deg, var(--surface-2, var(--surface)) 25%, var(--line) 50%, var(--surface-2, var(--surface)) 75%); background-size: 200% 100%; animation: lazy-shimmer 1.2s ease-in-out infinite; }
+.lazy-bar.w40 { width: 40%; height: 20px; }
+.lazy-bar.w85 { width: 85%; }
+.lazy-bar.w65 { width: 65%; }
+@keyframes lazy-shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .lazy-bar { animation: none; } }
