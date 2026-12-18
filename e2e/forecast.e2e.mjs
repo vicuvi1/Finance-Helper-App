@@ -44,9 +44,13 @@ test('forecast by day and purchase preview on desktop and phone', async () => {
       await card.locator('[data-act=fc-anchor]').click();
       await slider.press('ArrowLeft');
       await card.locator('.fc-measure').waitFor();
+      await slider.press('ArrowLeft');
+      await card.locator('[data-act=fc-zoom-selection]').click();
+      await card.locator('[data-act=plan-zoom-out]').click();
       await card.locator('[data-act=fc-anchor]').click();
       await card.locator('.plot-tools button').first().click();
       await page.locator('.plot-wide').waitFor();
+      assert.equal(Math.round((await page.locator('.plot-wide').boundingBox()).width),width);
       await page.keyboard.press('Escape');
       await card.locator('.fd-buy summary').click();
       await card.locator('[data-fc-price]').fill('500+20');
@@ -55,6 +59,11 @@ test('forecast by day and purchase preview on desktop and phone', async () => {
       await card.locator('[data-act=fc-clear]').click();
       await card.locator('[data-act=fc-days][data-n="365"]').click();
       assert.equal(await slider.getAttribute('max'), '365');
+      await card.locator('[data-act=stress-open]').click();
+      await page.locator('#stress-form input[name=price]').fill('110+5');
+      await page.locator('#stress-form button').click();
+      assert.match(await page.locator('.stress-table').innerText(), /115/);
+      await page.keyboard.press('Escape');
       assert.deepEqual(await records(), before);
       assert.equal(await page.evaluate(() => document.body.scrollWidth <= innerWidth), true);
       // The shared reader also works on Past & future with a synthetic history.

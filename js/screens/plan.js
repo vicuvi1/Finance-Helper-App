@@ -841,6 +841,7 @@ function measure(i) {
     <div>In ${ctx.money(incoming)} · Out ${ctx.money(out)}</div>
     ${moves ? 'Internal moves ' + ctx.money(moves, {sign:true}) : ''}
     <div>Net <b>${ctx.money(net,{sign:true})}</b></div>
+    ${Math.abs(a-i)>=2 ? '<button class="chip" data-act="fc-zoom-selection">Zoom to range</button>' : ''}
     <button class="chip" data-act="fc-anchor">Clear range</button></div>`;
 }
 
@@ -868,6 +869,13 @@ function chooseDay(control, index) {
   const slider = card.querySelector('[data-fc-slider]');
   const i = Math.min(Number(slider.max), Math.max(0, index));
   ctx.ui.fcIndex = i;
+  const z = zoomOf(ctx.ui.fcView.t.points.length);
+  if (z && (i < z.a || i > z.b)) {
+    delete ctx.ui.fcZoom;
+    ctx.render();
+    document.querySelector('[data-fc-slider]')?.focus();
+    return;
+  }
   slider.value = i;
   if (!ctx.ui.fcView.trial) card.querySelector('[data-fc-date]').value = ctx.ui.fcView.t.points[i].date;
   slider.setAttribute('aria-valuetext', dayLabel(ctx.ui.fcView.t.points[i].date));
@@ -930,7 +938,7 @@ function flowStripHTML(t, amtOf, today, za = 0, zb = t.points.length - 1) {
       <i class="up" style="height:${h(d.in)}%"></i><span class="dn"><i class="out" style="height:${h(d.out)}%"></i><i class="save" style="height:${h(d.save)}%"></i></span></span>`;
   }).join('');
   return `<div class="plan-flow" data-testid="plan-flow" role="img" aria-label="Money in and out by day">
-    <div class="pf-bars${n > 120 ? ' dense' : ''}">${bars}</div>
+    <div class="pf-bars${n > 120 ? ' dense' : ''}">${bars}<i class="flow-guide" hidden></i></div>
     <div class="pf-legend muted small"><span><i class="in"></i>Comes in</span><span><i class="out"></i>Bills and payments</span><span><i class="save"></i>To savings</span></div>
   </div>`;
 }
@@ -972,7 +980,8 @@ function forecastCard(d, today) {
   const val = p => all ? p.total : p.value;
   const low = t.points.reduce((best, p, i) => val(p) < val(t.points[best]) ? i : best, 0);
   const risk = all ? -1 : t.points.findIndex(p => p.value < floor);
-  const selected = Math.min(ctx.ui.fcIndex ?? low, days);
+  const windowDays = zoomOf(t.points.length);
+  const selected = Math.max(windowDays?.a ?? 0, Math.min(ctx.ui.fcIndex ?? low, windowDays?.b ?? days));
   const purchase = ctx.ui.fcPurchase;
   const trial = purchase && purchase.date >= today && purchase.date <= t.points.at(-1).date
     ? timeline(ctx.state, today, { days, keep: floor, purchase }) : null;
@@ -1556,6 +1565,24 @@ export function initPlan() {
 // a day; on a touch screen dragging scrolls the page, so there the chips change the range.
 function bindZoom() {
   if (typeof document === 'undefined') return;
+  function guide(box,point) {
+    const cursor = box.closest('.plan-fc')?.querySelector('.flow-guide');
+    if (!cursor) return;
+    cursor.hidden = !point;
+    if (point) {
+      const n = ctx.ui.fcView.t.points.length;
+      const z = zoomOf(n) || {a:0,b:n-1};
+      cursor.style.left = 100*(Number(point.dataset.n)-z.a)/(z.b-z.a)+'%';
+    }
+  }
+  document.addEventListener('pointerover',e=>{
+    const box=e.target.closest?.('.plan-chart');
+    if (box) guide(box,e.target.closest('.chart-point'));
+  });
+  document.addEventListener('pointerout',e=>{
+    const box=e.target.closest?.('.plan-chart');
+    if (box && !box.contains(e.relatedTarget)) guide(box,null);
+  });
   let touch;
   document.addEventListener('touchstart', e => {
     touch = e.touches.length === 1 && e.target.closest?.('.plan-chart') ? e.touches[0] : null;
@@ -1927,6 +1954,15 @@ export function onClick(act, el) {
   if (act === 'fc-anchor') {
     ctx.ui.fcAnchor = ctx.ui.fcAnchor == null ? Number(el.closest('.plan-fc').querySelector('[data-fc-slider]').value) : null;
     ctx.render();
+    document.querySelector('[data-fc-slider]')?.focus();
+    return true;
+  }
+  if (act === 'fc-zoom-selection') {
+    const i = Number(el.closest('.plan-fc').querySelector('[data-fc-slider]').value);
+    const start = ctx.ui.fcAnchor;
+    ctx.ui.fcZoom = { a:Math.min(start,i), b:Math.max(start,i) };
+    ctx.render();
+    document.querySelector('[data-fc-slider]')?.focus();
     return true;
   }
   if (act === 'fc-pan') {

@@ -8952,3 +8952,10 @@ body:has(.plan-fc) .buddy { right:0; }
 
 .mc-cell.mc-negative { outline:1px solid var(--expense); outline-offset:-2px; }
 .mc-cell.mc-safe { border-bottom:2px solid color-mix(in srgb,var(--gold) 60%,transparent); }
+
+.flow-guide { position:absolute; inset-block:0; width:1px; background:var(--gold); pointer-events:none; }
+.plan-fc .plan-fc-chips { font:500 13px/1.2 system-ui; }
+@media(min-width:1101px) {
+  .plan-fc .plot-tools { position:absolute; right:24px; top:70px; }
+  .plan-fc .plan-zoom-hint { display:block; }
+}
