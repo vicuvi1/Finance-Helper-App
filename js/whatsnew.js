@@ -6,6 +6,12 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.199.0', items: [
+    'Open a new AI coach chat for a daily briefing and the calculation behind today’s spending room. These checks work without an AI key.',
+    'Bill warnings now use revised dates and amounts, earlier bills on the same account and conversion fees.',
+    'What changed? compares matching days this month and last month. Expand a category to see its purchases and refunds.',
+    'Can I buy it? lets you compare dates and prices with pay a week late. You can draft a follow-up for a connected coach before sending it.',
+  ]},
   { v: '1.198.0', items: [
     'Choose Explore on a line chart to move through dates. Compare from here pins a point and shows the change on each line.',
     'Use the slider or arrow keys to shade a range, then jump to its highest or lowest value.',
