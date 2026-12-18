@@ -9137,3 +9137,13 @@ body:not(.locked) .app > .coach-dock { position:relative; inset:auto; margin:16p
 .chart-table button { border:none; background:none; color:var(--gold); text-decoration:underline; cursor:pointer; }
 .chart-access :focus-visible { outline:2px solid var(--gold); outline-offset:-2px; }
 .line-reader [hidden] { display:none; }
+
+.coach-local { text-align:left; padding:16px; background:var(--surface-2); border:1px solid var(--line); border-radius:16px; margin:14px auto; font-size:14px; overflow-wrap:anywhere; }
+.coach-local small { color:var(--gold); font-weight:600; }
+.coach-local h3 { margin:8px 0 4px; font-size:18px; }
+.coach-local p { margin:5px 0; line-height:1.5; }
+.coach-local-actions { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
+.coach-local .chip { font-size:13px; min-height:36px; }
+.coach-local .chip[aria-expanded=true] { color:var(--gold); border-color:var(--gold); }
+.coach-local [data-calculation] > div { display:flex; justify-content:space-between; gap:8px; padding:7px 0; border-bottom:1px solid var(--line); }
+.coach-local b { font-variant-numeric:tabular-nums; }

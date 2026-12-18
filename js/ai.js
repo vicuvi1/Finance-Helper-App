@@ -20,7 +20,7 @@ import { addDays, addMonths, monthKey } from './dates.js';
 import { buildPrompt } from './aiprompt.js';
 import { evalAmount } from './money.js';
 import { rateOnDay } from './fx.js';
-import { affordCard, whatIfMonth, paydayPlan, splitConfidence } from './coachplus.js';
+import { dailyBrief, affordCard, whatIfMonth, paydayPlan, splitConfidence } from './coachplus.js';
 import { dailyComparison, purchaseDates, floorAmount } from './planmath.js';
 import { checkMonth } from './monthcheck.js';
 import { likelyDuplicate } from './dupes.js';
@@ -257,6 +257,7 @@ How you answer (the app shows your words in a chat):
 - "Undo that", "that was wrong", "the fee was 120 not 100", "the lei that arrived were 81 000": call my_recent_changes, find the record, then propose_edit_record (amount, received for an exchange, category, account…) or propose_delete_record. Never tell them to fix it by hand.
 - When the owner changed your proposal before accepting it, the app tells you what they changed. If it looks like a lasting habit (the top-up cash comes from one wallet, a shop goes in one category), call propose_remember once so you get it right next time.
 - A photo of a receipt or a bill: read the shop, the date and the total (and the lines when they belong to different categories), then call propose_add_record once per category (amounts as printed, the receipt's date, the shop as the note). Say what you could not read.
+- For a daily check-in or what to do first, call daily_brief. Start with the highest priority, its exact gap and date if any, and one action. A fallback date is a planning boundary, never promised income. Card gaps are already related to the bills in the spending calculation. Never add those gaps to the total again. Check the account before proposing a transfer.
 - For the best decision this month, spending cuts, savings falling despite higher earnings, or changes since last month, call decision_review. Explain net change as income change minus expense change. Never infer that all small purchases are optional. For a car or large purchase also check purchase_timing and afford_check. Keep emergency reserves separate and disclose uncertainty.
 - For the first day to buy, use purchase_timing and give the delayed-income result, horizon and floor. Use afford_check for goal delay. Explain today's allowance with explain_spending. For missed forecasts, call forecast_review. Only suggest changing assumptions when repeated complete months support it. Never invent missing history.
 - "Can I afford X?": show_card kind "afford" with the price. In a later month ("in March"): afford_check with the month first, then answer from it. "What if I spent less on…": show_card kind "whatif". Money just came in (a salary): show_card kind "payday", then propose_move_money for the savings part.
@@ -396,6 +397,7 @@ export const TOOLS = [
     schema: obj({}) },
   { name: 'decision_review', kind: 'read', description: 'Two completed months, rising costs, small purchases, emergency reserves and current shortfall for a decision.', schema: obj({}) },
   { name: 'purchase_timing', kind: 'read', description: 'Earliest purchase day that preserves scheduled savings and the safety floor, plus a one-week income delay and buying now vs waiting 30 days.', schema: obj({ price: num('Price in main currency') }, ['price']) },
+  { name: 'daily_brief', kind: 'read', description: 'Prioritize the next action, card shortfall after earlier bills, spending allowance and payday reliability.', schema: obj({}) },
   { name: 'explain_spending', kind: 'read', description: 'Show the exact Safe to spend calculation including bill rows, planned purchases, savings, daily limit and spending today.', schema: obj({}) },
   { name: 'forecast_review', kind: 'read', description: 'Recorded forecasts versus real income, spending and ending balance for the previous six months, including differences.', schema: obj({}) },
   { name: 'afford_check', kind: 'read', description: 'Can they afford `price` in `month` (YYYY-MM, this month up to 12 months ahead)? Their money month by month for the next 12 months at their pace, with their life events that are switched on: ok, the lowest point before and after buying, the month the money would go under zero, how many weeks later the main goal is reached, the best month to buy, and one plain sentence. For "can I afford X in <month>?". It changes nothing.',
@@ -1520,6 +1522,15 @@ function forecastReview(state, today) {
 
 /** Runs a READ tool. */
 export function runReadTool(state, name, input = {}, today) {
+  if (name === 'daily_brief') {
+    const {priority,bill,s,available,paydayBasis} = dailyBrief(state,today);
+    return { today, priority, currency:state.settings.currency, available_today:n(available),
+      payday:s.payday, payday_basis:paydayBasis, pool_shortfall:n(s.short),
+      over_today:n(Math.max(0,-s.leftToday)), daily_limit_applies:s.byLimit,
+      bill:bill && {name:bill.note, date:bill.date, account:bill.accountName, currency:bill.currency,
+        amount:n(bill.amount), before:n(bill.has), gap:n(bill.gap), possible_source:bill.fromName || null},
+      basis:'Current balances after earlier scheduled debits today and through the next two days. Future deposits are not guaranteed. Check missing FX rates.' };
+  }
   if (name === 'decision_review') {
     const c = spendingChanges(state,today);
     const fund = emergencyFund(state,today);
@@ -1934,6 +1945,7 @@ export function stepLabel(name, input = {}) {
     case 'propose_plan': return 'Writing a plan';
     case 'decision_review': return 'Checking income, spending and reserves';
     case 'purchase_timing': return 'Checking purchase dates and delayed income';
+    case 'daily_brief': return 'Checking the most urgent payment and today’s spending room';
     case 'explain_spending': return 'Breaking down your daily allowance';
     case 'forecast_review': return 'Comparing forecasts with actual months';
     case 'timeline_at': return `Looking ahead to ${isDay(i.date) ? i.date : 'that day'}`;

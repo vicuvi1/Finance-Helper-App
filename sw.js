@@ -37,6 +37,7 @@ const SHELL = [
   './js/screens/coach.js',
   './js/ai.js',
   './js/coachbrain.js',
+  './js/coachplus.js',
   './js/coachrun.js',
   './js/coachtools.js',
   './js/coachimpact.js',

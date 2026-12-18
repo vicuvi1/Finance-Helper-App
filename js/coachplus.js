@@ -592,3 +592,13 @@ export function fixArrived(state, txId, shown, now = Date.now()) {
 export function markChecked(state, accountId, day) {
   state.settings.checkupLast = { ...(state.settings.checkupLast || {}), [accountId]: day };
 }
+
+// Local and connected answers share the same priority and balance snapshot.
+export function dailyBrief(state,today) {
+  const s = safeToSpend(state,today);
+  const bill = billChecks(state,today)[0] || null;
+  const empty = !state.tx.length && !state.recurring?.length && !state.settings.accounts.some(a => a.start);
+  const priority = bill ? 'bill' : empty ? 'setup' : s.short > 0 ? 'gap'
+    : s.leftToday < 0 ? 'over' : !s.paydayFrom ? 'payday' : s.byLimit ? 'limit' : 'daily';
+  return {priority,bill,s,available:Math.max(0,s.leftToday),paydayBasis:s.paydayFrom ? 'scheduled' : 'fallback'};
+}

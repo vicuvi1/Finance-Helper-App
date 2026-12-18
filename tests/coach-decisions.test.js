@@ -80,3 +80,18 @@ test('an estimated arrival stays editable and is recalculated until explicitly c
   assert.equal(next.tx.toAmount, 1000);
   assert.equal(checkProposal(s, 'propose_move_money', input).ok, false, 'no fabricated 1:1 rate');
 });
+
+test('daily briefing puts account gaps before spending advice and marks fallback paydays',()=>{
+  const s=example();
+  s.recurring=[{...s.recurring[1],start:'2028-02-29',amount:20001}];
+  const before=JSON.stringify(s);
+  const r=runReadTool(s,'daily_brief',{},today);
+  assert.equal(r.priority,'bill');
+  assert.equal(r.bill.gap,'0.01');
+  assert.equal(r.payday_basis,'fallback');
+  assert.equal(r.available_today,'0');
+  assert.equal(JSON.stringify(s),before);
+  const fresh=defaultState();
+  assert.equal(runReadTool(fresh,'daily_brief',{},today).priority,'setup');
+  assert.equal(runReadTool(example(),'daily_brief',{},today).payday_basis,'scheduled');
+});

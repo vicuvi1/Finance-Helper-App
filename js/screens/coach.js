@@ -1626,15 +1626,43 @@ function attentionHTML() {
       <button type="button" class="btn sm" data-act="coach-starter" data-label="${esc(x.title)}" data-text="${esc(`Help me with this: ${x.title}. ${x.text} Look at my records, tell me what to do in plain words, and propose the change if one is needed.`)}">✦ Ask the coach</button></div>`).join('')}</div></div>`;
 }
 
+function localBriefHTML() {
+  const {s,bill,priority,available,paydayBasis} = P.dailyBrief(ctx.state,today());
+  const [heading,detail,route,action] = {
+    setup:['Start with your balances','Add your accounts and regular income to make the forecast useful.','accounts','Open accounts'],
+    bill:bill && [`Check ${bill.accountName} before ${bill.date}`,
+      `${bill.note} needs ${fm(bill.amount,bill.currency)}. After earlier bills, ${fm(bill.has,bill.currency)} remains. Gap including any overdraft: ${fm(bill.gap,bill.currency)}.`,'accounts','Check accounts'],
+    gap:['Review the gap before payday',`The plan is short by ${fm(s.short)} after bills, planned purchases and remaining savings.`,'plan','Review plan'],
+    over:['Slow down for today',`Everyday purchases are ${fm(-s.leftToday)} above today’s share.`,'log','Review purchases'],
+    payday:['Confirm your next income','The daily calculation uses the start of next month because there is no scheduled payday in range.','plan','Check income'],
+    limit:['Your monthly limit sets today’s amount',`You have ${fm(available)} left today after everyday spending.`,'control','Review limits'],
+    daily:['Today’s spending room',`${fm(available)} left today after spending ${fm(s.spentToday)} on everyday purchases.`,'plan','Open plan'],
+  }[priority];
+  return `<section class="coach-local" data-testid="coach-local">
+    <small>Daily briefing · On this device</small>
+    <h3>${esc(heading)}</h3><p>${esc(detail)}</p>
+    ${priority==='setup' ? '' : `<p class="muted">${paydayBasis==='fallback'?'Planning boundary (payday unknown)':'Scheduled payday'} · ${esc(s.payday)}</p>`}
+    <div class="coach-local-actions"><a class="chip" href="#${route}">${action}</a>
+      <button class="chip" type="button" data-act="coach-calculation" aria-expanded="false">How much today?</button></div>
+    <div data-calculation hidden>${[
+      ['Spending balance',s.liquid],['Add back today’s everyday spending',s.spentToday],['Bills',-s.billsTotal],
+      ['Remaining savings',-s.savingsLeft],['Planned purchases',-s.planned],[`Pool for ${s.days} days`,s.pool],
+      [s.byLimit?'Daily share after monthly limit':'Daily share rounded down',s.perDay],
+      ['Spent today',-s.spentToday],['Available today',available],
+    ].map(([name,value])=>`<div><span>${name}</span><b>${esc(fm(value))}</b></div>`).join('')}</div>
+  </section>`;
+}
+
 function welcomeHTML(ready, qs) {
   const p = prefs();
   const connect = ready ? '' : `<div class="coach-connectbar" data-testid="coach-connectbar"><span class="coach-connect-ic" aria-hidden="true">🔑</span>
-      <div><b>Connect your AI to get answers</b><p>One-time: paste your ${esc(AI.PROVIDERS[p.provider].label)} key here in the app. You can type now; it asks when you send.</p></div>
+      <div><b>Connect your AI for conversation</b><p>One-time: paste your ${esc(AI.PROVIDERS[p.provider].label)} key here in the app. You can type now; it asks when you send.</p></div>
       <button type="button" class="btn primary sm" data-act="coach-settings" data-testid="coach-connect">Set up ›</button></div>`;
   return `<div class="coach-welcome">
     <div class="coach-spark" aria-hidden="true">✦</div>
     <h2>${greeting()}. What shall we work on?</h2>
     ${pulseHTML()}
+    ${localBriefHTML()}
     ${streakHTML()}
     ${connect}
     ${plansHTML() ? `<div class="coach-sec">${plansHTML()}</div>` : ''}
@@ -1951,6 +1979,12 @@ function answer(qid, a) {
 export function onClick(act, el) {
   if (act.startsWith('cl-')) return CL.onClick(act, el, { message: (i) => C.messages[i], dock: (on) => { C.dock = on; }, split: (on) => setPrefs({ split: on }), prefill });
   if (!act.startsWith('coach-')) return false;
+  if (act === 'coach-calculation') {
+    const panel = el.closest('.coach-local').querySelector('[data-calculation]');
+    panel.hidden = !panel.hidden;
+    el.setAttribute('aria-expanded',String(!panel.hidden));
+    return true;
+  }
   if (act === 'coach-open') { C.dock = false; location.hash = '#coach'; return true; }
   if (act === 'coach-dock') { C.dock = true; ctx.render(); setTimeout(() => document.getElementById('coach-input')?.focus(), 0); return true; }
   if (act === 'coach-dock-x') { C.dock = false; ctx.render(); return true; }
