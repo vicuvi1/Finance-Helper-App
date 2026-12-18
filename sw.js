@@ -63,6 +63,7 @@ const SHELL = [
   './js/flowcharts.js',
   './js/safewhy.js',
   './js/payyourself.js',
+  './js/navgroups.js',
   './js/nextsteps.js',
   './js/recap.js',
   './js/budgetsuggest.js',

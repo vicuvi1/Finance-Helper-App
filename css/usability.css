@@ -31,3 +31,33 @@ td.gx-active:focus { outline: 2px solid var(--gold); }
 .gx-pop li.on { background: var(--gold-soft); }
 .gx-pop li.cur { font-weight: 600; }
 .gx-pop li.none { color: var(--muted); cursor: default; }
+
+/* Settings groups + instant filter */
+.set-search { padding: 2px 2px 10px; }
+.set-search input { width: 100%; padding: 8px 11px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--surface-2, var(--surface)); color: var(--text); font-size: 13px; }
+.set-search input:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold-soft); }
+.set-group + .set-group { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.set-group-h { font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); padding: 2px 10px 6px; }
+.set-empty { padding: 12px 10px; margin: 0; text-align: center; }
+
+/* Reports overflow menu in subtabs */
+.sub-more { position: relative; display: inline-block; }
+.sub-more > summary { list-style: none; cursor: pointer; padding: 6px 12px; border-radius: 99px; font-size: 13px; color: var(--muted); border: 1px solid transparent; transition: color 0.15s, background 0.15s, border-color 0.15s; white-space: nowrap; }
+.sub-more > summary::-webkit-details-marker { display: none; }
+.sub-more > summary:hover { color: var(--text); background: var(--surface-2, var(--surface)); }
+.sub-more.on > summary, .sub-more[open] > summary { color: var(--text); background: var(--gold-soft); border-color: color-mix(in srgb, var(--gold) 35%, transparent); }
+.sub-more-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 60; min-width: 150px; padding: 5px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--line-strong); box-shadow: var(--shadow-pop); display: grid; gap: 2px; }
+.sub-more-menu a { padding: 7px 11px; border-radius: 8px; color: var(--text); text-decoration: none; font-size: 13px; white-space: nowrap; }
+.sub-more-menu a:hover { background: var(--surface-2, var(--surface)); }
+.sub-more-menu a[aria-current="page"] { background: var(--gold-soft); color: var(--gold); font-weight: 600; }
+
+/* Unified Check & Health hub strip */
+.health-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 14px; }
+.hs-pill { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 9px 12px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--surface); color: var(--text); text-decoration: none; transition: border-color 0.15s, background 0.15s; }
+.hs-pill:hover { border-color: var(--line-strong); background: var(--surface-2, var(--surface)); }
+.hs-pill.cur { border-color: var(--gold); background: var(--gold-soft); }
+.hs-pill b { font-size: 13px; font-weight: 600; }
+.hs-pill span { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.hs-pill.warn span { color: var(--warn, #e5a93c); font-weight: 500; }
+.hs-pill.ok span { color: var(--income, #2ecc71); }
+@media (max-width: 680px) { .health-strip { grid-template-columns: 1fr; } }

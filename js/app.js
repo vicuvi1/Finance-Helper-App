@@ -139,6 +139,7 @@ import { chartDetails, bindLineReader, bindSankeyHover, noteChartWidth } from '.
 import { APP_VERSION } from './version.js';
 import { countsAsSpending, countsAsIncome, signed, isRefund, isNotCounted } from './catshare.js';
 import * as E from './everyday.js';
+import { groupSettings, filterSettings, splitSubTabs, healthHub } from './navgroups.js';
 
 // The data lives in IndexedDB: open it (and move an old copy out of localStorage) before the first read.
 await storeReady();
@@ -2154,6 +2155,9 @@ function viewSettings() {
     { id: 'about', icon: 'ℹ️', label: 'About & updates', sub: 'Version, check, erase', desc: 'Your version and updates, a quick health check, and erasing everything.', badgeText: `v${APP_VERSION}`, badgeClass: 'gold', html: () => Updates.settingsCard() + SelfCheck.settingsCard() + cards.danger },
   ];
   const cur = sections.find((x) => x.id === ui.settingsTab) || sections[0];
+  const groups = groupSettings(sections);
+  const q = ui.settingsQuery || '';
+  const allowed = q ? new Set(filterSettings(sections, q).map((s) => s.id)) : null;
 
   return `<header class="top">
     <div>
@@ -2165,8 +2169,18 @@ function viewSettings() {
   ${isIOS ? '<div class="banner"><p>To install on iPhone: tap Share, then “Add to Home Screen”.</p></div>' : ''}
   <div class="set-layout">
     <nav class="set-nav" aria-label="Settings sections">
+      <div class="set-search">
+        <input type="search" id="set-filter" data-testid="set-filter" placeholder="Find a setting…" value="${esc(q)}" aria-label="Filter settings">
+      </div>
       <div class="set-nav-list">
-        ${sections.map((x) => `<button type="button" class="set-tab" data-act="set-tab" data-sec="${x.id}" aria-current="${x.id === cur.id ? 'page' : 'false'}"><span class="set-ic" aria-hidden="true">${x.icon}</span><span class="set-t"><b>${x.label}</b><span>${x.sub}</span></span><span class="set-tab-chevron" aria-hidden="true">›</span></button>`).join('')}
+        ${groups.map((g) => {
+          const vis = g.items.some((x) => !allowed || allowed.has(x.id));
+          return `<div class="set-group" data-set-group="${g.id}"${vis ? '' : ' hidden'}>
+            <div class="set-group-h">${esc(g.title)}</div>
+            ${g.items.map((x) => `<button type="button" class="set-tab" data-act="set-tab" data-sec="${x.id}" aria-current="${x.id === cur.id ? 'page' : 'false'}"${allowed && !allowed.has(x.id) ? ' hidden' : ''}><span class="set-ic" aria-hidden="true">${x.icon}</span><span class="set-t"><b>${x.label}</b><span>${x.sub}</span></span><span class="set-tab-chevron" aria-hidden="true">›</span></button>`).join('')}
+          </div>`;
+        }).join('')}
+        <p class="set-empty muted small" id="set-filter-empty"${!allowed || allowed.size ? ' hidden' : ''}>No matching settings.</p>
       </div>
       <div class="set-nav-foot">
         ${inLifeNow() ? `<span class="set-privacy-badge">🔒 Yours only</span>
@@ -2290,7 +2304,11 @@ function render({ enter = false } = {}) {
   const areaRow = area && area.tabs.length > 1
     ? `<nav class="subtabs area-tabs" aria-label="${esc(area.id === 'settings' ? 'Settings' : area.tabs[0][1])} sections" data-testid="area-tabs">${area.tabs.map(([t, label, b]) => `<a href="#${t}" data-tab="${t}"${t === lit ? ' aria-current="page"' : ''}>${esc(label)}${b ? `<span class="nb" data-badge="${b}"></span>` : ''}</a>`).join('')}</nav>`
     : '';
-  const subRow = group ? `<nav class="subtabs${areaRow ? ' sub2' : ''}" aria-label="Sections">${group.map((x) => `<a href="#${x.tab}"${x.tab === ui.tab ? ' aria-current="page"' : ''}>${x.label}</a>`).join('')}</nav>` : '';
+  const subParts = group ? splitSubTabs(group, ui.tab, 4) : null;
+  const subMore = subParts?.more?.length
+    ? `<details class="sub-more${subParts.activeInMore ? ' on' : ''}" data-testid="sub-more"><summary${subParts.activeInMore ? ' aria-current="page"' : ''}>${subParts.activeInMore ? esc(subParts.activeInMore.label) : 'More'} ▾</summary><div class="sub-more-menu">${subParts.more.map((x) => `<a href="#${x.tab}"${x.tab === ui.tab ? ' aria-current="page"' : ''}>${esc(x.label)}</a>`).join('')}</div></details>`
+    : '';
+  const subRow = subParts ? `<nav class="subtabs${areaRow ? ' sub2' : ''}" aria-label="Sections">${subParts.primary.map((x) => `<a href="#${x.tab}"${x.tab === ui.tab ? ' aria-current="page"' : ''}>${x.label}</a>`).join('')}${subMore}</nav>` : '';
   if (areaRow || subRow) {
     const label=AREA_NAMES[area?.id] || '';
     const crumb=NAV_PARENT[ui.tab] ? `<a class="page-parent" href="#${NAV_PARENT[ui.tab]}">‹ ${esc(usageScreens().find(x=>x.id===NAV_PARENT[ui.tab])?.name || label)}</a>` : '';
@@ -2299,6 +2317,14 @@ function render({ enter = false } = {}) {
     const path=app.querySelector('.nav-path');
     const active=path?.querySelector('.sub2 [aria-current]') || path?.querySelector('[aria-current]');
     if(active && path.scrollWidth>path.clientWidth) path.scrollLeft=Math.max(0,active.getBoundingClientRect().right-path.getBoundingClientRect().right+14);
+  }
+  // Unified Check & Health strip across overlapping maintenance pages.
+  if (ui.tab === 'tocheck' || ui.tab === 'reality' || ui.tab === 'control') {
+    const hub = healthHub(state, todayISO());
+    if (hub) {
+      const strip = `<nav class="health-strip" aria-label="Money health checks" data-testid="health-strip">${hub.items.map((x) => `<a href="#${x.tab}" class="hs-pill ${x.tone}${x.tab === ui.tab ? ' cur' : ''}"${x.tab === ui.tab ? ' aria-current="page"' : ''}><b>${esc(x.label)}</b><span>${esc(x.status)}</span></a>`).join('')}</nav>`;
+      (app.querySelector('.page-nav') || app.querySelector('header.top'))?.insertAdjacentHTML('afterend', strip);
+    }
   }
   // One dismissible tip under the title (js/tips.js; off with Settings -> Tips).
   const tip = ui.tab === 'home' || ui.tab === 'plan' ? '' : Tips.tipHTML(ui.tab); // Home folds its tip into one line (viewHome)
@@ -4486,6 +4512,20 @@ function updateSheetFormula(input) {
 document.addEventListener('focusin', (e) => updateSheetFormula(e.target));
 
 document.addEventListener('input', (e) => {
+  if (e.target?.id === 'set-filter') {
+    ui.settingsQuery = e.target.value;
+    const nav = e.target.closest('.set-nav');
+    if (nav) {
+      const tabs = [...nav.querySelectorAll('.set-tab')];
+      const meta = tabs.map((b) => ({ id: b.dataset.sec, label: b.querySelector('b')?.textContent || '', sub: b.querySelector('.set-t span')?.textContent || '' }));
+      const kept = new Set(filterSettings(meta, ui.settingsQuery).map((s) => s.id));
+      for (const b of tabs) b.hidden = !kept.has(b.dataset.sec);
+      for (const g of nav.querySelectorAll('.set-group')) g.hidden = ![...g.querySelectorAll('.set-tab')].some((b) => !b.hidden);
+      const empty = nav.querySelector('#set-filter-empty');
+      if (empty) empty.hidden = kept.size > 0;
+    }
+    return;
+  }
   if (e.target.matches && e.target.matches('#sheet-grid input[data-sh]')) updateSheetFormula(e.target);
   if (e.target.dataset.act === 'amb-vol') {
     AmbientMusic.setVolume(e.target.value);
