@@ -132,6 +132,8 @@ import * as Pay from './payyourself.js';
 import { sound } from './audio.js';
 import { AmbientMusic } from './ambient.js';
 import { openPalette, closePalette, isPaletteOpen } from './palette.js';
+import { isMoneyHidden } from './money.js';
+import { forecastDay } from './planmath.js';
 import { bindLineReader, bindSankeyHover, noteChartWidth } from './charts.js';
 import { APP_VERSION } from './version.js';
 import { countsAsSpending, countsAsIncome, signed, isRefund, isNotCounted } from './catshare.js';
@@ -4160,6 +4162,13 @@ document.addEventListener('click', (e) => {
   else if (act === 'safe-how') openSafeHowSheet();
   else if (act === 'spend-setup') openSpendSheet();
   else if (act === 'tocheck-open') ToCheck.open(el.dataset);
+  else if (act === 'day-explain') {
+    if (isMoneyHidden()) { toast('Show balances before preparing an explanation.'); return; }
+    const { t, all, floor } = ui.fcView;
+    const day = forecastDay(t, Number(el.dataset.n), all);
+    const facts = day.rows.map(e => [e.kind, money(e.amount, {sign:true})]);
+    Coach.prefill(`Explain my projected ${all ? 'total' : 'spending'} balance on ${day.date}. Opening ${money(day.opening)}, closing ${money(day.closing)}. ${all ? '' : 'Floor ' + money(floor) + '.'} Signed movements: ${JSON.stringify(facts)}. Separate estimates and internal transfers. What can I change?`);
+  }
   else if (act === 'phone-home-classic') { PhoneHome.setClassic(true); render(); toast('Classic Home on this phone', 'Undo', () => { PhoneHome.setClassic(false); render(); }); }
   else if (act === 'phone-home-new') { PhoneHome.setClassic(false); render(); }
   else if (act === 'checkin-open') CheckIn.open();

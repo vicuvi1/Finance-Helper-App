@@ -857,7 +857,8 @@ function dayDetail(i) {
     <b class="${(all ? delta : closing - floor) < 0 ? 'fd-out' : 'fd-in'}">${ctx.money(all ? delta : Math.abs(closing - floor), { sign: all })}</b></div></div>
     <div class="fd-lines"><div><span>Opening balance</span><b>${ctx.money(opening)}</b></div>
     ${rows.map(row).join('') || '<div>No expected movement</div>'}
-    ${after ? `<div class="fd-trial"><span>With purchase</span><b>${ctx.money(all ? after.total : after.value)}</b></div>` : ''}</div>${measure(i)}`;
+    ${after ? `<div class="fd-trial"><span>With purchase</span><b>${ctx.money(all ? after.total : after.value)}</b></div>` : ''}</div>${measure(i)}
+    <button class="card-link" data-act="day-explain" data-n="${i}">Explain this day with AI ›</button>`;
 }
 
 function chooseDay(control, index) {
