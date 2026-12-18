@@ -84,3 +84,24 @@ test('all money reflects the full price even when automatic savings change',()=>
   const {before,after}=stressPlan(s,'2028-01-01',{price:9901});
   assert.equal(before.total-after.total,9901);
 });
+
+import { purchaseDates } from '../js/planmath.js';
+
+test('automatic dates include leap payday and preserve the floor even if income arrives late',()=>{
+  const s=defaultState();
+  s.recurring=[{id:'pay',type:'income',account:'card',currency:'MDL',amount:10001,every:'once',start:'2028-02-29'}];
+  const before=JSON.stringify(s);
+  const dates=purchaseDates(s,'2028-02-28',10000,1);
+  assert.equal(dates.normal.date,'2028-02-29');
+  assert.equal(dates.cautious.date,'2028-03-07');
+  assert.equal(dates.cautious.low,1);
+  assert.equal(purchaseDates(s,'2028-02-28',10001,1).normal,null);
+  assert.equal(JSON.stringify(s),before);
+});
+test('a future bill and at least 30 days of follow-up constrain the purchase',()=>{
+  const s=defaultState();
+  s.settings.accounts.find(a=>a.id==='card').start=10000;
+  s.recurring=[{id:'rent',type:'expense',amount:1,account:'card',currency:'MDL',start:'2028-12-31',every:'once'}];
+  assert.equal(purchaseDates(s,'2028-01-01',10000,0).normal,null);
+  assert.equal(purchaseDates(s,'2028-01-01',9999,0).normal.low,0);
+});

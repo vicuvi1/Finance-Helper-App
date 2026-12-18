@@ -13,7 +13,7 @@ import { forecast } from '../forecast.js';
 import { bigEvents, timeline, cycles, agenda, QUICK, quickScenario, isPayday } from '../timeline.js';
 import { stressPlan } from '../decisions.js';
 import { payOn } from '../model.js';
-import { forecastSpan, forecastDay, FLOOR_CHIPS, floorPick, floorAmount, applyFloor } from '../planmath.js';
+import { purchaseDates, forecastSpan, forecastDay, FLOOR_CHIPS, floorPick, floorAmount, applyFloor } from '../planmath.js';
 import { accuracy, pastLine } from '../monthcheck.js';
 import { payParts, nextPaydays } from '../payplan.js';
 import { planSetup, confirmSetup } from '../plansetup.js';
@@ -884,6 +884,18 @@ function chooseDay(control, index) {
   card.querySelector(`.chart-point[data-n="${i}"]`)?.setAttribute('data-picked', '');
 }
 
+function suggestedDates(today, amount, floor) {
+  if (isMoneyHidden()) return '';
+  if (M.totalBalance(ctx.state).missing.length) return '<p>Update missing exchange rates to check purchase dates.</p>';
+  const {normal,cautious} = purchaseDates(ctx.state,today,amount,floor);
+  const pick = (p,label) => `<button class="chip" data-act="fc-suggest" data-date="${p.date}">${label} · ${esc(dayLabel(p.date))}</button>`;
+  return `<section class="buy-dates" aria-live="polite"><b>When could I buy?</b>
+    ${normal ? pick(normal,'Earliest') : 'No qualifying date in this forecast.'}
+    ${cautious ? (cautious.date===normal?.date ? 'This also works if pay arrives a week late.' : pick(cautious,'Allow a week of delay')) +
+      ' Lowest balance from that date across both cases: '+ctx.money(cautious.low)+'.' : normal ? 'No date holds in both cases if pay arrives a week late.' : ''}
+    <small>Checks the next 365 days with at least 30 days after buying. Keeps planned savings and your floor of ${ctx.money(floor)}. Select a date to preview only.</small></section>`;
+}
+
 function dayReader(i, low, risk) {
   const { t, trial, floor } = ctx.ui.fcView;
   const day = t.points[i].date;
@@ -901,6 +913,7 @@ function dayReader(i, low, risk) {
       <label>Buy on<input data-fc-date type="date" min="${t.today}" max="${t.points.at(-1).date}" value="${trial ? purchase.date : day}"></label>
       <button class="btn sm primary" data-act="fc-compare">Compare</button>${trial ? '<button class="btn sm" data-act="fc-clear">Clear</button>' : ''}</div>
       <p class="muted small">${trial ? `With ${ctx.money(purchase.amount)} spent on ${shortDay(purchase.date)}, spending money reaches a low of ${ctx.money(trial.low.value)} on ${shortDay(trial.low.date)}. ${trial.low.value < floor ? ctx.money(floor - trial.low.value) + ' below your floor.' : 'Your floor holds.'}` : 'Preview only. No transaction will be saved.'}</p>
+      ${trial ? suggestedDates(t.today,purchase.amount,floor) : ''}
     </details></div>`;
 }
 
@@ -1979,6 +1992,19 @@ export function onClick(act, el) {
     chooseDay(el, offset + Number(el.dataset.n));
     return true;
   }
+  if (act === 'fc-suggest') {
+    const date = el.dataset.date;
+    const amount = evalAmount(el.closest('.plan-fc').querySelector('[data-fc-price]').value);
+    if (amount !== ctx.ui.fcPurchase.amount) { ctx.toast('Compare the changed price first.'); return true; }
+    ctx.ui.fcPurchase = {date,amount};
+    ctx.ui.fcIndex = daysBetween(ctx.ui.fcView.t.today,date);
+    ctx.ui.fcDays = 365;
+    delete ctx.ui.fcZoom;
+    delete ctx.ui.fcAnchor;
+    ctx.render();
+    document.querySelector('[data-fc-slider]')?.focus();
+    return true;
+  }
   if (act === 'fc-compare' || act === 'fc-clear') {
     const card = el.closest('.plan-fc');
     if (act === 'fc-clear') delete ctx.ui.fcPurchase;
@@ -1986,7 +2012,7 @@ export function onClick(act, el) {
       const amount = evalAmount(card.querySelector('[data-fc-price]').value);
       const date = card.querySelector('[data-fc-date]').value;
       const index = ctx.ui.fcView.t.points.findIndex(p => p.date === date);
-      if (!(amount > 0) || index < 0) { ctx.toast('Enter a price and a day inside the forecast.'); return true; }
+      if (!Number.isSafeInteger(amount) || amount <= 0 || index < 0) { ctx.toast('Enter a price and a day inside the forecast.'); return true; }
       ctx.ui.fcPurchase = { date, amount };
       ctx.ui.fcIndex = index;
     }

@@ -8959,3 +8959,7 @@ body:has(.plan-fc) .buddy { right:0; }
   .plan-fc .plot-tools { position:absolute; right:24px; top:70px; }
   .plan-fc .plan-zoom-hint { display:block; }
 }
+
+.buy-dates { display:grid; gap:9px; padding:12px; border-radius:12px; background:var(--surface); font-size:13px; line-height:1.5; }
+.buy-dates small { color:var(--muted); font-size:12px; }
+.buy-dates .chip { color:var(--gold); white-space:normal; }

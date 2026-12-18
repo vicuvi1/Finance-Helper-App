@@ -13,7 +13,7 @@
 // Money in bani, main currency. Dates 'YYYY-MM-DD'.
 
 import { dailySpend } from './forecast.js';
-import { cycles as payCycles } from './timeline.js';
+import { timeline, cycles as payCycles } from './timeline.js';
 import { formatMoney } from './money.js';
 import { addDays, daysBetween } from './dates.js';
 import { shortDay } from './safespend.js';
@@ -154,4 +154,14 @@ export function forecastSpan(t, a, b, all = false) {
     }
   }
   return { incoming, out, moves, net: incoming - out + moves };
+}
+
+// Keep the original savings schedule in each projection. The cautious
+// date must pass both paths, even if later pay changes savings timing.
+export function purchaseDates(state,today,price,floor=floorAmount(state,today)) {
+  const regular = timeline(state,today,{days:365,keep:floor});
+  const late = timeline(state,today,{days:365,keep:floor,delayIncome:7});
+  const lower = regular.points.map((p,i)=>({date:p.date,value:Math.min(p.value,late.points[i].value)}));
+  return { regular, normal:firstPurchaseDate(regular,price,floor),
+    delayed:firstPurchaseDate(late,price,floor), cautious:firstPurchaseDate({points:lower},price,floor) };
 }

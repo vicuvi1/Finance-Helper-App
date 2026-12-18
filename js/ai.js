@@ -21,8 +21,7 @@ import { buildPrompt } from './aiprompt.js';
 import { evalAmount } from './money.js';
 import { rateOnDay } from './fx.js';
 import { affordCard, whatIfMonth, paydayPlan, splitConfidence } from './coachplus.js';
-import { timeline } from './timeline.js';
-import { firstPurchaseDate, floorAmount } from './planmath.js';
+import { purchaseDates, floorAmount } from './planmath.js';
 import { checkMonth } from './monthcheck.js';
 import { likelyDuplicate } from './dupes.js';
 import { planText, timelineAt } from './planbrief.js';
@@ -1494,13 +1493,11 @@ function spendingExplanation(state, today) {
 function purchaseTiming(state, today, price) {
   if (!Number.isSafeInteger(price) || price <= 0) return { error: 'Give a positive price in the main currency.' };
   const floor = floorAmount(state, today);
-  const regular = timeline(state, today, { days: 365, keep: floor });
-  const late = timeline(state, today, { days: 365, keep: floor, delayIncome: 7 });
-  const normal = firstPurchaseDate(regular, price, floor);
-  const delayed = firstPurchaseDate(late, price, floor);
+  const {regular,normal,delayed,cautious} = purchaseDates(state,today,price,floor);
   return {
     currency: state.settings.currency, price: n(price), floor: n(floor), through: regular.points.at(-1).date,
     earliest: normal?.date ?? null, low_after_purchase: normal ? n(normal.low) : null,
+    earliest_in_both_scenarios: cautious?.date ?? null,
     if_income_a_week_late: delayed?.date ?? null,
     if_bought_today_low: n(Math.min(...regular.points.map(p => p.value)) - price),
     waiting_30_days_low: n(Math.min(...regular.points.slice(30).map(p => p.value)) - price),
