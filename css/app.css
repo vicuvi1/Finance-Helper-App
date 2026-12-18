@@ -8988,3 +8988,24 @@ body:has(.plan-fc) .buddy { right:0; }
 .lifestyle strong { font:550 22px/1.25 var(--display); }
 .lifestyle .brief-grid > div:last-child strong { color:var(--gold); }
 .lifestyle :is(summary,small) { color:var(--muted); }
+
+/* Keep chart actions out of the wallet grid. */
+.safe-hero .sh-week-k { align-items:center; gap:6px 10px; }
+.sh-week-k .plot-tools { margin:0 0 0 auto; }
+.sh-week-k .chip { padding:4px 8px; min-height:30px; }
+.sh-week-k > span:last-child { flex-basis:100%; }
+.safe-hero .sh-fig, .safe-hero .sh-sub, .rep-sum b { font-variant-numeric:tabular-nums; }
+.plot-tools .chip:focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
+body:not(.locked) > .buddy { position:relative; inset:auto; margin:0 20px 18px auto; }
+body:not(.locked) .app > .coach-dock { position:relative; inset:auto; margin:16px 0 0 auto; }
+@media(max-width:1099px) {
+  body:not(.locked) > .calc-fab { position:relative; inset:auto; margin:12px 16px 96px max(16px,calc(var(--side) + 16px)); }
+  body:not(.locked) > .buddy { margin-bottom:100px; }
+}
+@media(max-width:719px) {
+  body:not(.locked) > .calc-fab { margin-left:16px; }
+  .plot-tools .chip { min-height:40px; }
+  .app .top h1 { font-size:27px; }
+  .app .subtabs { margin-block:6px; }
+  .app .subtabs a { min-height:40px; }
+}

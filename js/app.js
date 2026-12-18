@@ -2348,7 +2348,7 @@ function chartTools(root = app) {
   const groups = new Map();
   for (const graph of root.querySelectorAll(graphSelector)) {
     const host = graph.closest('.plan-fc,.coach-card,.card,.ph-panel,.sheet,section') || graph.closest('div');
-    if (!host || host===app || host.closest('button,a') || host.querySelector(':scope > .plot-tools')) continue;
+    if (!host || host===app || host.closest('button,a') || host.querySelector(':scope > .plot-tools, :scope > .sh-week .plot-tools')) continue;
     if (!groups.has(host)) groups.set(host,[]);
     groups.get(host).push(graph);
   }
@@ -2401,7 +2401,9 @@ function chartTools(root = app) {
       copy.style.background = getComputedStyle(document.body).getPropertyValue('--surface');
       download('finance-chart.svg', new XMLSerializer().serializeToString(copy), 'image/svg+xml');
     };
-    host.prepend(bar);
+    const heading = host.querySelector(':scope > .sh-week > .sh-week-k');
+    if (heading) heading.firstElementChild.after(bar);
+    else host.prepend(bar);
   }
   if (root===app && !found) delete ui.expandedPlot;
 }
@@ -2413,7 +2415,7 @@ new MutationObserver(records=>{
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
   const root = sheetRoot.firstElementChild ? sheetRoot : document;
-  const close = root.querySelector('.plot-wide > .plot-tools button');
+  const close = root.querySelector('.plot-wide .plot-tools button');
   if (close) {
     e.stopImmediatePropagation();
     close.click();

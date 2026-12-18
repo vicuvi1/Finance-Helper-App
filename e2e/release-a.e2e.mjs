@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {serve,launch,openPage} from './helpers.mjs';
+
+test('Home layout and daily figures on desktop and phone', async()=>{
+  const server=await serve(),browser=await launch();
+  try {
+    for(const width of [1366,390]){
+      const {page,context,errors}=await openPage(browser,server.url,{width,height:900});
+      page.setDefaultTimeout(6000);
+      await page.goto(server.url+'#home');
+      await page.waitForSelector('#app .top');
+      await page.evaluate(async()=>{
+        const {ctx}=await import('./js/ctx.js');
+        const {todayISO,addDays}=await import('./js/dates.js');
+        const s=ctx.state;
+        s.settings.accounts.find(a=>a.id==='card').start=2000000;
+        s.settings.moneyFloor=300000;
+        s.tx=[{id:'demo',account:'card',type:'expense',category:'food',currency:'MDL',amount:501,date:todayISO()}];
+        s.recurring=[{id:'demo-pay',account:'card',type:'income',category:'work',currency:'MDL',amount:900000,start:addDays(todayISO(),9),every:'month'}];
+        ctx.render();
+      });
+      if(width===1366){
+        assert.ok((await page.locator('.safe-hero').boundingBox()).height<340,'wallet and allowance share one row');
+      }
+      assert.equal(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),true);
+      assert.deepEqual(errors,[]);
+      await context.close();
+    }
+  } finally { await browser.close(); server.close(); }
+});
