@@ -6,6 +6,15 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.202.0', items: [
+    'Receipts, AI coach conversations, your Money notebook and pinned Home cards now sync across devices (and stay encrypted when encryption is enabled).',
+    'Settings are organized into 4 groups with instant search, Reports folds secondary views into a clean More menu, and To check, Reality check and Control center share a unified health strip.',
+    'Faster startup: heavy secondary screens and stylesheets load on demand with hover preloading and an offline cache guard.',
+    'Accounts → Rates now shows multi-currency FX impact (unrealized & realized FX P&L, average entry rate and bank conversion spreads).',
+    'Track credit card limits and billing cycles, 0% installment plans, and non-cash assets (property, vehicles, gear, deposits) in a full Balance sheet on Accounts.',
+    'Faster capture: speak a record in English, Romanian or Russian, attach a receipt right when creating a record, and auto-detect maib, MICB, Victoriabank, Revolut, Wise and Payoneer statements.',
+    'Launch the step-by-step Setup guide from Control center, Settings or Ctrl+K, now polished with Design System v3 across all six themes.',
+  ]},
   { v: '1.201.0', items: [
     'Open Reports → Explore to group purchases and refunds by category, account or weekday. Your report filters carry over.',
     'Compare equal numbers of days or match the weekdays. Both date ranges are shown, with missing history marked separately.',
