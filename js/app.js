@@ -1395,7 +1395,7 @@ function viewHome() {
     const h = headingTiles(state, today);
     logHeadingWeek(h, today);
     const m = h.known && h.milestone?.words ? `${money(h.milestone.amount, { compact: true })} ${h.milestone.words}` : null;
-    return brief(today) + PhoneHome.view(today, { steps: stepsCard(today), quickAdd: MoneyB.topHTML(), coming: Plan.homeCard(), heading: headingStrip(today, h), ahead: m, hint: incomeHint(state, safeToSpend(state, today)) });
+    return brief(today,true) + PhoneHome.view(today, { steps: stepsCard(today), quickAdd: MoneyB.topHTML(), coming: Plan.homeCard(), heading: headingStrip(today, h), ahead: m, hint: incomeHint(state, safeToSpend(state, today)) });
   }
   const key = monthKey(today);
   const s = M.monthSummary(state, key);
@@ -2291,10 +2291,18 @@ function render({ enter = false } = {}) {
     ? `<nav class="subtabs area-tabs" aria-label="${esc(area.id === 'settings' ? 'Settings' : area.tabs[0][1])} sections" data-testid="area-tabs">${area.tabs.map(([t, label, b]) => `<a href="#${t}" data-tab="${t}"${t === lit ? ' aria-current="page"' : ''}>${esc(label)}${b ? `<span class="nb" data-badge="${b}"></span>` : ''}</a>`).join('')}</nav>`
     : '';
   const subRow = group ? `<nav class="subtabs${areaRow ? ' sub2' : ''}" aria-label="Sections">${group.map((x) => `<a href="#${x.tab}"${x.tab === ui.tab ? ' aria-current="page"' : ''}>${x.label}</a>`).join('')}</nav>` : '';
-  if (areaRow || subRow) app.querySelector('header.top')?.insertAdjacentHTML('afterend', areaRow + subRow);
+  if (areaRow || subRow) {
+    const label=AREA_NAMES[area?.id] || '';
+    const crumb=NAV_PARENT[ui.tab] ? `<a class="page-parent" href="#${NAV_PARENT[ui.tab]}">‹ ${esc(usageScreens().find(x=>x.id===NAV_PARENT[ui.tab])?.name || label)}</a>` : '';
+    app.querySelector('header.top')?.insertAdjacentHTML('afterend',
+      `<div class="page-nav">${crumb}<div class="nav-path">${areaRow}${subRow}</div><button type="button" class="chip quick-pages" data-act="quick-pages" aria-label="Pinned and recent pages">Jump ↗</button></div>`);
+    const path=app.querySelector('.nav-path');
+    const active=path?.querySelector('.sub2 [aria-current]') || path?.querySelector('[aria-current]');
+    if(active && path.scrollWidth>path.clientWidth) path.scrollLeft=Math.max(0,active.getBoundingClientRect().right-path.getBoundingClientRect().right+14);
+  }
   // One dismissible tip under the title (js/tips.js; off with Settings -> Tips).
   const tip = ui.tab === 'home' || ui.tab === 'plan' ? '' : Tips.tipHTML(ui.tab); // Home folds its tip into one line (viewHome)
-  if (tip) ([...app.querySelectorAll('.subtabs')].at(-1) || app.querySelector('header.top'))?.insertAdjacentHTML('afterend', tip);
+  if (tip) (app.querySelector('.page-nav') || app.querySelector('header.top'))?.insertAdjacentHTML('afterend', tip);
   if (enter) {
     shownCounts.clear();
     playEnter();
@@ -4172,6 +4180,7 @@ document.addEventListener('click', (e) => {
   if (go && !el) { location.hash = `#${go.dataset.go}`; return; }
   if (!el || el.closest('.sheet')) return;
   const act = el.dataset.act;
+  if (act === 'quick-pages') { openQuickPages(); return; }
   if (act === 'test-sound') {
     sound.test(state);
     toast('Playing sound test 🔊');
@@ -4798,6 +4807,39 @@ Object.assign(ctx, {
   },
 });
 
+// Remember places only in the open session. Pins contain screen IDs only.
+const recentPages=[];
+const pageOffsets=new Map();
+function openQuickPages() {
+  const screens=usageScreens();
+  const pins=new Set(state.meta?.pinnedPages || []);
+  const get=id=>screens.find(s=>s.id===id);
+  const row=s=>`<div class="quick-row"><a href="#${s.id}">${esc(s.name)} <small>${esc(s.area)}</small></a>
+    <button class="chip" data-pin="${s.id}" aria-pressed="${pins.has(s.id)}">${pins.has(s.id)?'Unpin':'Pin'}</button></div>`;
+  openSheet('',sheet=>{
+    const draw=()=>{
+      const list=ids=>ids.map(get).filter(Boolean).map(row).join('');
+      const recent=recentPages.filter(id=>!pins.has(id)).slice(0,5);
+      sheet.innerHTML=`<h3>Jump to a page <button class="icon-btn" data-close aria-label="Close">✕</button></h3>
+        <button class="chip" data-quick-calc>Calculator</button>
+        ${pins.size?'<h4>Pinned</h4>'+list([...pins]):''}
+        ${recent.length?'<h4>Recently visited</h4>'+list(recent):''}
+        <h4>More pages</h4>${screens.filter(s=>!pins.has(s.id)&&!recent.includes(s.id)).map(row).join('')}`;
+    };
+    draw();
+    sheet.addEventListener('click',e=>{
+      if(e.target.closest('[data-quick-calc]')) { closeSheet(); Calc.toggle(); return; }
+      const id=e.target.closest('[data-pin]')?.dataset.pin;
+      if(id && get(id)){
+        if(pins.has(id)) pins.delete(id); else pins.add(id);
+        (state.meta ||= {}).pinnedPages=[...pins];
+        saveSoon(state);
+        draw();
+        sheet.querySelector('[data-pin="'+id+'"]')?.focus();
+      } else if(e.target.closest('a')) closeSheet();
+    });
+  });
+}
 function route() {
   let tab = location.hash.slice(1) || 'home';
   if (tab === 'insights') tab = 'reports'; // old links
@@ -4810,6 +4852,12 @@ function route() {
   }
   const from = ui.tab;
   ui.tab = tab in SCREENS ? tab : 'home';
+  if(route.counted && from!==ui.tab) pageOffsets.set(from,window.scrollY);
+  if(usageScreens().some(s=>s.id===ui.tab)){
+    const i=recentPages.indexOf(ui.tab);
+    if(i>=0) recentPages.splice(i,1);
+    recentPages.unshift(ui.tab);
+  }
   // What you use (js/usage.js): one more open of this screen, in this device's own storage (no save of your data).
   // (the first screen after the app opens counts too)
   if (ui.tab !== from || !route.counted) Usage.note(ui.tab);
@@ -4818,7 +4866,8 @@ function route() {
   const show = () => {
     render({ enter: true });
     const el = scrollTo && document.getElementById(scrollTo);
-    if (el) el.scrollIntoView({ block: 'start' }); else window.scrollTo(0, 0);
+    if (el) el.scrollIntoView({ block: 'start' });
+    else window.scrollTo(0, pageOffsets.get(ui.tab) || 0);
   };
   // Another screen: only the page moves (the sidebar stays). Tabs of one screen slide
   // left or right in their order; any other screen rises in.

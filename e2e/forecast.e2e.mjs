@@ -129,6 +129,7 @@ test('automatic purchase previews and full-screen report charts',async()=>{
         location.hash='reports';
       });
       assert.match(await page.innerText('.lifestyle'),/Possible lifestyle inflation/);
+      await page.click('[data-act=report-view][data-view=charts]');
       for(const graph of ['.waterfall','.money-flow','.heat-year','.trend-cards']) {
         const card=page.locator('.card').filter({has:page.locator(graph)}).first();
         await card.locator('.plot-tools button').first().click();

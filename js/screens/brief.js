@@ -22,11 +22,12 @@ function layout() {
     mode:modes.includes(config.mode)?config.mode:'comfortable'};
 }
 
-export function brief(today) {
+export function brief(today,phone=false) {
+  const jump=phone?'<button type="button" class="card-link" data-act="quick-pages">Jump ↗</button>':'';
   const {state,money} = ctx;
   if (!state.tx.length) return '';
   const {slot,keys,wide,mode}=layout();
-  const controls=`<div class="overview-controls"><button class="card-link" data-act="brief-switch" title="Switch layout">${slot?'Daily':'Planning'} view ↗</button>
+  const controls=`<div class="overview-controls">${jump}<button class="card-link" data-act="brief-switch" title="Switch layout">${slot?'Daily':'Planning'} view ↗</button>
     <button class="card-link" data-act="brief-edit">Customize overview</button></div>`;
   if (!keys.length) return controls;
   const s=safeToSpend(state,today);

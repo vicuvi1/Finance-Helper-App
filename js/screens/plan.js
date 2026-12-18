@@ -623,7 +623,7 @@ function openWhySheet(id) {
 function setupCardHTML(d, today) {
   const s = planSetup(ctx.state, today, { fmt: (c) => ctx.money(lei(c)) });
   if (!s.total) return '';
-  const open = ctx.ui.planSetupOpen ?? !s.complete;
+  const open = ctx.ui.planSetupOpen ?? (!s.complete && !matchMedia('(max-width:719px)').matches);
   const next = s.steps.find((x) => !x.done)?.id;
   const head = s.complete
     ? `<div class="pset-head"><div><b>Your plan settings</b> <span class="muted small">All ${s.total} set. Change any of them here.</span></div><button class="btn sm" data-act="plan-setup-toggle" data-testid="plan-setup-toggle">${open ? 'Hide' : 'Show'}</button></div>`
@@ -1133,7 +1133,7 @@ function cyclesHTML(d) {
 function agendaHTML(d) {
   const days = agenda(d.t, { days: d.days });
   if (!days.length) return '<section class="card"><h2>Coming up</h2><p class="muted" style="margin:0">Nothing planned yet. Add your bills and income with + Add.</p></section>';
-  const limit = ctx.ui.planAgendaAll ? days.length : 12;
+  const limit = ctx.ui.planAgendaAll ? days.length : matchMedia('(max-width:719px)').matches ? 4 : 12;
   let g0 = null; // the day being drawn
   const item = (x) => {
     const v = x.amount || x.all || 0;
@@ -2030,7 +2030,7 @@ export function onClick(act, el) {
   if (act === 'plan-fc-more') { ctx.ui.planFcMore = !el.parentElement.open; return true; }
   if (act === 'plan-setup-toggle') {
     const s = planSetup(ctx.state, todayISO());
-    ctx.ui.planSetupOpen = !(ctx.ui.planSetupOpen ?? !s.complete);
+    ctx.ui.planSetupOpen = !(ctx.ui.planSetupOpen ?? (!s.complete && !matchMedia('(max-width:719px)').matches));
     ctx.render();
     return true;
   }

@@ -508,6 +508,7 @@ test('Reports → Ask an AI: copies a fresh text with the records, and shows it'
   await page.click('.sheet button[type=submit]');
   await page.waitForFunction(() => JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).tx.some((t) => t.note === 'e2e made-up lunch'));
   await page.evaluate(() => { location.hash = '#reports'; });
+  await page.click('[data-act=report-view][data-view=details]');
   await page.waitForSelector('[data-testid="ai-prompt"]');
   await page.evaluate(() => { globalThis.__copied = null; navigator.clipboard.writeText = async (t) => { globalThis.__copied = t; }; });
   await page.click('[data-testid="ai-copy"]');

@@ -10,7 +10,10 @@ import { arrangeHTML, cleanLayout, moveSection, toggleSection, isUsual } from '.
 const layouts = () => { const m = (ctx.state.meta ||= {}); return (m.pageLayout && typeof m.pageLayout === 'object' ? m.pageLayout : (m.pageLayout = {})); };
 const stored = (page) => (ctx.state._sealed ? null : ctx.state.meta?.pageLayout?.[page] || null);
 
-export const pageHTML = (page, html) => arrangeHTML(html, stored(page));
+export function pageHTML(page,html,omit=[]) {
+  const layout=stored(page);
+  return arrangeHTML(html,omit.length?{...layout,hidden:[...(layout?.hidden || []),...omit]}:layout);
+}
 export const footHTML = (page) => `<div class="arrange-foot"><button type="button" class="btn sm" data-act="arrange-open" data-page="${esc(page)}" data-testid="arrange-open">Arrange this page</button><span class="muted small">Put the parts you read first on top and hide the rest. Kept on this device.</span></div>`;
 
 export function open(page, sections) {

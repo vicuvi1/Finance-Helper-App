@@ -336,21 +336,26 @@ export function view() {
   const anyFilter = rs.acc || rs.tag || rs.person || rs.q;
 
   ReportSheet.init();
+  const view = rs.view || (state.meta?.pageLayout?.reports ? 'all' : 'overview');
+  const sections = {overview:['tips','where','biggest','habits'], charts:['flow','pace','waterfall','trends','heat'], details:['sources','tables']};
+  const omit = view==='all' ? [] : REPORT_SECTIONS.map(([id])=>id).filter(id=>!sections[view].includes(id));
   const page = `<header class="top"><div><h1>Reports</h1><div class="sub">${esc(r0.label)} · ${r.days} day${r.days === 1 ? '' : 's'} · ${r.count} record${r.count === 1 ? '' : 's'}${filtered ? ' · filtered' : ''}</div></div>
     <div class="btns rep-head-btns"><button class="btn" data-act="recap-open" data-key="${rs.preset === 'month' ? rs.month || monthKey(today) : addMonths(monthKey(today), -1)}">✨ ${rs.preset === 'month' && (rs.month || monthKey(today)) === monthKey(today) ? 'Recap so far' : 'Month recap'}</button><button class="btn" data-act="rep-export">Export to Excel</button><button class="btn primary" data-rep-open data-testid="report-open">📄 Report</button></div></header>
   <div class="rep-bar">
+    <select id="rep-period-select" aria-label="Report period">${PRESETS.map(x=>opt(x.id,x.name,rs.preset)).join('')}</select>
     <div class="chips">${PRESETS.map((x) => `<button class="chip" data-act="rep-preset" data-preset="${x.id}" aria-pressed="${rs.preset === x.id && !r0.searched}">${x.name}</button>`).join('')}</div>
     ${r0.step && !r0.searched ? `<div class="month-switch"><button class="icon-btn" data-act="rep-step" data-step="-1" aria-label="Previous">‹</button><b>${esc(r0.label)}</b><button class="icon-btn" data-act="rep-step" data-step="1" aria-label="Next">›</button></div>` : ''}
     ${rs.preset === 'custom' && !r0.searched ? `<div class="rep-dates"><input type="date" id="rep-from" value="${r0.from}" aria-label="From"><span class="muted">to</span><input type="date" id="rep-to" value="${r0.to}" aria-label="To"></div>` : ''}
   </div>
+  <details class="report-options"${anyFilter || rs.filters ? ' open' : ''}><summary>Search & filters${anyFilter?' · active':''}</summary>
   <div class="rep-filters">
     <label class="rep-search"><span aria-hidden="true">🔎</span><input type="search" id="rep-q" value="${esc(rs.q)}" placeholder="Search, e.g. all coffee this year" aria-label="Search records in this report" enterkeyhint="search"></label>
     <select id="rep-acc" aria-label="Account">${opt('', 'All accounts', rs.acc)}${M.activeAccounts(state).map((a) => opt(a.id, a.name, rs.acc)).join('')}</select>
     ${tags.length ? `<select id="rep-tag" aria-label="Tag">${opt('', 'Any tag', rs.tag)}${tags.map((g) => opt(g.tag, `#${g.tag}`, rs.tag)).join('')}</select>` : ''}
     ${state.people.length ? `<select id="rep-person" aria-label="Person">${opt('', 'Anyone', rs.person)}${state.people.map((x) => opt(x.id, x.name, rs.person)).join('')}</select>` : ''}
     ${anyFilter ? '<button type="button" class="btn small" data-act="rep-clear">Clear</button>' : ''}
-  </div>
-
+  </div></details>
+  <div class="report-views" role="group" aria-label="Report view">${['overview','charts','details','all'].map(v=>`<button class="chip" data-act="report-view" data-view="${v}" aria-pressed="${v===view}">${v==='all'?'Show all':v[0].toUpperCase()+v.slice(1)}</button>`).join('')}</div>
   ${summaryCard(r, savingsPct, money, kpi, netClass, savingsClass, state)}
 
   ${mark('tips')}${tipsCard(tips)}
@@ -494,7 +499,7 @@ export function view() {
       ${AiPrompt.card()}
     </div>
   </div>`;
-  return `${Arrange.pageHTML('reports', page)}${Arrange.footHTML('reports')}`;
+  return `${Arrange.pageHTML('reports', page, omit)}${Arrange.footHTML('reports')}`;
 }
 
 /** The parts "Arrange this page" lists, in their usual order. */
@@ -532,6 +537,7 @@ function exportReport() {
 
 // Opens Reports on one category (or subcategory), e.g. from Home.
 export function drillTo(cat, sub = null) {
+  rs.view='overview';
   rs.drill = { cat: cat || null, sub: sub || null };
   rs.zoom = 'in';
   rs.origin = null;
@@ -541,18 +547,26 @@ function drill(el) {
   const before = (rs.drill.cat ? 1 : 0) + (rs.drill.sub ? 1 : 0);
   const next = { cat: el.dataset.cat || null, sub: el.dataset.sub || null };
   const after = (next.cat ? 1 : 0) + (next.sub ? 1 : 0);
-  if (next.cat === rs.drill.cat && next.sub === rs.drill.sub) return;
+  if (next.cat === rs.drill.cat && next.sub === rs.drill.sub && el.closest('#rep-where')) return;
   rs.drill = next;
   rs.zoom = after > before ? 'in' : after < before ? 'out' : 'in';
   // Zoom from the tile you clicked.
   const tm = el.dataset.tm?.split(',').map(Number);
   rs.origin = tm ? { x: (tm[0] + tm[2] / 2).toFixed(1), y: (tm[1] + tm[3] / 2).toFixed(1) } : null;
   const fromBelow = !el.closest('#rep-where');
+  if(fromBelow && rs.view==='charts') rs.view='overview';
   ctx.render();
   if (fromBelow) document.getElementById('rep-where')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
 }
 
 export function onClick(act, el) {
+  if(act==='report-view') {
+    rs.view=el.dataset.view;
+    rs.filters=document.querySelector('.report-options')?.open;
+    ctx.render();
+    document.querySelector('[data-act="report-view"][aria-pressed="true"]')?.focus({preventScroll:true});
+    return true;
+  }
   if (IncomeSources.onClick(act, el)) return true;
   if (AiPrompt.onClick(act, el)) return true;
   if (act === 'rep-preset') {
@@ -605,6 +619,7 @@ export function onClick(act, el) {
 }
 
 export function onChange(el) {
+  if(el.id==='rep-period-select') return onClick('rep-preset',{dataset:{preset:el.value}});
   if (el.id === 'rep-from' || el.id === 'rep-to') {
     rs[el.id === 'rep-from' ? 'from' : 'to'] = el.value;
     ctx.render({ enter: true });

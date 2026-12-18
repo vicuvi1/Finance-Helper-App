@@ -308,12 +308,18 @@ export function view() {
     </details>
   </section>
   ${hasData ? health(today) : ''}
-  ${sureHTML(j, today)}
-  ${yearHTML(j, today)}
-  ${linksHTML(j)}`;
+  ${foldSection('confidence','Forecast confidence and risks',sureHTML(j,today))}
+  ${foldSection('year','Income and spending by month',yearHTML(j,today))}
+  ${foldSection('links','More plans and tools',linksHTML(j))}`;
+}
+
+function foldSection(key,label,html) {
+  if (!html || !matchMedia('(max-width:719px)').matches) return html;
+  return `<details class="journey-fold"${jr[key+'Open']?' open':''}><summary data-act="jr-fold" data-key="${key}">${label}</summary>${html}</details>`;
 }
 
 export function onClick(act, el) {
+  if (act==='jr-fold') { jr[el.dataset.key+'Open']=!el.parentElement.open; return true; }
   if (act === 'jr-span') { jr.years = Number(el.dataset.y) || 1; ctx.render(); return true; }
   if (act === 'jr-reset') { jr.change = { income: 0, spend: 0, buy: 0, buyIn: jr.change.buyIn, gap: 0 }; ctx.render(); return true; }
   if (act === 'jr-pct') {

@@ -43,6 +43,19 @@ test('Home layout and daily figures on desktop and phone', async()=>{
       await page.getByTestId('plan-answer-perDay').click();
       await page.getByTestId('allowances').locator('summary').click();
       assert.equal(await page.locator('.allowances tbody').innerText(),figures);
+      await page.keyboard.press('Escape');
+      await page.click('[data-act=quick-pages]');
+      await page.click('[data-pin=reports]');
+      await page.click('.quick-row a[href="#reports"]');
+      await page.waitForSelector('.rep-sum');
+      if(width===390) await page.selectOption('#rep-period-select','quarter');
+      await page.click('.report-options summary');
+      await page.selectOption('#rep-acc','card');
+      await page.click('[data-act=report-view][data-view=all]');
+      assert.equal(await page.inputValue('#rep-acc'),'card');
+      assert.match(await page.innerText('[data-testid=comparison-scope]'),/filters/);
+      await page.click('[data-act=quick-pages]');
+      assert.equal(await page.innerText('[data-pin=reports]'),'Unpin');
       assert.deepEqual(errors,[]);
       await context.close();
     }

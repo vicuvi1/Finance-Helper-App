@@ -9042,3 +9042,52 @@ body:not(.locked) .app > .coach-dock { position:relative; inset:auto; margin:16p
   .brief-edit { font-size:13px; gap:4px; }
   .brief-edit .chip { padding-inline:9px; }
 }
+
+/* One scrollable path, with a fixed way to reach any pinned page. */
+.page-nav,.nav-path,.quick-row,.report-views { display:flex; align-items:center; gap:8px; min-width:0; }
+.page-nav { grid-column:1/-1; margin:0 0 14px; }
+.nav-path { flex:1; overflow-x:auto; scrollbar-width:thin; }
+.page-nav .subtabs { flex:none; max-width:none; margin:0; overflow:visible; padding:3px; }
+.page-nav .subtabs a { padding:8px 12px; display:inline-flex; align-items:center; }
+.page-nav .sub2 a[href="#reports"][aria-current] { display:none; }
+.page-parent { color:var(--muted); font-size:13px; text-decoration:none; white-space:nowrap; }
+.quick-pages { flex:none; }
+.quick-row { border-bottom:1px solid var(--line); }
+.quick-row a { padding:12px 0; color:var(--text); text-decoration:none; flex:1; }
+.quick-row small { margin-left:8px; color:var(--muted); }
+.quick-row a:hover,.page-parent:hover { color:var(--gold); }
+.report-options { margin-bottom:10px; }
+.report-options summary { color:var(--gold); cursor:pointer; padding:6px 0; font-size:13px; }
+.report-options .rep-filters { margin:8px 0; }
+.report-views { margin-bottom:14px; }
+#rep-period-select { display:none; }
+.view-reports .rep-bar { margin-bottom:4px; }
+.view-reports > .tip-card { margin:12px 0; }
+@media(max-width:719px) {
+  .page-nav .subtabs a { padding:6px 10px; font-size:13px; }
+  .page-nav .quick-pages { min-height:40px; }
+  .page-nav .page-parent { display:none; }
+  .view-reports .rep-bar .chips { display:none; }
+  #rep-period-select { display:block; width:auto; max-width:36%; font-size:13px; padding:8px; }
+  .view-reports .rep-head-btns { flex-wrap:nowrap; gap:6px; width:100%; }
+  .view-reports .rep-head-btns .btn { min-width:0; width:auto; flex:1; font-size:12px; padding:8px 4px; white-space:normal; }
+  .view-reports .rep-bar { gap:4px; flex-wrap:nowrap; }
+  .view-reports .month-switch { font-size:13px; gap:4px; }
+  .view-reports .rep-bar:has(.rep-dates) { flex-wrap:wrap; }
+  .view-reports .report-views { gap:4px; }
+  .view-reports .report-views button { min-height:40px; font-size:12px; padding-inline:8px; flex:1; white-space:nowrap; }
+  .view-plan .top { flex-wrap:nowrap; }
+  .view-plan .top .sub { display:none; }
+  .view-plan .top .top-actions { width:auto; }
+  .view-plan .top,.view-reports .top,.app .page-nav { margin-bottom:10px; }
+}
+
+.journey-fold { margin:12px 0; border-radius:14px; background:var(--surface); }
+.journey-fold > summary { padding:16px; color:var(--text); font-weight:550; cursor:pointer; }
+@media(max-width:719px) {
+  .view-reports .nav-path .sub2 { display:none; }
+  .view-plan .page-nav .subtabs a { padding-inline:6px; font-size:12px; }
+  .view-plan .nav-path { gap:2px; }
+  .view-plan .page-nav .quick-pages { padding-inline:7px; }
+  .view-reports > .tip-card { margin-block:8px; padding-block:6px; }
+}
