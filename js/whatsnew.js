@@ -6,6 +6,12 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.198.0', items: [
+    'Choose Explore on a line chart to move through dates. Compare from here pins a point and shows the change on each line.',
+    'Use the slider or arrow keys to shade a range, then jump to its highest or lowest value.',
+    'In Reports, choose a category or ribbon to trace money through the flow diagrams. Open records takes you to the underlying entries where available.',
+    'View table lists chart values and forecast notes. Past & future now shows exact amounts down to the ban.',
+  ]},
   { v: '1.197.0', items: [
     'Home has Daily and Planning views. Customize each one, move tiles, choose their width and add an interactive cash forecast. Phone and desktop layouts are independent.',
     'Open How? on Home or Plan to compare what is left today with the planned daily average, including the cash floor, bills and savings.',
