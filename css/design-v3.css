@@ -152,6 +152,75 @@ td.num {
   border-color: var(--ds-card-border);
 }
 
+/* Rates 2-column grid guard: never let inner tables overflow into the right column */
+.rates-col > .card {
+  min-width: 0;
+  max-width: 100%;
+}
+.rates-col .table-wrap {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.fx-pnl-card .fx-kpi-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.conv-row {
+  flex-wrap: wrap;
+}
+.conv-row select {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Reports overflow popover sits cleanly in .page-nav outside .nav-path */
+.page-nav > .sub-more {
+  flex: none;
+}
+.nav-path {
+  scrollbar-width: none;
+}
+.nav-path::-webkit-scrollbar {
+  display: none;
+}
+
+/* Mobile Settings rail: full-width search above a clean horizontal tab strip */
+@media (max-width: 899px) {
+  .set-nav {
+    flex-direction: column;
+    overflow: visible;
+    gap: 8px;
+  }
+  .set-search {
+    padding: 0;
+    width: 100%;
+  }
+  .set-nav-list {
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 4px;
+    width: 100%;
+  }
+  .set-nav-list::-webkit-scrollbar {
+    display: none;
+  }
+  .set-group {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .set-group + .set-group {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+  }
+  .set-group-h {
+    display: none;
+  }
+}
+
 /* Phone & tablet consistency (390px–720px): touch targets & zero horizontal clipping */
 @media (max-width: 719px) {
   .page-nav {

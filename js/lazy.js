@@ -19,7 +19,7 @@ export function ensureCSS(href) {
  * Wraps a dynamic `() => import('./screens/foo.js')` into a standard SCREENS entry.
  * `rerender` is called once the module resolves so the view swaps in seamlessly.
  */
-export function lazyScreen(loader, { css = [], def = false, rerender = null, label = '' } = {}) {
+export function lazyScreen(loader, { css = [], def = false, rerender = null, onLoaded = null, label = '' } = {}) {
   let mod = null;
   let pending = null;
   let err = null;
@@ -31,6 +31,7 @@ export function lazyScreen(loader, { css = [], def = false, rerender = null, lab
       pending = Promise.resolve().then(loader).then((m) => {
         mod = def ? (m.default || m) : m;
         err = null;
+        onLoaded?.(mod);
         rerender?.();
         return mod;
       }).catch((e) => {

@@ -2299,12 +2299,12 @@ function render({ enter = false } = {}) {
   const subMore = subParts?.more?.length
     ? `<details class="sub-more${subParts.activeInMore ? ' on' : ''}" data-testid="sub-more"><summary${subParts.activeInMore ? ' aria-current="page"' : ''}>${subParts.activeInMore ? esc(subParts.activeInMore.label) : 'More'} ▾</summary><div class="sub-more-menu">${subParts.more.map((x) => `<a href="#${x.tab}"${x.tab === ui.tab ? ' aria-current="page"' : ''}>${esc(x.label)}</a>`).join('')}</div></details>`
     : '';
-  const subRow = subParts ? `<nav class="subtabs${areaRow ? ' sub2' : ''}" aria-label="Sections">${subParts.primary.map((x) => `<a href="#${x.tab}"${x.tab === ui.tab ? ' aria-current="page"' : ''}>${x.label}</a>`).join('')}${subMore}</nav>` : '';
+  const subRow = subParts ? `<nav class="subtabs${areaRow ? ' sub2' : ''}" aria-label="Sections">${subParts.primary.map((x) => `<a href="#${x.tab}"${x.tab === ui.tab ? ' aria-current="page"' : ''}>${x.label}</a>`).join('')}</nav>` : '';
   if (areaRow || subRow) {
     const label=AREA_NAMES[area?.id] || '';
     const crumb=NAV_PARENT[ui.tab] ? `<a class="page-parent" href="#${NAV_PARENT[ui.tab]}">‹ ${esc(usageScreens().find(x=>x.id===NAV_PARENT[ui.tab])?.name || label)}</a>` : '';
     app.querySelector('header.top')?.insertAdjacentHTML('afterend',
-      `<div class="page-nav">${crumb}<div class="nav-path">${areaRow}${subRow}</div><button type="button" class="chip quick-pages" data-act="quick-pages" aria-label="Pinned and recent pages">Jump ↗</button></div>`);
+      `<div class="page-nav">${crumb}<div class="nav-path">${areaRow}${subRow}</div>${subMore}<button type="button" class="chip quick-pages" data-act="quick-pages" aria-label="Pinned and recent pages">Jump ↗</button></div>`);
     const path=app.querySelector('.nav-path');
     const active=path?.querySelector('.sub2 [aria-current]') || path?.querySelector('[aria-current]');
     if(active && path.scrollWidth>path.clientWidth) path.scrollLeft=Math.max(0,active.getBoundingClientRect().right-path.getBoundingClientRect().right+14);
@@ -4743,7 +4743,7 @@ const NAV_PARENT = { bot: 'telegram', rates: 'accounts', clients: 'people', revi
 const MOVED = { calendar: { to: 'plan', id: 'money-calendar' }, wishlist: { to: 'future', id: 'planned-buys' } };
 
 const lazy = (loader, opts = {}) => lazyScreen(loader, { rerender: () => render(), ...opts });
-const telegramLazy = lazy(() => import('./screens/telegram_hub.js'), { label: 'Telegram bot' });
+const TelegramHub = lazy(() => import('./screens/telegram_hub.js'), { label: 'Telegram bot' });
 const SCREENS = {
   home: { view: viewHome, onClick: (a, el) => homeAct(a,el) || Plan.onClick(a, el) || Afford.onClick(a) },
   log: { view: viewLog },
@@ -4764,11 +4764,11 @@ const SCREENS = {
   future: lazy(() => import('./screens/thisyear.js'), { css: ['css/plans.css'], label: 'This year' }),
   tocheck: ToCheck,
   changes: { ...ChangesScreen, view: () => { ensureCSS('css/changes.css'); return ChangesScreen.view(); } },
-  reality: lazy(() => import('./screens/reality.js'), { css: ['css/reality.css'], label: 'Reality check' }),
+  reality: lazy(() => import('./screens/reality.js'), { css: ['css/reality.css'], onLoaded: (m) => m.init?.(), label: 'Reality check' }),
   control: lazy(() => import('./screens/control.js'), { label: 'Control center' }),
   rates: lazy(() => import('./screens/rates.js'), { label: 'Rates' }),
-  telegram: telegramLazy,
-  bot: telegramLazy,
+  telegram: TelegramHub,
+  bot: TelegramHub,
   coach: CoachScreen,
   settings: { view: viewSettings, onClick: (a, el) => IncomeSources.onClick(a, el) || Security.onClick(a, el) || Cats.onClick(a, el) || Rules.onClick(a, el) || Telegram.onClick(a) || TgBlocks.onClick(a, el) || Buddy.onClick(a, el) || Binance.onClick(a) || Sync.onClick(a) || SelfCheck.onClick(a) || Backups.onClick(a, el) || (a.startsWith('update-') && (Updates.onClick(a), true)), onChange: (el) => (el.id === 'accent-custom' ? (setAccent(el.value), true) : false) || Coach.onChange(el) || Security.onChange(el) || Cats.onChange(el) || Telegram.onChange(el) || Buddy.onChange(el) || WorkHour.onChange(el) },
 };
@@ -5199,7 +5199,6 @@ requestPersistence();
 if (!DEMO) Security.initLock();
 MoneyB.init();
 ChangesScreen.init();
-RealityScreen.init();
 Recent.init();
 SavedBar.init();
 GridEdit.init();
