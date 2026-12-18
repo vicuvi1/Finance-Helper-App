@@ -223,8 +223,9 @@ test('markers: a dot per point coloured by kind, same point merged, at most 8 dr
     ...Array.from({ length: 10 }, (_, k) => ({ i: 9 + k, label: `Trip ${k}`, kind: 'event' })),
   ];
   const html = lineChart(pts, money, { markers, color: 'var(--income)' });
-  const dots = html.match(/<circle class="lc-marker"[^>]*>/g);
+  const dots = html.match(/<(?:circle|rect) class="lc-marker"[^>]*>/g);
   assert.equal(dots.length, 8);
+  assert.equal(dots.filter(d=>d.startsWith('<rect')).length,2);
   assert.match(html, /<title>Rent · Internet<\/title>/);
   assert.match(html, /class="lc-marker"[^>]*fill:var\(--expense\)/);
   assert.match(html, /<title>Salary<\/title>/);
