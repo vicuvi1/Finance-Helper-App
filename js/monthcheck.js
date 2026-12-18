@@ -183,8 +183,12 @@ export function checkinDue(state, today) {
 export function forecastBias(state, today, f = null) {
   const key = monthKey(today);
   const fmt = f || ((c) => formatMoney(r100(c), state.settings?.currency || 'MDL', { compact: true }));
-  const keys = forecastLog(state).map((x) => x.month).filter((m) => m < key).slice(-3);
-  const checks = keys.map((m) => checkMonth(state, m, (c) => String(c))).filter(Boolean);
+  const checks = [];
+  for (let i=1;i<=3;i++) {
+    const c = checkMonth(state,addMonths(key,-i),String);
+    if (!c || c.partial) break;
+    checks.unshift(c);
+  }
   if (checks.length < 2) return [];
   const out = [];
   const lean = (kind, miss, min, pct) => {

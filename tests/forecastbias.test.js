@@ -59,3 +59,11 @@ test('Home offers one step to fix it', () => {
   assert.equal(step.id, 'bias:income:2026-10');
   assert.equal(step.act, 'pay-open');
 });
+
+test('gaps and partial months cannot establish consecutive monthly misses',()=>{
+  const gap=make([['2026-08',1000000,800000],['2026-10',1000000,800000]]);
+  assert.deepEqual(forecastBias(gap,'2026-11-03'),[]);
+  const partial=make([['2026-09',1000000,800000],['2026-10',1000000,800000]]);
+  partial.settings.forecastLog[1].from='2026-10-15';
+  assert.deepEqual(forecastBias(partial,'2026-11-03'),[]);
+});
