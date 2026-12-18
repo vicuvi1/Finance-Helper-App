@@ -40,3 +40,10 @@ test('coach uses main currency and explains lower savings despite higher earning
   assert.equal(c.income_delta,'10');
   assert.equal(c.net_delta,'-15');
 });
+
+import {monthCalendar} from '../js/moneycal.js';
+test('calendar daily spend deducts refunds like Reports',()=>{
+  const s=defaultState();
+  s.tx=[{type:'expense',date:'2028-02-29',amount:101},{type:'income',refund:true,date:'2028-02-29',amount:100}];
+  assert.equal(monthCalendar(s,'2028-03-01','2028-02').days.at(-1).spent,1);
+});

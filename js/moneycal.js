@@ -112,7 +112,7 @@ export function monthCalendar(state, today, key) {
     if (!day) continue;
     day.records.push(t);
     if (day.future) { if (t.type === 'income' || t.type === 'expense') day.ahead.push(t); continue; }
-    if (countsAsSpending(t)) day.spent += B(t);
+    if (countsAsSpending(t)) day.spent += signed(t, B(t));
     if (isEveryday(state, t) && B(t) >= BIG_BUY) day.big.push(t);
   }
   const paid = paidIds(state); // logged another way and linked to the rule counts as paid too
