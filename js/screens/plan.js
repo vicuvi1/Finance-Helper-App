@@ -1770,7 +1770,7 @@ function openStress() {
       out.innerHTML = `<h3>Spending money · floor ${ctx.money(floor)}</h3>
         ${lineChart(points,fmtChart,{label:'Original and preview',width:Math.max(280,out.clientWidth),height:220,yAxis:true,extra:[{points:trial.points.map(p=>p.value),label:'Preview',dash:true,color:'var(--income)'}]})}
         <table class="stress-table"><thead><tr><th>365 days</th><th>Original</th><th>Preview</th></tr></thead><tbody>
-        ${row('End','close')}${row('Low','low')}${row('Days below floor','days',String)}${row('To savings','saved')}${opts.target?row('Target reached','reached',String):''}</tbody></table>`;
+        ${row('All money at end','total')}${row('Cash at end','close')}${row('Low','low')}${row('Days below floor','days',String)}${row('To savings','saved')}${opts.target?row('Target reached','reached',String):''}</tbody></table><p class="muted small">Cash can rise if less goes to savings. All money includes both. The preview adjusts savings to protect the floor.</p>`;
       out.scrollIntoView({block:'nearest'});
     };
   });

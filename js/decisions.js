@@ -41,7 +41,7 @@ export function stressPlan(state,today,{pause=0,extra=0,price=0,date=today,rate=
   const resume = pause ? addMonths(today.slice(0,7),pause)+'-01' : today;
   const trial = timeline(adjusted,today,{days:365,keep:floor,purchase:{amount:price,date},scenario:{income:extra},stress:{resume,rate}});
   const summary = t => ({
-    close:t.points.at(-1).value, low:t.low.value, days:t.points.filter(p=>p.value<floor).length,
+    total:t.points.at(-1).total, close:t.points.at(-1).value, low:t.low.value, days:t.points.filter(p=>p.value<floor).length,
     saved:t.events.reduce((n,e)=>e.kind==='save'?n-e.amount:n,0),
     reached:target ? t.points.find(p=>p.total>=target)?.date || 'Beyond a year' : null
   });

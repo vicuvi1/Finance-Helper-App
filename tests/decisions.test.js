@@ -78,3 +78,9 @@ test('late income uses its changed date and amount and never logs money',()=>{
   assert.equal(missing('2028-03-02').amount,211);
   assert.equal(s.tx.length,0);
 });
+
+test('all money reflects the full price even when automatic savings change',()=>{
+  const s=defaultState();
+  const {before,after}=stressPlan(s,'2028-01-01',{price:9901});
+  assert.equal(before.total-after.total,9901);
+});
