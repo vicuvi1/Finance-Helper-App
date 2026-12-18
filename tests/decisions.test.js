@@ -57,3 +57,14 @@ test('a delayed bill still counts on its new date',()=>{
   assert.equal(p.delayed[0],-101);
   assert.equal(p.price,0);
 });
+
+import {indicators} from '../js/decisions.js';
+test('health excludes empty months and keeps debts in original currencies',()=>{
+  const s=defaultState();
+  s.settings.debts=[{currency:'USD',balance:5000,payment:100},{currency:'MDL',balance:10,payment:1}];
+  s.tx=[{type:'expense',date:'2028-02-29',amount:101}];
+  const h=indicators(s,'2028-03-01');
+  assert.equal(h.net,-101);
+  assert.equal(h.months,1);
+  assert.deepEqual(h.debts,{USD:5000,MDL:10});
+});

@@ -269,6 +269,26 @@ function linksHTML(j) {
   </section>`;
 }
 
+import { indicators } from '../decisions.js';
+import { isMoneyHidden } from '../money.js';
+
+function health(today) {
+  const h = indicators(ctx.state,today);
+  const fmt = ctx.money;
+  const rows = [
+    ['Emergency fund', h.fund.ok ? h.fund.months.toFixed(1)+' months' : 'Need spending history', 'Reserves '+fmt(h.fund.savings)+' divided by monthly '+h.fund.basis+' spending '+fmt(h.fund.monthly)+'. Review essential categories.'],
+    ['Income range', h.months ? fmt(Math.min(...h.incomes))+' – '+fmt(Math.max(...h.incomes)) : 'No income history', 'Lowest to highest monthly income. Try the low month in Plan.'],
+    ['Spending sustainability',h.months ? fmt(h.net,{sign:true}) : 'No recorded activity','Total income less spending. Check rising costs in Reports.'],
+    ['Saving consistency',h.months ? h.positive+' of '+h.months : 'No activity','Months with income above spending. Review savings on payday.'],
+    ['Tracked debt',Object.entries(h.debts).map(([c,n])=>formatMoney(n,c)).join(' · ') || 'No tracked loans','Remaining loan balances after recorded payments. Verify against statements.'],
+    ['Currency exposure',h.exposure==null?'Missing rates':fmt(h.exposure),'Sum of absolute foreign account values. Test rate changes in Plan.'],
+    ['Forecast reliability',h.forecast?h.forecast.pct+'% · '+h.forecast.months+' months':'Awaiting completed forecasts','100 minus average absolute percentage error in closing balance, capped per month at 100%. Review missed bills.']
+  ];
+  return `<details class="card"><summary>Financial health · seven checks</summary>
+    <p class="muted">Income, spending and saving use active months in the last three completed months.</p>
+    <div class="brief-grid">${rows.map(([title,value,note])=>`<div><b>${title}</b><h3>${isMoneyHidden()?'•••':esc(value)}</h3><p class="muted small">${esc(note)}</p></div>`).join('')}</div></details>`;
+}
+
 export function view() {
   ensureStyles();
   const today = todayISO();
@@ -287,6 +307,7 @@ export function view() {
       <p class="muted small">The first 12 months are the same forecast as Plan: your regular bills and income on their dates and your everyday spending, which follows your week, the seasons of last year and what earlier forecasts got wrong once there is enough history (Plan shows what it learned). After that, your pace of the last 3 months. The shaded area is the likely range.</p>
     </details>
   </section>
+  ${hasData ? health(today) : ''}
   ${sureHTML(j, today)}
   ${yearHTML(j, today)}
   ${linksHTML(j)}`;

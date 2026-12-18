@@ -47,3 +47,25 @@ export function stressPlan(state,today,{pause=0,extra=0,price=0,date=today,rate=
   });
   return {baseline,trial,before:summary(baseline),after:summary(trial),floor};
 }
+
+import { accountValues } from './model.js';
+import { accuracy } from './monthcheck.js';
+import { debtList, debtStatus } from './debts.js';
+import { emergencyFund } from './emergency.js';
+
+export function indicators(state,today) {
+  const months = Array.from({length:3},(_,i)=>monthSummary(state,addMonths(today.slice(0,7),-1-i)));
+  const active = months.filter(m=>m.income || m.expense);
+  const fx = accountValues(state).filter(v=>!v.account.archived && v.account.currency && v.account.currency!==state.settings.currency);
+  const debts = {};
+  for (const d of debtList(state)) {
+    const cur = d.currency || state.settings.currency;
+    debts[cur] = (debts[cur] || 0) + debtStatus(state,d,today).left;
+  }
+  return {
+    months:active.length, positive:active.filter(m=>m.net>0).length,
+    incomes:active.map(m=>m.income), net:active.reduce((n,m)=>n+m.net,0),
+    exposure:fx.some(v=>v.inBase==null) ? null : fx.reduce((n,v)=>n+Math.abs(v.inBase),0),
+    debts, fund:emergencyFund(state,today), forecast:accuracy(state,today)
+  };
+}
