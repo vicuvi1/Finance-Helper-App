@@ -6,6 +6,9 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.206.0', items: [
+    'In Reports → Explore → Shops & notes, choose All spending and open What changed? to see which shops drove the biggest changes. Select a shop to compare purchases, refunds and receipts from both periods.',
+  ]},
   { v: '1.205.0', items: [
     'Open Reports → Explore → Shops & notes to compare purchases and refunds at each shop. Select a bar to review receipts, or choose Explain this selection for an offline summary.',
   ]},
