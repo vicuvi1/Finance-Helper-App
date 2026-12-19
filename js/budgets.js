@@ -9,7 +9,7 @@
 // it), at the amount in the main currency; "not spending" records and loans
 // never count.
 
-import { addDays, daysInMonth, daysBetween, monthKey } from './dates.js';
+import { addDays, addMonths, daysInMonth, daysBetween, monthKey } from './dates.js';
 import { countsAsSpending, signed } from './catshare.js';
 import { B, tagsOf } from './model.js';
 import { linesOf } from './splits.js';
@@ -49,6 +49,39 @@ export function matches(b, t) {
   return true;
 }
 
+const MAX_ROLLOVER_MONTHS = 24;
+
+/**
+ * Unspent money carried forward from earlier months into the current month
+ * for a monthly rollover (sinking-fund) envelope. Returns 0 when rollover is off.
+ */
+export function rolloverCarry(state, b, today) {
+  if (!b?.rollover || b.period !== 'month' || !(b.limit > 0)) return 0;
+  const cur = monthKey(today);
+  let start = /^\d{4}-\d{2}$/.test(b.rolloverStart || '') ? b.rolloverStart : cur;
+  if (start >= cur) return 0;
+  const earliest = addMonths(cur, -MAX_ROLLOVER_MONTHS);
+  if (start < earliest) start = earliest;
+
+  const from = `${start}-01`;
+  const curFirst = `${cur}-01`;
+  const byMonth = new Map();
+  for (const t of linesOf(state)) {
+    if (t.date < from || t.date >= curFirst || !countsAsSpending(t) || !matches(b, t)) continue;
+    const mk = t.date.slice(0, 7);
+    byMonth.set(mk, (byMonth.get(mk) || 0) + signed(t, B(t)));
+  }
+
+  let carry = 0;
+  const cap = Number.isSafeInteger(b.rolloverCap) && b.rolloverCap > 0 ? b.rolloverCap : 0;
+  for (let m = start; m < cur; m = addMonths(m, 1)) {
+    const spent = byMonth.get(m) || 0;
+    carry = Math.max(0, carry + b.limit - spent);
+    if (cap && carry > cap) carry = cap;
+  }
+  return Math.round(carry);
+}
+
 /** Progress of one budget today. level: ok / near (80%+) / over (100%+). status: active / soon (a range not started) / ended. */
 export function budgetProgress(state, b, today) {
   const w = windowOf(b, today);
@@ -57,11 +90,13 @@ export function budgetProgress(state, b, today) {
     if (t.date < w.from || t.date > w.to || !countsAsSpending(t) || !matches(b, t)) continue;
     spent += signed(t, B(t));
   }
-  const pct = b.limit > 0 ? spent / b.limit : 0;
+  const carried = rolloverCarry(state, b, today);
+  const available = b.limit + carried;
+  const pct = available > 0 ? spent / available : 0;
   const status = b.period === 'range' ? (today < w.from ? 'soon' : today > w.to ? 'ended' : 'active') : 'active';
   const level = pct >= 1 ? 'over' : pct >= 0.8 ? 'near' : 'ok';
   const daysLeft = status === 'active' ? Math.max(0, daysBetween(today, w.to)) : 0;
-  return { budget: b, from: w.from, to: w.to, tag: w.tag, spent, left: b.limit - spent, pct, level, status, daysLeft };
+  return { budget: b, from: w.from, to: w.to, tag: w.tag, spent, carried, available, left: available - spent, pct, level, status, daysLeft };
 }
 
 /** Every budget's progress, the ones running first. */
@@ -88,7 +123,7 @@ export function kindCrossings(state, today) {
       level,
       pct: Math.floor(p.pct * 100),
       spent: Math.round(p.spent),
-      budget: p.budget.limit,
+      budget: p.available ?? p.budget.limit,
       label: PERIODS.find((x) => x.id === p.budget.period)?.word || 'the',
     });
   }
@@ -96,7 +131,7 @@ export function kindCrossings(state, today) {
 }
 
 /** Makes (or fixes) a budget from form values. Returns { budget } or { error }. */
-export function makeBudget(v, { id, now = Date.now() } = {}) {
+export function makeBudget(v, { id, now = Date.now(), today = '' } = {}) {
   const limit = Number(v.limit);
   if (!Number.isSafeInteger(limit) || limit <= 0) return { error: 'Enter a limit bigger than 0.' };
   const period = PERIODS.some((p) => p.id === v.period) ? v.period : 'month';
@@ -110,6 +145,14 @@ export function makeBudget(v, { id, now = Date.now() } = {}) {
   if (!name && !cats.length && !tags.length) return { error: 'Give it a name, a category or a tag.' };
   const b = { id: id || `bud-${now.toString(36)}${Math.random().toString(36).slice(2, 6)}`, name: name || (tags.length ? `#${tags[0]}` : 'Budget'), period, limit, cats, tags, updatedAt: now };
   if (period === 'range') { b.from = v.from; b.to = v.to; }
+  if (period === 'month' && v.rollover) {
+    b.rollover = true;
+    const rs = String(v.rolloverStart || '').slice(0, 7);
+    if (/^\d{4}-\d{2}$/.test(rs)) b.rolloverStart = rs;
+    else if (/^\d{4}-\d{2}-\d{2}$/.test(today)) b.rolloverStart = monthKey(today);
+    const cap = Number(v.rolloverCap);
+    if (Number.isSafeInteger(cap) && cap > 0) b.rolloverCap = cap;
+  }
   return { budget: b };
 }
 

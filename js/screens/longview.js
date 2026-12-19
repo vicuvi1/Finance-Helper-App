@@ -15,6 +15,7 @@ import { freedom, futureYou } from '../freedom.js';
 import * as Tips from '../tips.js';
 import { netWorthStory } from '../nwstory.js';
 import { aboutWords } from '../future.js';
+import { ageOfMoney } from '../ageofmoney.js';
 
 const lv = { book: 'all', cur: null, nw: 'months', pick: null, showAll: false, yoy: 'soFar', year: null };
 let shownCur = 'MDL';
@@ -62,13 +63,14 @@ export function view() {
   const hasData = state.tx.some((t) => t && !t.deleted);
   const fr = hasData ? freedom(state, today, { book, cur }) : null;
   const st = hasData ? netWorthStory(nw, sr, today) : null;
+  const aom = hasData ? ageOfMoney(state, today, { book }) : null;
 
   return `<header class="top"><div><h1>You over time</h1><div class="sub">How you and your money grow over months and years · read only</div></div>
     ${curs.length > 1 ? `<div class="seg lv-cur" role="group" aria-label="Currency" data-testid="lv-currency" style="grid-template-columns:repeat(${curs.length},1fr)">${curs.map((c) => `<button type="button" data-act="lv-cur" data-cur="${esc(c)}" aria-pressed="${c === shownCur}">${esc(c)}</button>`).join('')}</div>` : ''}</header>
   ${shownCur !== base ? `<p class="muted small lv-note">In ${esc(shownCur)}: every record and month end at the rate of its day, today at today's rate.</p>` : ''}
   ${books.length > 1 ? `<div class="chips lv-books" role="group" aria-label="Book">${['all', ...books].map((b) => `<button type="button" class="chip" data-act="lv-book" data-book="${esc(b)}" aria-pressed="${lv.book === b}">${esc(bookName(b))}</button>`).join('')}</div>` : ''}
   ${!hasData ? Tips.EMPTY.longview() : `
-  ${metrics(nw, sr, yy, rw)}
+  ${metrics(nw, sr, yy, rw, aom)}
   ${storyCard(st)}
   ${netWorthCard(nw, st)}
   <div class="lv-two">${savingsCard(sr)}${runwayCard(rw)}</div>
@@ -77,16 +79,23 @@ export function view() {
   ${yoyCard(yy, today)}`}`;
 }
 
-function metrics(nw, sr, yy, rw) {
+function metrics(nw, sr, yy, rw, aom) {
   const tile = (key, label, big, sub) => `<div class="lv-metric" data-metric="${key}"><span class="k">${label}</span><b>${big}</b><span class="muted small">${sub}</span></div>`;
   const t = sr.trend;
   const trend = t.diff == null ? 'trend after 6 full months' : `last 3 months ${pct(t.last3)}, ${t.diff > 0 ? 'up' : t.diff < 0 ? 'down' : 'same as'}${t.diff ? ' from' : ''} ${pct(t.prev3)} before`;
   const yyLine = yy.change == null ? `no ${yy.year - 1} spending to compare` : `${yy.change > 0 ? '▲' : yy.change < 0 ? '▼' : ''} ${Math.abs(Math.round(yy.change * 100))}% vs the same days of ${yy.year - 1}`;
+  const aomVal = aom?.days != null ? `${aom.days} day${aom.days === 1 ? '' : 's'}` : '–';
+  const aomSub = aom?.days == null
+    ? 'needs a few incomes & expenses'
+    : aom.trend != null && aom.trend !== 0
+      ? `${aom.trend > 0 ? '▲' : '▼'} ${Math.abs(aom.trend)}d vs 30d ago · ${aom.days >= 30 ? 'ahead of bills' : 'building buffer'}`
+      : aom.headline;
   return `<div class="lv-metrics" data-testid="lv-metrics">
     ${tile('networth', 'Net worth', tot(nw.now), `<span class="${tone(nw.changeThisYear)}">${signed(nw.changeThisYear)}</span> this year${nw.missing.length ? ` · ${nw.missing.length} account${nw.missing.length === 1 ? '' : 's'} without a rate` : ''}`)}
     ${tile('savings', 'Savings rate this year', pct(sr.thisYear), esc(trend))}
     ${tile('yoy', `Spending ${yy.mode === 'full' ? yy.year : `${yy.year} so far`}`, tot(yy.total.now), esc(yyLine))}
     ${tile('runway', 'Runway', rw.main.runway == null ? '–' : `${monthsText(Math.min(rw.main.runway, 120))} mo`, esc(rw.text))}
+    ${tile('ageofmoney', 'Age of money', aomVal, esc(aomSub))}
   </div>`;
 }
 
