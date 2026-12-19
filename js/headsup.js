@@ -19,6 +19,8 @@ import { formatMoney } from './money.js';
 import { daysBetween } from './dates.js';
 import { shortDay } from './safespend.js';
 import { debtList, debtStatus } from './debts.js';
+import { trialStatus } from './subtable.js';
+import { portfolioSummary } from './portfolio.js';
 
 export const HEADS_DEFAULT = { on: true, billDays: 3, payDays: 1 };
 export const BILL_CHOICES = [1, 2, 3, 7];
@@ -71,7 +73,48 @@ export function headsUp(state, today, prefs = headsPrefs(state)) {
       const have = bal[acc.id] ?? 0;
       if (have < amount) short = { have, need: amount - have };
     }
-    out.push({ id: `heads:${rule.id}:${date}`, kind: pay ? 'pay' : 'bill', rule, date, on, days, amount, currency: rule.currency, account: acc, short });
+    const tr = !pay ? trialStatus(rule, today) : null;
+    const isTrialHit = !!(tr && !tr.expired && tr.days >= 0 && tr.days <= prefs.billDays && on === tr.ends);
+    out.push({ id: `heads:${rule.id}:${date}`, kind: isTrialHit ? 'trial' : pay ? 'pay' : 'bill', rule, date, on, days, amount, currency: rule.currency, account: acc, short, ...(isTrialHit ? { cancelUrl: tr.cancelUrl } : {}) });
+  }
+  // Active free trials ending within billDays that aren't already emitted above.
+  for (const r of state.recurring || []) {
+    const tr = trialStatus(r, today);
+    if (!tr || tr.expired || tr.days < 0 || tr.days > prefs.billDays) continue;
+    const key = `${r.id}:${tr.ends}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({
+      id: `heads:trial:${r.id}:${tr.ends}`,
+      kind: 'trial',
+      rule: r,
+      date: tr.ends,
+      on: tr.ends,
+      days: tr.days,
+      amount: r.amount,
+      currency: r.currency,
+      account: state.settings.accounts.find((a) => a.id === r.account) || null,
+      short: null,
+      cancelUrl: tr.cancelUrl,
+    });
+  }
+  // Term deposits maturing within 7 days (or billDays if larger).
+  const depAhead = Math.max(7, prefs.billDays);
+  for (const d of portfolioSummary(state, today).upcomingMaturities || []) {
+    if (d.daysToMaturity < 0 || d.daysToMaturity > depAhead) continue;
+    out.push({
+      id: `heads:dep:${d.asset.id}:${d.maturityDate}`,
+      kind: 'deposit',
+      rule: { id: d.asset.id, note: d.asset.name, type: 'income', amount: d.maturityPayout, currency: d.currency },
+      date: d.maturityDate,
+      on: d.maturityDate,
+      days: d.daysToMaturity,
+      amount: d.maturityPayout,
+      netInterest: d.netInterest,
+      currency: d.currency,
+      account: null,
+      short: null,
+    });
   }
   // Credit card billing cycles due within billDays (if not already represented by a repeating rule).
   for (const d of debtList(state)) {
@@ -111,6 +154,10 @@ export function headsUpText(state, today, { prefs = headsPrefs(state), html = tr
     if (x.kind === 'pay') {
       const late = x.days < 0 ? ' Arrived? Log it, or the plan still waits for it.' : x.days === 0 ? ' Tell me when it lands: the app asks "Did your pay arrive?".' : '';
       lines.push(`💵 ${name} +${m(x.amount, x.currency)}${x.account ? ` into ${e(x.account.name)}` : ''}: ${b(x.days === 0 ? 'today' : x.days > 0 ? `arrives ${when}` : when)}.${late}`);
+    } else if (x.kind === 'trial') {
+      lines.push(`⏳ Free trial ${name} (${m(x.amount, x.currency)}): ${b(`ends ${when}`)}. Cancel before it bills if you don't need it.`);
+    } else if (x.kind === 'deposit') {
+      lines.push(`🏦 Deposit ${name} matures ${b(when)}: payout ${m(x.amount, x.currency)}${x.netInterest > 0 ? ` (+${m(x.netInterest, x.currency)} net interest)` : ''}.`);
     } else if (x.kind === 'card') {
       const due = `due ${when}`;
       lines.push(`💳 ${name} −${m(x.amount, x.currency)} (balance ${m(x.balance, x.currency)}${x.utilPct != null ? `, ${x.utilPct}% of limit` : ''}): ${b(due)}.`);

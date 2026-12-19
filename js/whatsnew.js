@@ -6,6 +6,11 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.204.0', items: [
+    'Rollover sinking-fund envelopes: turn on rollover on monthly budgets (Plan → Budgets) so unspent lei carry forward for car repairs, dentist visits, or gifts, plus FIFO Age of Money on Reports → You over time.',
+    'Free-Trial Kill-Switch & Annual Sub Radar: mark subscriptions as free trials with a cancel link and 3-day urgent alerts, auto-detect annual renewals, and track subscription price hikes over time.',
+    'Term Deposits (CDs) & Investments Portfolio on Accounts → Balance sheet & portfolio: track bank deposits (APR, tax, compounding, projected net interest & maturity reminders) and ETF/stock holdings (shares, cost basis, dividends & total return), all readable by the AI Coach.',
+  ]},
   { v: '1.203.2', items: [
     'Reports dialog now offers both instant Preview and direct PDF (print) alongside Excel export.',
   ]},
