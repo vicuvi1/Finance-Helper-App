@@ -958,6 +958,11 @@ body:not(.locked) .app > .coach-dock { position:relative; inset:auto; margin:16p
 .ex-entry span { overflow-wrap:anywhere; }
 .ex-entry small { display:block; margin-top:3px; color:var(--muted); }
 .ex-entry b { flex-shrink:0; }
+.ex-changes .ex-groups { max-height:min(55vh,520px); }
+.ex-changes [aria-expanded=true] { background:var(--surface-2); border-color:var(--gold); }
+.ex-changes .ex-match { padding:0 10px 8px; margin-bottom:10px; border-top:0; }
+.ex-changes .ex-driver { margin-top:14px; }
+.ex-changes .ex-entry { margin:0; padding:8px 0; }
 .plot-wide .ex-plot { height:38dvh; }
 .ex-panel :focus-visible { outline:2px solid var(--gold); outline-offset:1px; }
 

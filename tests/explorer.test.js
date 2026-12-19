@@ -27,7 +27,25 @@ test('explorer reconciles split foreign purchases, refunds and excluded records 
   assert.equal(spendingGroups([],'account').net,0);
 });
 
-import { comparisonDates, compareSpending } from '../js/repdata.js';
+import { comparisonDates, compareSpending, shopChanges } from '../js/repdata.js';
+test('shop changes reconcile both periods, including prior-only shops, refunds and offsetting changes',()=>{
+  const dates={from:'2028-03-01',to:'2028-03-01',priorFrom:'2028-02-29',priorTo:'2028-02-29'};
+  const prior=(id,n,note)=>expense(id,dates.priorFrom,n,{note});
+  const now=(id,n,note,extra)=>expense(id,dates.from,n,{note,...extra});
+  const refund={type:'income',refund:true};
+  const lines=[prior('p',301,'Market'),prior('q',90,'Old'),prior('r',50,'Equal'),
+    now('a',301,'market #food'),now('b',100,'Market',refund),now('c',80,'New'),
+    now('d',60,'Equal'),now('e',10,'Equal',refund),now('f',20,'',refund)];
+  const comparison=compareSpending(lines,dates,'shop');
+  const rows=shopChanges(comparison);
+  assert.deepEqual(rows.map(x=>[x.id,x.delta,x.purchases,x.refunds]),[
+    ['market',-100,0,100],['old',-90,-90,0],['new',80,80,0],['',-20,0,20],['equal',0,10,10]
+  ]);
+  assert.equal(rows.reduce((sum,x)=>sum+x.delta,0),comparison.delta);
+  assert.equal(rows[0].previous.lines[0].id,'p');
+  assert.equal(rows[0].current.count,2);
+  assert.deepEqual(shopChanges(compareSpending(lines.slice(3),dates,'shop')),[]);
+});
 test('shops match tags and case without combining numbered branches or losing unnamed receipts',()=>{
   const s=defaultState();
   s.tx=[

@@ -156,6 +156,29 @@ export function compareSpending(lines,dates,by,id=null) {
   return {current,previous,delta,percent};
 }
 
+// Compare only matched windows with records on both sides. A shop absent
+// from one populated window contributes zero to that window's recorded total.
+export function shopChanges(comparison) {
+  if (comparison?.delta==null) return [];
+  const shops=new Map();
+  for (const period of ['current','previous']) {
+    for (const group of comparison[period].groups) {
+      const {id,label}=group;
+      if (!shops.has(id)) shops.set(id,{id,label,purchases:0,refunds:0,delta:0});
+      const row=shops.get(id);
+      row[period]=group;
+      const sign=period==='current'?1:-1;
+      for (const t of group.lines) {
+        if (t.type==='income') row.refunds-=sign*signed(t,B(t));
+        else row.purchases+=sign*B(t);
+      }
+      row.delta+=sign*group.net;
+    }
+  }
+  return [...shops.values()].filter(x=>x.purchases || x.refunds)
+    .sort((a,b)=>Math.abs(b.delta)-Math.abs(a.delta) || a.id.localeCompare(b.id));
+}
+
 // Short ranges use days, medium ranges seven-day blocks, then calendar
 // months or years. Empty buckets stay visible, including leap day.
 export function spendingTrend(data,from,to) {

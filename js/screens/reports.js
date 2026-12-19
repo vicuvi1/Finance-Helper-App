@@ -21,7 +21,7 @@ import { paceCompare } from '../planreal.js';
 import { mark } from '../arrange.js';
 import * as Arrange from './arrange.js';
 import { moneyFlowChart, waterfallHTML, heatYearHTML, trendCardsHTML } from '../flowcharts.js';
-import { spendingStory, spendingTrend, comparisonDates, compareSpending, spendingGroups, yearHeat, categoryTrends, waterfallSteps } from '../repdata.js';
+import { shopChanges, spendingStory, spendingTrend, comparisonDates, compareSpending, spendingGroups, yearHeat, categoryTrends, waterfallSteps } from '../repdata.js';
 import { monthSheet } from '../importer.js';
 import { workbook } from '../xlsx.js';
 import { parseQuery, searchTx, relRange } from '../search.js';
@@ -278,6 +278,42 @@ function comparisonHTML(dates,comparison) {
     <div><span>Change in net spending</span><b>${diff}</b></div></section>`;
 }
 
+function receiptHTML(t,live) {
+  return `<button type="button" class="ex-entry" data-act="rx-record" data-id="${esc(t.id)}" ${live.has(t.id)?'':'disabled'}>
+    <span>${esc(t.note || groupName('category',t.category))}<small>${esc(t.date)} · ${esc(groupName('account',t.account))}${t.lineOf?' · Split':''}${isRefund(t)?' · Refund':''}${live.has(t.id)?'':' · Archived'}</small></span>
+    <b>${ctx.money(signed(t,M.B(t)))}</b></button>`;
+}
+
+function changesHTML(comparison,dates) {
+  if (comparison?.delta==null || isMoneyHidden()) return '';
+  const rows=shopChanges(comparison);
+  if (!rows.length) return '<p class="small muted">Recorded purchases and refunds were unchanged at every shop.</p>';
+  const change=n=>ctx.money(n,{sign:true});
+  const biggest=Math.abs(rows[0].delta) || 1;
+  const evidence=row=>{
+    const live=new Set(ctx.state.tx.map(t=>t.id));
+    const period=(group,from,to)=>`<div class="ex-driver"><span>${from} → ${to}</span>
+      <b>${group?ctx.money(group.net):'No records'}</b></div>
+      ${group?.lines.map(t=>receiptHTML(t,live)).join('') || ''}`;
+    return `<div class="ex-match">
+      <div><span>Change in purchases</span><b>${change(row.purchases)}</b></div>
+      <div><span>Change in refunds</span><b>${change(row.refunds)}</b></div>
+      ${period(row.current,dates.from,dates.to)}
+      ${period(row.previous,dates.priorFrom,dates.priorTo)}
+    </div>`;
+  };
+  return `<section class="ex-changes">
+    <h3>What changed?</h3>
+    <p class="small muted">Largest changes in net spending first. Choose a shop to compare receipts. Refunds reduce spending.</p>
+    <div class="ex-groups">${rows.map(row=>{
+      const open=rs.changeId===row.id;
+      return `<button type="button" data-act="rx-change" data-id="${esc(row.id)}" aria-expanded="${open}">
+        <span>${esc(row.label || 'No note')}</span><b>${change(row.delta)}</b>
+        <i><i style="width:${100*Math.abs(row.delta)/biggest}%;background:var(${row.delta<0?'--income':'--gold'})"></i></i>
+      </button>${open?evidence(row):''}`;
+    }).join('')}</div></section>`;
+}
+
 function storyHTML(data,comparison,dates,label,active) {
   const story=spendingStory(data,comparison);
   const change=n=>ctx.money(n,{sign:true});
@@ -337,9 +373,7 @@ function trendHTML(selected,r0,comparison,dates,name) {
     <p class="small muted">Choose a bar or use ← → · Refunds reduce spending.</p>
     <div class="ex-head" aria-live="polite"><b>${active?label(active):'All dates'} · ${ctx.money(active?active.net:selected.net)}</b>
       <span class="small muted">${lines.length} line${lines.length===1?'':'s'}</span></div>
-    ${lines.slice(0,limit).map(t=>`<button type="button" class="ex-entry" data-act="rx-record" data-id="${esc(t.id)}" ${live.has(t.id)?'':'disabled'}>
-      <span>${esc(t.note || groupName('category',t.category))}<small>${esc(t.date)} · ${esc(groupName('account',t.account))}${t.lineOf?' · Split':''}${isRefund(t)?' · Refund':''}${live.has(t.id)?'':' · Archived'}</small></span>
-      <b>${ctx.money(signed(t,M.B(t)))}</b></button>`).join('') || '<p>No purchases or refunds on these dates.</p>'}
+    ${lines.slice(0,limit).map(t=>receiptHTML(t,live)).join('') || '<p>No purchases or refunds on these dates.</p>'}
     ${lines.length>limit?`<button type="button" class="chip" data-act="rx-more">Show ${Math.min(20,lines.length-limit)} more</button>`:''}
   </div>`;
 }
@@ -374,6 +408,7 @@ function explorerHTML(r,fs,r0,today,filtered) {
       <h3>${esc(name)} · ${selected.count} record${selected.count===1?'':'s'}</h3>
       <div class="ex-metrics">${metric('Purchases',selected.purchases)}${metric('Refunds',selected.refunds)}${metric('Net spending',selected.net)}</div>
       ${comparisonHTML(dates,comparison)}
+      ${by==='shop' && !group?changesHTML(comparison,dates):''}
       ${trendHTML(selected,r0,comparison,dates,name)}
       ${!selected.count?'<p>No purchases or refunds match. Try a different period or clear the filters.</p>':''}
     </div></div></section>`;
@@ -684,6 +719,19 @@ function drill(el) {
 }
 
 export function onClick(act, el) {
+  if (act==='rx-change') {
+    const id=el.dataset.id;
+    rs.changeId=rs.changeId===id?null:id;
+    ctx.render();
+    const button=document.querySelector(`[data-act="rx-change"][data-id="${CSS.escape(id)}"]`);
+    button?.focus({preventScroll:true});
+    if (button && rs.changeId!==null) {
+      const list=button.parentElement;
+      list.scrollTop+=button.getBoundingClientRect().top-list.getBoundingClientRect().top-4;
+    }
+    button?.scrollIntoView({block:'nearest'});
+    return true;
+  }
   if (act==='rx-explain') {
     rs.explain=!rs.explain;
     ctx.render();
@@ -722,7 +770,7 @@ export function onClick(act, el) {
     // The coach's explanation changes height when selecting a bar.
     const offset=panel.querySelector('.ex-plot').getBoundingClientRect().top-plotY;
     if (offset && !more) (panel.classList.contains('plot-wide')?panel:window).scrollBy({top:offset,behavior:'instant'});
-    const focus=more?panel.querySelectorAll('.ex-entry')[rs.lineLimit-20]:panel.querySelector('[data-act="rx-bucket"][aria-pressed=true]');
+    const focus=more?panel.querySelectorAll('.ex-trend .ex-entry')[rs.lineLimit-20]:panel.querySelector('[data-act="rx-bucket"][aria-pressed=true]');
     focus?.focus({preventScroll:true});
     return true;
   }

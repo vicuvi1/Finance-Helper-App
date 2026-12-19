@@ -17,6 +17,7 @@ test('Reports explorer keeps filters, traces split lines and explains selections
         const line=(id,date,amount,extra={})=>({id,date,amount,base:amount,currency:'MDL',account:'card',category:'food',type:'expense',...extra});
         ctx.state.tx=[
           line('old',prev+'-01',12000,{note:'MARKET <sample> #old'}),
+          line('past',prev+'-01',7777,{note:'Past shop'}),
           line('a',now+'-01',20000,{note:'Market <sample>',splits:[{amount:14000,category:'food'},{amount:6000,category:'fun'}]}),
           line('b',now+'-01',500,{type:'income',refund:true,note:'Market <sample> #return'}),
           line('w',now+'-01',55000,{account:'wallet',note:'Wallet only'}),
@@ -64,7 +65,24 @@ test('Reports explorer keeps filters, traces split lines and explains selections
       await page.keyboard.press('Escape');
       assert.equal(await page.inputValue('#rep-acc'),'card');
       await panel.getByRole('button',{name:'Shops & notes'}).click();
-      await panel.locator('.ex-groups button').filter({hasText:'Market <sample>'}).click();
+      const changes=panel.locator('.ex-changes');
+      const past=changes.locator('[data-act=rx-change]').filter({hasText:'Past shop'});
+      assert.match(await past.innerText(),/[−-]77[,.]77\sMDL/);
+      await past.click();
+      assert.match(await changes.innerText(),/No records/);
+      assert.equal(await changes.locator('.ex-entry[data-id=past]').count(),1);
+      const market=changes.locator('[data-act=rx-change]').filter({hasText:'Market <sample>'});
+      assert.match(await market.innerText(),/75\sMDL/);
+      await market.press('Enter');
+      assert.match(await changes.innerText(),/Change in purchases\s+\+80\sMDL/);
+      assert.match(await changes.innerText(),/Change in refunds\s+\+5\sMDL/);
+      assert.equal(await changes.locator('.ex-entry').count(),4);
+      assert.ok(await changes.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+      await changes.locator('.ex-entry[data-id=old]').click();
+      await page.waitForSelector('.sheet [data-testid=tx-repeat]');
+      await page.keyboard.press('Escape');
+      await panel.locator('[data-act=rx-group]').filter({hasText:'Market <sample>'}).click();
+      assert.equal(await changes.count(),0);
       assert.match(await panel.locator('h3').innerText(),/2 records/);
       assert.equal(await panel.locator('.ex-entry').count(),3);
       assert.match(await panel.locator('.ex-story').innerText(),/75\sMDL/);
