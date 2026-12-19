@@ -16,9 +16,9 @@ test('Reports explorer keeps filters, traces split lines and explains selections
         const now=todayISO().slice(0,7),prev=addMonths(now,-1);
         const line=(id,date,amount,extra={})=>({id,date,amount,base:amount,currency:'MDL',account:'card',category:'food',type:'expense',...extra});
         ctx.state.tx=[
-          line('old',prev+'-01',12000),
+          line('old',prev+'-01',12000,{note:'MARKET <sample> #old'}),
           line('a',now+'-01',20000,{note:'Market <sample>',splits:[{amount:14000,category:'food'},{amount:6000,category:'fun'}]}),
-          line('b',now+'-01',500,{type:'income',refund:true,note:'Refund'}),
+          line('b',now+'-01',500,{type:'income',refund:true,note:'Market <sample> #return'}),
           line('w',now+'-01',55000,{account:'wallet',note:'Wallet only'}),
         ];
         for (let i=2;i<=Math.min(24,Number(todayISO().slice(8)));i+=2) {
@@ -63,11 +63,23 @@ test('Reports explorer keeps filters, traces split lines and explains selections
       await page.waitForSelector('.plot-wide .ex-plot');
       await page.keyboard.press('Escape');
       assert.equal(await page.inputValue('#rep-acc'),'card');
+      await panel.getByRole('button',{name:'Shops & notes'}).click();
+      await panel.locator('.ex-groups button').filter({hasText:'Market <sample>'}).click();
+      assert.match(await panel.locator('h3').innerText(),/2 records/);
+      assert.equal(await panel.locator('.ex-entry').count(),3);
+      assert.match(await panel.locator('.ex-story').innerText(),/75\sMDL/);
+      assert.equal(await panel.locator('sample').count(),0);
+      assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+      await panel.locator('.ex-plot button').first().click();
+      await panel.locator('.ex-entry[data-id=a]').first().click();
+      await page.waitForSelector('.sheet [data-testid=tx-repeat]');
+      await page.keyboard.press('Escape');
       assert.deepEqual(posts,[]);
       assert.equal(await ledger(),before);
       await page.evaluate(async()=>{(await import('./js/privacy.js')).setHidden(true);});
       assert.equal(await panel.locator('.ex-plot,.ex-story,.ex-entry').count(),0);
       assert.match(await panel.innerText(),/••••/);
+      assert.doesNotMatch(await panel.innerHTML(),/market/i);
       assert.deepEqual(errors,[]);
       await context.close();
     }

@@ -110,8 +110,12 @@ export function spendingGroups(lines,by='category') {
   let purchases=0, refunds=0;
   for (const t of lines) {
     if (!countsAsSpending(t)) continue;
-    const id = by==='weekday' ? String(dowIndex(t.date)) : String(t[by] ?? '');
-    if (!groups.has(id)) groups.set(id,{id,net:0,lines:[]});
+    // Keep branch numbers and full wording. Ignore only tags, spacing and case.
+    const label = by==='shop' ? String(t.note ?? '').normalize()
+      .replace(/(^|\s)#[\p{L}\p{N}_-]+/gu,' ').trim().replace(/\s+/g,' ') : null;
+    const id = label!==null ? label.toLowerCase() :
+      by==='weekday' ? String(dowIndex(t.date)) : String(t[by] ?? '');
+    if (!groups.has(id)) groups.set(id,{id,net:0,lines:[],...(label!==null?{label}:{})});
     const group=groups.get(id);
     const amount=signed(t,B(t));
     if (t.type==='income') refunds-=amount;

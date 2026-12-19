@@ -345,16 +345,18 @@ function trendHTML(selected,r0,comparison,dates,name) {
 }
 
 function explorerHTML(r,fs,r0,today,filtered) {
-  const by=rs.groupBy;
+  const privateShop=rs.groupBy==='shop' && isMoneyHidden();
+  const by=privateShop?'category':rs.groupBy;
   const data=spendingGroups(r.list,by);
-  const group=data.groups.find(g=>g.id===rs.groupId);
+  const group=!privateShop && data.groups.find(g=>g.id===rs.groupId);
   const selected=group?spendingGroups(group.lines,by):data;
   const dates=rs.preset==='all' || r0.searched ? null : comparisonDates({
     from:r0.from,to:r0.to,months:rs.preset==='lastyear'?12:r0.step,
     weekdays:rs.weekdays || by==='weekday'
   },today);
   const comparison=dates && compareSpending(expandSplits(fs.tx),dates,by,group?.id);
-  const name=group?groupName(by,group.id):'All spending';
+  const title=g=>by==='shop'?(g.label || 'No note'):groupName(by,g.id);
+  const name=group?title(group):'All spending';
   const max=data.groups.reduce((v,g)=>Math.max(v,Math.abs(g.net)),1);
   const metric=(label,value)=>`<div><span>${label}</span><b>${ctx.money(value)}</b></div>`;
   const row=(id,label,value,count)=>`<button type="button" data-act="rx-group" ${id===null?'':`data-id="${esc(id)}"`} aria-pressed="${id===(group?.id??null)}">
@@ -362,11 +364,12 @@ function explorerHTML(r,fs,r0,today,filtered) {
     ${id!==null && !isMoneyHidden()?`<i><i style="width:${100*Math.abs(value)/max}%;background:var(${value<0?'--income':'--gold'})"></i></i>`:''}</button>`;
   return `<section class="card ex-panel" data-testid="explorer">
     <div class="ex-head"><h2>Spending explorer</h2><div class="chips" role="group" aria-label="Group spending by">
-    ${['category','account','weekday'].map(key=>`<button class="chip" data-act="rx-by" data-by="${key}" aria-pressed="${by===key}">${key[0].toUpperCase()+key.slice(1)}</button>`).join('')}</div></div>
+    ${['category','account','weekday','shop'].map(key=>`<button class="chip" data-act="rx-by" data-by="${key}" aria-pressed="${by===key}" ${key==='shop' && isMoneyHidden()?'disabled':''}>${key==='shop'?'Shops &amp; notes':key[0].toUpperCase()+key.slice(1)}</button>`).join('')}</div></div>
+    ${by==='shop'?'<p class="small muted">Matching notes are grouped together, ignoring #tags, extra spaces and capitalization.</p>':''}
     <p class="small muted">${esc(r0.from)} → ${esc(r0.to)}${filtered?' · Filters active':''} · Net spending after refunds</p>
     <div class="ex-grid"><div class="ex-groups" role="group" aria-label="Spending groups">
       ${row(null,'All spending',data.net,data.count)}
-      ${data.groups.map(g=>row(g.id,groupName(by,g.id),g.net,g.count)).join('')}
+      ${data.groups.map(g=>row(g.id,title(g),g.net,g.count)).join('')}
     </div><div class="ex-focus">
       <h3>${esc(name)} · ${selected.count} record${selected.count===1?'':'s'}</h3>
       <div class="ex-metrics">${metric('Purchases',selected.purchases)}${metric('Refunds',selected.refunds)}${metric('Net spending',selected.net)}</div>

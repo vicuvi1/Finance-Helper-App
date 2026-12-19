@@ -28,6 +28,25 @@ test('explorer reconciles split foreign purchases, refunds and excluded records 
 });
 
 import { comparisonDates, compareSpending } from '../js/repdata.js';
+test('shops match tags and case without combining numbered branches or losing unnamed receipts',()=>{
+  const s=defaultState();
+  s.tx=[
+    {...sample()[0],note:' Piața   1 #food'},
+    {...sample()[1],note:'PIAȚA 1'},
+    expense('other','2028-02-29',999,{note:'Piața 2'}),
+    expense('blank','2028-02-29',11,{note:'#home'}),
+    expense('none','2028-02-29',12),
+    expense('prior','2028-02-28',400,{note:'piața 1 #old'})
+  ];
+  const lines=report(s,'2028-02-28','2028-02-29').list;
+  const data=spendingGroups(lines,'shop');
+  assert.deepEqual(data.groups.map(g=>[g.id,g.net,g.count]),[
+    ['piața 2',999,1],['piața 1',751,3],['',23,2]
+  ]);
+  const match=compareSpending(lines,{from:'2028-02-29',to:'2028-02-29',priorFrom:'2028-02-28',priorTo:'2028-02-28'},'shop','piața 1');
+  assert.deepEqual([match.current.net,match.current.count,match.delta],[351,2,-49]);
+  assert.equal(spendingStory(match.current,match).peak.amount,601);
+});
 test('matched calendar dates handle leap years, shorter months, open periods and custom ranges',()=>{
   const dates=(from,to,today,months)=>comparisonDates({from,to,months},today);
   assert.deepEqual(dates('2028-03-01','2028-03-31','2028-03-31',1),
