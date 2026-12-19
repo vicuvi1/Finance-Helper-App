@@ -6,6 +6,9 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.205.0', items: [
+    'Open Reports → Explore → Shops & notes to compare purchases and refunds at each shop. Select a bar to review receipts, or choose Explain this selection for an offline summary.',
+  ]},
   { v: '1.204.0', items: [
     'Rollover sinking-fund envelopes: turn on rollover on monthly budgets (Plan → Budgets) so unspent lei carry forward for car repairs, dentist visits, or gifts, plus FIFO Age of Money on Reports → You over time.',
     'Free-Trial Kill-Switch & Annual Sub Radar: mark subscriptions as free trials with a cancel link and 3-day urgent alerts, auto-detect annual renewals, and track subscription price hikes over time.',
