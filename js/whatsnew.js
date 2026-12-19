@@ -6,6 +6,9 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.207.0', items: [
+    'In Reports → Explore → Shops & notes, select a shop under What changed? The offline coach explains how purchase counts, average receipt size and refunds affected your spending.',
+  ]},
   { v: '1.206.0', items: [
     'In Reports → Explore → Shops & notes, choose All spending and open What changed? to see which shops drove the biggest changes. Select a shop to compare purchases, refunds and receipts from both periods.',
   ]},
