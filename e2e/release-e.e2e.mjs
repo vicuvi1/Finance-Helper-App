@@ -18,6 +18,9 @@ test('Reports explorer keeps filters, traces split lines and explains selections
         ctx.state.tx=[
           line('old',prev+'-01',12000,{note:'MARKET <sample> #old'}),
           line('past',prev+'-01',7777,{note:'Past shop'}),
+          line('bakeryOld',prev+'-01',3000,{note:'Bakery',category:'fun'}),
+          line('bakeryA',now+'-01',1000,{note:'Bakery',category:'fun'}),
+          line('bakeryB',now+'-01',2000,{note:'Bakery',category:'fun'}),
           line('a',now+'-01',20000,{note:'Market <sample>',splits:[{amount:14000,category:'food'},{amount:6000,category:'fun'}]}),
           line('b',now+'-01',500,{type:'income',refund:true,note:'Market <sample> #return'}),
           line('w',now+'-01',55000,{account:'wallet',note:'Wallet only'}),
@@ -66,9 +69,14 @@ test('Reports explorer keeps filters, traces split lines and explains selections
       assert.equal(await page.inputValue('#rep-acc'),'card');
       await panel.getByRole('button',{name:'Shops & notes'}).click();
       const changes=panel.locator('.ex-changes');
+      await changes.locator('[data-act=rx-change]').filter({hasText:'Bakery'}).click();
+      assert.match(await changes.innerText(),/Purchases went from 1 to 2/);
+      assert.match(await changes.innerText(),/purchase count accounts for \+30\sMDL/);
+      assert.match(await changes.innerText(),/receipt size accounts for [−-]30\sMDL/);
       const past=changes.locator('[data-act=rx-change]').filter({hasText:'Past shop'});
       assert.match(await past.innerText(),/[−-]77[,.]77\sMDL/);
       await past.click();
+      assert.match(await changes.innerText(),/No purchases recorded in the current period/);
       assert.match(await changes.innerText(),/No records/);
       assert.equal(await changes.locator('.ex-entry[data-id=past]').count(),1);
       const market=changes.locator('[data-act=rx-change]').filter({hasText:'Market <sample>'});
@@ -76,6 +84,13 @@ test('Reports explorer keeps filters, traces split lines and explains selections
       await market.press('Enter');
       assert.match(await changes.innerText(),/Change in purchases\s+\+80\sMDL/);
       assert.match(await changes.innerText(),/Change in refunds\s+\+5\sMDL/);
+      const why=changes.locator('.ex-why');
+      assert.match(await why.innerText(),/1 purchase in each period/);
+      assert.match(await why.innerText(),/120\sMDL to 200\sMDL/);
+      assert.match(await why.innerText(),/Higher refunds reduced net spending by 5\sMDL/);
+      await page.evaluate(async()=>{(await import('./js/privacy.js')).setHidden(true);});
+      assert.equal(await panel.locator('.ex-why,.ex-changes').count(),0);
+      await page.evaluate(async()=>{(await import('./js/privacy.js')).setHidden(false);});
       assert.equal(await changes.locator('.ex-entry').count(),4);
       assert.ok(await changes.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
       await changes.locator('.ex-entry[data-id=old]').click();
@@ -98,6 +113,7 @@ test('Reports explorer keeps filters, traces split lines and explains selections
       assert.equal(await panel.locator('.ex-plot,.ex-story,.ex-entry').count(),0);
       assert.match(await panel.innerText(),/••••/);
       assert.doesNotMatch(await panel.innerHTML(),/market/i);
+      assert.equal(await panel.locator('.ex-why').count(),0);
       assert.deepEqual(errors,[]);
       await context.close();
     }

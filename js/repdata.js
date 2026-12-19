@@ -156,6 +156,20 @@ export function compareSpending(lines,dates,by,id=null) {
   return {current,previous,delta,percent};
 }
 
+// Price the change in receipt count at the previous unrounded average.
+// Assign the remaining bani to receipt size so the effects sum exactly.
+function receiptEffects(row) {
+  const before=row.previous?.receipts.count || 0;
+  const after=row.current?.receipts.count || 0;
+  const refunds=row.refunds===0?0:-row.refunds;
+  if (!before || !after) return {count:null,size:null,refunds};
+  const previous=row.previous.purchases;
+  const scaled=BigInt(previous)*BigInt(after);
+  const expected=Number((scaled+BigInt(Math.floor(before/2)))/BigInt(before));
+  const count=expected-previous;
+  return {count,size:row.purchases-count,refunds};
+}
+
 // Compare only matched windows with records on both sides. A shop absent
 // from one populated window contributes zero to that window's recorded total.
 export function shopChanges(comparison) {
@@ -166,16 +180,24 @@ export function shopChanges(comparison) {
       const {id,label}=group;
       if (!shops.has(id)) shops.set(id,{id,label,purchases:0,refunds:0,delta:0});
       const row=shops.get(id);
-      row[period]=group;
       const sign=period==='current'?1:-1;
+      const receipts=new Set();
+      let purchases=0;
       for (const t of group.lines) {
-        if (t.type==='income') row.refunds-=sign*signed(t,B(t));
-        else row.purchases+=sign*B(t);
+        if (t.type!=='expense') continue;
+        receipts.add(t.id);
+        purchases+=B(t);
       }
+      const count=receipts.size;
+      row[period]={...group,purchases,receipts:{count,average:count?Math.round(purchases/count):null}};
+      row.purchases+=sign*purchases;
+      row.refunds+=sign*(purchases-group.net);
       row.delta+=sign*group.net;
     }
   }
-  return [...shops.values()].filter(x=>x.purchases || x.refunds)
+  return [...shops.values()].filter(x=>x.purchases || x.refunds ||
+      (x.current?.receipts.count || 0)!==(x.previous?.receipts.count || 0))
+    .map(row=>({...row,effects:receiptEffects(row)}))
     .sort((a,b)=>Math.abs(b.delta)-Math.abs(a.delta) || a.id.localeCompare(b.id));
 }
 

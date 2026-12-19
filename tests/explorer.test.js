@@ -28,6 +28,26 @@ test('explorer reconciles split foreign purchases, refunds and excluded records 
 });
 
 import { comparisonDates, compareSpending, shopChanges } from '../js/repdata.js';
+test('shop drivers count receipts once, round once and reconcile net changes to the ban',()=>{
+  const dates={from:'2028-03-01',to:'2028-03-01',priorFrom:'2028-02-29',priorTo:'2028-02-29'};
+  const old=(id,n)=>expense(id,dates.priorFrom,n);
+  const now=(id,n)=>expense(id,dates.from,n);
+  const refund=t=>({...t,type:'income',refund:true});
+  const first=lines=>shopChanges(compareSpending(lines,dates,'shop'))[0];
+  const row=first([old('a',50),old('b',51),refund(old('r',30)),
+    {...now('split',10),base:20},{...now('split',15),base:30},
+    now('c',40),now('d',45),now('e',50),refund(now('s',12))]);
+  assert.deepEqual(row.previous.receipts,{count:2,average:51});
+  assert.deepEqual(row.current.receipts,{count:4,average:46});
+  assert.deepEqual(row.effects,{count:101,size:-17,refunds:18});
+  assert.equal(row.effects.count+row.effects.size+row.effects.refunds,row.delta);
+  const same=first([old('a',100),now('b',40),now('c',60)]);
+  assert.deepEqual(same.effects,{count:100,size:-100,refunds:0});
+  const noSales=first([old('a',100),refund(now('r',200))]);
+  assert.deepEqual(noSales.current.receipts,{count:0,average:null});
+  assert.deepEqual(noSales.effects,{count:null,size:null,refunds:-200});
+  assert.equal(first([refund(old('r',30)),now('b',40)]).effects.size,null);
+});
 test('shop changes reconcile both periods, including prior-only shops, refunds and offsetting changes',()=>{
   const dates={from:'2028-03-01',to:'2028-03-01',priorFrom:'2028-02-29',priorTo:'2028-02-29'};
   const prior=(id,n,note)=>expense(id,dates.priorFrom,n,{note});

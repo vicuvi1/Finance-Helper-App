@@ -284,6 +284,31 @@ function receiptHTML(t,live) {
     <b>${ctx.money(signed(t,M.B(t)))}</b></button>`;
 }
 
+function receiptExplanation(row) {
+  const a=row.previous?.receipts, b=row.current?.receipts;
+  const money=n=>ctx.money(n);
+  const summary=x=>x?.count?`${x.count} purchase${x.count===1?'':'s'} averaging ${money(x.average)}`:'';
+  const effects=row.effects;
+  let text;
+  if (!a?.count || !b?.count) {
+    text=!a?.count && !b?.count?'Only refunds were recorded.':
+      !b?.count?`No purchases recorded in the current period. The previous period had ${summary(a)}.`:
+        `No purchases recorded in the previous period. The current period had ${summary(b)}.`;
+  } else {
+    text=a.count===b.count?`${a.count} purchase${a.count===1?'':'s'} in each period.`:
+      `Purchases went from ${a.count} to ${b.count}.`;
+    text+=a.average===b.average?` The average was ${money(b.average)} in both periods.`:
+      ` The average went from ${money(a.average)} to ${money(b.average)}.`;
+  }
+  if (effects.refunds) text+=effects.refunds<0?
+    ` Higher refunds reduced net spending by ${money(-effects.refunds)}.`:
+    ` Lower refunds increased net spending by ${money(effects.refunds)}.`;
+  return `<section class="ex-story ex-why"><small>Offline coach</small><br><b>${row.delta?'Why did spending change?':'Why did net spending stay the same?'}</b>
+    <p>${text}</p>
+    ${effects.count!==null && a.count!==b.count?`<p class="small">At the previous average, the change in purchase count accounts for ${ctx.money(effects.count,{sign:true})}. The change in receipt size accounts for ${ctx.money(effects.size,{sign:true})}.</p>`:''}
+  </section>`;
+}
+
 function changesHTML(comparison,dates) {
   if (comparison?.delta==null || isMoneyHidden()) return '';
   const rows=shopChanges(comparison);
@@ -298,6 +323,7 @@ function changesHTML(comparison,dates) {
     return `<div class="ex-match">
       <div><span>Change in purchases</span><b>${change(row.purchases)}</b></div>
       <div><span>Change in refunds</span><b>${change(row.refunds)}</b></div>
+      ${receiptExplanation(row)}
       ${period(row.current,dates.from,dates.to)}
       ${period(row.previous,dates.priorFrom,dates.priorTo)}
     </div>`;
