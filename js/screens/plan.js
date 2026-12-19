@@ -1418,16 +1418,20 @@ function subsFinderCard(state, today) {
   if (!found.length) return '';
   const active = found.filter((s) => !s.cancelled);
   const yearly = active.reduce((a, s) => a + s.yearly, 0);
-  const row = (s) => `<div class="tx rec-row sub-found${s.cancelled ? ' is-cancelled' : ''}">
+  const row = (s) => {
+    const freqWord = s.every === 'year' ? 'about yearly' : 'about monthly';
+    const badges = `${s.every === 'year' ? ' <span class="st-chip ok">Yearly</span>' : ''}${s.priceHistory?.hiked ? ` <span class="st-chip warn">↑ +${Math.round(s.priceHistory.deltaPct * 100)}%</span>` : ''}`;
+    return `<div class="tx rec-row sub-found${s.cancelled ? ' is-cancelled' : ''}">
     <span class="av" style="--c:${ctx.catColor(s.category)}" aria-hidden="true">${initial(s.name)}</span>
-    <span class="t"><b>${esc(s.name)}</b><span>${formatMoney(s.amount, s.currency)} about monthly · ${s.count} times since ${esc(shortDay(s.first))}${s.cancelled ? ` · cancelled ${esc(shortDay(s.cancelledOn))}` : ` · next around ${esc(shortDay(s.next))}`}</span></span>
+    <span class="t"><b>${esc(s.name)}${badges}</b><span>${formatMoney(s.amount, s.currency)} ${freqWord} · ${s.count} times since ${esc(shortDay(s.first))}${s.cancelled ? ` · cancelled ${esc(shortDay(s.cancelledOn))}` : ` · next around ${esc(shortDay(s.next))}`}</span></span>
     <span class="sub-year"><b class="money">${formatMoney(s.yearly, base(), { compact: true })}</b><small class="muted">a year</small></span>
     <span class="sub-acts">${s.cancelled
     ? `<button type="button" class="btn small" data-act="sub-uncancel" data-key="${esc(s.key)}">Undo</button>`
     : `<button type="button" class="btn small" data-act="sub-cancel" data-key="${esc(s.key)}">Mark as cancelled</button><button type="button" class="btn small primary" data-act="sub-make-rec" data-key="${esc(s.key)}">Make recurring</button><button type="button" class="icon-btn" data-act="sub-hide" data-key="${esc(s.key)}" title="Not a subscription" aria-label="Not a subscription">✕</button>`}</span>
   </div>`;
+  };
   return `<section class="card sub-finder"><h2>Looks like subscriptions</h2>
-    <p class="muted small">Same payee, a similar amount, about once a month. ${active.length ? `Together about <b>${formatMoney(yearly, base(), { compact: true })}</b> a year.` : ''}</p>
+    <p class="muted small">Same payee, a similar amount, monthly or yearly. ${active.length ? `Together about <b>${formatMoney(yearly, base(), { compact: true })}</b> a year.` : ''}</p>
     <div class="list">${found.map(row).join('')}</div></section>`;
 }
 
@@ -1966,7 +1970,7 @@ export function onClick(act, el) {
     const now = Date.now();
     if (act === 'sub-make-rec') {
       (st.recurring || (st.recurring = [])).push(recurringFrom(sub, now, M.uid()));
-      ctx.toast(`${sub.name}: now a monthly payment in Plan`);
+      ctx.toast(`${sub.name}: now a ${sub.every === 'year' ? 'yearly' : 'monthly'} payment in Plan`);
     } else if (act === 'sub-cancel') {
       st.settings.subsCancelled = { ...(st.settings.subsCancelled || {}), [sub.key]: todayISO() };
       ctx.toast(`Marked as cancelled. That saves about ${formatMoney(sub.yearly, base(), { compact: true })} a year.`);

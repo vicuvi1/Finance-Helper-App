@@ -13,6 +13,28 @@ import { validLogo } from './sublogos.js';
 import { convert } from './fx.js';
 import { parentKeyOf, subsOf } from './cattree.js';
 import { accountBalances } from './model.js';
+import { subscriptionPriceHistory } from './subs.js';
+
+/** Allows only safe http(s) billing/cancel URLs (never javascript: or data:). */
+export function sanitizeUrl(raw) {
+  const s = String(raw || '').trim().slice(0, 240);
+  if (!s) return '';
+  if (/^https?:\/\/[^\s<>"']+$/i.test(s)) return s;
+  return '';
+}
+
+/** Free-trial countdown for a subscription rule, or null when not on an active trial. */
+export function trialStatus(rule, today) {
+  if (!rule?.trial || rule.paused || !/^\d{4}-\d{2}-\d{2}$/.test(rule.trialEnds || '')) return null;
+  const days = daysBetween(today, rule.trialEnds);
+  return {
+    ends: rule.trialEnds,
+    days,
+    urgent: days >= 0 && days <= 3,
+    expired: days < 0,
+    cancelUrl: sanitizeUrl(rule.cancelUrl),
+  };
+}
 
 export const EVERY = [
   { id: 'month', label: 'Monthly' },
@@ -69,14 +91,19 @@ export function subscriptionTable(state, today) {
     const have = acc ? bal[acc.id] || 0 : null;
     const low = !r.paused && acc && need != null && have < need && (status !== 'ok' || days <= 7);
     const monthly = inBase(state, perMonth(r), r.currency);
-    rows.push({ rule: r, id: r.id, name: r.note || 'Subscription', next, days, status, remind, low, have, accCur, monthly });
+    const trial = trialStatus(r, today);
+    const cancelUrl = sanitizeUrl(r.cancelUrl);
+    const priceHistory = subscriptionPriceHistory(state, r);
+    rows.push({ rule: r, id: r.id, name: r.note || 'Subscription', next, days, status, remind, low, have, accCur, monthly, trial, cancelUrl, priceHistory });
   }
   const order = { late: 0, today: 1, soon: 2, ok: 3, paused: 4 };
   rows.sort((a, b) => order[a.status] - order[b.status] || String(a.next || '9').localeCompare(String(b.next || '9')) || a.name.localeCompare(b.name));
   const live = rows.filter((x) => x.status !== 'paused');
   const month = live.reduce((s, x) => s + (x.monthly || 0), 0);
   const missingRate = live.some((x) => x.monthly == null);
-  return { rows, month, year: month * 12, missingRate, count: live.length };
+  const trials = live.filter((x) => x.trial && !x.trial.expired);
+  const hikedCount = live.filter((x) => x.priceHistory?.hiked).length;
+  return { rows, month, year: month * 12, missingRate, count: live.length, trials, hikedCount };
 }
 
 /**
@@ -108,7 +135,9 @@ export function subscriptionCalendar(state, key) {
 /** Adds a subscription. Returns the new rule. */
 export function addSubscription(state, f, { id, now = Date.now(), today }) {
   const cat = f.category || subsCategory(state)?.id || 'other';
-  const next = f.next || today;
+  const trialEnds = f.trial && /^\d{4}-\d{2}-\d{2}$/.test(f.trialEnds || '') ? f.trialEnds : '';
+  const cancelUrl = sanitizeUrl(f.cancelUrl);
+  const next = f.next || trialEnds || today;
   const rule = {
     id, createdAt: now, updatedAt: now, type: 'expense', subscription: true,
     note: String(f.name || '').trim() || 'Subscription',
@@ -118,6 +147,8 @@ export function addSubscription(state, f, { id, now = Date.now(), today }) {
     category: cat,
     ...(f.sub ? { sub: f.sub } : {}),
     ...(f.logo && validLogo(f.logo) ? { logo: f.logo } : {}),
+    ...(trialEnds ? { trial: true, trialEnds } : {}),
+    ...(cancelUrl ? { cancelUrl } : {}),
     every: EVERY.some((e) => e.id === f.every) ? f.every : 'month',
     start: next,
     lastDone: addDays(next, -1),
@@ -142,6 +173,9 @@ export function editSubscription(state, id, field, value, { now = Date.now() } =
   else if (field === 'sub') { if (value) r.sub = value; else delete r.sub; }
   else if (field === 'remind') { const v = Number(value); if (REMIND.includes(v)) r.remind = v; }
   else if (field === 'paused') r.paused = !!value;
+  else if (field === 'trial') { if (value) r.trial = true; else { delete r.trial; delete r.trialEnds; } }
+  else if (field === 'trialEnds') { if (/^\d{4}-\d{2}-\d{2}$/.test(value || '')) { r.trial = true; r.trialEnds = value; } else delete r.trialEnds; }
+  else if (field === 'cancelUrl') { const u = sanitizeUrl(value); if (u) r.cancelUrl = u; else delete r.cancelUrl; }
   else if (field === 'logo') { if (!value) delete r.logo; else if (validLogo(value)) r.logo = value; else return false; }
   else return false;
   r.subscription = true;
@@ -160,6 +194,16 @@ export const subTypes = (state, rule) => subsOf(state, rule?.category || subsCat
 export function subscriptionNotices(state, today, { hidden = false, money = (c, cur) => `${(c / 100).toFixed(2)} ${cur}` } = {}) {
   const out = [];
   for (const x of subscriptionTable(state, today).rows) {
+    if (x.trial?.urgent) {
+      const what = hidden ? '' : ` (${money(x.rule.amount, x.rule.currency)})`;
+      const when = x.trial.days === 0 ? 'ends today' : x.trial.days === 1 ? 'ends tomorrow' : `ends in ${x.trial.days} days (${x.trial.ends})`;
+      out.push({
+        key: `sub-trial:${x.id}:${x.trial.ends}:${x.trial.days <= 1 ? 'final' : 'soon'}`,
+        title: `Free trial ${when}: ${x.name}`,
+        body: `Cancel before it bills${what}.${x.trial.cancelUrl ? ' Open the cancel link in Plan → Subscriptions.' : ''}`,
+      });
+      continue;
+    }
     if (x.status === 'ok' || x.status === 'paused' || !x.remind && x.status === 'soon') continue;
     const acc = (state.settings.accounts || []).find((a) => a.id === x.rule.account);
     const what = hidden ? '' : ` ${money(x.rule.amount, x.rule.currency)}`;
