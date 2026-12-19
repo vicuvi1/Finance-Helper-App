@@ -70,14 +70,20 @@ test('v1.202+ features: zero page errors, Settings filter, Reports More, Assets,
     await page.click('[data-testid="health-strip"] a[href="#reality"]');
     await page.waitForSelector('#app .top');
 
-    // 5. Accounts: Balance sheet & assets CRUD.
+    // 5. Accounts: Balance sheet & portfolio CRUD (full-width card + deposit/investment fields).
     await page.evaluate(() => { location.hash = '#accounts'; });
     await page.waitForSelector('[data-testid="balance-sheet-card"]');
     await page.click('[data-testid="asset-add"]');
-    await page.fill('#as-name', 'E2E Laptop');
+    await page.fill('#as-name', 'E2E Deposit');
     await page.fill('#as-val', '25000');
+    await page.fill('#as-apr', '6.5');
     await page.click('[data-testid="asset-save"]');
     await page.waitForSelector('[data-testid="asset-row"]');
+    await page.waitForSelector('[data-testid="portfolio-strip"]');
+
+    // 5b. Long view: 5-up metrics row includes Age of money.
+    await page.evaluate(() => { location.hash = '#longview'; });
+    await page.waitForSelector('[data-metric="ageofmoney"]');
 
     // 6. Rates: FX P&L card + strict 2-column non-overlap check at 1440px.
     await page.evaluate(() => { location.hash = '#rates'; });

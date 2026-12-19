@@ -25,13 +25,26 @@ const accOpts = (state, sel) => state.settings.accounts.filter((a) => !a.archive
 const typeOpts = (state, rule, sel) => `${opt('', '—', sel)}${subTypes(state, rule).map((s) => opt(s.id, `${s.emoji ? `${s.emoji} ` : ''}${s.name}`, sel)).join('')}<option value="__new">+ New type…</option>`;
 const remindLabel = (d) => (d ? `${d} day${d === 1 ? '' : 's'}` : 'Off');
 
+function trialChip(x) {
+  if (!x.trial || x.trial.expired) return '';
+  const txt = x.trial.days === 0 ? '⏳ Trial ends today' : x.trial.days === 1 ? '⏳ Trial ends tomorrow' : `⏳ Trial: ${x.trial.days}d left`;
+  return ` <span class="st-chip ${x.trial.urgent ? 'bad' : 'warn'}" data-testid="trial-badge">${txt}</span>`;
+}
+
+function hikeChip(x) {
+  if (!x.priceHistory?.hiked) return '';
+  const pct = Math.round(x.priceHistory.deltaPct * 100);
+  return ` <span class="st-chip warn" title="Price went from ${esc(formatMoney(x.priceHistory.firstAmount, x.rule.currency))} to ${esc(formatMoney(x.priceHistory.latestAmount, x.rule.currency))}" data-testid="hike-badge">↑ +${pct}%</span>`;
+}
+
 function statusCell(x) {
   const low = x.low ? `<span class="st-chip bad" title="The account holds ${esc(formatMoney(Math.max(0, x.have), x.accCur))}">⚠ Card too low</span>` : '';
-  if (x.status === 'paused') return '<span class="st-chip">Paused</span>';
-  if (x.status === 'late') return `<span class="st-chip bad">Late</span> <button type="button" class="btn sm" data-st-act="log" data-id="${esc(x.id)}">Log it</button>${low}`;
-  if (x.status === 'today') return `<span class="st-chip warn">Today</span> <button type="button" class="btn sm" data-st-act="log" data-id="${esc(x.id)}">Log it</button>${low}`;
-  if (x.status === 'soon') return `<span class="st-chip warn">In ${x.days} day${x.days === 1 ? '' : 's'}</span>${low}`;
-  return `<span class="st-chip ok">In ${x.days} days</span>${low}`;
+  const extra = `${trialChip(x)}${hikeChip(x)}`;
+  if (x.status === 'paused') return `<span class="st-chip">Paused</span>${extra}`;
+  if (x.status === 'late') return `<span class="st-chip bad">Late</span> <button type="button" class="btn sm" data-st-act="log" data-id="${esc(x.id)}">Log it</button>${low}${extra}`;
+  if (x.status === 'today') return `<span class="st-chip warn">Today</span> <button type="button" class="btn sm" data-st-act="log" data-id="${esc(x.id)}">Log it</button>${low}${extra}`;
+  if (x.status === 'soon') return `<span class="st-chip warn">In ${x.days} day${x.days === 1 ? '' : 's'}</span>${low}${extra}`;
+  return `<span class="st-chip ok">In ${x.days} days</span>${low}${extra}`;
 }
 
 function tableView(t) {
@@ -108,7 +121,8 @@ function cardsView(t) {
         <span class="sb-name"><b>${esc(r.note || 'Subscription')}</b><small>${esc(meta)}</small></span>
         <span class="sb-price"><b>${esc(formatMoney(r.amount, r.currency))}</b>${foreign}</span>
       </button>
-      <div class="sb-foot"><span class="sb-next">${x.next ? `Next: <b>${esc(shortDate(x.next))}</b>` : 'No date'} ${whenChip(x)}${x.low ? ' <span class="st-chip bad">⚠ Card too low</span>' : ''}</span>
+      <div class="sb-foot"><span class="sb-next">${x.next ? `Next: <b>${esc(shortDate(x.next))}</b>` : 'No date'} ${whenChip(x)}${trialChip(x)}${hikeChip(x)}${x.low ? ' <span class="st-chip bad">⚠ Card too low</span>' : ''}</span>
+        ${x.cancelUrl ? `<a class="btn sm" href="${esc(x.cancelUrl)}" target="_blank" rel="noopener noreferrer" data-testid="sub-cancel-link">Cancel ↗</a>` : ''}
         ${['late', 'today'].includes(x.status) ? `<button type="button" class="btn sm primary" data-st-act="log" data-id="${esc(r.id)}">Log it</button>` : ''}</div>
     </article>`;
   }).join('')}<button type="button" class="sb-add" data-st-act="new" data-testid="sub-new-card"><span>+</span>Add a subscription</button></div>`;
@@ -318,7 +332,15 @@ function openEdit(id = null) {
     name: r?.note || '', amount: r ? centsToPlain(r.amount) : '', currency: r?.currency || base, every: r?.every || 'month',
     next: row?.next || today, account: r?.account || state.settings.accounts.find((a) => !a.archived)?.id || '',
     sub: r?.sub || '', remind: r ? (Number.isInteger(r.remind) ? r.remind : DEFAULT_REMIND) : DEFAULT_REMIND, logo: r?.logo || '',
+    trial: !!r?.trial, trialEnds: r?.trialEnds || row?.next || today, cancelUrl: r?.cancelUrl || '',
   };
+  const ph = row?.priceHistory;
+  const priceHistoryBox = ph && ph.points.length >= 2
+    ? `<div class="card" style="padding:10px 12px;margin:6px 0;background:var(--surface-2)" data-testid="sub-price-history">
+        <div class="row" style="font-size:13px"><b>Price history (${ph.points.length} payments)</b><span class="${ph.hiked ? 'expense' : 'muted'}">${ph.delta > 0 ? `+${Math.round(ph.deltaPct * 100)}% (${esc(formatMoney(ph.firstAmount, f.currency))} → ${esc(formatMoney(ph.latestAmount, f.currency))})` : 'Steady price'}</span></div>
+        <div class="muted small" style="margin-top:4px">${ph.points.slice(-5).map((pt) => `${esc(pt.date.slice(0, 7))}: ${esc(formatMoney(pt.amount, f.currency))}`).join(' · ')}</div>
+      </div>`
+    : '';
   const curs = [...new Set([...currencies(state), f.currency])];
   const preview = () => logoHTML({ note: f.name || '?', logo: f.logo }, 56);
   const brandGrid = (q) => searchBrands(q).map((b) => `<button type="button" class="sbp-brand${f.logo === `si:${b.slug}` ? ' on' : ''}" data-brand="${esc(b.slug)}" title="${esc(b.title)}">${tileHTML(logoFor({ note: b.title, logo: `si:${b.slug}` }), 34)}<span>${esc(b.title)}</span></button>`).join('') || '<p class="muted small">No brand with that name. Upload its logo instead.</p>';
@@ -349,6 +371,13 @@ function openEdit(id = null) {
         <label class="field"><span>Warn me</span><select id="sb-remind">${REMIND.map((n) => opt(n, remindLabel(n), f.remind)).join('')}</select></label>
       </div>
       <label class="field"><span>Type</span><select id="sb-sub">${typeOpts(state, r, f.sub)}</select></label>
+      <label class="toggle" style="margin:6px 0"><input id="sb-trial" type="checkbox" ${f.trial ? 'checked' : ''} data-testid="sub-sheet-trial"><span>Free trial (kill-switch alert before it bills)</span></label>
+      <div class="sb-row2" id="sb-trial-wrap"${f.trial ? '' : ' hidden'}>
+        <label class="field"><span>Trial ends on</span><input id="sb-trial-ends" type="date" value="${esc(f.trialEnds)}" data-testid="sub-sheet-trial-ends"></label>
+        <label class="field"><span>Cancel / billing link</span><input id="sb-cancel-url" type="url" value="${esc(f.cancelUrl)}" placeholder="https://…" data-testid="sub-sheet-cancel-url"></label>
+      </div>
+      ${!f.trial ? `<label class="field" id="sb-cancel-solo"><span>Cancel / billing link (optional)</span><input id="sb-cancel-url-solo" type="url" value="${esc(f.cancelUrl)}" placeholder="https://…"></label>` : ''}
+      ${priceHistoryBox}
       <div class="btns sb-btns">
         ${r ? `<button type="button" class="btn" data-st-act="log" data-id="${esc(r.id)}">Log a payment</button><button type="button" class="btn" data-st-act="pause" data-id="${esc(r.id)}">${r.paused ? 'Resume' : 'Pause'}</button><button type="button" class="btn danger" data-st-act="delete" data-id="${esc(r.id)}">Delete</button>` : ''}
         <span class="sb-sp"></span><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" data-testid="sub-sheet-save">${r ? 'Save' : 'Add'}</button>
@@ -372,6 +401,14 @@ function openEdit(id = null) {
       e.target.value = f.sub;
       openNewType((sid) => { f.sub = sid; ctx.commit(); openEdit(id); });
     });
+    $('#sb-trial')?.addEventListener('change', (e) => {
+      const on = e.target.checked;
+      const w = $('#sb-trial-wrap');
+      const solo = $('#sb-cancel-solo');
+      if (w) w.hidden = !on;
+      if (solo) solo.hidden = on;
+      if (on && $('#sb-cancel-url-solo') && $('#sb-cancel-url') && !$('#sb-cancel-url').value) $('#sb-cancel-url').value = $('#sb-cancel-url-solo').value;
+    });
     if (!r) $('#sb-name').focus();
     $('#sb-form').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -379,11 +416,16 @@ function openEdit(id = null) {
       const amount = evalAmount($('#sb-amount').value);
       if (!name) { ctx.toast('Give it a name, like "Netflix"'); $('#sb-name').focus(); return; }
       if (!(amount > 0)) { ctx.toast('Type how much it costs, like 199 or 9.99'); $('#sb-amount').focus(); return; }
-      const v = { name, amount, currency: $('#sb-currency').value, every: $('#sb-every').value, next: $('#sb-next').value || today, account: $('#sb-account').value, remind: Number($('#sb-remind').value), sub: $('#sb-sub').value === '__new' ? f.sub : $('#sb-sub').value, logo: f.logo };
+      const isTrial = !!$('#sb-trial')?.checked;
+      const trialEnds = isTrial ? ($('#sb-trial-ends')?.value || $('#sb-next').value || today) : '';
+      const cancelUrl = (isTrial ? $('#sb-cancel-url')?.value : ($('#sb-cancel-url-solo')?.value || $('#sb-cancel-url')?.value)) || '';
+      const v = { name, amount, currency: $('#sb-currency').value, every: $('#sb-every').value, next: $('#sb-next').value || trialEnds || today, account: $('#sb-account').value, remind: Number($('#sb-remind').value), sub: $('#sb-sub').value === '__new' ? f.sub : $('#sb-sub').value, logo: f.logo, trial: isTrial, trialEnds, cancelUrl };
       const st = ctx.state;
       if (r) {
         let changed = false;
-        for (const k of ['name', 'amount', 'currency', 'every', 'account', 'remind', 'sub', 'logo']) changed = editSubscription(st, r.id, k, v[k]) || changed;
+        for (const k of ['name', 'amount', 'currency', 'every', 'account', 'remind', 'sub', 'logo', 'cancelUrl']) changed = editSubscription(st, r.id, k, v[k]) || changed;
+        changed = editSubscription(st, r.id, 'trial', v.trial) || changed;
+        if (v.trial && v.trialEnds) changed = editSubscription(st, r.id, 'trialEnds', v.trialEnds) || changed;
         if (v.next !== (row?.next || '')) changed = editSubscription(st, r.id, 'next', v.next) || changed;
         ctx.closeSheet();
         if (changed) { ctx.commit(); ctx.toast(`Saved ${name}`, 'Undo', () => ctx.undo()); }

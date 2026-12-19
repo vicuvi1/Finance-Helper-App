@@ -39,6 +39,10 @@ import { SHOW_TOOLS, SHOW_NAMES, runShowTool } from './coachlinks.js'; // highli
 import { balanceSheet } from './assets.js';
 import { fxWalletSummary } from './fxpnl.js';
 import { debtList, debtStatus } from './debts.js';
+import { portfolioSummary } from './portfolio.js';
+import { ageOfMoney } from './ageofmoney.js';
+import { allProgress as allBudgetProgress } from './budgets.js';
+import { subscriptionTable } from './subtable.js';
 
 // The models you can pick, with what each is good at for money work and its price per
 // million tokens in US dollars (input / output / cache read / cache write). Claude prices
@@ -248,7 +252,7 @@ You can look at everything, but you can NOT change anything yourself. To change 
 When one event needs several records, propose ALL of them in the same answer (they show as one bundle the owner accepts with one tap): never do one and tell the owner to add the rest in Log. Example: "I exchanged 4 800 USD to MDL, withdrew 4 500 EUR cash, paid 100 lei fee and added some of my own cash" = propose_move_money USD account → MDL account (amount 4800, received = the MDL that arrived), propose_move_money MDL account → EUR cash (received 4500), propose_add_record for the fee, and propose_move_money from the cash they topped up from. Read categories_and_accounts first for the exact account names. Don't ask for the amount that arrived in an exchange: leave received out and the app fills it in at the rate of that day, marked as an estimate the owner corrects on the card. Ask only for what no rate can give (which account, which day), with likely answers as reply buttons.
 
 You see ALL of the app and can propose ANY change the owner can make by hand. Never say you lack access, can't see a setting or have no tool for it, and never say "look for it in Plan or Settings":
-- Read first: recurring_rules (income days, salary, bills), regular_candidates, app_settings (accounts and roles, categories, jars and the savings plan, spending money, Pay yourself, limit, salary watch, goals, life events), invoices_and_clients, balance_sheet (liquid + physical assets − debts), fx_wallets (foreign wallet avg entry rate, unrealized/realized FX P&L, bank spreads), debts_and_cards (loans, 0% installments, credit card limits & billing cycles), find_records and the rest.
+- Read first: recurring_rules (income days, salary, bills), regular_candidates, app_settings (accounts and roles, categories, jars and the savings plan, spending money, Pay yourself, limit, salary watch, goals, life events), invoices_and_clients, balance_sheet (liquid + physical assets − debts), portfolio_and_deposits (term deposits with APR/maturity/interest + ETF/stock holdings & returns), envelopes_and_age (rollover sinking-fund envelopes, Age of Money days, active free trials & subscription price hikes), fx_wallets (foreign wallet avg entry rate, unrealized/realized FX P&L, bank spreads), debts_and_cards (loans, 0% installments, credit card limits & billing cycles), find_records and the rest.
 - Worked out for you (never do this math yourself): simulate (several what-ifs), solve (answers backwards), stress_test, deep_dive, subscriptions, explain_change, fx_impact, tax.
 - Then propose: propose_recurring / propose_edit_recurring / propose_delete_recurring / propose_confirm_regular (income days and bills: twice a month = days [1, 15]), propose_setting, propose_life_event, propose_invoice, propose_goal, propose_budget, propose_planned_buy…
 - Name the exact place from the app map below ("Plan → Next 90 days → Bills & subscriptions → All repeating") and call open_screen with its route, so a button takes them there. Only what no tool covers (the PIN, encryption, AI keys, the bot token, an account's currency) is done by hand there.
@@ -453,7 +457,11 @@ export const TOOLS = [
     schema: obj({}) },
   { name: 'invoices_and_clients', kind: 'read', description: 'Clients (from People → Clients & invoices) and their invoices: number, client, date, due, status (draft, sent, overdue, paid), total.',
     schema: obj({}) },
-  { name: 'balance_sheet', kind: 'read', description: 'Complete personal balance sheet: liquid money, non-cash assets (property, car, gear, deposits), total debts & credit cards, true net worth, and debt-to-asset ratio.',
+  { name: 'balance_sheet', kind: 'read', description: 'Complete personal balance sheet: liquid money, non-cash assets (property, car, gear, deposits, investments), total debts & credit cards, true net worth, and debt-to-asset ratio.',
+    schema: obj({}) },
+  { name: 'portfolio_and_deposits', kind: 'read', description: 'Term deposits / CDs (bank, APR, tax, maturity date, days left, net & accrued interest) and investment holdings (ticker, broker, shares, cost basis, market value, dividends, total return).',
+    schema: obj({}) },
+  { name: 'envelopes_and_age', kind: 'read', description: 'Rollover sinking-fund envelopes (monthly limit, carried surplus, available, spent, left), FIFO Age of Money in days and 30-day trend, plus active free-trial countdowns and price-hiked subscriptions.',
     schema: obj({}) },
   { name: 'fx_wallets', kind: 'read', description: 'Multi-currency FX P&L on foreign-currency wallets (USD, EUR, etc.): weighted-average entry rate, live rate, unrealized & realized FX gain/loss, and bank conversion spreads.',
     schema: obj({ scope: str('year (default, this calendar year) or all', { enum: ['year', 'all'] }) }) },
@@ -1510,6 +1518,76 @@ function balanceSheetTool(state, today) {
   };
 }
 
+function portfolioAndDepositsTool(state, today) {
+  const pf = portfolioSummary(state, today);
+  return {
+    currency: pf.base,
+    total_portfolio_in_base: n(pf.totalPortfolioBase),
+    deposits: {
+      count: pf.deposits.length,
+      principal_in_base: n(pf.depositPrincipalBase),
+      accrued_net_in_base: n(pf.depositAccruedBase),
+      expected_net_in_base: n(pf.depositExpectedNetBase),
+      weighted_apr_pct: pf.weightedApr,
+      items: pf.deposits.map((d) => ({
+        id: d.asset.id, name: d.asset.name, bank: d.bank || null, currency: d.currency,
+        principal: n(d.principal), apr_pct: d.apr, tax_pct: d.taxPct, compounding: d.compounding,
+        start_date: d.startDate, maturity_date: d.maturityDate, days_to_maturity: d.daysToMaturity,
+        net_interest: n(d.netInterest), accrued_net: n(d.accruedNet), maturity_payout: n(d.maturityPayout),
+        maturing_soon: d.maturingSoon,
+      })),
+    },
+    investments: {
+      count: pf.investments.length,
+      market_value_in_base: n(pf.investMarketBase),
+      cost_basis_in_base: n(pf.investCostBase),
+      dividends_in_base: n(pf.investDividendsBase),
+      total_return_in_base: n(pf.investTotalReturnBase),
+      total_return_pct: Math.round(pf.investReturnPct * 1000) / 10,
+      items: pf.investments.map((h) => ({
+        id: h.id, name: h.name, ticker: h.ticker || null, broker: h.broker || null, currency: h.currency,
+        shares: h.shares, cost_basis: n(h.costBasis), market_value: n(h.marketValue),
+        dividends: n(h.dividends), total_return: n(h.totalReturn),
+        total_return_pct: Math.round(h.totalReturnPct * 1000) / 10,
+      })),
+    },
+    where: 'Accounts → Balance sheet & portfolio (route accounts)',
+  };
+}
+
+function envelopesAndAgeTool(state, today) {
+  const aom = ageOfMoney(state, today);
+  const budgets = allBudgetProgress(state, today);
+  const subs = subscriptionTable(state, today);
+  return {
+    currency: state.settings.currency || 'MDL',
+    age_of_money: {
+      days: aom.days,
+      prev_30d_days: aom.prevDays,
+      trend_days: aom.trend,
+      tier: aom.tier,
+      headline: aom.headline,
+    },
+    rollover_envelopes: budgets.filter((p) => p.budget.rollover).map((p) => ({
+      id: p.budget.id, name: p.budget.name, monthly_limit: n(p.budget.limit),
+      carried_in: n(p.carried), available: n(p.available), spent: n(p.spent), left: n(p.left),
+      pct: Math.round(p.pct * 100), start: p.budget.rolloverStart || null,
+    })),
+    active_free_trials: (subs.trials || []).map((x) => ({
+      id: x.id, name: x.name, price_after: n(x.rule.amount), currency: x.rule.currency,
+      trial_ends: x.trial.ends, days_left: x.trial.days, urgent: x.trial.urgent,
+      cancel_url: x.trial.cancelUrl || null,
+    })),
+    price_hiked_subscriptions: subs.rows.filter((x) => x.priceHistory?.hiked).map((x) => ({
+      id: x.id, name: x.name, currency: x.rule.currency,
+      first_price: n(x.priceHistory.firstAmount), latest_price: n(x.priceHistory.latestAmount),
+      increase_pct: Math.round(x.priceHistory.deltaPct * 100),
+      yearly_extra: n(x.priceHistory.yearlyExtra),
+    })),
+    where: 'Plan → Budgets / Subscriptions (route plan) & Reports → You over time (route longview)',
+  };
+}
+
 function fxWalletsTool(state, today, scope = 'year') {
   const fx = fxWalletSummary(state, today, { scope: scope === 'all' ? 'all' : 'year' });
   return {
@@ -1651,6 +1729,8 @@ export function runReadTool(state, name, input = {}, today) {
   if (name === 'app_settings') return settingsTool(state, today);
   if (name === 'invoices_and_clients') return invoicesTool(state, today);
   if (name === 'balance_sheet') return balanceSheetTool(state, today);
+  if (name === 'portfolio_and_deposits') return portfolioAndDepositsTool(state, today);
+  if (name === 'envelopes_and_age') return envelopesAndAgeTool(state, today);
   if (name === 'fx_wallets') return fxWalletsTool(state, today, input?.scope);
   if (name === 'debts_and_cards') return debtsAndCardsTool(state, today);
   if (COACH_TOOL_NAMES.has(name)) return runCoachTool(state, name, input || {}, today);
@@ -2049,6 +2129,8 @@ export function stepLabel(name, input = {}) {
     case 'app_settings': return 'Reading your settings';
     case 'invoices_and_clients': return 'Reading your clients and invoices';
     case 'balance_sheet': return 'Reading your balance sheet and assets';
+    case 'portfolio_and_deposits': return 'Checking your term deposits and investments';
+    case 'envelopes_and_age': return 'Checking rollover envelopes, Age of Money and trials';
     case 'fx_wallets': return 'Checking your foreign-currency FX impact';
     case 'debts_and_cards': return 'Checking your loans, installments and credit cards';
     case 'open_screen': return 'Adding a button to the right screen';

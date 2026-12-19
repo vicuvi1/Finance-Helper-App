@@ -29,6 +29,8 @@ import { checkinDue as planCheckDue, forecastBias } from './monthcheck.js';
 import { odds, oddsWords } from './outlook.js';
 import { unusedCards } from './homecards.js';
 import { debtList, debtStatus } from './debts.js';
+import { subscriptionTable } from './subtable.js';
+import { portfolioSummary } from './portfolio.js';
 
 const pctOf = (a, b) => (b > 0 ? Math.round((a / b) * 100) : 0);
 
@@ -153,6 +155,33 @@ export function nextSteps(state, today, { hidden = {}, max = 3, demo = false, co
         btn: 'See debts', go: '#plan',
       });
     }
+  }
+
+  // 2a2. Free trials ending within 3 days (kill-switch warning).
+  for (const x of subscriptionTable(state, today).trials || []) {
+    if (!x.trial?.urgent) continue;
+    const when = x.trial.days === 0 ? 'ends today' : x.trial.days === 1 ? 'ends tomorrow' : `ends in ${x.trial.days} days`;
+    add({
+      id: `trial:${x.id}:${x.trial.ends}`,
+      level: x.trial.days <= 1 ? 'bad' : 'do',
+      icon: '⏳',
+      title: `Free trial ${when}: ${x.name}`,
+      text: `Will bill ${formatMoney(x.rule.amount, x.rule.currency)} on ${shortDay(x.trial.ends)} unless cancelled.`,
+      btn: 'See trials', go: '#plan',
+    });
+  }
+
+  // 2a3. Bank term deposits maturing within 14 days.
+  for (const d of portfolioSummary(state, today).maturingSoon || []) {
+    const when = d.daysToMaturity === 0 ? 'today' : d.daysToMaturity === 1 ? 'tomorrow' : `in ${d.daysToMaturity} days`;
+    add({
+      id: `depmat:${d.asset.id}:${d.maturityDate}`,
+      level: 'do',
+      icon: '🏦',
+      title: `${d.asset.name} matures ${when}`,
+      text: `Payout ${formatMoney(d.maturityPayout, d.currency)}${d.netInterest > 0 ? ` (includes +${formatMoney(d.netInterest, d.currency)} net interest)` : ''} on ${shortDay(d.maturityDate)}.`,
+      btn: 'See portfolio', go: '#accounts',
+    });
   }
 
   // 2b. Client money mixed with your spending money: pay yourself a salary.

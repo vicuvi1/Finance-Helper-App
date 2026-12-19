@@ -13,7 +13,8 @@ import { moneySplit } from '../accountsplit.js';
 import { spendingIds } from '../forecast.js';
 import { moneyLayers, roleRows, setRoles, ROLES, SAFETY_MONTHS } from '../layers.js';
 import { monthsText } from '../emergency.js';
-import { ASSET_KINDS, assetList, addAsset, updateAssetValue, removeAsset, balanceSheet } from '../assets.js';
+import { ASSET_KINDS, assetList, addAsset, editAsset, updateAssetValue, removeAsset, balanceSheet } from '../assets.js';
+import { COMPOUNDING, depositProjection, holdingMetrics, portfolioSummary } from '../portfolio.js';
 
 export const BANKS = ['Cash', 'maib', 'Victoriabank', 'Moldindconbank', 'OTP Bank', 'MICB', 'FinComBank', 'Eximbank', 'Energbank', 'ProCredit Bank', 'Paynet', 'Revolut', 'Wise', 'Paysera', 'PayPal', 'Binance'];
 
@@ -641,7 +642,9 @@ export function onClick(act, el) {
 }
 
 function balanceSheetCard(state) {
-  const bs = balanceSheet(state, todayISO());
+  const today = todayISO();
+  const bs = balanceSheet(state, today);
+  const pf = portfolioSummary(state, today);
   const base = bs.base;
   const fm = (v) => esc(formatMoney(v, base));
   const kindMeta = (id) => ASSET_KINDS.find((k) => k.id === id) || ASSET_KINDS.at(-1);
@@ -650,68 +653,187 @@ function balanceSheetCard(state) {
     const valText = a.inBase != null && a.currency !== base
       ? `${esc(formatMoney(a.value, a.currency))} <small class="muted">≈ ${fm(a.inBase)}</small>`
       : esc(formatMoney(a.value, a.currency || base));
-    const delta = a.delta ? `<small class="${a.delta > 0 ? 'income' : 'expense'}">${esc(formatMoney(a.delta, a.currency || base, { sign: true }))} vs buy</small>` : '';
+    let subMeta = [k.name, a.note].filter(Boolean).join(' · ');
+    let badge = '';
+    let delta = a.delta ? `<small class="${a.delta > 0 ? 'income' : 'expense'}">${esc(formatMoney(a.delta, a.currency || base, { sign: true }))} vs buy</small>` : '';
+    if (a.kind === 'deposit') {
+      const p = depositProjection(a, today);
+      if (p) {
+        const parts = [p.bank || k.name, p.apr ? `${p.apr}% APR` : '', p.maturityDate ? `matures ${dayLabel(p.maturityDate)}` : '', a.note].filter(Boolean);
+        subMeta = parts.join(' · ');
+        if (p.netInterest > 0) delta = `<small class="income">+${esc(formatMoney(p.netInterest, a.currency || base))} net interest</small>`;
+        if (p.maturingSoon) badge = ` <span class="st-chip warn" data-testid="deposit-maturing-badge">${p.daysToMaturity === 0 ? 'Matures today' : `In ${p.daysToMaturity}d`}</span>`;
+        else if (p.matured) badge = ' <span class="st-chip ok">Matured</span>';
+      }
+    } else if (a.kind === 'investment') {
+      const h = holdingMetrics(a, state);
+      if (h) {
+        const parts = [h.ticker, h.shares ? `${h.shares} sh` : '', h.broker, a.note].filter(Boolean);
+        subMeta = parts.join(' · ') || k.name;
+        const pct = h.costBasis > 0 ? `${h.totalReturn >= 0 ? '+' : ''}${(h.totalReturnPct * 100).toFixed(1)}%` : '';
+        delta = h.totalReturn
+          ? `<small class="${h.totalReturn >= 0 ? 'income' : 'expense'}">${esc(formatMoney(h.totalReturn, h.currency, { sign: true }))}${pct ? ` (${pct})` : ''}${h.dividends ? ` · div ${esc(formatMoney(h.dividends, h.currency))}` : ''}</small>`
+          : delta;
+      }
+    }
     return `<div class="bs-row" data-testid="asset-row"><span class="bs-ic" aria-hidden="true">${k.emoji}</span>
-      <span class="bs-t"><b>${esc(a.name)}</b><small class="muted">${esc(k.name)}${a.note ? ` · ${esc(a.note)}` : ''}</small></span>
+      <span class="bs-t"><b>${esc(a.name)}${badge}</b><small class="muted">${esc(subMeta)}</small></span>
       <span class="bs-v"><b class="money">${valText}</b>${delta}</span>
       <span class="bs-acts"><button type="button" class="btn sm" data-act="asset-edit" data-id="${esc(a.id)}">Update</button><button type="button" class="icon-btn" data-act="asset-del" data-id="${esc(a.id)}" aria-label="Remove asset" title="Remove">🗑️</button></span></div>`;
   }).join('');
+  const pfStrip = pf.hasPortfolio ? `<div class="fx-kpi-grid" style="margin-top:8px" data-testid="portfolio-strip">
+    ${pf.deposits.length ? `<div class="fx-kpi"><span class="muted small">Term deposits (${pf.deposits.length})</span><b class="money">${fm(pf.depositPrincipalBase)}</b><small class="muted">${pf.weightedApr ? `${pf.weightedApr}% avg APR · ` : ''}+${fm(pf.depositExpectedNetBase)} net</small></div>` : ''}
+    ${pf.investments.length ? `<div class="fx-kpi"><span class="muted small">Investments (${pf.investments.length})</span><b class="money">${fm(pf.investMarketBase)}</b><small class="${pf.investTotalReturnBase >= 0 ? 'income' : 'expense'}">${esc(formatMoney(pf.investTotalReturnBase, base, { sign: true }))} (${pf.investCostBase > 0 ? `${pf.investTotalReturnBase >= 0 ? '+' : ''}${(pf.investReturnPct * 100).toFixed(1)}%` : '0%'})</small></div>` : ''}
+  </div>` : '';
   return `<section class="card bs-card" data-testid="balance-sheet-card">
-    <div class="st-top"><div><h2 style="margin:0">Balance sheet &amp; assets</h2>
-      <p class="muted small" style="margin:3px 0 0">Cash &amp; cards plus property, vehicles, gear and deposits, minus loans &amp; credit cards.</p></div>
+    <div class="st-top"><div><h2 style="margin:0">Balance sheet &amp; portfolio</h2>
+      <p class="muted small" style="margin:3px 0 0">Cash &amp; cards plus term deposits, investments, property and gear, minus loans &amp; credit cards.</p></div>
       <button type="button" class="btn sm primary" data-act="asset-add" data-testid="asset-add">+ Add asset</button></div>
     <div class="fx-kpi-grid">
       <div class="fx-kpi"><span class="muted small">Liquid money</span><b class="money">${fm(bs.liquid)}</b></div>
-      <div class="fx-kpi"><span class="muted small">Other assets</span><b class="money">${fm(bs.assetsTotal)}</b></div>
+      <div class="fx-kpi"><span class="muted small">Assets &amp; portfolio</span><b class="money">${fm(bs.assetsTotal)}</b></div>
       <div class="fx-kpi"><span class="muted small">Debts &amp; cards</span><b class="money ${bs.liabilitiesTotal ? 'expense' : 'muted'}">${bs.liabilitiesTotal ? `−${fm(bs.liabilitiesTotal)}` : fm(0)}</b></div>
       <div class="fx-kpi"><span class="muted small">True net worth</span><b class="money ${bs.netWorth >= 0 ? 'income' : 'expense'}">${fm(bs.netWorth)}</b></div>
     </div>
-    ${bs.assets.length ? `<div class="bs-list">${rows}</div>` : '<p class="muted small" style="margin:6px 0 0">Add property, a car, equipment or fixed deposits to see your complete personal balance sheet.</p>'}
+    ${pfStrip}
+    ${bs.assets.length ? `<div class="bs-list">${rows}</div>` : '<p class="muted small" style="margin:6px 0 0">Add a bank term deposit (with APR &amp; maturity date), ETF/stock holding, property, or car to see your complete personal balance sheet.</p>'}
   </section>`;
 }
 
 function openAssetSheet(existing = null) {
   const base = ctx.state.settings.currency || 'MDL';
+  const today = todayISO();
   const cur = existing?.currency || base;
-  ctx.openSheet(`<h3>${existing ? 'Update asset' : 'Add an asset'} <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></h3>
-    <form id="asset-form" class="sheet-form">
-      <label class="field"><span>Type</span><select id="as-kind" ${existing ? 'disabled' : ''}>${ASSET_KINDS.map((k) => `<option value="${k.id}" ${(existing?.kind || 'property') === k.id ? 'selected' : ''}>${k.emoji} ${esc(k.name)}</option>`).join('')}</select></label>
-      <label class="field"><span>Name</span><input id="as-name" type="text" value="${esc(existing?.name || '')}" placeholder="e.g. Apartment, Car, MacBook, Term deposit" required></label>
+  const initKind = existing?.kind || 'deposit';
+  ctx.openSheet(`<h3>${existing ? 'Update asset' : 'Add an asset or holding'} <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></h3>
+    <form id="asset-form" class="sheet-form" data-testid="asset-form">
+      <label class="field"><span>Type</span><select id="as-kind" ${existing ? 'disabled' : ''}>${ASSET_KINDS.map((k) => `<option value="${k.id}" ${initKind === k.id ? 'selected' : ''}>${k.emoji} ${esc(k.name)}</option>`).join('')}</select></label>
+      <label class="field"><span>Name</span><input id="as-name" type="text" value="${esc(existing?.name || '')}" placeholder="e.g. maib 12m deposit, VWCE ETF, Apartment" required></label>
       <div class="row2">
-        <label class="field"><span>Current value</span><input id="as-val" type="text" inputmode="decimal" value="${existing ? centsToPlain(existing.value) : ''}" placeholder="0" required></label>
+        <label class="field"><span id="as-val-lbl">${initKind === 'deposit' ? 'Principal' : initKind === 'investment' ? 'Total market value' : 'Current value'}</span><input id="as-val" type="text" inputmode="decimal" value="${existing ? centsToPlain(existing.value) : ''}" placeholder="0" required></label>
         <label class="field"><span>Currency</span><select id="as-cur" ${existing ? 'disabled' : ''}>${FIAT.map((c) => `<option value="${c.code}" ${c.code === cur ? 'selected' : ''}>${c.code}</option>`).join('')}</select></label>
       </div>
-      ${existing ? '' : '<label class="field"><span>Purchase value (optional, for gain/loss)</span><input id="as-buy" type="text" inputmode="decimal" placeholder="Same as current"></label>'}
-      <label class="field"><span>Note (optional)</span><input id="as-note" type="text" value="${esc(existing?.note || '')}" placeholder="e.g. 6.5% APR matures Oct 2027"></label>
-      <div class="btns"><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn primary" data-testid="asset-save">${existing ? 'Save value' : 'Add asset'}</button></div>
+      <div id="as-dep-box"${initKind === 'deposit' ? '' : ' hidden'}>
+        <div class="row2">
+          <label class="field"><span>Bank (optional)</span><input id="as-bank" type="text" value="${esc(existing?.bank || '')}" placeholder="maib, MICB, Victoriabank…"></label>
+          <label class="field"><span>Interest rate (APR %)</span><input id="as-apr" type="text" inputmode="decimal" value="${existing?.apr != null ? esc(String(existing.apr)) : ''}" placeholder="e.g. 6.5"></label>
+        </div>
+        <div class="row2">
+          <label class="field"><span>Start date</span><input id="as-start" type="date" value="${esc(existing?.startDate || existing?.acquiredAt || today)}"></label>
+          <label class="field"><span>Maturity date</span><input id="as-mat" type="date" value="${esc(existing?.maturityDate || '')}"></label>
+        </div>
+        <div class="row2">
+          <label class="field"><span>Interest tax % (optional)</span><input id="as-tax" type="text" inputmode="decimal" value="${existing?.taxPct != null ? esc(String(existing.taxPct)) : ''}" placeholder="e.g. 6"></label>
+          <label class="field"><span>Compounding</span><select id="as-comp">${COMPOUNDING.map((c) => `<option value="${c.id}" ${(existing?.compounding || 'simple') === c.id ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select></label>
+        </div>
+        <p class="muted small" id="as-dep-prev" style="margin:0 0 6px"></p>
+      </div>
+      <div id="as-inv-box"${initKind === 'investment' ? '' : ' hidden'}>
+        <div class="row2">
+          <label class="field"><span>Ticker</span><input id="as-ticker" type="text" value="${esc(existing?.ticker || '')}" placeholder="e.g. VWCE, SPY, VOO"></label>
+          <label class="field"><span>Broker (optional)</span><input id="as-broker" type="text" value="${esc(existing?.broker || '')}" placeholder="IBKR, XTB…"></label>
+        </div>
+        <div class="row2">
+          <label class="field"><span>Shares / units</span><input id="as-shares" type="text" inputmode="decimal" value="${existing?.shares != null ? esc(String(existing.shares)) : ''}" placeholder="e.g. 12.5"></label>
+          <label class="field"><span>Avg buy price / unit</span><input id="as-avg" type="text" inputmode="decimal" value="${existing?.avgCost ? centsToPlain(existing.avgCost) : ''}" placeholder="0"></label>
+        </div>
+        <div class="row2">
+          <label class="field"><span>Current price / unit</span><input id="as-price" type="text" inputmode="decimal" value="${existing?.currentPrice ? centsToPlain(existing.currentPrice) : ''}" placeholder="0"></label>
+          <label class="field"><span>Dividends received</span><input id="as-div" type="text" inputmode="decimal" value="${existing?.dividends ? centsToPlain(existing.dividends) : ''}" placeholder="0"></label>
+        </div>
+      </div>
+      <div id="as-buy-wrap"${existing || initKind === 'deposit' || initKind === 'investment' ? ' hidden' : ''}>
+        <label class="field"><span>Purchase value (optional, for gain/loss)</span><input id="as-buy" type="text" inputmode="decimal" placeholder="Same as current"></label>
+      </div>
+      <label class="field"><span>Note (optional)</span><input id="as-note" type="text" value="${esc(existing?.note || '')}" placeholder="Extra details"></label>
+      <div class="btns"><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn primary" data-testid="asset-save">${existing ? 'Save' : 'Add asset'}</button></div>
     </form>`, (sheet) => {
-    setTimeout(() => sheet.querySelector(existing ? '#as-val' : '#as-name')?.focus(), 30);
-    sheet.querySelector('#asset-form').addEventListener('submit', (e) => {
+    const $ = (q) => sheet.querySelector(q);
+    const syncKind = () => {
+      const k = $('#as-kind').value;
+      $('#as-dep-box').hidden = k !== 'deposit';
+      $('#as-inv-box').hidden = k !== 'investment';
+      $('#as-buy-wrap').hidden = !!existing || k === 'deposit' || k === 'investment';
+      $('#as-val-lbl').textContent = k === 'deposit' ? 'Principal' : k === 'investment' ? 'Total market value' : 'Current value';
+    };
+    const updateDepPreview = () => {
+      if ($('#as-kind').value !== 'deposit') return;
+      const principal = evalAmount($('#as-val').value) || 0;
+      const apr = parseFloat(String($('#as-apr').value).replace(',', '.')) || 0;
+      const taxPct = parseFloat(String($('#as-tax').value).replace(',', '.')) || 0;
+      const startDate = $('#as-start').value;
+      const maturityDate = $('#as-mat').value;
+      const compounding = $('#as-comp').value;
+      const c = $('#as-cur').value;
+      const p = depositProjection({ kind: 'deposit', value: principal, apr, taxPct, startDate, maturityDate, compounding }, today);
+      $('#as-dep-prev').textContent = p && principal > 0 && apr > 0
+        ? `Projected net interest: +${formatMoney(p.netInterest, c)} → payout ${formatMoney(p.maturityPayout, c)}${p.termDays ? ` (${p.termDays} days)` : ' / year'}`
+        : '';
+    };
+    const syncInvTotal = () => {
+      if ($('#as-kind').value !== 'investment') return;
+      const sh = parseFloat(String($('#as-shares').value).replace(',', '.')) || 0;
+      const pr = evalAmount($('#as-price').value) || 0;
+      if (sh > 0 && pr > 0) $('#as-val').value = centsToPlain(Math.round(sh * pr));
+    };
+    $('#as-kind').addEventListener('change', () => { syncKind(); updateDepPreview(); });
+    for (const id of ['#as-val', '#as-apr', '#as-tax', '#as-start', '#as-mat', '#as-comp', '#as-cur']) {
+      $(id)?.addEventListener('input', updateDepPreview);
+      $(id)?.addEventListener('change', updateDepPreview);
+    }
+    for (const id of ['#as-shares', '#as-price']) $(id)?.addEventListener('input', syncInvTotal);
+    updateDepPreview();
+    setTimeout(() => $(existing ? '#as-val' : '#as-name')?.focus(), 30);
+    $('#asset-form').addEventListener('submit', (e) => {
       e.preventDefault();
-      const value = evalAmount(sheet.querySelector('#as-val').value);
+      const kind = existing ? existing.kind : $('#as-kind').value;
+      const shares = parseFloat(String($('#as-shares')?.value || '').replace(',', '.')) || 0;
+      const currentPrice = evalAmount($('#as-price')?.value || '') || 0;
+      const avgCost = evalAmount($('#as-avg')?.value || '') || 0;
+      const dividends = evalAmount($('#as-div')?.value || '') || 0;
+      let value = evalAmount($('#as-val').value);
+      if (kind === 'investment' && shares > 0 && currentPrice > 0) value = Math.round(shares * currentPrice);
       if (!(value >= 0)) { ctx.toast('Enter a valid amount'); return; }
-      const today = todayISO();
+      const structured = kind === 'deposit' ? {
+        bank: $('#as-bank')?.value || '',
+        apr: parseFloat(String($('#as-apr')?.value || '').replace(',', '.')),
+        taxPct: parseFloat(String($('#as-tax')?.value || '').replace(',', '.')),
+        startDate: $('#as-start')?.value || '',
+        maturityDate: $('#as-mat')?.value || '',
+        compounding: $('#as-comp')?.value || 'simple',
+      } : kind === 'investment' ? {
+        ticker: $('#as-ticker')?.value || '',
+        broker: $('#as-broker')?.value || '',
+        shares: shares > 0 ? shares : undefined,
+        avgCost: avgCost > 0 ? avgCost : undefined,
+        currentPrice: currentPrice > 0 ? currentPrice : undefined,
+        dividends: dividends > 0 ? dividends : undefined,
+      } : {};
       if (existing) {
-        existing.name = sheet.querySelector('#as-name').value.trim() || existing.name;
-        existing.note = sheet.querySelector('#as-note').value.trim().slice(0, 160);
-        updateAssetValue(ctx.state, existing.id, value, { today });
+        editAsset(ctx.state, existing.id, {
+          name: $('#as-name').value.trim() || existing.name,
+          note: $('#as-note').value,
+          value,
+          ...structured,
+        }, { today });
         ctx.commit();
         ctx.closeSheet();
         ctx.toast('Asset updated', 'Undo', () => ctx.undo());
       } else {
-        const buyRaw = sheet.querySelector('#as-buy')?.value.trim();
+        const buyRaw = $('#as-buy')?.value.trim();
         const purchaseValue = buyRaw ? evalAmount(buyRaw) : value;
         addAsset(ctx.state, {
-          kind: sheet.querySelector('#as-kind').value,
-          name: sheet.querySelector('#as-name').value,
+          kind,
+          name: $('#as-name').value,
           value,
           purchaseValue: purchaseValue > 0 ? purchaseValue : value,
-          currency: sheet.querySelector('#as-cur').value,
-          note: sheet.querySelector('#as-note').value,
+          currency: $('#as-cur').value,
+          note: $('#as-note').value,
+          ...structured,
         }, { id: `as-${M.uid()}`, today });
         ctx.commit();
         ctx.closeSheet();
-        ctx.toast('Asset added to balance sheet', 'Undo', () => ctx.undo());
+        ctx.toast('Added to balance sheet', 'Undo', () => ctx.undo());
       }
     });
   });

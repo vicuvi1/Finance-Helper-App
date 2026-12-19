@@ -183,6 +183,73 @@ td.num {
   display: none;
 }
 
+/* Balance Sheet & Portfolio card spans full width above Net worth / Savings charts */
+.acc-charts > .bs-card {
+  grid-column: 1 / -1;
+}
+.bs-card .fx-kpi-grid {
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+}
+.bs-card [data-testid="portfolio-strip"] {
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+.bs-card .fx-kpi {
+  min-width: 0;
+}
+.bs-card .fx-kpi b {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+.bs-card .bs-row {
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, auto) auto;
+  gap: 12px;
+}
+.bs-card .bs-t {
+  overflow-wrap: anywhere;
+}
+.bs-card .bs-v {
+  text-align: right;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.sheet:has(#asset-form),
+.sheet:has(#bk-form),
+.sheet:has(#sb-form) {
+  background: var(--surface);
+}
+.cpu-row {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+}
+.cpu-name {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+@media (max-width: 640px) {
+  .bs-card .bs-row {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+  }
+  .bs-card .bs-v {
+    grid-column: 2;
+    text-align: left;
+  }
+  .bs-card .bs-acts {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+  .cpu-row {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+  }
+  .cpu-count,
+  .cpu-per {
+    grid-column: 2;
+    justify-self: start;
+    text-align: left;
+  }
+}
+
 /* Mobile Settings rail: full-width search above a clean horizontal tab strip */
 @media (max-width: 899px) {
   .set-nav {
