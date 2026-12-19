@@ -65,6 +65,8 @@ const SHELL = [
   './js/spendshape.js',
   './js/outlook.js',
   './js/repdata.js',
+  './js/explore.js',
+  './js/screens/explore.js',
   './js/flowcharts.js',
   './js/safewhy.js',
   './js/payyourself.js',

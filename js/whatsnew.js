@@ -6,6 +6,11 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.208.0', items: [
+    'Home puts Safe to spend first. Resize the forecast in Customize overview, pin a report view with the star, or use Ctrl+K to jump to settings and reports.',
+    'In Reports → Explore, drag across dates, switch between bars and lines, or pin a range to compare it with another. Use Reset to zoom out.',
+    'Open Daily patterns to select individual days. Follow money through accounts, categories and shops, compare payday cycles and review matched spending against past months.',
+  ]},
   { v: '1.207.0', items: [
     'In Reports → Explore → Shops & notes, select a shop under What changed? The offline coach explains how purchase counts, average receipt size and refunds affected your spending.',
   ]},

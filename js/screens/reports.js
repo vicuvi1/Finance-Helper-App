@@ -10,6 +10,7 @@
 
 import { ctx, esc } from '../ctx.js';
 import { reportNames } from './brief.js';
+import * as Graph from './explore.js';
 import { spendingMap } from '../habits.js';
 import { streaks, streakLine } from '../streaks.js';
 import * as ReportSheet from './report.js';
@@ -22,7 +23,7 @@ import { paceCompare } from '../planreal.js';
 import { mark } from '../arrange.js';
 import * as Arrange from './arrange.js';
 import { moneyFlowChart, waterfallHTML, heatYearHTML, trendCardsHTML } from '../flowcharts.js';
-import { shopChanges, spendingStory, spendingTrend, comparisonDates, compareSpending, spendingGroups, yearHeat, categoryTrends, waterfallSteps } from '../repdata.js';
+import { shopChanges, spendingStory, comparisonDates, compareSpending, spendingGroups, yearHeat, categoryTrends, waterfallSteps } from '../repdata.js';
 import { monthSheet } from '../importer.js';
 import { workbook } from '../xlsx.js';
 import { parseQuery, searchTx, relRange } from '../search.js';
@@ -50,6 +51,7 @@ const rs = {
   q: '', acc: '', tag: '', person: '',
   groupBy: 'category', groupId: null,
 };
+Graph.bindExplorer(rs);
 
 function range() {
   const today = todayISO();
@@ -362,20 +364,21 @@ function storyHTML(data,comparison,dates,label,active) {
   </div>`;
 }
 
-function trendHTML(selected,r0,comparison,dates,name) {
-  if (!selected.count || isMoneyHidden()) return '';
+function trendHTML(selected,r0,comparison,dates,name,context) {
+  if (isMoneyHidden()) return '';
+  if (!selected.count) return Graph.emptyFlows(context.records);
   // Keep future entries if already recorded, without drawing empty future days.
   const last=selected.groups.reduce((date,g)=>g.lines.reduce((d,t)=>t.date>d?t.date:d,date),todayISO());
-  const rows=spendingTrend(selected,r0.from,r0.to<last?r0.to:last);
+  const sel=Graph.selection(rs,selected,r0.from,r0.to<last?r0.to:last);
+  const {rows,active,focus,totals}=sel;
   if (!rows.length) return '';
   const peak=rows.reduce((a,b)=>Math.abs(a.net)>=Math.abs(b.net)?a:b);
-  const active=rows.find(x=>x.from===rs.bucket);
   const high=Math.max(0,...rows.map(x=>x.net));
   const low=Math.min(0,...rows.map(x=>x.net));
   const span=high-low || 1;
   const zero=-low/span*100;
   const label=x=>x.from===x.to?x.from:x.from+' → '+x.to;
-  const lines=(active?active.lines:rows.flatMap(x=>x.lines)).slice()
+  const lines=sel.subset.slice()
     .sort((a,b)=>b.date.localeCompare(a.date) || M.B(b)-M.B(a));
   const limit=rs.lineLimit || 10;
   const live=new Set(ctx.state.tx.map(t=>t.id));
@@ -383,23 +386,33 @@ function trendHTML(selected,r0,comparison,dates,name) {
   const step=(n,label)=>`<button type="button" class="chip" data-act="rx-step" data-step="${n}" aria-label="${label} bar" ${pos>=0 && !rows[pos+n]?'disabled':''}>${n<0?'‹':'›'}</button>`;
   const ticks=[...new Set([0,Math.floor((rows.length-1)/2),rows.length-1])];
   const tick=d=>rows[0].unit==='year'?d.slice(0,4):rows[0].unit==='month'?monthLabel(d.slice(0,7),true):dayLabel(d).split(', ')[1];
-  const story=storyHTML(active?spendingGroups(active.lines):selected,active?null:comparison,dates,
-    name+' · '+(active?label(active):r0.label),active);
-  return `${story}<div class="ex-trend">
-    <div class="ex-head"><b>Net spending by ${rows[0].unit}</b>
-      <div class="chips">${step(-1,'Previous')}<button type="button" class="chip" data-act="rx-bucket" aria-pressed="${!active}">All dates</button>${step(1,'Next')}</div></div>
+  const story=storyHTML(totals,focus?null:comparison,dates,
+    name+' · '+(focus?sel.title:r0.label),focus);
+  const metric=(title,value)=>`<div><span>${title}</span><b>${ctx.money(value)}</b></div>`;
+  return `<div class="ex-trend">
+    <div class="ex-head"><b>By ${rows[0].unit} · ${ctx.money(totals.net)}</b>
+      <div class="chips">${step(-1,'Previous')}<button type="button" class="chip" data-act="rx-bucket" aria-pressed="${!focus}">All dates</button>${step(1,'Next')}</div></div>
     <div class="ex-scale"><span>High ${ctx.money(high)}</span><span>Low ${ctx.money(low)}</span></div>
-    <div class="ex-plot" role="group" aria-label="Select a date range" style="--axis:${zero}%">
+    <div class="ex-plot${rs.line?' gx-curve':''}" data-from="${sel.visible.from}" data-to="${sel.visible.to}" role="group" aria-label="Select a date range" style="--axis:${zero}%">
+      ${rs.line?Graph.lineOverlay(rows,low,span):''}
       ${rows.map(x=>{
         const title=label(x)+' · '+ctx.money(x.net)+(x.lines.length?'':' · No records');
-        return `<button type="button" data-act="rx-bucket" data-date="${x.from}" aria-label="${esc(title)}" data-hint="${esc(title)}" aria-pressed="${active===x}"
+        return `<button type="button" data-act="rx-bucket" data-date="${x.from}" data-end="${x.to}" aria-label="${esc(title)}" data-hint="${esc(title)}" aria-pressed="${active===x || !!rs.picks?.some(d=>d>=x.from&&d<=x.to) || rs.anchor?.from===x.from}"
           tabindex="${(active||peak)===x?0:-1}"><i style="bottom:${(Math.min(x.net,0)-low)*100/span}%;height:${Math.abs(x.net)*100/span}%;background:var(${x.net<0?'--income':'--gold'})"></i></button>`;
       }).join('')}
     </div>
     <div class="ex-axis">${ticks.map(i=>`<span>${esc(tick(rows[i].from))}</span>`).join('')}</div>
-    <p class="small muted">Choose a bar or use ← → · Refunds reduce spending.</p>
-    <div class="ex-head" aria-live="polite"><b>${active?label(active):'All dates'} · ${ctx.money(active?active.net:selected.net)}</b>
+    ${Graph.strips(rows)}
+    ${Graph.graphTools(rs,sel)}
+    <p class="small muted">${rs.anchor?(rs.anchor==='start'?'Choose a start date.':'Choose the last date.'):'Drag across dates or use Select range. Shift + wheel to zoom. Double-click to reset.'}</p>
+    <div class="ex-head" aria-live="polite"><b>${sel.title} · ${ctx.money(totals.net)}</b>
       <span class="small muted">${lines.length} line${lines.length===1?'':'s'}</span></div>
+    <div class="ex-metrics">${metric('Purchases',totals.purchases)}${metric('Refunds',totals.refunds)}${metric('Net spending',totals.net)}</div>
+    ${story}
+    ${focus?'<p class="small muted">Choose All dates for period comparisons, or pin this selection to compare ranges.</p>':comparisonHTML(dates,comparison)}
+    ${context.by==='shop' && !context.group && !focus?changesHTML(comparison,dates):''}
+    ${Graph.insights(rs,sel,{...context,comparison,dates,r0})}
+    <h4>Matching records</h4>
     ${lines.slice(0,limit).map(t=>receiptHTML(t,live)).join('') || '<p>No purchases or refunds on these dates.</p>'}
     ${lines.length>limit?`<button type="button" class="chip" data-act="rx-more">Show ${Math.min(20,lines.length-limit)} more</button>`:''}
   </div>`;
@@ -415,29 +428,25 @@ function explorerHTML(r,fs,r0,today,filtered) {
     from:r0.from,to:r0.to,months:rs.preset==='lastyear'?12:r0.step,
     weekdays:rs.weekdays || by==='weekday'
   },today);
-  const comparison=dates && compareSpending(expandSplits(fs.tx),dates,by,group?.id);
+  const all=expandSplits(fs.tx);
+  const comparison=dates && compareSpending(all,dates,by,group?.id);
   const title=g=>by==='shop'?(g.label || 'No note'):groupName(by,g.id);
   const name=group?title(group):'All spending';
   const max=data.groups.reduce((v,g)=>Math.max(v,Math.abs(g.net)),1);
-  const metric=(label,value)=>`<div><span>${label}</span><b>${ctx.money(value)}</b></div>`;
   const row=(id,label,value,count)=>`<button type="button" data-act="rx-group" ${id===null?'':`data-id="${esc(id)}"`} aria-pressed="${id===(group?.id??null)}">
     <span>${esc(label)} <small>${count}</small></span><b>${ctx.money(value)}</b>
     ${id!==null && !isMoneyHidden()?`<i><i style="width:${100*Math.abs(value)/max}%;background:var(${value<0?'--income':'--gold'})"></i></i>`:''}</button>`;
   return `<section class="card ex-panel" data-testid="explorer">
     <div class="ex-head"><h2>Spending explorer</h2><div class="chips" role="group" aria-label="Group spending by">
     ${['category','account','weekday','shop'].map(key=>`<button class="chip" data-act="rx-by" data-by="${key}" aria-pressed="${by===key}" ${key==='shop' && isMoneyHidden()?'disabled':''}>${key==='shop'?'Shops &amp; notes':key[0].toUpperCase()+key.slice(1)}</button>`).join('')}</div></div>
-    ${by==='shop'?'<p class="small muted">Matching notes are grouped together, ignoring #tags, extra spaces and capitalization.</p>':''}
-    <p class="small muted">${esc(r0.from)} → ${esc(r0.to)}${filtered?' · Filters active':''} · Net spending after refunds</p>
     <div class="ex-grid"><div class="ex-groups" role="group" aria-label="Spending groups">
       ${row(null,'All spending',data.net,data.count)}
       ${data.groups.map(g=>row(g.id,title(g),g.net,g.count)).join('')}
     </div><div class="ex-focus">
-      <h3>${esc(name)} · ${selected.count} record${selected.count===1?'':'s'}</h3>
-      <div class="ex-metrics">${metric('Purchases',selected.purchases)}${metric('Refunds',selected.refunds)}${metric('Net spending',selected.net)}</div>
-      ${comparisonHTML(dates,comparison)}
-      ${by==='shop' && !group?changesHTML(comparison,dates):''}
-      ${trendHTML(selected,r0,comparison,dates,name)}
-      ${!selected.count?'<p>No purchases or refunds match. Try a different period or clear the filters.</p>':''}
+      <div class="gx-overview"><h3>${esc(name)} · ${selected.count} record${selected.count===1?'':'s'}</h3>${filtered?'<small class="gx-active">Filtered</small>':''}</div>
+      ${trendHTML(selected,r0,comparison,dates,name,{all,records:r.list,by,group,today,filtered})}
+      ${by==='shop'?'<p class="small muted">Notes are grouped without #tags, extra spaces or capitalization.</p>':''}
+      ${!selected.count?'<p>No purchases or refunds match. Try a different period or clear the filters.</p><button class="chip" data-act="rep-clear">Clear filters</button>':''}
     </div></div></section>`;
 }
 
@@ -748,6 +757,7 @@ function drill(el) {
 }
 
 export function onClick(act, el) {
+  if ((act.startsWith('gx-') || act==='rx-bucket' && rs.anchor) && Graph.action(rs,act,el)) return true;
   if(act==='report-pin'){
     const meta=(ctx.state.meta ||= {}), pins=new Set(meta.reportPins || []);
     const view=el.dataset.view;
@@ -801,7 +811,12 @@ export function onClick(act, el) {
     const top=host.querySelector('.ex-groups').scrollTop;
     const plotY=host.querySelector('.ex-plot').getBoundingClientRect().top;
     const more=act==='rx-more';
-    if (!more) rs.bucket=el.dataset.date || null;
+    if (!more) {
+      rs.bucket=el.dataset.date || null;
+      rs.anchor=null;
+      rs.picks=[];
+      if(!rs.bucket)rs.window=null;
+    }
     rs.lineLimit=more?(rs.lineLimit||10)+20:10;
     ctx.render();
     const panel=document.querySelector('.ex-panel');
@@ -809,7 +824,7 @@ export function onClick(act, el) {
     // The coach's explanation changes height when selecting a bar.
     const offset=panel.querySelector('.ex-plot').getBoundingClientRect().top-plotY;
     if (offset && !more) (panel.classList.contains('plot-wide')?panel:window).scrollBy({top:offset,behavior:'instant'});
-    const focus=more?panel.querySelectorAll('.ex-trend .ex-entry')[rs.lineLimit-20]:panel.querySelector('[data-act="rx-bucket"][aria-pressed=true]');
+    const focus=more?panel.querySelectorAll('.ex-trend > .ex-entry')[rs.lineLimit-20]:panel.querySelector('[data-act="rx-bucket"][aria-pressed=true]');
     focus?.focus({preventScroll:true});
     return true;
   }
@@ -820,6 +835,7 @@ export function onClick(act, el) {
     return true;
   }
   if (act==='rx-by' || act==='rx-group') {
+    Graph.clearRange(rs);
     rs.bucket=null;
     rs.lineLimit=10;
     if (act==='rx-by') rs.groupBy=el.dataset.by;
@@ -827,7 +843,11 @@ export function onClick(act, el) {
     const top=el.closest('.ex-groups')?.scrollTop || 0;
     ctx.render();
     const list=document.querySelector('.ex-groups');
-    if (list) list.scrollTop=top;
+    if (list) {
+      list.scrollTop=top;
+      const current=list.querySelector('[aria-pressed=true]');
+      if(current && list.scrollWidth>list.clientWidth) list.scrollLeft=current.getBoundingClientRect().left-list.getBoundingClientRect().left;
+    }
     document.querySelector(`[data-act="${act}"][aria-pressed="true"]`)?.focus({preventScroll:true});
     return true;
   }
@@ -840,7 +860,7 @@ export function onClick(act, el) {
   }
   if (IncomeSources.onClick(act, el)) return true;
   if (AiPrompt.onClick(act, el)) return true;
-  if (['rep-preset','rep-step','rep-clear'].includes(act)) { rs.bucket=null; rs.lineLimit=10; }
+  if (['rep-preset','rep-step','rep-clear','rep-search'].includes(act)) Graph.clearRange(rs);
   if (act === 'rep-preset') {
     rs.preset = el.dataset.preset;
     if (rs.q && relRange(parseQuery(rs.q).rel, todayISO())) rs.q = '';
@@ -891,7 +911,7 @@ export function onClick(act, el) {
 }
 
 export function onChange(el) {
-  if (el.id?.startsWith('rep-')) { rs.bucket=null; rs.lineLimit=10; }
+  if (el.id?.startsWith('rep-')) Graph.clearRange(rs);
   if(el.id==='rep-period-select') return onClick('rep-preset',{dataset:{preset:el.value}});
   if (el.id === 'rep-from' || el.id === 'rep-to') {
     rs[el.id === 'rep-from' ? 'from' : 'to'] = el.value;
@@ -912,10 +932,10 @@ export function onKey(e) {
   if (ctx.ui?.tab !== 'reports') return false;
   if (e.target.matches?.('.ex-plot button') && ['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) {
     const button=e.target;
-    const next=e.key==='Home'?button.parentElement.firstElementChild:e.key==='End'?button.parentElement.lastElementChild:
+    const next=e.key==='Home'?button.parentElement.querySelector('button'):e.key==='End'?button.parentElement.lastElementChild:
       e.key==='ArrowLeft'?button.previousElementSibling:button.nextElementSibling;
     e.preventDefault();
-    next?.click();
+    if(next?.matches('button'))next.click();
     return true;
   }
   if (e.key === 'Enter' && e.target.id === 'rep-q') { e.preventDefault(); onChange(e.target); return true; }
