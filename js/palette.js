@@ -139,6 +139,16 @@ function evaluateInput(query, ctx) {
 
   // 4. Command Matches
   const allCmds = getCommands(ctx);
+  if(q && ctx.settings){
+    for(const [id,title] of Object.entries({general:'Appearance, themes and keyboard shortcuts',spending:'Spending limits and salary',saving:'Saving and goals',data:'Backups and import',health:'Sync and devices',security:'PIN and encryption',about:'About and updates',coach:'AI coach providers',categories:'Categories and rules',connect:'Telegram and Binance',extras:'Extras',sources:'Income sources',buddy:'Bit, your buddy'})){
+      allCmds.push({id:'settings-'+id,icon:'⚙',title,desc:'Settings',run:()=>ctx.settings(id)});
+    }
+    for(const [id,title] of Object.entries({explore:'Spending explorer',charts:'Charts and money flow',details:'Detailed reports'})){
+      allCmds.push({id:'reports-'+id,icon:'↗',title,desc:'Reports',run:()=>ctx.report(id)});
+    }
+    for(const s of ctx.destinations) if(!allCmds.some(c=>c.id===s.id))
+      allCmds.push({id:s.id,icon:'↗',title:s.name,desc:s.area,run:()=>ctx.go(s.id)});
+  }
   const matched = q
     ? allCmds.filter((c) => c.title.toLowerCase().includes(q.toLowerCase()) || c.desc.toLowerCase().includes(q.toLowerCase()))
     : allCmds;

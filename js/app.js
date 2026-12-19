@@ -1314,17 +1314,17 @@ function viewHome() {
   // Home answers three questions first: can I spend today, how is my month, where am I heading.
   return `<header class="top home-top v-${v.tone}"><div><div class="eyebrow">${esc(monthLabel(key))} · ${hello}</div><h1>${esc(v.title)}</h1><div class="sub home-verdict">${esc(v.sub)}</div></div><div class="hm-side"><span class="sub">${dayLabel(today)}</span>${checkChip}</div></header>
   ${note}
-  ${brief(today)}
   ${Updates.updateBanner()}
   ${Telegram.alertBanner()}
   ${Reprice.banner()}
   ${welcome}
   ${huTag('safe', safeCard(today, { limit: !on('strip') }))}
+  ${brief(today)}
   ${payDue ? huTag('pay', payCard(today)) : ''}
+  ${coming || steps ? `<div class="hm-grid${coming && steps ? '' : ' one'}">${coming}${steps}</div>` : ''}
   ${huTag('heading', headingStrip(today, h))}
   ${huTag('strip', strip)}
   ${MoneyB2.reviewCard(today)}
-  ${coming || steps ? `<div class="hm-grid${coming && steps ? '' : ' one'}">${coming}${steps}</div>` : ''}
   <div class="hm-qa" data-hu="quick">${MoneyB.topHTML()}</div>
   ${Coach.pinnedHome()}
   ${fold}
@@ -4318,6 +4318,9 @@ PhoneHome.onPhoneChange(() => { if (ui.tab === 'home') render(); });
 function searchEverywhere() {
   openPalette({
     state,
+    destinations:usageScreens(),
+    settings:id=>{ui.settingsTab=id;if(ui.tab==='settings') render();else location.hash='settings';},
+    report:view=>{ui.reportView=view;pageOffsets.set('reports',0);if(ui.tab==='reports'){render();window.scrollTo(0,0);}else location.hash='reports';},
     go: (tab) => { location.hash = `#${tab}`; },
     askCoach: (q) => { if (q) Coach.askHere(q, ''); else Coach.onClick(ui.tab === 'coach' ? 'coach-new' : 'coach-dock', document.body); },
     inspect: inspectSearch,

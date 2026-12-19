@@ -47,4 +47,5 @@ test('monthly comparison stops at equal days across leap February and excludes f
   assert.equal(p.days,29);
   assert.equal(p.change,1);
   assert.equal(p.net,203);
+  assert.deepEqual([p.income,p.expense],[203,0]);
 });

@@ -101,6 +101,7 @@ export function monthProgress(state,today) {
   const actual={...full,tx:full.tx.filter(t=>t.date>=prior+'-01' && t.date<=today)};
   const same={...actual,tx:actual.tx.filter(t=>Number(t.date.slice(8))<=days)};
   const previous=monthSummary(same,prior);
-  return {days,net:monthSummary(actual,key).net, change:previous.income || previous.expense ?
+  const {income,expense,net}=monthSummary(actual,key);
+  return {days,income,expense,net, change:previous.income || previous.expense ?
     monthSummary(same,key).net-previous.net : null};
 }

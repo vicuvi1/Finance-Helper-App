@@ -9,6 +9,7 @@
 // year") narrow everything on the page.
 
 import { ctx, esc } from '../ctx.js';
+import { reportNames } from './brief.js';
 import { spendingMap } from '../habits.js';
 import { streaks, streakLine } from '../streaks.js';
 import * as ReportSheet from './report.js';
@@ -451,6 +452,7 @@ export function view() {
 
   ReportSheet.init();
   const view = ctx.ui?.reportView || (state.meta?.pageLayout?.reports ? 'all' : 'overview');
+  const pinned=state.meta?.reportPins?.includes(view);
   const sections = {explore:[],overview:['tips','where','biggest','habits'], charts:['flow','pace','waterfall','trends','heat'], details:['sources','tables']};
   const omit = view==='all' ? [] : REPORT_SECTIONS.map(([id])=>id).filter(id=>!sections[view].includes(id));
   const header = `<header class="top"><div><h1>Reports</h1><div class="sub">${esc(r0.label)} · ${r.days} day${r.days === 1 ? '' : 's'} · ${r.count} record${r.count === 1 ? '' : 's'}${filtered ? ' · filtered' : ''}</div></div>
@@ -469,7 +471,8 @@ export function view() {
     ${state.people.length ? `<select id="rep-person" aria-label="Person">${opt('', 'Anyone', rs.person)}${state.people.map((x) => opt(x.id, x.name, rs.person)).join('')}</select>` : ''}
     ${anyFilter ? '<button type="button" class="btn small" data-act="rep-clear">Clear</button>' : ''}
   </div></details>
-  <div class="report-views" role="group" aria-label="Report view">${['overview','explore','charts','details','all'].map(v=>`<button class="chip" data-act="report-view" data-view="${v}" aria-pressed="${v===view}">${v==='all'?'Show all':v[0].toUpperCase()+v.slice(1)}</button>`).join('')}</div>
+  <div class="report-views" role="group" aria-label="Report view">${Object.keys(reportNames).map(v=>`<button class="chip" data-act="report-view" data-view="${v}" aria-pressed="${v===view}">${v==='all'?'Show all':v[0].toUpperCase()+v.slice(1)}</button>`).join('')}
+    <button class="chip report-pin" data-act="report-pin" data-view="${view}" aria-pressed="${!!pinned}" aria-label="Pin this report view to Home" title="Pin this report view to Home">${pinned?'★':'☆'}<span> Home</span></button></div>
   `;
   if (view==='explore') return header+explorerHTML(r,fs,r0,today,filtered);
   const p = r.prev;
@@ -745,6 +748,16 @@ function drill(el) {
 }
 
 export function onClick(act, el) {
+  if(act==='report-pin'){
+    const meta=(ctx.state.meta ||= {}), pins=new Set(meta.reportPins || []);
+    const view=el.dataset.view;
+    if(pins.has(view)) pins.delete(view); else pins.add(view);
+    meta.reportPins=[...pins];
+    ctx.persist({quiet:true});
+    ctx.render();
+    document.querySelector('.report-pin')?.focus({preventScroll:true});
+    return true;
+  }
   if (act==='rx-change') {
     const id=el.dataset.id;
     rs.changeId=rs.changeId===id?null:id;

@@ -7,8 +7,10 @@ import { inboxItems } from '../inbox.js';
 import { monthProgress } from '../decisions.js';
 import { timeline } from '../timeline.js';
 import { lineChart } from '../charts.js';
+import { isMoneyHidden } from '../money.js';
 
-const labels = {total:'All money',today:'Available today',month:'Monthly net',bills:'Upcoming payments',buffer:'Without new income',next:'Next step',chart:'Cash forecast'};
+const labels = {total:'All money',income:'Income',expense:'Spent',month:'Monthly net',today:'Available today',bills:'Upcoming payments',buffer:'Without new income',next:'Next step',chart:'Cash forecast'};
+export const reportNames={overview:'Overview',explore:'Spending explorer',charts:'Charts',details:'Details',all:'All reports'};
 const modes = ['compact','comfortable','detailed'];
 const device = () => matchMedia('(max-width:600px)').matches ? 'phone' : 'desktop';
 function layout() {
@@ -16,9 +18,9 @@ function layout() {
   const saved = ctx.state.meta?.overviews?.[device()] || {};
   const slot = saved.slot===1 ? 1 : 0;
   const config = saved[slot] || {};
-  const defaults = slot ? ['month','buffer','chart'] : ctx.state.meta?.brief ?? (phone ? [] : ['total','month','bills','next']);
+  const defaults = slot ? ['month','buffer','chart'] : ctx.state.meta?.brief ?? (phone ? [] : ['total','income','expense','month']);
   const keys = Array.isArray(config.keys) ? config.keys : defaults;
-  return {slot, keys:[...new Set(keys)].filter(k=>Object.hasOwn(labels,k)), wide:config.wide || [],
+  return {slot, keys:[...new Set(keys)].filter(k=>Object.hasOwn(labels,k)), wide:config.wide || [], height:config.height || 210,
     mode:modes.includes(config.mode)?config.mode:'comfortable'};
 }
 
@@ -26,8 +28,9 @@ export function brief(today,phone=false) {
   const jump=phone?'<button type="button" class="card-link" data-act="quick-pages">Jump ↗</button>':'';
   const {state,money} = ctx;
   if (!state.tx.length) return '';
-  const {slot,keys,wide,mode}=layout();
-  const controls=`<div class="overview-controls">${jump}<button class="card-link" data-act="brief-switch" title="Switch layout">${slot?'Daily':'Planning'} view ↗</button>
+  const {slot,keys,wide,mode,height}=layout();
+  const pins=Object.keys(reportNames).filter(k=>state.meta?.reportPins?.includes(k));
+  const controls=`<div class="overview-controls">${jump}${pins.map(k=>`<button class="chip" data-act="brief-report" data-view="${k}">★ ${reportNames[k]}</button>`).join('')}<button class="card-link" data-act="brief-switch" title="Switch layout">${slot?'Daily':'Planning'} view ↗</button>
     <button class="card-link" data-act="brief-edit">Customize overview</button></div>`;
   if (!keys.length) return controls;
   const s=safeToSpend(state,today);
@@ -36,6 +39,8 @@ export function brief(today,phone=false) {
   const r=keys.includes('buffer')?runway(state,today):null;
   const count=keys.includes('next')?inboxItems(state,today).length:0;
   const info = {
+    income:[money(m.income),'Received this month','reports'],
+    expense:[money(m.expense),'After refunds this month','reports'],
     total:[money(balance.total),balance.missing.length?'Missing rates · partial total':'Across accounts','accounts'],
     today:[money(s.pool<=0?0:Math.max(0,s.leftToday)),'After spending and limits','plan'],
     month:[money(m.net),m.change==null?'No prior comparison':money(m.change,{sign:true})+' vs last month · days 1–'+m.days,'reports'],
@@ -52,14 +57,18 @@ export function brief(today,phone=false) {
       const pts=t.points.map(p=>({value:p.value,date:p.date,label:shortDay(p.date)}));
       return `<section class="card overview-chart"><h2>Cash forecast</h2>
         <div class="chips">${[7,30,90].map(n=>`<button class="chip" data-act="brief-days" data-n="${n}" aria-pressed="${n===days}">${n}D</button>`).join('')}</div>
-        ${lineChart(pts,money,{label:'Home spending money',height:210,yAxis:true,floor:floor>0?{value:floor,label:'Floor'}:null})}
+        ${lineChart(pts,money,{label:'Home spending money',height,yAxis:true,floor:floor>0?{value:floor,label:'Floor'}:null})}
         <a class="card-link" href="#plan">Low of ${money(t.low.value)} on ${shortDay(t.low.date)} · Open Plan ›</a></section>`;
     }
     const [value,note,page]=info[k];
     return `<a class="overview-tile${wide.includes(k)?' wide':''}" href="#${page}"><span>${labels[k]} <i aria-hidden="true">↗</i></span><strong>${esc(value)}</strong>
       <small>${esc(note)}</small>${mode==='detailed' && k==='bills'?s.bills.slice(0,3).map(b=>`<small>${esc(b.label)} · ${money(b.amount)}</small>`).join(''):''}</a>`;
   };
-  return `<div class="overview ${mode}" data-testid="overview">${keys.map(tile).join('')}</div>${controls}`;
+  const due=s.bills.slice().sort((a,b)=>a.date.localeCompare(b.date));
+  const rail=due.length && !keys.includes('bills') && !isMoneyHidden()?`<a class="due-rail" href="#plan"><b>Due before ${shortDay(s.payday)}<br>${money(s.billsTotal)}</b>
+    ${due.slice(0,3).map(b=>`<span><small>${b.date<today?'Overdue · ':''}${shortDay(b.date)}</small>${esc(b.label)} · ${money(b.amount)}</span>`).join('')}
+    <small>${due.length>3?'+'+(due.length-3):'Plan'} ↗</small></a>`:'';
+  return `<div class="overview ${mode}" data-testid="overview">${keys.map(tile).join('')}</div>${rail}${controls}`;
 }
 
 function saveLayout(slot,config) {
@@ -71,7 +80,8 @@ function saveLayout(slot,config) {
   ctx.render();
 }
 export function briefAction(act,el) {
-  if(act==='brief-switch') saveLayout(1-layout().slot);
+  if(act==='brief-report') {ctx.ui.reportView=el.dataset.view;location.hash='reports';}
+  else if(act==='brief-switch') saveLayout(1-layout().slot);
   else if(act==='brief-days') {ctx.ui.briefDays=Number(el.dataset.n);ctx.render();}
   else if(act==='brief-edit') editBrief();
   else return false;
@@ -82,14 +92,14 @@ function editBrief() {
   const cfg=layout();
   const keys=[...new Set([...cfg.keys,...Object.keys(labels)])];
   const active=new Set(cfg.keys),wide=new Set(cfg.wide);
-  let mode=cfg.mode,drag=null;
+  let mode=cfg.mode,height=cfg.height,drag=null;
   ctx.openSheet('',sheet=>{
     function draw(){
       sheet.innerHTML=`<h2>${cfg.slot?'Planning':'Daily'} view</h2><p class="muted small">Saved on this ${device()}. Drag rows or use the arrows. Clear all to hide.</p>
         <div class="chips">${modes.map(m=>`<button class="chip" data-mode="${m}" aria-pressed="${mode===m}">${m}</button>`).join('')}</div>
         ${keys.map((k,i)=>`<div draggable="true" class="brief-edit" data-row="${i}">
           <label><input type="checkbox" value="${k}" ${active.has(k)?'checked':''}> ${labels[k]}</label>
-          ${k==='chart'?'':`<button class="chip" data-wide="${k}" aria-label="Wide ${labels[k]}" aria-pressed="${wide.has(k)}">Wide</button>`}
+          ${k==='chart'?`<select aria-label="Forecast height" data-height>${[150,210,320].map((h,i)=>`<option value="${h}" ${height===h?'selected':''}>${['Short','Regular','Tall'][i]}</option>`).join('')}</select>`:`<button class="chip" data-wide="${k}" aria-label="Wide ${labels[k]}" aria-pressed="${wide.has(k)}">Wide</button>`}
           <button class="chip" data-up="${i}" aria-label="Move ${labels[k]} up" ${i?'':'disabled'}>↑</button>
           <button class="chip" data-down="${i}" aria-label="Move ${labels[k]} down" ${i===keys.length-1?'disabled':''}>↓</button></div>`).join('')}
         <div class="btns"><button class="btn" data-close>Cancel</button><button class="btn primary" data-apply>Save overview</button></div>`;
@@ -105,7 +115,7 @@ function editBrief() {
     sheet.ondragover=e=>{if(drag!=null)e.preventDefault();};
     sheet.ondragend=()=>{drag=null;};
     sheet.ondrop=e=>{e.preventDefault();const row=e.target.closest('[data-row]');if(row)move(drag,Number(row.dataset.row));drag=null;};
-    sheet.onchange=e=>e.target.checked?active.add(e.target.value):active.delete(e.target.value);
+    sheet.onchange=e=>{if(e.target.matches('[data-height]'))height=Number(e.target.value);else if(e.target.checked)active.add(e.target.value);else active.delete(e.target.value);};
     sheet.onclick=e=>{
       const d=e.target.dataset;
       if(d.up!=null) move(+d.up,+d.up-1);
@@ -114,7 +124,7 @@ function editBrief() {
       if(d.mode){mode=d.mode;draw();}
       if(d.apply!=null){
         ctx.closeSheet();
-        saveLayout(cfg.slot,{keys:keys.filter(k=>active.has(k)),mode,wide:[...wide]});
+        saveLayout(cfg.slot,{keys:keys.filter(k=>active.has(k)),mode,height,wide:[...wide]});
       }
     };
   });

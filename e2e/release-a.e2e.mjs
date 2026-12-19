@@ -31,6 +31,10 @@ test('Home layout and daily figures on desktop and phone', async()=>{
       await page.click('[data-apply]');
       await page.waitForSelector('.overview.compact .wide');
       await page.click('[data-act=brief-switch]');
+      await page.click('[data-act=brief-edit]');
+      await page.selectOption('[data-height]','320');
+      await page.click('[data-apply]');
+      assert.equal(await page.evaluate(async()=>Object.values((await import('./js/ctx.js')).ctx.state.meta.overviews)[0][1].height),320);
       await page.click('[data-act=brief-days][data-n="7"]');
       assert.equal(await page.locator('.overview-chart .chart-point').count(),8);
       await page.click('[data-act=brief-switch]');
@@ -56,6 +60,17 @@ test('Home layout and daily figures on desktop and phone', async()=>{
       assert.match(await page.innerText('[data-testid=comparison-scope]'),/filters/);
       await page.click('[data-act=quick-pages]');
       assert.equal(await page.innerText('[data-pin=reports]'),'Unpin');
+      await page.keyboard.press('Escape');
+      await page.click('[data-act=report-pin]');
+      await page.evaluate(()=>location.hash='home');
+      await page.click('[data-act=brief-report][data-view=all]');
+      await page.waitForSelector('[data-act=report-view][data-view=all][aria-pressed=true]');
+      assert.equal(await page.inputValue('#rep-acc'),'card');
+      await page.keyboard.press('Control+k');
+      await page.fill('#cmd-input','Spending explorer');
++      await page.locator('#cmd-list .cmd-title').filter({hasText:/^Spending explorer$/}).click();
+      await page.getByTestId('explorer').waitFor();
+      assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
       assert.deepEqual(errors,[]);
       await context.close();
     }
