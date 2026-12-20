@@ -1,7 +1,7 @@
 // Data & health numbers (js/datahealth.js). Made-up data.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatBytes, dataCounts, recordsPerMonth, roomLeft, yearsText, healthChecks, deviceName, SERVER_LIMIT } from '../js/datahealth.js';
+import { formatBytes, dataCounts, recordsPerMonth, roomLeft, yearsText, healthChecks, backupCheck, deviceName, SERVER_LIMIT } from '../js/datahealth.js';
 
 test('sizes in plain units', () => {
   assert.equal(formatBytes(512), '512 B');
@@ -53,4 +53,19 @@ test('the version check says when the site is behind the newest release', async 
   assert.equal(updateCheck({ version: '1.151.0', waiting: false, latest: '1.151.0' }).level, 'ok');
   assert.equal(updateCheck({ version: '1.152.0', waiting: false, latest: '1.151.0' }).level, 'ok');
   assert.equal(updateCheck({ version: '1.140.0', waiting: true, latest: '1.151.0' }).title, 'A new version is ready');
+});
+
+test('backups: a missed night warns, records disappearing is red, a checked one says so', () => {
+  const now = Date.UTC(2026, 11, 20, 12);
+  const h = 3600_000;
+  assert.equal(backupCheck({ lastBackup: now - 5 * h, serverBackup: { at: now - 5 * h, sha: 'x' }, signedIn: true, now }).level, 'ok');
+  assert.match(backupCheck({ lastBackup: now - 5 * h, serverBackup: { at: now - 5 * h, sha: 'x' }, signedIn: true, now }).text, /checked/);
+  assert.equal(backupCheck({ lastBackup: now - 40 * h, serverBackup: { at: now - 40 * h }, signedIn: true, now }).level, 'warn');
+  assert.equal(backupCheck({ lastBackup: now - 9 * 24 * h, serverBackup: { at: now - 9 * 24 * h }, signedIn: true, now }).level, 'bad');
+  assert.equal(backupCheck({ lastBackup: 0, serverBackup: null, signedIn: true, now }).title, 'Server backup late');
+  const shrink = backupCheck({ lastBackup: now - h, serverBackup: { at: now - h, note: '500 records in 2026-12-19, 120 now' }, signedIn: true, now });
+  assert.equal(shrink.level, 'bad');
+  assert.match(shrink.text, /500 records/);
+  // Not signed in: only how old the newest backup anywhere is.
+  assert.equal(backupCheck({ lastBackup: now - 2 * 24 * h, signedIn: false, now }).level, 'ok');
 });

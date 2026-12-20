@@ -155,7 +155,7 @@ export function openWhatsNew(from = null) {
 
 export const dataCards = () => cloudCard() + serverBackupsCard() + importCard();
 
-// ---------- Server backups (api/_backups.mjs): every night, kept 30 days ----------
+// ---------- Server backups (api/_backups.mjs): every night, each one checked; 30 days, then weekly and monthly ----------
 
 let bk = null; // {list} | {error}
 let bkBusy = '';
@@ -168,6 +168,8 @@ async function loadBackups() {
 function paintBackups() { const el = document.getElementById('srv-backups'); if (el) el.outerHTML = serverBackupsCard(); }
 /** The newest server backup's time (for Data & health), or 0. */
 export const lastServerBackup = () => bk?.list?.[0]?.at || 0;
+/** The newest server backup's info (for Data & health), or null. */
+export const newestServerBackup = () => bk?.list?.[0] || null;
 export function serverBackupsCard() {
   if (!cloud || ctx.DEMO) return '';
   const signed = cloud.config.signedIn;
@@ -177,9 +179,16 @@ export function serverBackupsCard() {
     const when = d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
     return `${when}${b.kind === 'before-restore' ? ' · before a restore' : b.kind === 'manual' ? ' · made by you' : ''}`;
   };
-  const rows = (bk?.list || []).map((b) => `<div class="kv"><span>${esc(label(b))} <small class="muted">· ${b.records.toLocaleString()} records</small></span><b><button type="button" class="btn sm" data-act="srv-download" data-id="${esc(b.id)}" data-at="${b.at}" data-testid="srv-download" title="Download a copy to keep">⬇︎ Download</button> <button type="button" class="btn sm" data-act="srv-restore" data-id="${esc(b.id)}" data-testid="srv-restore">Restore</button></b></div>`).join('');
+  const marks = (b) => {
+    const out = [];
+    if (b.checked) out.push('<span class="bk-mark ok" title="Read back after it was saved and matched what was saved">✓ checked</span>');
+    if (b.keep) out.push('<span class="bk-mark keep" title="Records disappeared after this backup, so it is kept safe for 2 years">🛡 kept safe</span>');
+    if (b.note && !b.keep) out.push(`<span class="bk-mark warn" title="${esc(b.note)}">⚠ fewer records than before</span>`);
+    return out.join(' ');
+  };
+  const rows = (bk?.list || []).map((b) => `<div class="kv"><span>${esc(label(b))} <small class="muted">· ${(b.total ?? b.records).toLocaleString()} records</small> ${marks(b)}</span><b><button type="button" class="btn sm" data-act="srv-download" data-id="${esc(b.id)}" data-at="${b.at}" data-testid="srv-download" title="Download a copy to keep">⬇︎ Download</button> <button type="button" class="btn sm" data-act="srv-restore" data-id="${esc(b.id)}" data-testid="srv-restore">Restore</button></b></div>`).join('');
   return `<section class="card" id="srv-backups" data-testid="srv-backups"><h2>Server backups</h2>
-    <p class="muted small" style="margin-top:0">${signed ? 'Your server saves a full copy of your Money every night (around 9:00) and keeps the last 30 days. Restoring one puts it back on every device; how things were just before is saved first, so a restore can be undone.' : 'Sign in to Cloud sync (above) to see your server backups.'}</p>
+    <p class="muted small" style="margin-top:0">${signed ? 'Your server saves a full copy of your Money every night (around 9:00), reads it back to check it, and keeps the last 30 days, then one a week for 3 months and one a month for 2 years. If records suddenly disappear, the last good copy is kept safe and the bot warns you. Restoring one puts it back on every device; how things were just before is saved first, so a restore can be undone.' : 'Sign in to Cloud sync (above) to see your server backups.'}</p>
     ${bk?.error ? `<p class="small" style="color:var(--expense)">${esc(bk.error)}</p>` : ''}
     ${signed ? `<div class="set-kv-list">${rows || '<div class="kv"><span class="muted">No backup yet. The first one is made tonight, or press Back up now.</span></div>'}</div>
     <div class="btns" style="margin-top:12px"><button type="button" class="btn" data-act="srv-backup-now" data-testid="srv-backup-now"${bkBusy ? ' disabled' : ''}>${bkBusy === 'now' ? 'Saving…' : 'Back up now'}</button><button type="button" class="btn" data-act="sheet-feed" data-testid="sheet-feed">📊 Copy in Google Sheets</button></div>` : ''}

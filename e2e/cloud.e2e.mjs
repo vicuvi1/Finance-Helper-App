@@ -114,6 +114,7 @@ test('first visit: sign in with the PIN and Money comes from the server; a web r
   await page.click('[data-testid="srv-backup-now"]');
   await page.waitForSelector('[data-testid="srv-restore"]', { timeout: 15000 });
   assert.match(await page.textContent('[data-testid="srv-backups"]'), /made by you/);
+  assert.match(await page.textContent('[data-testid="srv-backups"]'), /✓ checked/); // read back and compared after saving
   // Download it to keep, locked with a password.
   await page.click('[data-testid="srv-download"]');
   await page.fill('[data-testid="dl-pw"]', 'made-up-pass');

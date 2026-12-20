@@ -1,18 +1,32 @@
 // Daily backups of Money on your own server. Every night (the morning cron,
 // api/cron.mjs) the whole stored copy is saved, compressed, in sys_money_backups
-// (a sys_ table: /api/db can't touch it). The last 30 days are kept, plus the
-// copies taken right before a restore. Restoring puts a backup back as the
+// (a sys_ table: /api/db can't touch it). Restoring puts a backup back as the
 // shared copy with a new `restore` mark, so every device takes it on its next
 // sync (js/cloud.js: it backs itself up first).
+//
+// Every backup is read back right after it is written and compared with what was
+// saved (a SHA-256 of the text, and its record count): one that doesn't read back
+// whole is removed and the night counts as failed. Kept (js/backups.js serverPrune):
+// 30 days, then one a week for 13 weeks and one a month for 2 years; copies made
+// before a restore 90 days.
+// The shrink guard: when tonight's copy holds clearly fewer records than the last
+// backup (at least 20 and 10%: js/backups.js shrank), that last backup is protected
+// for 2 years and the result says so (`shrink`), so the cron can warn you.
+// sys_money_backup_check keeps, per backup: its SHA-256, all records (archive
+// included), `keep` (protected) and a note.
 
 import { gzipSync, gunzipSync } from 'node:zlib'
+import { createHash } from 'node:crypto'
+import { serverPrune, recordCount, shrank } from '../js/backups.js'
 import { run } from './_lib.mjs'
 import { readValue, readRaw, writeValue, wholeText } from './_money.mjs'
 
 const T = 'CREATE TABLE IF NOT EXISTS sys_money_backups (id TEXT NOT NULL, idx INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (id, idx))'
 const TI = 'CREATE TABLE IF NOT EXISTS sys_money_backup_info (id TEXT PRIMARY KEY, at INTEGER NOT NULL, kind TEXT NOT NULL, records INTEGER NOT NULL, chars INTEGER NOT NULL, size INTEGER NOT NULL)'
+const TC = 'CREATE TABLE IF NOT EXISTS sys_money_backup_check (id TEXT PRIMARY KEY, sha TEXT NOT NULL, total INTEGER NOT NULL, keep INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT \'\')'
 const CHUNK = 600_000 // characters of base64 per row (well under a request's size)
-export const KEEP_DAYS = 30
+export const KEEP_DAYS = 30 // everything from the last 30 days (longer: js/backups.js SERVER_KEEP)
+const sha256 = (text) => createHash('sha256').update(text, 'utf8').digest('hex')
 
 const parse = (raw) => { try { return raw ? JSON.parse(raw) : null } catch { return null } }
 
@@ -21,8 +35,9 @@ const dayOf = (ms) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Chisi
 
 /**
  * Saves the current server copy. kind: 'daily' (one per day: a second one that day
- * replaces it) | 'manual' | 'before-restore'. Returns the backup's info, or null when
- * there is nothing to save yet.
+ * replaces it) | 'manual' | 'before-restore'. Returns the backup's info (with `sha`,
+ * `total` and, when the shrink guard tripped, `shrink: { from, to, kept }`), or null
+ * when there is nothing to save yet. Throws when the backup doesn't read back whole.
  */
 export async function makeBackup(cfg, { kind = 'daily', now = Date.now(), fetchImpl = fetch } = {}) {
   const { raw } = await readRaw(cfg, fetchImpl)
@@ -31,31 +46,65 @@ export async function makeBackup(cfg, { kind = 'daily', now = Date.now(), fetchI
   const value = parse(text)
   if (!value?.data) return null
   const id = kind === 'daily' ? dayOf(now) : `${dayOf(now)}-${kind}-${now.toString(36)}`
+  const sha = sha256(text)
+  const total = recordCount(value.data)
   const b64 = gzipSync(Buffer.from(text, 'utf8')).toString('base64')
   const rows = []
   for (let i = 0; i * CHUNK < b64.length; i++) rows.push(['INSERT INTO sys_money_backups (id, idx, data) VALUES (?, ?, ?)', [id, i, b64.slice(i * CHUNK, (i + 1) * CHUNK)]])
-  const info = { id, at: now, kind, records: (value.data.tx || []).length, chars: text.length, size: b64.length }
-  // The pieces first (a few per request), the info row last: a backup is listed only once it is whole.
-  await run(cfg, [[T], [TI], ['DELETE FROM sys_money_backup_info WHERE id = ?', [id]], ['DELETE FROM sys_money_backups WHERE id = ?', [id]]], fetchImpl)
+  const info = { id, at: now, kind, records: (value.data.tx || []).length, chars: text.length, size: b64.length, sha, total }
+
+  // The shrink guard: compared with the newest other backup.
+  const prev = (await listBackups(cfg, fetchImpl)).find((b) => b.id !== id)
+  let note = ''
+  // A restore you made on purpose since that backup is not a loss (its mark is restore-<time in base 36>).
+  const restoredAt = /^restore-([0-9a-z]+)$/.test(value.restore || '') ? parseInt(value.restore.slice(8), 36) : 0
+  if (prev && shrank(prev.total, total) && !(restoredAt > prev.at)) {
+    info.shrink = { from: prev.total, to: total, kept: prev.id }
+    note = `${prev.total} records in ${prev.id}, ${total} now`
+    await run(cfg, [[TC], ['UPDATE sys_money_backup_check SET keep = 1 WHERE id = ?', [prev.id]],
+      ['INSERT OR IGNORE INTO sys_money_backup_check (id, sha, total, keep, note) VALUES (?, ?, ?, 1, ?)', [prev.id, prev.sha || '', prev.total, 'kept: records disappeared after it']]], fetchImpl)
+  }
+
+  // The pieces first (a few per request), read back and checked, then the info row:
+  // a backup is listed only once it is whole.
+  await run(cfg, [[T], [TI], [TC], ['DELETE FROM sys_money_backup_info WHERE id = ?', [id]], ['DELETE FROM sys_money_backups WHERE id = ?', [id]], ['DELETE FROM sys_money_backup_check WHERE id = ?', [id]]], fetchImpl)
   for (let i = 0; i < rows.length; i += 2) await run(cfg, rows.slice(i, i + 2), fetchImpl)
+  const back = await readBackup(cfg, id, fetchImpl).catch(() => null)
+  if (back == null || sha256(back) !== sha || recordCount(parse(back)?.data) !== total) {
+    await run(cfg, [['DELETE FROM sys_money_backups WHERE id = ?', [id]]], fetchImpl).catch(() => {})
+    throw new Error('The backup did not read back whole, so it was not kept')
+  }
+  await run(cfg, [['INSERT INTO sys_money_backup_check (id, sha, total, keep, note) VALUES (?, ?, ?, 0, ?)', [id, sha, total, note]]], fetchImpl)
   await run(cfg, [['INSERT INTO sys_money_backup_info (id, at, kind, records, chars, size) VALUES (?, ?, ?, ?, ?, ?)', [id, now, kind, info.records, info.chars, info.size]]], fetchImpl)
   await pruneBackups(cfg, { now, fetchImpl })
   return info
 }
 
-/** Keeps the last KEEP_DAYS days of backups (daily, manual and before-restore alike). */
+/** Keeps what js/backups.js serverPrune keeps (30 days, then weekly and monthly, protected copies). */
 export async function pruneBackups(cfg, { now = Date.now(), fetchImpl = fetch } = {}) {
-  const cutoff = now - KEEP_DAYS * 86400_000
-  await run(cfg, [[T], [TI],
-    ['DELETE FROM sys_money_backups WHERE id IN (SELECT id FROM sys_money_backup_info WHERE at < ?)', [cutoff]],
-    ['DELETE FROM sys_money_backup_info WHERE at < ?', [cutoff]],
-  ], fetchImpl)
+  const gone = serverPrune(await listBackups(cfg, fetchImpl, { limit: 2000 }), now)
+  for (let i = 0; i < gone.length; i += 20) {
+    const ids = gone.slice(i, i + 20)
+    const q = ids.map(() => '?').join(', ')
+    await run(cfg, [[T], [TI], [TC],
+      [`DELETE FROM sys_money_backups WHERE id IN (${q})`, ids],
+      [`DELETE FROM sys_money_backup_check WHERE id IN (${q})`, ids],
+      [`DELETE FROM sys_money_backup_info WHERE id IN (${q})`, ids],
+    ], fetchImpl)
+  }
+  return gone.length
 }
 
-/** All backups, newest first. */
-export async function listBackups(cfg, fetchImpl = fetch) {
-  const [, , rows] = await run(cfg, [[T], [TI], ['SELECT id, at, kind, records, chars, size FROM sys_money_backup_info ORDER BY at DESC LIMIT 100']], fetchImpl)
-  return rows.map(([id, at, kind, records, chars, size]) => ({ id: String(id), at: Number(at), kind: String(kind), records: Number(records), chars: Number(chars), size: Number(size) }))
+/**
+ * All backups, newest first: [{ id, at, kind, records, chars, size, sha ('' for one made before
+ * checks existed), total (all records, archive included), checked, keep, note }].
+ */
+export async function listBackups(cfg, fetchImpl = fetch, { limit = 100 } = {}) {
+  const [, , , rows] = await run(cfg, [[T], [TI], [TC], [`SELECT i.id, i.at, i.kind, i.records, i.chars, i.size, c.sha, c.total, c.keep, c.note FROM sys_money_backup_info i LEFT JOIN sys_money_backup_check c ON c.id = i.id ORDER BY i.at DESC LIMIT ${Math.max(1, Math.min(5000, Number(limit) || 100))}`]], fetchImpl)
+  return rows.map(([id, at, kind, records, chars, size, sha, total, keep, note]) => ({
+    id: String(id), at: Number(at), kind: String(kind), records: Number(records), chars: Number(chars), size: Number(size),
+    sha: sha ? String(sha) : '', total: total == null ? Number(records) : Number(total), checked: !!sha, keep: Number(keep) === 1, note: note ? String(note) : '',
+  }))
 }
 
 /** A backup's whole text, or null. */
@@ -73,6 +122,9 @@ export async function restoreBackup(cfg, id, { now = Date.now(), fetchImpl = fet
   const text = await readBackup(cfg, id, fetchImpl)
   const old = parse(text)
   if (!old?.data) throw new Error('That backup is gone or damaged')
+  // Checked backups must still match what was saved.
+  const info = (await listBackups(cfg, fetchImpl, { limit: 2000 })).find((b) => b.id === String(id))
+  if (info?.sha && sha256(text) !== info.sha) throw new Error('That backup has changed since it was saved, so it was not restored')
   const before = await makeBackup(cfg, { kind: 'before-restore', now, fetchImpl })
   const cur = await readValue(cfg, fetchImpl)
   const mark = `restore-${now.toString(36)}`

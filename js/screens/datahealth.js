@@ -7,12 +7,13 @@ import { ctx, esc } from '../ctx.js';
 import { todayISO } from '../dates.js';
 import { APP_VERSION } from '../version.js';
 import { updateStatus, webUpdateWaiting } from './updates.js';
-import { cloudEngine, lastServerBackup } from '../standalone.js';
+import { cloudEngine, lastServerBackup, newestServerBackup } from '../standalone.js';
 import { SERVER_LIMIT, formatBytes, dataCounts, recordsPerMonth, roomLeft, yearsText, healthChecks, ago } from '../datahealth.js';
 
 let srv = null; // {moneyChars, pieces, dbBytes, devices} | {error}
 let bot = null;
 let srvBackupAt = 0; // the newest server backup
+let srvBackup = null; // its info (checked, note, keep)
 let dev = null; // {usage, quota}
 let loading = false;
 let loadedAt = 0;
@@ -43,7 +44,7 @@ async function load(force = false) {
   if (!window.desktop && navigator.onLine !== false) jobs.push(newestRelease().then((v) => { latest = v; }).catch(() => {}));
   if (cloud?.config.signedIn) {
     jobs.push(cloud.api('/api/money', { op: 'stats' }).then((r) => { srv = r; }).catch((e) => { srv = { error: e.message }; }));
-    jobs.push(cloud.api('/api/money', { op: 'backups' }).then((r) => { srvBackupAt = r.backups?.[0]?.at || 0; }).catch(() => {}));
+    jobs.push(cloud.api('/api/money', { op: 'backups' }).then((r) => { srvBackupAt = r.backups?.[0]?.at || 0; srvBackup = r.backups?.[0] || null; }).catch(() => {}));
     jobs.push(cloud.api('/api/telegram', { op: 'status' }).then((r) => { bot = r; }).catch(() => { bot = null; }));
   }
   await Promise.all(jobs);
@@ -79,6 +80,7 @@ export function card() {
     update: { version: APP_VERSION, waiting: webUpdateWaiting() || u.status === 'ready' || u.status === 'available', latest },
     lock: { on: !!state.meta?.lock, minutes: state.meta?.lockAfter ?? 5 },
     lastBackup: Math.max(state.meta?.lastBackup || 0, lastServerBackup(), srvBackupAt),
+    serverBackup: srvBackup || newestServerBackup(),
   });
   const icon = { ok: '✅', warn: '🟡', bad: '🔴' };
   const worst = checks.some((c) => c.level === 'bad') ? 'bad' : checks.some((c) => c.level === 'warn') ? 'warn' : 'ok';

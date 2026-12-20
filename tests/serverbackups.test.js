@@ -103,12 +103,68 @@ test('a device that signs in for the first time after a restore is merged, not r
   assert.equal(c.backups.length, 1);
 });
 
-test('back up now, and only the last 30 days are kept', async () => {
+test('back up now; each backup is read back and checked; old ones thinned to weekly and monthly', async () => {
   const session = (await post('/api/login', { pin: PIN })).json.session;
   const now = await post('/api/money', { op: 'backup-now' }, session);
   assert.equal(now.status, 200);
   assert.equal(now.json.backup.kind, 'manual');
+  assert.match(now.json.backup.sha, /^[0-9a-f]{64}$/);
   const cfg = config({ TURSO_URL: turso.url, TURSO_TOKEN: turso.token });
+  const list = await listBackups(cfg);
+  assert.ok(list[0].checked);
+  assert.equal(list[0].total, list[0].records);
+  // 31 days on: the ones made today are the first of their week and month, so they stay.
   await pruneBackups(cfg, { now: Date.now() + (KEEP_DAYS + 1) * 86400_000 });
+  const left = await listBackups(cfg);
+  const earliest = list.reduce((x, y) => (y.at < x.at ? y : x));
+  assert.ok(left.some((b) => b.id === earliest.id), 'the first of the week and month stays');
+  assert.ok(left.every((b) => b.id === earliest.id || b.kind === 'before-restore'), 'the rest of that day goes');
+  // Two and a half years on: nothing is left.
+  await pruneBackups(cfg, { now: Date.now() + 900 * 86400_000 });
   assert.equal((await listBackups(cfg)).length, 0);
+});
+
+test('the shrink guard: records disappearing protect the last good backup and warn on Telegram', async () => {
+  const { fakeTelegram } = await import('../e2e/faketelegram.mjs');
+  const tgFake = fakeTelegram();
+  await new Promise((r) => tgFake.server.listen(0, '127.0.0.1', r));
+  Object.assign(process.env, { MONEY_BOT_TOKEN: 'made-up-token', MONEY_CHAT_ID: '42', FH_TG_API: tgFake.url() });
+  try {
+    const many = Array.from({ length: 40 }, (_, i) => tx(`g${i}`, 100 + i));
+    const a = device({ tx: many });
+    await a.cloud.signIn(PIN);
+    await a.cloud.sync();
+    const first = await cron('backup');
+    assert.equal(first.status, 200);
+    assert.equal(first.json.backup.shrink, undefined);
+    assert.equal(first.json.alerted, undefined, 'nothing to say');
+    // 30 of the 40 go (and the two older ones from the tests above).
+    const s = structuredClone(a.state);
+    const gone = s.tx.slice(0, 30).map((t) => t.id);
+    s.tx = s.tx.slice(30);
+    for (const id of gone) s.deleted[id] = Date.now();
+    a.state = normalizeState(s);
+    a.cloud.changed();
+    await a.cloud.sync();
+    const cfg = config({ TURSO_URL: turso.url, TURSO_TOKEN: turso.token });
+    const session = (await post('/api/login', { pin: PIN })).json.session;
+    const manual = await post('/api/money', { op: 'backup-now' }, session);
+    assert.ok(manual.json.backup.shrink, 'the guard tripped');
+    const { from, to, kept } = manual.json.backup.shrink;
+    assert.ok(from - to >= 30);
+    const list = await listBackups(cfg);
+    assert.equal(list.find((b) => b.id === kept).keep, true, 'the last good backup is protected');
+    assert.match(list[0].note, /records in/);
+    // The nightly job says it on Telegram (backupAlert), right away.
+    const { backupAlert } = await import('../api/cron.mjs');
+    assert.match(backupAlert({ backup: manual.json.backup }), /Records disappeared/);
+    assert.match(backupAlert({ backupError: 'Database not reachable' }), /backup of your Money failed/);
+    assert.equal(backupAlert({ backup: { id: 'x' } }), '');
+    // Protected copies survive the thinning for 2 years.
+    await pruneBackups(cfg, { now: Date.now() + 400 * 86400_000 });
+    assert.ok((await listBackups(cfg)).some((b) => b.id === kept));
+  } finally {
+    for (const k of ['MONEY_BOT_TOKEN', 'MONEY_CHAT_ID', 'FH_TG_API']) delete process.env[k];
+    tgFake.server.close();
+  }
 });

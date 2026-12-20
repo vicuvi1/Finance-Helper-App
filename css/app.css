@@ -7435,3 +7435,9 @@ html[data-vt="right"]::view-transition-old(page) { animation-name: vt-page-out-r
 .ph-panel .hd-fig { font-size: 22px; }
 .ph-hint { margin: 0; max-width: none; }
 
+
+/* Server backups: checked, kept safe, fewer records (js/standalone.js serverBackupsCard). */
+.bk-mark { display: inline-block; margin-left: 4px; padding: 1px 7px; border-radius: 99px; font-size: 11px; font-weight: 600; vertical-align: 1px; white-space: nowrap; }
+.bk-mark.ok { color: var(--income); background: color-mix(in srgb, var(--income) 12%, transparent); }
+.bk-mark.keep { color: var(--gold); background: color-mix(in srgb, var(--gold) 14%, transparent); }
+.bk-mark.warn { color: var(--expense); background: color-mix(in srgb, var(--expense) 12%, transparent); }
