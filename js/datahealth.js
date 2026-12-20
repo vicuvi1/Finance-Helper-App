@@ -77,17 +77,19 @@ export function deviceName(label = '') {
  * making one every night. Warns after 36 hours without a server backup (one night missed),
  * and when the newest server backup has fewer records than the one before (the shrink guard).
  */
-export function backupCheck({ lastBackup, serverBackup = null, signedIn = false, now = Date.now() }) {
+export function backupCheck({ lastBackup, serverBackup = null, signedIn = false, places = [], now = Date.now() }) {
   if (serverBackup?.note && !serverBackup.keep && now - serverBackup.at < 7 * 86400_000) {
     return { id: 'backup', level: 'bad', title: 'Records disappeared', text: `The newest server backup has far fewer records than the one before (${serverBackup.note}). If you didn't delete them, restore the earlier backup in Data & backups: it is kept safe.` };
   }
   if (signedIn && (!serverBackup || now - serverBackup.at > 36 * 3600_000)) {
     return { id: 'backup', level: serverBackup && now - serverBackup.at < 8 * 86400_000 ? 'warn' : 'bad', title: 'Server backup late', text: serverBackup ? `The last server backup was ${ago(now - serverBackup.at)}. One should come every night: press "Back up now" in Data & backups.` : 'No server backup yet. Press "Back up now" in Data & backups.' };
   }
+  // This device's own places (a folder, the browser, the computer, Drive): one failing is a warning.
+  if (places?.length) return { id: 'backup', level: 'warn', title: 'A backup place has a problem', text: places.map((p) => `${p.name || p.key}: ${p.text}`).join('. ') + '.' };
   return { id: 'backup', level: lastBackup && now - lastBackup < 8 * 86400_000 ? 'ok' : 'warn', title: 'Backups', text: lastBackup ? `Last backup ${ago(now - lastBackup)}${serverBackup?.sha ? ', checked' : ''}.` : 'No backup yet. Your server makes one every night once you sign in, or download one from Data & backups.' };
 }
 
-export function healthChecks({ sync, server, device, bot, update, lastBackup, serverBackup, lock, now = Date.now() }) {
+export function healthChecks({ sync, server, device, bot, update, lastBackup, serverBackup, places, lock, now = Date.now() }) {
   const out = [];
   if (sync) {
     if (!sync.signedIn) out.push({ id: 'sync', level: 'bad', title: 'Not syncing', text: 'This device keeps its own copy. Sign in (the line under the app\'s name) so web and desktop share one.' });
@@ -106,7 +108,7 @@ export function healthChecks({ sync, server, device, bot, update, lastBackup, se
   if (bot) out.push({ id: 'bot', level: bot.on ? (bot.lastError ? 'warn' : 'ok') : 'warn', title: bot.on ? 'Telegram bot on' : 'Telegram bot off', text: bot.on ? (bot.lastError ? `Last problem: ${bot.lastError}` : `@${bot.bot} answers day and night.`) : (bot.why || 'Turn it on in Settings → Telegram & Binance.') });
   if (lock) out.push(lock.on && lock.minutes > 0 ? { id: 'lock', level: 'ok', title: 'Auto-lock on', text: `This device asks for its PIN after ${lock.minutes} minute${lock.minutes === 1 ? '' : 's'} away.` } : lock.on ? { id: 'lock', level: 'warn', title: 'Locks only at start', text: 'Choose "Lock after N minutes away" in Settings → Security.' } : { id: 'lock', level: 'warn', title: 'No auto-lock on this device', text: 'Set a PIN in Settings → Security: the app then locks itself when you step away.' })
   if (update) out.push(updateCheck(update));
-  if (lastBackup !== undefined) out.push(backupCheck({ lastBackup, serverBackup, signedIn: !!sync?.signedIn, now }));
+  if (lastBackup !== undefined) out.push(backupCheck({ lastBackup, serverBackup, signedIn: !!sync?.signedIn, places, now }));
   return out;
 }
 

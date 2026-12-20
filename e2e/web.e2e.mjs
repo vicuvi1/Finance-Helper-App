@@ -603,6 +603,36 @@ test('Plan: the ⋯ menu moves one payment a week later, Undo brings it back, ar
   await context.close();
 });
 
+test('Backups on this device: the browser keeps its own copy, checked, listed and restorable', async () => {
+  const { page, errors, context } = await openPage(browser, server.url);
+  await page.goto(server.url);
+  await page.waitForSelector('#app header.top');
+  await page.evaluate(() => {
+    const st = JSON.parse(globalThis.__fhStore.getItem('finance-helper.state'));
+    const acc = st.settings.accounts.find((a) => !a.archived).id;
+    st.tx.push({ id: 'bk-1', date: '2026-12-01', type: 'expense', amount: 4500, currency: st.settings.currency || 'MDL', account: acc, category: 'other', note: 'Made-up tea', createdAt: Date.now(), updatedAt: Date.now() });
+    globalThis.__fhStore.setItem('finance-helper.state', JSON.stringify(st));
+  });
+  await page.goto(`${server.url}#settings`);
+  await page.reload();
+  await page.locator('[data-act="set-tab"][data-sec="data"]').click();
+  const card = page.getByTestId('backup-card');
+  await card.waitFor();
+  assert.equal(await card.getByTestId('bk-folder-pick').count(), 1, 'Chromium can pick a backup folder');
+  await card.getByTestId('bk-now').click();
+  await page.waitForFunction(() => /✓/.test(document.querySelector('[data-testid="bk-place-browser"]')?.textContent || ''));
+  const places = await page.evaluate(() => JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).meta.backupPlaces);
+  assert.ok(places.browser.okAt > 0);
+  await page.getByTestId('bk-list').click();
+  const row = page.locator('[data-testid="backup-card"] [data-act="bk-restore"][data-where="browser"]').first();
+  await row.waitFor();
+  await row.click();
+  await page.waitForSelector('#restore-go');
+  assert.match(await page.textContent('#sheet-root'), /records/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('What you use: screens are counted on this device and shown in Settings, with an off switch', async () => {
   const { page, errors, context } = await openPage(browser, server.url);
   await page.goto(`${server.url}#home`);

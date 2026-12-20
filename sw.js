@@ -307,6 +307,7 @@ const SHELL = [
   './js/screens/setupguide.js',
   './js/screens/backups.js',
   './js/backups.js',
+  './js/backupplaces.js',
   './fonts/Geist-Variable.woff2',
   './fonts/GeistMono-Variable.woff2',
   './fonts/Fraunces-Latin.woff2',
