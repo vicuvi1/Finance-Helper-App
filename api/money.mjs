@@ -7,12 +7,13 @@
 //   {op:'push', text|manifest, edited, editedAt} → {raw, changed, editedAt, restore, sealed}
 //   {op:'heal', text}           → {healed}            puts back pieces the server lost
 //   {op:'backups'} → {backups}   {op:'backup-now'} → {backup}   {op:'restore', id} → {restored, before}
+//   {op:'restore-data', text} → {restored, records, before, restore}: a device's restore, taken by every device
 //   {op:'stats'}                → {moneyChars, pieces, dbBytes, devices}  Data & health
 // Our own session check is the only 401; a database problem is a 503 (never a sign-out).
 import { bearer, config, readBody, requireSession, send, countCall } from './_lib.mjs'
 import { ANSWER_CHARS, hasParts, healCopy, incomingText, moneyStats, pushCopy, readParts, readRaw, readSlice, uploadParts } from './_money.mjs'
 import { listDevices } from './_devices.mjs'
-import { listBackups, makeBackup, readBackup, restoreBackup } from './_backups.mjs'
+import { listBackups, makeBackup, readBackup, restoreBackup, restoreData } from './_backups.mjs'
 import { listReceipts, putReceipt, getReceipt, deleteReceipt } from './_receipts.mjs'
 
 export default async function handler(req, res) {
@@ -78,6 +79,10 @@ export default async function handler(req, res) {
     } else if (op === 'restore') {
       if (typeof body.id !== 'string' || !body.id) return send(res, 400, { error: 'Which backup?' })
       out = await restoreBackup(cfg, body.id)
+    } else if (op === 'restore-data') {
+      // A restore made on a device: its data becomes the shared copy (a backup of now first).
+      if (typeof body.text !== 'string' || !body.text) return send(res, 400, { error: 'Nothing to restore' })
+      out = await restoreData(cfg, body.text)
     } else if (op === 'stats') {
       const st = await moneyStats(cfg)
       const dev = await listDevices(cfg).catch(() => ({ devices: [] }))
@@ -102,7 +107,7 @@ export default async function handler(req, res) {
   } catch (e) {
     const msg = String(e?.message || e)
     if (/piece|parts/i.test(msg)) return send(res, 409, { error: msg, damaged: true })
-    if (/Not a Money copy|Invalid receipt|Unsupported receipt|too large for cloud/i.test(msg)) return send(res, 400, { error: msg })
+    if (/Not a Money copy|not Money data|Invalid receipt|Unsupported receipt|too large for cloud/i.test(msg)) return send(res, 400, { error: msg })
     send(res, 503, { error: `Database not reachable: ${msg.slice(0, 200)}` })
   }
 }

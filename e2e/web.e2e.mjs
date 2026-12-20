@@ -628,7 +628,10 @@ test('Backups on this device: the browser keeps its own copy, checked, listed an
   await row.waitFor();
   await row.click();
   await page.waitForSelector('#restore-go');
-  assert.match(await page.textContent('#sheet-root'), /records/);
+  assert.match(await page.textContent('[data-testid="restore-preview"]'), /that go/);
+  await page.click('#restore-go');
+  await page.waitForSelector('#restore-go', { state: 'detached' });
+  assert.ok(await page.evaluate(() => JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).tx.some((t) => t.id === 'bk-1')));
   assert.deepEqual(errors, []);
   await context.close();
 });

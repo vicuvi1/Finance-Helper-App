@@ -64,3 +64,23 @@ export function recordCount(data) {
  * 20 records and at least 10% gone). A normal day of deleting a few never trips it.
  */
 export const shrank = (before, now) => Number.isFinite(before) && Number.isFinite(now) && before - now >= Math.max(20, Math.ceil(before * 0.1));
+
+/**
+ * What a restore would change, for the sheet that asks before it: cur = Money now, next = the
+ * backup. → { now, then (records), gone (records here now that the backup lacks: they go),
+ *   back (records the backup has that are gone now: they return), changed (in both, edited
+ *   since), newest ('YYYY-MM-DD' of the backup's newest record | null), same (nothing differs) }
+ */
+export function restorePreview(cur, next) {
+  const all = (s) => [...(Array.isArray(s?.tx) ? s.tx : []), ...Object.values(s?.settings?.archive?.years || {}).flat()].filter((t) => t && typeof t.id === 'string');
+  const a = new Map(all(cur).map((t) => [t.id, t]));
+  const b = new Map(all(next).map((t) => [t.id, t]));
+  let gone = 0; let back = 0; let changed = 0; let newest = null;
+  for (const id of a.keys()) if (!b.has(id)) gone++;
+  for (const [id, t] of b) {
+    if (!a.has(id)) back++;
+    else if ((a.get(id).updatedAt || 0) !== (t.updatedAt || 0)) changed++;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(t.date || '') && (!newest || t.date > newest)) newest = t.date;
+  }
+  return { now: a.size, then: b.size, gone, back, changed, newest, same: !gone && !back && !changed };
+}

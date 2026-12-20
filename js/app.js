@@ -45,6 +45,7 @@ import * as CheckIn from './screens/checkin.js';
 import * as ShopNames from './screens/shopnames.js';
 import * as SelfCheck from './screens/selfcheck.js';
 import * as Backups from './screens/backups.js';
+import { restorePreview } from './backups.js';
 import * as Tidy from './screens/moneytidy.js';
 import * as CashCount from './screens/cashcount.js';
 import * as Repeating from './screens/repeating.js';
@@ -3741,14 +3742,47 @@ async function onJSONFile(text) {
     toast(err.message);
     return;
   }
-  openSheet(`<h3>Restore backup <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></h3>
-    <p style="margin-top:0">This replaces what is on this device (${state.tx.length} records) with the backup (${next.tx.length} records).</p>
-    <div class="btns"><button class="btn" data-close>Cancel</button><button class="btn primary" id="restore-go">Restore</button></div>`, (sheet) => {
-    sheet.querySelector('#restore-go').addEventListener('click', () => {
-      state = next;
-      commit();
-      closeSheet();
-      toast(`Restored ${state.tx.length} records`);
+  // What it changes, a safety copy of now first, and (when syncing) a restore every device takes.
+  const p = restorePreview(state, next);
+  const cloud = Standalone.cloudEngine?.();
+  const everywhere = !!cloud?.config.signedIn;
+  const of = box?.backupOf || (box?.exportedAt ? String(box.exportedAt).slice(0, 10) : '') || p.newest || '';
+  const num = (n) => n.toLocaleString();
+  openSheet(`<h3>Restore this backup? <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></h3>
+    <p style="margin-top:0">${of ? `A backup from <b>${esc(of)}</b>` : 'This backup'} has <b>${num(p.then)}</b> records. Now there are <b>${num(p.now)}</b>.</p>
+    <div class="set-kv-list rs-preview" data-testid="restore-preview">
+      <div class="kv"><span>Records added since, that go</span><b class="${p.gone ? 'expense' : ''}">${num(p.gone)}</b></div>
+      <div class="kv"><span>Records deleted since, that come back</span><b>${num(p.back)}</b></div>
+      <div class="kv"><span>Records changed since, that go back to how they were</span><b>${num(p.changed)}</b></div>
+      ${p.newest ? `<div class="kv"><span>Its newest record</span><b>${esc(p.newest)}</b></div>` : ''}
+    </div>
+    <p class="muted small">${p.same ? 'It holds the same records as now.' : ''} A copy of how things are now is saved first${everywhere ? ' (on your server and on this device)' : ' (on this device)'}, so this can be undone by restoring that one.${everywhere ? ' Your other devices take the restored copy on their next sync.' : ''}</p>
+    <p class="lock-msg" id="restore-msg" role="alert"></p>
+    <div class="btns"><button class="btn" data-close>Cancel</button><button class="btn primary" id="restore-go" data-testid="restore-go">Restore</button></div>`, (sheet) => {
+    const go = sheet.querySelector('#restore-go');
+    const msg = sheet.querySelector('#restore-msg');
+    go.addEventListener('click', async () => {
+      go.disabled = true;
+      go.textContent = 'Saving a copy of now…';
+      try {
+        const saved = await Backups.autoBackup({ force: true }).catch(() => []);
+        if (!saved?.length && !everywhere) {
+          // No backup place on this device worked: the copy of now is downloaded instead.
+          download(`finance-helper-before-restore-${todayISO()}.json`, await backupText(state), 'application/json');
+        }
+        if (everywhere) {
+          go.textContent = 'Restoring on every device…';
+          await cloud.restoreEverywhere(next);
+        }
+        state = next;
+        commit();
+        closeSheet();
+        toast(`Restored ${num(next.tx.length)} records${everywhere ? ' on every device' : ''}. How things were is saved, in case you change your mind.`);
+      } catch (err) {
+        go.disabled = false;
+        go.textContent = 'Restore';
+        msg.textContent = `Nothing was restored: ${err.message || err}`;
+      }
     });
   });
 }

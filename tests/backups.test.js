@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { toPrune, backupName, dateOf, serverPrune, recordCount, shrank } from '../js/backups.js';
+import { toPrune, backupName, dateOf, serverPrune, recordCount, shrank, restorePreview } from '../js/backups.js';
 
 test('keeps 30 days and one per month for two years', () => {
   const names = [];
@@ -64,4 +64,12 @@ test('record counts include archived years; the shrink guard ignores a normal da
   assert.equal(shrank(100, 85), false); // 15 gone: under 20 records
   assert.equal(shrank(100, 80), true);
   assert.equal(shrank(undefined, 10), false);
+});
+
+test('restore preview: what goes, what comes back, what goes back to how it was', () => {
+  const t = (id, updatedAt, date = '2026-11-01') => ({ id, updatedAt, date });
+  const now = { tx: [t('a', 1), t('b', 5), t('new1', 9, '2026-12-19'), t('new2', 9, '2026-12-20')], settings: { archive: { years: { 2024: [t('old', 1, '2024-03-01')] } } } };
+  const backup = { tx: [t('a', 1), t('b', 2), t('gone', 3, '2026-11-30')], settings: { archive: { years: { 2024: [t('old', 1, '2024-03-01')] } } } };
+  assert.deepEqual(restorePreview(now, backup), { now: 5, then: 4, gone: 2, back: 1, changed: 1, newest: '2026-11-30', same: false });
+  assert.equal(restorePreview(backup, backup).same, true);
 });

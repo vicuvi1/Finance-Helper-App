@@ -125,10 +125,25 @@ export async function restoreBackup(cfg, id, { now = Date.now(), fetchImpl = fet
   // Checked backups must still match what was saved.
   const info = (await listBackups(cfg, fetchImpl, { limit: 2000 })).find((b) => b.id === String(id))
   if (info?.sha && sha256(text) !== info.sha) throw new Error('That backup has changed since it was saved, so it was not restored')
+  return { restored: id, ...(await putBack(cfg, old.data, { now, fetchImpl })) }
+}
+
+/**
+ * A restore made on a device (from a file or one of its own backups): `text` is the restored
+ * Money (the shared part, js/cloud.js share). Same as restoreBackup: a backup of now first,
+ * then it becomes the shared copy with a new restore mark, so every device takes it.
+ */
+export async function restoreData(cfg, text, { now = Date.now(), fetchImpl = fetch } = {}) {
+  const data = parse(text)
+  if (!data || typeof data !== 'object' || !Array.isArray(data.tx) || !data.settings || typeof data.settings !== 'object') throw new Error('That is not Money data, so nothing was restored')
+  return { restored: 'device', ...(await putBack(cfg, data, { now, fetchImpl })) }
+}
+
+async function putBack(cfg, data, { now, fetchImpl }) {
   const before = await makeBackup(cfg, { kind: 'before-restore', now, fetchImpl })
   const cur = await readValue(cfg, fetchImpl)
   const mark = `restore-${now.toString(36)}`
-  const next = JSON.stringify({ savedAt: now, editedAt: now, data: old.data, restore: mark })
+  const next = JSON.stringify({ savedAt: now, editedAt: now, data, restore: mark })
   await writeValue(cfg, next, cur.raw, now, fetchImpl)
-  return { restored: id, records: (old.data.tx || []).length, before: before?.id || null, restore: mark }
+  return { records: (data.tx || []).length, before: before?.id || null, restore: mark }
 }

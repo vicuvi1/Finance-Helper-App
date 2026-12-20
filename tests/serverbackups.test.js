@@ -168,3 +168,31 @@ test('the shrink guard: records disappearing protect the last good backup and wa
     tgFake.server.close();
   }
 });
+
+test('a restore made on a device: the server keeps a backup of now, and every device takes it', async () => {
+  const a = device({ tx: [tx('r1', 100), tx('r2', 200)] });
+  await a.cloud.signIn(PIN);
+  await a.cloud.sync();
+  const b = device();
+  await b.cloud.signIn(PIN);
+  await b.cloud.sync();
+  assert.ok(b.state.tx.some((t) => t.id === 'r1'));
+  // Device A restores an older file that has only r1, plus one record the server no longer has.
+  const older = normalizeState({ version: SCHEMA_VERSION, tx: [tx('r1', 100), tx('back', 50)] });
+  const r = await a.cloud.restoreEverywhere(older);
+  assert.ok(r.before, 'how things were just before is a server backup');
+  assert.match(r.restore, /^restore-/);
+  a.state = older;
+  a.cloud.changed();
+  await a.cloud.sync();
+  assert.deepEqual(a.state.tx.map((x) => x.id).sort(), ['back', 'r1'], 'the restore stays: nothing merged back in');
+  await b.cloud.sync();
+  assert.ok(!b.state.tx.some((x) => x.id === 'r2'), 'the other device takes it too');
+  assert.ok(b.state.tx.some((x) => x.id === 'back'));
+  assert.ok(b.backups.length >= 1, 'it backed itself up first');
+  // Not Money data: refused, nothing changes.
+  const session = (await post('/api/login', { pin: PIN })).json.session;
+  const bad = await post('/api/money', { op: 'restore-data', text: '{"hello":1}' }, session);
+  assert.equal(bad.status, 400);
+  assert.match(bad.json.error, /not Money data/);
+});

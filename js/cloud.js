@@ -295,6 +295,21 @@ export function createCloud({ transport, store, app, now = () => Date.now(), str
       return true;
     },
     signOut() { cfg.session = ''; save(); set({ state: 'signedout', error: '' }); },
+    /**
+     * A restore made on this device (from a file or a backup kept here): the server keeps a backup
+     * of how things are now, then `state` becomes the shared copy with a new restore mark, so
+     * every other device takes it as it is instead of merging the old records back in.
+     * → { records, before, restore }. The caller then puts `state` on this device.
+     */
+    async restoreEverywhere(state) {
+      if (!cfg.session) throw new Error('Not signed in');
+      const r = await money({ op: 'restore-data', text: JSON.stringify(share(state)) });
+      cfg.restore = r.restore;
+      cfg.dirtyAt = 0;
+      lastRaw = null;
+      save();
+      return r;
+    },
     /** A new server PIN (needs the current one); this device stays signed in. */
     async changePin(current, next) {
       let r;
