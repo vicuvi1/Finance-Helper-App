@@ -309,6 +309,7 @@ const SHELL = [
   './js/backups.js',
   './js/backupplaces.js',
   './js/integrity.js',
+  './js/offsite.js',
   './js/screens/datacheck.js',
   './fonts/Geist-Variable.woff2',
   './fonts/GeistMono-Variable.woff2',

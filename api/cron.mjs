@@ -7,6 +7,7 @@
 // problem (broken links, records stored twice…) is told once (dataAlert).
 import { config, cronSecretOk, send } from './_lib.mjs'
 import { makeBackup, verifyBackups } from './_backups.mjs'
+import { sendOffsite } from './_offsite.mjs'
 import { runBotJob, botConfig, tg, firstTime } from './_tgbot.mjs'
 import { readValue } from './_money.mjs'
 import { normalizeState } from '../js/model.js'
@@ -25,6 +26,10 @@ export default async function handler(req, res) {
   const sunday = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Chisinau', weekday: 'short' }).format(new Date()) === 'Sun'
   if ((job === 'morning' && sunday) || job === 'verify') {
     try { out.verify = await verifyBackups(cfg) } catch (e) { out.verifyError = e.message }
+  }
+  // Sundays (or job=offsite): the locked copy to your Telegram, when it is on.
+  if ((job === 'morning' && sunday) || job === 'offsite') {
+    try { out.offsite = await sendOffsite(cfg) } catch (e) { out.offsiteError = e.message }
   }
   if (job === 'morning' || job === 'verify') {
     try {
@@ -56,6 +61,9 @@ export function backupAlert(out) {
     if (v.drill && !v.drill.ok) lines.push(`• Trial restore of ${esc(v.drill.id)}: ${esc(v.drill.why)}`)
     return `⚠️ <b>The weekly check found ${v.bad.length ? `${v.bad.length} damaged backup${v.bad.length === 1 ? '' : 's'}` : 'a problem'}</b>\n${lines.join('\n')}\n\nThe other ${v.checked - v.bad.length} are whole. Press "Back up now" in Settings → Data &amp; backups to have a fresh one, and download one to keep.`
   }
+  if (out.offsiteError) return `⚠️ <b>This week's locked copy could not be sent</b>\n${esc(out.offsiteError)}\n\nYour server backups are fine. Open Settings → Data &amp; backups → "Send one now" to try again.`
+  const m = out.backup?.mass
+  if (m) return `⚠️ <b>Many records changed at once</b>\n${m.changed} of ${m.of} records have a different amount, date, account or type than in the last backup.\n\nIf you didn't do that (an import, a currency fix…), restore the backup <b>${esc(m.kept)}</b>: Settings → Data &amp; backups → Server backups. It is kept safe for 2 years.`
   const s = out.backup?.shrink
   if (s) return `⚠️ <b>Records disappeared from your Money</b>\nThe last backup had ${s.from} records, now there are ${s.to} (${s.from - s.to} fewer).\n\nIf you didn't delete them, restore the backup <b>${esc(s.kept)}</b>: Settings → Data &amp; backups → Server backups. It is kept safe for 2 years.`
   return ''

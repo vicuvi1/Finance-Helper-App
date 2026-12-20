@@ -110,11 +110,15 @@ test('first visit: sign in with the PIN and Money comes from the server; a web r
   await page.click('[data-act="set-tab"][data-sec="data"]');
   await page.waitForSelector('[data-testid="cloud-card"]');
   assert.match(await page.textContent('[data-testid="cloud-status"]'), /Synced|waiting/);
+  // The watchdog: the first good sync found no server backup at all and asked for one, before any click.
+  await page.waitForSelector('[data-testid="srv-restore"]', { timeout: 15000 });
   // Server backups: back up now, then it is listed with a Restore button.
   await page.click('[data-testid="srv-backup-now"]');
   await page.waitForSelector('[data-testid="srv-restore"]', { timeout: 15000 });
-  assert.match(await page.textContent('[data-testid="srv-backups"]'), /made by you/);
+  await page.waitForFunction(() => /made by you/.test(document.querySelector('[data-testid="srv-backups"]')?.textContent || ''), null, { timeout: 15000 });
   assert.match(await page.textContent('[data-testid="srv-backups"]'), /✓ checked/); // read back and compared after saving
+  // The locked weekly copy on Telegram is offered (this test server has no money bot, so it says what it needs).
+  assert.match(await page.textContent('[data-testid="offsite"]'), /locked copy on Telegram/);
   // Check all now: every backup read back, and a trial restore of the newest.
   await page.click('[data-testid="srv-verify-now"]');
   await page.waitForFunction(() => /read back whole/.test(document.querySelector('[data-testid="srv-verify"]')?.textContent || ''), null, { timeout: 15000 });

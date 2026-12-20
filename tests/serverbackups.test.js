@@ -239,3 +239,70 @@ test('the morning job runs the data check on the server copy too', async () => {
   const { dataAlert } = await import('../api/cron.mjs');
   assert.match(dataAlert(r.json.check), /needs a small tidy-up/);
 });
+
+test('the mass-change guard: many records rewritten at once protect the last backup and warn', async () => {
+  const { massChanged } = await import('../api/_backups.mjs');
+  const mk = (n, f = (t) => t) => ({ tx: Array.from({ length: n }, (_, i) => f({ id: `m${i}`, amount: 100 + i, date: '2026-11-01', type: 'expense', account: 'cash', currency: 'MDL', note: 'x' })) });
+  assert.equal(massChanged(mk(200), mk(200, (t) => ({ ...t, note: 'edited' }))), null, 'notes and categories are not the guard\'s business');
+  assert.equal(massChanged(mk(200), mk(200, (t) => (['m0', 'm1', 'm2'].includes(t.id) ? { ...t, amount: 1 } : t))), null, 'a few edits are fine');
+  assert.deepEqual(massChanged(mk(200), mk(200, (t) => ({ ...t, amount: 0 }))), { changed: 200, of: 200 });
+  // Through the real backup: 60 records' amounts zeroed by a "bug".
+  const a = device({ tx: Array.from({ length: 60 }, (_, i) => tx(`mz${i}`, 500 + i)) });
+  await a.cloud.signIn(PIN);
+  await a.cloud.sync();
+  const session = (await post('/api/login', { pin: PIN })).json.session;
+  await post('/api/money', { op: 'backup-now' }, session);
+  const s = structuredClone(a.state);
+  for (const t of s.tx) if (t.id.startsWith('mz')) { t.amount = 1; t.updatedAt = Date.now(); }
+  a.state = normalizeState(s);
+  a.cloud.changed();
+  await a.cloud.sync();
+  const r = await post('/api/money', { op: 'backup-now' }, session);
+  assert.equal(r.json.backup.mass.changed, 60);
+  const cfg = config({ TURSO_URL: turso.url, TURSO_TOKEN: turso.token });
+  assert.equal((await listBackups(cfg)).find((b) => b.id === r.json.backup.mass.kept).keep, true);
+  const { backupAlert } = await import('../api/cron.mjs');
+  assert.match(backupAlert({ backup: r.json.backup }), /Many records changed at once/);
+});
+
+test('the locked weekly copy on Telegram: set up with a key from the password, sent, opened with the password', async () => {
+  const { fakeTelegram } = await import('../e2e/faketelegram.mjs');
+  const { keyFromPassword } = await import('../js/offsite.js');
+  const { openWithPin } = await import('../js/cipher.js');
+  const tgFake = fakeTelegram();
+  await new Promise((r) => tgFake.server.listen(0, '127.0.0.1', r));
+  Object.assign(process.env, { MONEY_BOT_TOKEN: 'made-up-token', MONEY_CHAT_ID: '42', FH_TG_API: tgFake.url() });
+  try {
+    const session = (await post('/api/login', { pin: PIN })).json.session;
+    let st = (await post('/api/money', { op: 'offsite-status' }, session)).json;
+    assert.equal(st.on, false);
+    assert.equal(st.bot, true);
+    assert.equal((await post('/api/money', { op: 'offsite-setup', key: { key: 'bad', salt: 'x', iter: 1 } }, session)).status, 400);
+    const k = await keyFromPassword('made-up-backup-pass', { iter: 100000 });
+    assert.equal((await post('/api/money', { op: 'offsite-setup', key: k }, session)).json.on, true);
+    const sent = (await post('/api/money', { op: 'offsite-send' }, session)).json;
+    assert.match(sent.sent, /^finance-helper-\d{4}-\d{2}-\d{2}-locked\.json$/);
+    assert.equal(tgFake.docs.length, 1);
+    const file = tgFake.docs[0].match(/\{"app":"finance-helper"[^\r\n]*\}/)[0];
+    assert.ok(!/made-up/.test(file.replace(/"app":"finance-helper"/, '')), 'nothing readable inside');
+    const inside = JSON.parse(await openWithPin(JSON.parse(file), 'made-up-backup-pass'));
+    assert.ok(Array.isArray(inside.tx) && inside.tx.length > 0, 'the password opens it, with the records');
+    st = (await post('/api/money', { op: 'offsite-status' }, session)).json;
+    assert.ok(st.lastAt > 0);
+    assert.equal(st.lastError, '');
+    assert.ok(!('key' in st), 'the key never comes back');
+    // The Sunday job sends it too; a Telegram that refuses is kept as the error and announced.
+    assert.ok((await cron('offsite')).json.offsite.sent);
+    tgFake.revoke('made-up-token');
+    const bad = await cron('offsite');
+    assert.ok(bad.json.offsiteError);
+    assert.ok((await post('/api/money', { op: 'offsite-status' }, session)).json.lastError);
+    const { backupAlert } = await import('../api/cron.mjs');
+    assert.match(backupAlert({ offsiteError: 'Unauthorized' }), /locked copy could not be sent/);
+    assert.equal((await post('/api/money', { op: 'offsite-off' }, session)).json.on, false);
+    assert.equal((await post('/api/money', { op: 'offsite-send' }, session)).json.skipped, 'off');
+  } finally {
+    for (const k of ['MONEY_BOT_TOKEN', 'MONEY_CHAT_ID', 'FH_TG_API']) delete process.env[k];
+    tgFake.server.close();
+  }
+});

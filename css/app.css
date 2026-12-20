@@ -7452,3 +7452,6 @@ html[data-vt="right"]::view-transition-old(page) { animation-name: vt-page-out-r
 .bk-verify { margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; background: var(--surface-2); }
 .bk-verify.ok { border-left: 3px solid var(--income); }
 .bk-verify.bad { border-left: 3px solid var(--expense); color: var(--expense); }
+.bk-offsite { margin: 0 0 12px; padding: 12px 14px; border-radius: var(--radius); background: var(--surface-2); }
+.bk-offsite.on { border-left: 3px solid var(--income); }
+.bk-offsite p { margin: 6px 0 8px; }

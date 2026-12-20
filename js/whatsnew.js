@@ -6,6 +6,11 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.211.0', items: [
+    'A locked copy on Telegram: turn it on in Settings → Data & backups and every Sunday your server sends your Money, locked with a password you choose, to your own Telegram chat. It survives even losing the server\'s database, and opens in the app with the password.',
+    'If many records change at once (amounts, dates, accounts), the last good backup is kept safe and the bot warns you, as it does when records disappear.',
+    'If the nightly backup ever stops running, the app notices after a day, makes one itself and tells you on Telegram.',
+  ] },
   { v: '1.210.0', items: [
     'A guard on sync: if one sync would delete many records on every device (a mistake, a bug, an import you took back), it stops and asks first. "No, bring them back" takes them back from the server; nothing is lost.',
     'Every Sunday your server reads all its backups back and does a trial restore of the newest. A damaged backup is reported on Telegram and in Data & health. "Check all now" in Data & backups does it any time.',

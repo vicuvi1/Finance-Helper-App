@@ -383,3 +383,10 @@ Rules that keep three agents from tripping over each other:
   round that began before Money changed never asks), weekly `verifyBackups`/`lastVerify` (api/_backups.mjs, table
   `sys_money_backup_verify`; cron Sundays or job=verify; ops `backup-verify`/`backup-health`; trial restore through
   normalizeState), and the morning data check on the server copy (cron `out.check`, Telegram `dataAlert` once per kind via `firstTime`).
+  Since 1.211.0: the mass-change guard (`massChanged` in api/_backups.mjs: ≥50 and ≥25% of shared records with another
+  amount/date/type/account/currency than the last backup → protect it, `info.mass`, Telegram); the locked weekly copy on
+  Telegram (`js/offsite.js` `keyFromPassword`/`lockWithKey`, same box as cipher.js so `openWithPin` opens it; `api/_offsite.mjs`
+  table `sys_money_offsite` keeps only key+salt, `sendOffsite` → sendDocument; ops `offsite-status|setup|off|send`; cron Sundays
+  or job=offsite; app card in standalone.js `offsiteHTML`/`offsiteSheet`); the watchdog (standalone.js `backupWatchdog`: once a
+  day after a good sync, no server backup for 30 h → `backup-now` with `late: true`, which also tells Telegram once a day).
+  e2e/faketelegram.mjs keeps sendDocument bodies in `docs`.

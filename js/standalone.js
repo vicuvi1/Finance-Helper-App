@@ -182,7 +182,7 @@ let bk = null; // {list} | {error}
 let bkBusy = '';
 async function loadBackups() {
   if (!cloud?.config.signedIn) return;
-  try { bk = { list: (await cloud.api('/api/money', { op: 'backups' })).backups || [], verify: (await cloud.api('/api/money', { op: 'backup-health' }).catch(() => ({}))).verify || null }; }
+  try { bk = { list: (await cloud.api('/api/money', { op: 'backups' })).backups || [], verify: (await cloud.api('/api/money', { op: 'backup-health' }).catch(() => ({}))).verify || null, offsite: await cloud.api('/api/money', { op: 'offsite-status' }).catch(() => null) }; }
   catch (e) { bk = { error: e.message }; }
   paintBackups();
 }
@@ -222,10 +222,74 @@ export function serverBackupsCard() {
         : `Weekly check, ${when}: ${v.bad.length ? `${v.bad.length} of ${v.checked} damaged (${v.bad.slice(0, 3).map((b) => `${b.id}: ${b.why}`).join('; ')})` : ''}${v.drill && !v.drill.ok ? ` Trial restore: ${v.drill.why}.` : ''} Press "Back up now" for a fresh one.`;
     return `<p class="small bk-verify ${v ? (ok ? 'ok' : 'bad') : ''}" data-testid="srv-verify">${esc(text)} <button type="button" class="card-link" data-act="srv-verify" data-testid="srv-verify-now"${bkBusy ? ' disabled' : ''}>${bkBusy === 'verify' ? 'Checking…' : 'Check all now'}</button></p>`;
   })() : ''}
+    ${signed && bk?.list ? offsiteHTML(bk.offsite) : ''}
     ${signed ? `<div class="set-kv-list">${rows || '<div class="kv"><span class="muted">No backup yet. The first one is made tonight, or press Back up now.</span></div>'}</div>
     <div class="btns" style="margin-top:12px"><button type="button" class="btn" data-act="srv-backup-now" data-testid="srv-backup-now"${bkBusy ? ' disabled' : ''}>${bkBusy === 'now' ? 'Saving…' : 'Back up now'}</button><button type="button" class="btn" data-act="sheet-feed" data-testid="sheet-feed">📊 Copy in Google Sheets</button></div>` : ''}
   </section>`;
 }
+// The locked weekly copy on Telegram (api/_offsite.mjs, js/offsite.js).
+function offsiteHTML(o) {
+  if (!o) return '';
+  const when = (ms) => new Date(ms).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+  if (!o.on) {
+    return `<div class="bk-offsite" data-testid="offsite"><b>A locked copy on Telegram, every Sunday</b>
+      <p class="muted small">Your server also sends your Money, locked with a password you choose, as a file to your own Telegram chat. It is the copy that survives even if the server's database is lost, and it opens in this app with the password.</p>
+      ${o.bot ? '<button type="button" class="btn sm primary" data-act="offsite-on" data-testid="offsite-on">Turn it on</button>' : '<p class="muted small">It needs the money bot on the server (Settings → Telegram &amp; Binance → the always-on bot).</p>'}</div>`;
+  }
+  const state = o.lastError ? `<span class="bk-mark warn">⚠ ${esc(o.lastError)}</span>` : o.lastAt ? `<span class="bk-mark ok">✓ last sent ${esc(when(o.lastAt))}</span>` : '<span class="muted small">first one on Sunday</span>';
+  return `<div class="bk-offsite on" data-testid="offsite"><b>A locked copy on Telegram, every Sunday</b> ${state}
+    <p class="muted small">Locked with your backup password; the server never kept the password. To restore one: save the file from Telegram, then restore it from a file here and type the password.</p>
+    <div class="btns"><button type="button" class="btn sm" data-act="offsite-send" data-testid="offsite-send"${bkBusy ? ' disabled' : ''}>${bkBusy === 'offsite' ? 'Sending…' : 'Send one now'}</button><button type="button" class="btn sm" data-act="offsite-off">Turn off</button></div></div>`;
+}
+
+function offsiteSheet() {
+  ctx.openSheet(`<h3>A locked copy on Telegram <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></h3>
+    <p class="muted" style="margin-top:0">Choose a backup password. Every Sunday your server sends your Money to your Telegram chat, locked with it.</p>
+    <label class="field"><span>Backup password (at least 8 characters)</span><input id="os-pw" type="password" autocomplete="new-password" data-testid="os-pw"></label>
+    <label class="field"><span>Once more</span><input id="os-pw2" type="password" autocomplete="new-password" data-testid="os-pw2"></label>
+    <p class="small"><b>Keep this password somewhere safe.</b> Without it the files cannot be opened, by you or anyone else. It is not your PIN and it is not stored anywhere.</p>
+    <p class="lock-msg" id="os-msg" role="alert"></p>
+    <div class="btns"><button class="btn" data-close>Cancel</button><button class="btn primary" id="os-go" data-testid="os-go">Turn on and send the first one</button></div>`, (sheet) => {
+    const go = sheet.querySelector('#os-go');
+    const msg = sheet.querySelector('#os-msg');
+    go.addEventListener('click', async () => {
+      const pw = sheet.querySelector('#os-pw').value;
+      if (pw !== sheet.querySelector('#os-pw2').value) { msg.textContent = 'The two passwords are not the same.'; return; }
+      go.disabled = true;
+      go.textContent = 'Locking…';
+      try {
+        const { keyFromPassword } = await import('./offsite.js');
+        const key = await keyFromPassword(pw);
+        await cloud.api('/api/money', { op: 'offsite-setup', key });
+        const r = await cloud.api('/api/money', { op: 'offsite-send' });
+        ctx.closeSheet();
+        ctx.toast(r.sent ? 'On. The first locked copy is in your Telegram.' : 'On. The first copy goes on Sunday.');
+      } catch (e) {
+        go.disabled = false;
+        go.textContent = 'Turn on and send the first one';
+        msg.textContent = e.message || String(e);
+      }
+      bk = null; loadBackups();
+    });
+  });
+}
+
+// The watchdog: once a day, after a good sync, if the server has no backup from the last 30 hours
+// (the nightly job didn't run), the app asks for one; the server makes it and tells you on Telegram.
+const WATCH_KEY = 'finance-helper.backup-watch';
+async function backupWatchdog() {
+  if (!cloud?.config.signedIn || ctx.DEMO || ctx.state._sealed || !(ctx.state.tx || []).length) return;
+  const today = todayISO();
+  try { if (localStorage.getItem(WATCH_KEY) === today) return; localStorage.setItem(WATCH_KEY, today); } catch { return; }
+  try {
+    const list = (await cloud.api('/api/money', { op: 'backups' })).backups || [];
+    if (list[0] && Date.now() - list[0].at < 30 * 3600_000) return;
+    await cloud.api('/api/money', { op: 'backup-now', late: true });
+    bk = null;
+    paintBackups();
+  } catch { /* the next day tries again; Data & health shows a late backup meanwhile */ }
+}
+
 /** Download one server backup as a file to keep, locked with a password if you type one. */
 function downloadSheet(id, at) {
   if (!id) return;
@@ -839,6 +903,16 @@ export function onClick(act, el) {
     });
     return true;
   }
+  if (act === 'offsite-on') { offsiteSheet(); return true; }
+  if (act === 'offsite-send') {
+    bkBusy = 'offsite'; paintBackups();
+    cloud.api('/api/money', { op: 'offsite-send' }).then((r) => ctx.toast(r.sent ? 'A locked copy is in your Telegram' : `Not sent: ${r.skipped}`), (e) => ctx.toast(e.message)).finally(() => { bkBusy = ''; bk = null; loadBackups(); });
+    return true;
+  }
+  if (act === 'offsite-off') {
+    cloud.api('/api/money', { op: 'offsite-off' }).then(() => ctx.toast('Turned off. The files already in Telegram stay.'), (e) => ctx.toast(e.message)).finally(() => { bk = null; loadBackups(); });
+    return true;
+  }
   if (act === 'srv-verify') {
     bkBusy = 'verify'; paintBackups();
     cloud.api('/api/money', { op: 'backup-verify' }).then((r) => { const v = r.verify; ctx.toast(v.bad.length ? `${v.bad.length} damaged backup${v.bad.length === 1 ? '' : 's'} found` : `All ${v.checked} backups are whole`); }, (e) => ctx.toast(e.message)).finally(() => { bkBusy = ''; bk = null; loadBackups(); });
@@ -902,6 +976,7 @@ export function init() {
     if (cloud.status.state === 'hold' && cloud.status.hold) askAboutDeletes(cloud.status.hold);
     // Answered (or sorted out by a later round): the question goes away by itself.
     else if (cloud.status.state === 'ok' && typeof document !== 'undefined' && document.querySelector('#hold-yes')) ctx.closeSheet();
+    if (cloud.status.state === 'ok' && !cloud.status.busy) backupWatchdog();
   });
   paintOffline();
   if (window.desktop?.tray || window.FHAndroid) { setTimeout(updateTray, 3000); setInterval(updateTray, 60000); }

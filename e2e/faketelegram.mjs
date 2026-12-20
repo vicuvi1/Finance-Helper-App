@@ -5,6 +5,7 @@ export function fakeTelegram() {
   const queue = [];
   const sent = [];
   const calls = [];
+  const docs = []; // sendDocument bodies (multipart text)
   let nextId = 1;
   let waiting = [];
   const revoked = new Set(); // tokens Telegram no longer accepts
@@ -14,7 +15,9 @@ export function fakeTelegram() {
     req.on('end', () => {
       const method = req.url.split('/').pop();
       const token = req.url.split('/')[1].replace(/^bot/, '');
-      const p = body ? JSON.parse(body) : {};
+      // A file upload (sendDocument) comes as multipart: kept as it is, in `docs`.
+      const multipart = /multipart\/form-data/.test(req.headers['content-type'] || '');
+      const p = multipart ? { raw: body } : body ? JSON.parse(body) : {};
       calls.push(method);
       const reply = (result) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ ok: true, result })); };
       if (revoked.has(token)) { res.statusCode = 401; res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ ok: false, error_code: 401, description: 'Unauthorized' })); return; }
@@ -29,13 +32,14 @@ export function fakeTelegram() {
         return;
       }
       if (method === 'sendMessage') { sent.push(p); return reply({ message_id: sent.length }); }
+      if (method === 'sendDocument') { docs.push(p.raw || ''); return reply({ message_id: 1000 + docs.length }); }
       if (method === 'editMessageText') { sent.push({ ...p, edited: true }); return reply(true); }
       return reply(true);
     });
   });
   return {
     server,
-    sent, calls,
+    sent, calls, docs,
     url: () => `http://127.0.0.1:${server.address().port}`,
     revoke(token) { revoked.add(token); },
     // The same bot, answered right away: for the Google script (always on).

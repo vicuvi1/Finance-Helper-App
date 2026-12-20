@@ -12,6 +12,9 @@
 // The shrink guard: when tonight's copy holds clearly fewer records than the last
 // backup (at least 20 and 10%: js/backups.js shrank), that last backup is protected
 // for 2 years and the result says so (`shrink`), so the cron can warn you.
+// The mass-change guard: when many records (at least 50 and a quarter of those in both) have a
+// different amount, date, type, account or currency than in the last backup (a bug rewriting
+// them), that backup is protected the same way and the result says so (`mass`).
 // sys_money_backup_check keeps, per backup: its SHA-256, all records (archive
 // included), `keep` (protected) and a note.
 
@@ -60,11 +63,21 @@ export async function makeBackup(cfg, { kind = 'daily', now = Date.now(), fetchI
   let note = ''
   // A restore you made on purpose since that backup is not a loss (its mark is restore-<time in base 36>).
   const restoredAt = /^restore-([0-9a-z]+)$/.test(value.restore || '') ? parseInt(value.restore.slice(8), 36) : 0
+  const protect = (why) => run(cfg, [[TC], ['UPDATE sys_money_backup_check SET keep = 1 WHERE id = ?', [prev.id]],
+    ['INSERT OR IGNORE INTO sys_money_backup_check (id, sha, total, keep, note) VALUES (?, ?, ?, 1, ?)', [prev.id, prev.sha || '', prev.total, why]]], fetchImpl)
   if (prev && shrank(prev.total, total) && !(restoredAt > prev.at)) {
     info.shrink = { from: prev.total, to: total, kept: prev.id }
     note = `${prev.total} records in ${prev.id}, ${total} now`
-    await run(cfg, [[TC], ['UPDATE sys_money_backup_check SET keep = 1 WHERE id = ?', [prev.id]],
-      ['INSERT OR IGNORE INTO sys_money_backup_check (id, sha, total, keep, note) VALUES (?, ?, ?, 1, ?)', [prev.id, prev.sha || '', prev.total, 'kept: records disappeared after it']]], fetchImpl)
+    await protect('kept: records disappeared after it')
+  } else if (prev && !(restoredAt > prev.at)) {
+    // The mass-change guard: many records whose amount, date, type, account or currency changed at once.
+    const before = parse(await readBackup(cfg, prev.id, fetchImpl).catch(() => null))?.data
+    const changed = before ? massChanged(before, value.data) : null
+    if (changed) {
+      info.mass = { changed: changed.changed, of: changed.of, kept: prev.id }
+      note = `${changed.changed} of ${changed.of} records changed since ${prev.id}`
+      await protect('kept: many records changed after it')
+    }
   }
 
   // The pieces first (a few per request), read back and checked, then the info row:
@@ -191,4 +204,18 @@ export async function lastVerify(cfg, fetchImpl = fetch) {
   if (!rows.length) return null
   const [at, checked, bad, drill] = rows[0]
   return { at: Number(at), checked: Number(checked), bad: parse(String(bad)) || [], drill: parse(String(drill)) }
+}
+
+/** How many records kept their id but changed what they are (amount, date, type, account, currency). null below the guard's line. */
+export function massChanged(before, after) {
+  const sig = (t) => `${t.amount}|${t.date}|${t.type}|${t.account ?? t.from ?? ''}|${t.currency ?? ''}`
+  const old = new Map((before?.tx || []).filter((t) => t && typeof t.id === 'string').map((t) => [t.id, sig(t)]))
+  let of = 0
+  let changed = 0
+  for (const t of after?.tx || []) {
+    if (!t || !old.has(t.id)) continue
+    of++
+    if (old.get(t.id) !== sig(t)) changed++
+  }
+  return changed >= Math.max(50, Math.ceil(of * 0.25)) ? { changed, of } : null
 }
