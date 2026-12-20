@@ -6,6 +6,12 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.209.0', items: [
+    'Server backups are read back and checked every night, and kept much longer: 30 days, then one a week for 3 months and one a month for 2 years. If records suddenly disappear, the last good backup is kept safe and the bot warns you on Telegram, as it does when a backup fails.',
+    'A second copy outside the server: in Settings → Data & backups, Chrome on a computer can write a backup file every day into a folder you choose (a OneDrive or Google Drive folder is best), and the browser keeps its own last 7 days.',
+    'Restoring a backup shows what changes first, saves a copy of now, and every device takes the restore (before, the next sync could undo it).',
+    'Data & health has a Data check: records pointing at a category, person or account that no longer exists, records stored twice and more, each with a safe fix. Items the app cannot read are kept aside instead of dropped.',
+  ] },
   { v: '1.208.0', items: [
     'Home puts Safe to spend first. Resize the forecast in Customize overview, pin a report view with the star, or use Ctrl+K to jump to settings and reports.',
     'In Reports → Explore, drag across dates, switch between bars and lines, or pin a range to compare it with another. Use Reset to zoom out.',
