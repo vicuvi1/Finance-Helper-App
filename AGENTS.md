@@ -378,3 +378,8 @@ Rules that keep three agents from tripping over each other:
   device takes). Data: normalizeState keeps what it can't read in `meta.quarantine` (device-only, 200 max); `js/integrity.js`
   `dataCheck`/`fixData` (missing category/person/subcategory/transfer account, ids twice, deleted-but-live, orphan goal money,
   repeating with missing links), card `js/screens/datacheck.js` in Settings → Data & health.
+  Since 1.210.0: the delete guard in js/cloud.js (a round that would remove ≥20 and ≥10% of the server's records stops with
+  status `hold: { from, to, ids }`; standalone.js `askAboutDeletes`: `cloud.allowDelete()` or drop those deletion marks; a
+  round that began before Money changed never asks), weekly `verifyBackups`/`lastVerify` (api/_backups.mjs, table
+  `sys_money_backup_verify`; cron Sundays or job=verify; ops `backup-verify`/`backup-health`; trial restore through
+  normalizeState), and the morning data check on the server copy (cron `out.check`, Telegram `dataAlert` once per kind via `firstTime`).

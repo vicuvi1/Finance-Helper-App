@@ -6,6 +6,11 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.210.0', items: [
+    'A guard on sync: if one sync would delete many records on every device (a mistake, a bug, an import you took back), it stops and asks first. "No, bring them back" takes them back from the server; nothing is lost.',
+    'Every Sunday your server reads all its backups back and does a trial restore of the newest. A damaged backup is reported on Telegram and in Data & health. "Check all now" in Data & backups does it any time.',
+    'The data check also runs on your server every morning: a new kind of problem (a broken link, a record stored twice) is told once on Telegram.',
+  ] },
   { v: '1.209.0', items: [
     'Server backups are read back and checked every night, and kept much longer: 30 days, then one a week for 3 months and one a month for 2 years. If records suddenly disappear, the last good backup is kept safe and the bot warns you on Telegram, as it does when a backup fails.',
     'A second copy outside the server: in Settings → Data & backups, Chrome on a computer can write a backup file every day into a folder you choose (a OneDrive or Google Drive folder is best), and the browser keeps its own last 7 days.',

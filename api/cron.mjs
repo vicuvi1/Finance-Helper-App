@@ -3,9 +3,14 @@
 // (api/_backups.mjs), then the bot's morning messages. Evening: the bot's evening nudge.
 // When the backup fails, or the shrink guard trips (records disappeared since the last
 // backup), the bot says so at once (when it is set up): backupAlert below.
+// Every morning the data check (js/integrity.js) also runs on the server's copy: a new kind of
+// problem (broken links, records stored twice…) is told once (dataAlert).
 import { config, cronSecretOk, send } from './_lib.mjs'
 import { makeBackup, verifyBackups } from './_backups.mjs'
-import { runBotJob, botConfig, tg } from './_tgbot.mjs'
+import { runBotJob, botConfig, tg, firstTime } from './_tgbot.mjs'
+import { readValue } from './_money.mjs'
+import { normalizeState } from '../js/model.js'
+import { dataCheck } from '../js/integrity.js'
 
 export default async function handler(req, res) {
   if (!cronSecretOk(req)) return send(res, 401, { error: 'Only the scheduler' })
@@ -21,10 +26,19 @@ export default async function handler(req, res) {
   if ((job === 'morning' && sunday) || job === 'verify') {
     try { out.verify = await verifyBackups(cfg) } catch (e) { out.verifyError = e.message }
   }
+  if (job === 'morning' || job === 'verify') {
+    try {
+      const cur = await readValue(cfg)
+      if (cur.value?.data) out.check = dataCheck(normalizeState(cur.value.data)).filter((x) => x.id !== 'quarantine').map(({ id, title, count }) => ({ id, title, count }))
+    } catch (e) { out.checkError = e.message }
+  }
+  const bot = botConfig()
   const alert = backupAlert(out)
-  if (alert) {
-    const bot = botConfig()
-    if (bot.token && bot.chat) out.alerted = await tg(bot, 'sendMessage', { chat_id: bot.chat, text: alert, parse_mode: 'HTML' }).then(() => true, () => false)
+  if (alert && bot.token && bot.chat) out.alerted = await tg(bot, 'sendMessage', { chat_id: bot.chat, text: alert, parse_mode: 'HTML' }).then(() => true, () => false)
+  // The data check: each kind of problem is told once (until it is fixed and comes back).
+  if (out.check?.length && bot.token && bot.chat) {
+    const sig = `datacheck:${out.check.map((x) => x.id).sort().join(',')}`
+    if (await firstTime(cfg, sig).catch(() => false)) out.checkAlerted = await tg(bot, 'sendMessage', { chat_id: bot.chat, text: dataAlert(out.check), parse_mode: 'HTML' }).then(() => true, () => false)
   }
   try {
     if (job === 'morning' || job === 'evening') out.bot = await runBotJob(cfg, job)
@@ -45,4 +59,9 @@ export function backupAlert(out) {
   const s = out.backup?.shrink
   if (s) return `⚠️ <b>Records disappeared from your Money</b>\nThe last backup had ${s.from} records, now there are ${s.to} (${s.from - s.to} fewer).\n\nIf you didn't delete them, restore the backup <b>${esc(s.kept)}</b>: Settings → Data &amp; backups → Server backups. It is kept safe for 2 years.`
   return ''
+}
+
+/** The Telegram note for what the data check found (items: [{ title, count }]). */
+export function dataAlert(items) {
+  return `🧹 <b>Your Money needs a small tidy-up</b>\n${items.map((x) => `• ${esc(x.title)}: ${x.count}`).join('\n')}\n\nOpen Settings → Data &amp; health → Data check: most have a one-tap fix.`
 }

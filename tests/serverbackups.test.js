@@ -228,3 +228,14 @@ test('the weekly check reads every backup back, finds a damaged one, and does a 
   const r = await cron('verify');
   assert.equal(r.json.verify.bad.length, 1);
 });
+
+test('the morning job runs the data check on the server copy too', async () => {
+  const a = device({ tx: [tx('dc1', 100), { ...tx('dc2', 200), category: 'made-up-gone' }] });
+  await a.cloud.signIn(PIN);
+  await a.cloud.sync();
+  const r = await cron('verify');
+  const found = r.json.check.find((x) => x.id === 'missingCategory');
+  assert.ok(found && found.count >= 1);
+  const { dataAlert } = await import('../api/cron.mjs');
+  assert.match(dataAlert(r.json.check), /needs a small tidy-up/);
+});
