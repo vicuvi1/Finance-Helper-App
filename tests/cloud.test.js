@@ -246,3 +246,42 @@ test('changes saved outside the record sheet still tell the sync (a quiet sync o
   assert.match(body('onCellChange'), /M\.touch\(t\);\s*persist\(\);\s*Sync\.changed\(\)/, 'a cell edited in the Log table');
   assert.match(body('autoPay'), /state\.tx\.push\(tx\);\s*persist\([^)]*\);\s*Sync\.changed\(\)/, 'the automatic salary on pay day');
 });
+
+test('the delete guard: a sync that would delete many records everywhere stops and asks first', async () => {
+  // The test server already holds the records of the tests above: add more than that, then delete all but 10.
+  const probe = client();
+  await probe.cloud.signIn('8642');
+  await probe.cloud.sync();
+  const N = probe.state.tx.length + 40;
+  const a = client({ tx: Array.from({ length: N }, (_, i) => tx(`guard-${i}`, 100 + i)) });
+  await a.cloud.signIn('8642');
+  assert.equal((await a.cloud.sync()).ok, true);
+  const before = a.state.tx.length;
+  const gone = a.state.tx.filter((t) => t.id.startsWith('guard-')).slice(0, N - 10).map((t) => t.id);
+  // Something on this device deletes 50 of them (marked deleted, as the app does).
+  a.edit((s) => { s.tx = s.tx.filter((t) => !gone.includes(t.id)); for (const id of gone) s.deleted[id] = Date.now(); return s; });
+  const r = await a.cloud.sync();
+  assert.equal(r.ok, false);
+  assert.equal(r.hold.from - r.hold.to, N - 10);
+  assert.deepEqual([...r.hold.ids].sort(), [...gone].sort());
+  assert.equal(a.cloud.status.state, 'hold');
+  // Nothing reached the server: another device still has them all.
+  const b = client();
+  await b.cloud.signIn('8642');
+  await b.cloud.sync();
+  assert.equal(b.state.tx.filter((t) => t.id.startsWith('guard-')).length, N);
+  // "No, bring them back": without the deletion marks, the next round restores them from the server.
+  a.edit((s) => { for (const id of r.hold.ids) delete s.deleted[id]; return s; });
+  assert.equal((await a.cloud.sync()).ok, true);
+  assert.equal(a.state.tx.length, before);
+  // A real clean-up: "Yes, I deleted them" lets the next round send it.
+  a.edit((s) => { s.tx = s.tx.filter((t) => !gone.includes(t.id)); for (const id of gone) s.deleted[id] = Date.now(); return s; });
+  assert.equal((await a.cloud.sync()).ok, false);
+  a.cloud.allowDelete();
+  assert.equal((await a.cloud.sync()).ok, true);
+  await b.cloud.sync();
+  assert.equal(b.state.tx.filter((t) => t.id.startsWith('guard-')).length, 10);
+  // Deleting a few is never asked about.
+  a.edit((s) => { const id = s.tx.find((t) => t.id.startsWith('guard-')).id; s.tx = s.tx.filter((t) => t.id !== id); s.deleted[id] = Date.now(); return s; });
+  assert.equal((await a.cloud.sync()).ok, true);
+});

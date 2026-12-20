@@ -69,3 +69,12 @@ test('backups: a missed night warns, records disappearing is red, a checked one 
   // Not signed in: only how old the newest backup anywhere is.
   assert.equal(backupCheck({ lastBackup: now - 2 * 24 * h, signedIn: false, now }).level, 'ok');
 });
+
+test('backups: the weekly check finding a damaged backup is red', () => {
+  const now = Date.UTC(2026, 12, 20, 12);
+  const v = { at: now, checked: 40, bad: [{ id: '2026-11-02', why: 'cannot be read' }], drill: { ok: true } };
+  const c = backupCheck({ lastBackup: now - 3600_000, serverBackup: { at: now - 3600_000, sha: 'x' }, signedIn: true, verify: v, now });
+  assert.equal(c.level, 'bad');
+  assert.match(c.text, /1 damaged backup/);
+  assert.equal(backupCheck({ lastBackup: now - 3600_000, serverBackup: { at: now - 3600_000, sha: 'x' }, signedIn: true, verify: { ...v, bad: [] }, now }).level, 'ok');
+});

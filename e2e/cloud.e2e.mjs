@@ -115,6 +115,9 @@ test('first visit: sign in with the PIN and Money comes from the server; a web r
   await page.waitForSelector('[data-testid="srv-restore"]', { timeout: 15000 });
   assert.match(await page.textContent('[data-testid="srv-backups"]'), /made by you/);
   assert.match(await page.textContent('[data-testid="srv-backups"]'), /✓ checked/); // read back and compared after saving
+  // Check all now: every backup read back, and a trial restore of the newest.
+  await page.click('[data-testid="srv-verify-now"]');
+  await page.waitForFunction(() => /read back whole/.test(document.querySelector('[data-testid="srv-verify"]')?.textContent || ''), null, { timeout: 15000 });
   // Download it to keep, locked with a password.
   await page.click('[data-testid="srv-download"]');
   await page.fill('[data-testid="dl-pw"]', 'made-up-pass');
@@ -137,6 +140,25 @@ test('first visit: sign in with the PIN and Money comes from the server; a web r
   assert.match(csv, /made-up lunch/);
   assert.equal((await fetch(link.replace(/s=[^&]+/, 's=wrong'))).status, 404);
   await page.click('.sheet [data-close]');
+  // The delete guard: a sync that would remove many records everywhere stops and asks first.
+  await page.evaluate(async () => {
+    const { ctx } = await import('./js/ctx.js');
+    for (let i = 0; i < 40; i++) ctx.state.tx.push({ id: `guard-${i}`, date: '2026-11-02', type: 'expense', amount: 100 + i, currency: 'MDL', account: 'cash', category: 'food', note: 'made-up guard', createdAt: 1, updatedAt: Date.now() });
+    ctx.commit();
+  });
+  for (let i = 0; i < 20; i++) { await new Promise((r) => setTimeout(r, 500)); await desk.cloud.sync(); if (desk.state.tx.filter((t) => t.note === 'made-up guard').length === 40) break; }
+  await page.evaluate(async () => {
+    const { ctx } = await import('./js/ctx.js');
+    const now = Date.now();
+    for (const t of ctx.state.tx.filter((x) => x.note === 'made-up guard')) ctx.state.deleted[t.id] = now;
+    ctx.state.tx = ctx.state.tx.filter((x) => x.note !== 'made-up guard');
+    ctx.commit();
+  });
+  await page.waitForSelector('[data-testid="hold-keep"]', { timeout: 20000 });
+  await page.click('[data-testid="hold-keep"]');
+  await page.waitForFunction(() => JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).tx.filter((t) => t.note === 'made-up guard').length === 40, null, { timeout: 20000 });
+  await page.waitForTimeout(2000);
+  assert.equal(await page.locator('[data-testid="hold-keep"]').count(), 0, 'answered once, not asked again');
   // Payments recorded by themselves from the phone: the link takes a bank message once.
   // Inside the Android app (a stand-in for window.FHAndroid): two steps, the link is handed over.
   await page.evaluate(() => { window.FHAndroid = { status: () => JSON.stringify({ listener: true, askFirst: true, version: '1.133.0', latest: '1.133.0', waiting: 1, apps: [{ pkg: 'md.madeup.bank', label: 'Made-up Bank', example: 'Plata 10 MDL', on: false, seen: 1 }] }), setCapture: (u) => { window.__cap = u; }, setApp: (p, on) => { window.__app = [p, on]; }, openListenerSettings: () => {}, setWidgetLine: () => {}, setAskFirst: (on) => { window.__ask = on; }, checkUpdate: () => {}, setupStatus: () => JSON.stringify({ listener: true, banks: 0, battery: false, notify: true, capture: true }), fix: (w) => { window.__fix = w; } }; });

@@ -155,13 +155,34 @@ export function openWhatsNew(from = null) {
 
 export const dataCards = () => cloudCard() + serverBackupsCard() + importCard();
 
+// ---------- The delete guard (js/cloud.js): many records about to go from every device ----------
+function askAboutDeletes(hold) {
+  if (typeof document === 'undefined' || document.querySelector('#hold-yes')) return; // already asking
+  const n = hold.from - hold.to;
+  ctx.openSheet(`<h3>Delete ${n.toLocaleString()} records on every device? <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></h3>
+    <p style="margin-top:0">This device is about to remove <b>${n.toLocaleString()}</b> records from your server and your other devices (${hold.from.toLocaleString()} → ${hold.to.toLocaleString()}). Sync is paused until you answer.</p>
+    <p class="muted small">If you deleted them on purpose (a clean-up, an import you took back), go ahead. If not, something went wrong on this device: bring them back from the server and nothing is lost.</p>
+    <div class="btns"><button class="btn" id="hold-keep" data-testid="hold-keep">No, bring them back</button><button class="btn danger" id="hold-yes" data-testid="hold-yes">Yes, I deleted them</button></div>`, (sheet) => {
+    sheet.querySelector('#hold-yes').addEventListener('click', () => { cloud.allowDelete(); ctx.closeSheet(); cloud.sync().then(() => ctx.toast(`Deleted ${n.toLocaleString()} records everywhere`)); });
+    sheet.querySelector('#hold-keep').addEventListener('click', () => {
+      // Without this device's deletion marks, the next round brings them back from the server.
+      for (const id of hold.ids) delete ctx.state.deleted[id];
+      ctx.commit({ quiet: true });
+      cloud.changed(); // at once: a round already under way must not ask again with the old marks
+      ctx.closeSheet();
+      cloud.sync().then((r) => ctx.toast(r?.ok ? `${hold.ids.length.toLocaleString()} records are back` : 'Sync is still paused: open Data & backups'));
+    });
+  });
+  // Closing the sheet without an answer leaves sync paused; the next round asks again.
+}
+
 // ---------- Server backups (api/_backups.mjs): every night, each one checked; 30 days, then weekly and monthly ----------
 
 let bk = null; // {list} | {error}
 let bkBusy = '';
 async function loadBackups() {
   if (!cloud?.config.signedIn) return;
-  try { bk = { list: (await cloud.api('/api/money', { op: 'backups' })).backups || [] }; }
+  try { bk = { list: (await cloud.api('/api/money', { op: 'backups' })).backups || [], verify: (await cloud.api('/api/money', { op: 'backup-health' }).catch(() => ({}))).verify || null }; }
   catch (e) { bk = { error: e.message }; }
   paintBackups();
 }
@@ -170,6 +191,8 @@ function paintBackups() { const el = document.getElementById('srv-backups'); if 
 export const lastServerBackup = () => bk?.list?.[0]?.at || 0;
 /** The newest server backup's info (for Data & health), or null. */
 export const newestServerBackup = () => bk?.list?.[0] || null;
+/** The server's last weekly check of every backup, or null. */
+export const lastBackupCheck = () => bk?.verify || null;
 export function serverBackupsCard() {
   if (!cloud || ctx.DEMO) return '';
   const signed = cloud.config.signedIn;
@@ -190,6 +213,15 @@ export function serverBackupsCard() {
   return `<section class="card" id="srv-backups" data-testid="srv-backups"><h2>Server backups</h2>
     <p class="muted small" style="margin-top:0">${signed ? 'Your server saves a full copy of your Money every night (around 9:00), reads it back to check it, and keeps the last 30 days, then one a week for 3 months and one a month for 2 years. If records suddenly disappear, the last good copy is kept safe and the bot warns you. Restoring one puts it back on every device; how things were just before is saved first, so a restore can be undone.' : 'Sign in to Cloud sync (above) to see your server backups.'}</p>
     ${bk?.error ? `<p class="small" style="color:var(--expense)">${esc(bk.error)}</p>` : ''}
+    ${signed && bk?.list ? (() => {
+    const v = bk.verify;
+    const when = v ? new Date(v.at).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) : '';
+    const ok = v && !v.bad.length && (!v.drill || v.drill.ok);
+    const text = !v ? 'Every Sunday the server reads all backups back and does a trial restore of the newest. Not done yet.'
+      : ok ? `Weekly check, ${when}: all ${v.checked} backups read back whole, and a trial restore of the newest kept all ${v.drill ? v.drill.records.toLocaleString() : ''} records.`
+        : `Weekly check, ${when}: ${v.bad.length ? `${v.bad.length} of ${v.checked} damaged (${v.bad.slice(0, 3).map((b) => `${b.id}: ${b.why}`).join('; ')})` : ''}${v.drill && !v.drill.ok ? ` Trial restore: ${v.drill.why}.` : ''} Press "Back up now" for a fresh one.`;
+    return `<p class="small bk-verify ${v ? (ok ? 'ok' : 'bad') : ''}" data-testid="srv-verify">${esc(text)} <button type="button" class="card-link" data-act="srv-verify" data-testid="srv-verify-now"${bkBusy ? ' disabled' : ''}>${bkBusy === 'verify' ? 'Checking…' : 'Check all now'}</button></p>`;
+  })() : ''}
     ${signed ? `<div class="set-kv-list">${rows || '<div class="kv"><span class="muted">No backup yet. The first one is made tonight, or press Back up now.</span></div>'}</div>
     <div class="btns" style="margin-top:12px"><button type="button" class="btn" data-act="srv-backup-now" data-testid="srv-backup-now"${bkBusy ? ' disabled' : ''}>${bkBusy === 'now' ? 'Saving…' : 'Back up now'}</button><button type="button" class="btn" data-act="sheet-feed" data-testid="sheet-feed">📊 Copy in Google Sheets</button></div>` : ''}
   </section>`;
@@ -807,6 +839,11 @@ export function onClick(act, el) {
     });
     return true;
   }
+  if (act === 'srv-verify') {
+    bkBusy = 'verify'; paintBackups();
+    cloud.api('/api/money', { op: 'backup-verify' }).then((r) => { const v = r.verify; ctx.toast(v.bad.length ? `${v.bad.length} damaged backup${v.bad.length === 1 ? '' : 's'} found` : `All ${v.checked} backups are whole`); }, (e) => ctx.toast(e.message)).finally(() => { bkBusy = ''; bk = null; loadBackups(); });
+    return true;
+  }
   if (act === 'srv-backup-now') {
     bkBusy = 'now'; paintBackups();
     cloud.api('/api/money', { op: 'backup-now' }).then(() => ctx.toast('Backup saved on your server'), (e) => ctx.toast(e.message)).finally(() => { bkBusy = ''; bk = null; loadBackups(); });
@@ -860,7 +897,12 @@ export function init() {
       locked: () => !!ctx.state._sealed,
     },
   });
-  cloud.subscribe(() => refreshCard());
+  cloud.subscribe(() => {
+    refreshCard();
+    if (cloud.status.state === 'hold' && cloud.status.hold) askAboutDeletes(cloud.status.hold);
+    // Answered (or sorted out by a later round): the question goes away by itself.
+    else if (cloud.status.state === 'ok' && typeof document !== 'undefined' && document.querySelector('#hold-yes')) ctx.closeSheet();
+  });
   paintOffline();
   if (window.desktop?.tray || window.FHAndroid) { setTimeout(updateTray, 3000); setInterval(updateTray, 60000); }
   // The Android app: once a day, if something on the phone would make payments be missed, say so.

@@ -8,12 +8,13 @@
 //   {op:'heal', text}           → {healed}            puts back pieces the server lost
 //   {op:'backups'} → {backups}   {op:'backup-now'} → {backup}   {op:'restore', id} → {restored, before}
 //   {op:'restore-data', text} → {restored, records, before, restore}: a device's restore, taken by every device
+//   {op:'backup-verify'} → {verify}: every backup read back now   {op:'backup-health'} → {verify}: the last such check
 //   {op:'stats'}                → {moneyChars, pieces, dbBytes, devices}  Data & health
 // Our own session check is the only 401; a database problem is a 503 (never a sign-out).
 import { bearer, config, readBody, requireSession, send, countCall } from './_lib.mjs'
 import { ANSWER_CHARS, hasParts, healCopy, incomingText, moneyStats, pushCopy, readParts, readRaw, readSlice, uploadParts } from './_money.mjs'
 import { listDevices } from './_devices.mjs'
-import { listBackups, makeBackup, readBackup, restoreBackup, restoreData } from './_backups.mjs'
+import { listBackups, makeBackup, readBackup, restoreBackup, restoreData, verifyBackups, lastVerify } from './_backups.mjs'
 import { listReceipts, putReceipt, getReceipt, deleteReceipt } from './_receipts.mjs'
 
 export default async function handler(req, res) {
@@ -65,6 +66,10 @@ export default async function handler(req, res) {
       out = await pushCopy(cfg, incoming, { edited: !!body.edited, editedAt: Number(body.editedAt) || 0 })
     } else if (op === 'backups') {
       out = { backups: await listBackups(cfg) }
+    } else if (op === 'backup-verify') {
+      out = { verify: await verifyBackups(cfg) }
+    } else if (op === 'backup-health') {
+      out = { verify: await lastVerify(cfg) }
     } else if (op === 'backup-now') {
       out = { backup: await makeBackup(cfg, { kind: 'manual' }) }
     } else if (op === 'backup-get') {

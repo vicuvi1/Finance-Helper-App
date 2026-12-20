@@ -18,12 +18,14 @@
 import { gzipSync, gunzipSync } from 'node:zlib'
 import { createHash } from 'node:crypto'
 import { serverPrune, recordCount, shrank } from '../js/backups.js'
+import { normalizeState } from '../js/model.js'
 import { run } from './_lib.mjs'
 import { readValue, readRaw, writeValue, wholeText } from './_money.mjs'
 
 const T = 'CREATE TABLE IF NOT EXISTS sys_money_backups (id TEXT NOT NULL, idx INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (id, idx))'
 const TI = 'CREATE TABLE IF NOT EXISTS sys_money_backup_info (id TEXT PRIMARY KEY, at INTEGER NOT NULL, kind TEXT NOT NULL, records INTEGER NOT NULL, chars INTEGER NOT NULL, size INTEGER NOT NULL)'
 const TC = 'CREATE TABLE IF NOT EXISTS sys_money_backup_check (id TEXT PRIMARY KEY, sha TEXT NOT NULL, total INTEGER NOT NULL, keep INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT \'\')'
+const TV = 'CREATE TABLE IF NOT EXISTS sys_money_backup_verify (id TEXT PRIMARY KEY, at INTEGER NOT NULL, checked INTEGER NOT NULL, bad TEXT NOT NULL, drill TEXT NOT NULL)'
 const CHUNK = 600_000 // characters of base64 per row (well under a request's size)
 export const KEEP_DAYS = 30 // everything from the last 30 days (longer: js/backups.js SERVER_KEEP)
 const sha256 = (text) => createHash('sha256').update(text, 'utf8').digest('hex')
@@ -146,4 +148,47 @@ async function putBack(cfg, data, { now, fetchImpl }) {
   const next = JSON.stringify({ savedAt: now, editedAt: now, data, restore: mark })
   await writeValue(cfg, next, cur.raw, now, fetchImpl)
   return { records: (data.tx || []).length, before: before?.id || null, restore: mark }
+}
+
+/**
+ * The weekly check of every backup (api/cron.mjs, Sundays, or op backup-verify): each one is
+ * read back and compared with its SHA-256 from when it was saved; then a trial restore of the
+ * newest one (loaded the way the app loads data) must keep every record. A backup made before
+ * checks existed is checked for being readable only.
+ * → { at, checked, bad: [{ id, why }], drill: { id, records, ok, why } | null }, also kept for
+ * the app (lastVerify).
+ */
+export async function verifyBackups(cfg, { now = Date.now(), fetchImpl = fetch } = {}) {
+  const list = await listBackups(cfg, fetchImpl, { limit: 2000 })
+  const bad = []
+  let checked = 0
+  let drill = null
+  for (const b of list) {
+    let text = null
+    try { text = await readBackup(cfg, b.id, fetchImpl) } catch { /* below */ }
+    const value = parse(text)
+    let why = ''
+    if (!text || !value?.data) why = 'cannot be read'
+    else if (b.sha && sha256(text) !== b.sha) why = 'changed since it was saved'
+    else if (b.sha && recordCount(value.data) !== b.total) why = 'holds a different number of records than when it was saved'
+    checked++
+    if (why) { bad.push({ id: b.id, why }); continue }
+    if (!drill) {
+      // The trial restore: what the app would keep of it.
+      const kept = normalizeState(value.data)
+      const want = (value.data.tx || []).length
+      drill = { id: b.id, records: want, ok: kept.tx.length === want, why: kept.tx.length === want ? '' : `${want - kept.tx.length} records would not load` }
+    }
+  }
+  const out = { at: now, checked, bad, drill }
+  await run(cfg, [[TV], ['INSERT OR REPLACE INTO sys_money_backup_verify (id, at, checked, bad, drill) VALUES (?, ?, ?, ?, ?)', ['last', now, checked, JSON.stringify(bad), JSON.stringify(drill)]]], fetchImpl)
+  return out
+}
+
+/** The last weekly check (verifyBackups), or null before the first. */
+export async function lastVerify(cfg, fetchImpl = fetch) {
+  const [, rows] = await run(cfg, [[TV], ['SELECT at, checked, bad, drill FROM sys_money_backup_verify WHERE id = ?', ['last']]], fetchImpl)
+  if (!rows.length) return null
+  const [at, checked, bad, drill] = rows[0]
+  return { at: Number(at), checked: Number(checked), bad: parse(String(bad)) || [], drill: parse(String(drill)) }
 }

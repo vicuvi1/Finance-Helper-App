@@ -16,11 +16,17 @@
 //  4. Many edits while offline or busy are one send (the outbox is "this
 //     device changed since it last agreed", not a list of changes).
 // A missing piece on the server is put back from this device's copy (heal).
+// The delete guard: a round that would remove many records from the server's copy (at least
+// 20 and 10%, js/backups.js shrank: a bug, a bad import, a mistake) stops before anything is
+// sent or changed here, with status `hold: { from, to, ids }`. The app asks: allowDelete()
+// lets the next round go on; the other answer removes this device's deletion marks for those
+// records (the app does that) so the next round brings them back from the server.
 // Pure apart from the injected `transport`, `store` and app hooks; tested in
 // tests/cloud.test.js against the real server code and a local database.
 
 import { mergeStates, toCloud } from './sync.js';
 import { normalizeState, SCHEMA_VERSION } from './model.js';
+import { recordCount, shrank } from './backups.js';
 import { WHOLE_UP_TO, assemble, canonical, looksLikeManifest, manifestOf, parseManifest, splitText, hash64 } from './parts.js';
 
 export const CLOUD_KEY = 'finance-helper.cloud';
@@ -191,6 +197,7 @@ export function createCloud({ transport, store, app, now = () => Date.now(), str
   }
 
   let checked = false;
+  let allowDelete = false; // the delete guard was answered "yes, I deleted them" (one round)
   async function round({ check = false } = {}) {
     if (!cfg.session) { set({ state: 'signedout', busy: false }); return { ok: false, skipped: 'signed out' }; }
     if (app.locked?.()) { set({ state: 'skipped', note: 'Money is locked on this device: unlock it to sync.', busy: false }); return { ok: false, skipped: 'locked' }; }
@@ -229,6 +236,20 @@ export function createCloud({ transport, store, app, now = () => Date.now(), str
         got = (rest.tx || []).length;
       }
       let merged = srv.value?.data ? mergeStates(local, remote(srv.value.data)).state : local;
+      // The delete guard (see the top): not after taking a restore, and only once per answer.
+      if (srv.value?.data && !got && !allowDelete) {
+        const from = recordCount(srv.value.data);
+        const to = recordCount(merged);
+        // A round that began before Money changed here (an answer to this question, an edit) doesn't ask: the next one decides.
+        if (shrank(from, to) && (app.getState() !== startState || edits !== startEdits)) { set({ busy: false, state: 'waiting' }); return { ok: true, again: true }; }
+        if (shrank(from, to)) {
+          const kept = new Set([...(merged.tx || []), ...Object.values(merged.settings?.archive?.years || {}).flat()].map((t) => t?.id));
+          const ids = [...(srv.value.data.tx || []), ...Object.values(srv.value.data.settings?.archive?.years || {}).flat()].map((t) => t?.id).filter((id) => id && !kept.has(id));
+          set({ busy: false, state: 'hold', hold: { from, to, ids } });
+          return { ok: false, hold: { from, to, ids } };
+        }
+      }
+      allowDelete = false;
       const mine = share(merged);
       let sent = 0;
       let raw = srv.raw;
@@ -262,7 +283,7 @@ export function createCloud({ transport, store, app, now = () => Date.now(), str
       cfg.raw = typeof raw === 'string' && raw.length < 4000 ? raw : '';
       lastRaw = typeof raw === 'string' ? raw : null;
       save();
-      set({ state: 'ok', busy: false, okAt: cfg.okAt, sent, got, error: '', note: srv.sealed ? 'Life System also keeps a PIN-locked copy of Money; this app syncs the plain copy.' : '' });
+      set({ state: 'ok', busy: false, okAt: cfg.okAt, sent, got, error: '', hold: null, note: srv.sealed ? 'Life System also keeps a PIN-locked copy of Money; this app syncs the plain copy.' : '' });
       return { ok: true, sent, got, confirmed: true };
     } catch (e) {
       const signedOut = e.status === 401;
@@ -295,6 +316,8 @@ export function createCloud({ transport, store, app, now = () => Date.now(), str
       return true;
     },
     signOut() { cfg.session = ''; save(); set({ state: 'signedout', error: '' }); },
+    /** The delete guard's "Yes, I deleted them": the next round sends the deletions. */
+    allowDelete() { allowDelete = true; set({ state: 'idle', hold: null }); },
     /**
      * A restore made on this device (from a file or a backup kept here): the server keeps a backup
      * of how things are now, then `state` becomes the shared copy with a new restore mark, so

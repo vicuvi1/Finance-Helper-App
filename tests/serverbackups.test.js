@@ -6,7 +6,8 @@ import { startFakeTurso } from '../e2e/faketurso.mjs';
 import { startDevServer } from '../e2e/devserver.mjs';
 import { createCloud } from '../js/cloud.js';
 import { normalizeState, SCHEMA_VERSION } from '../js/model.js';
-import { pruneBackups, listBackups, KEEP_DAYS } from '../api/_backups.mjs';
+import { pruneBackups, listBackups, verifyBackups, lastVerify, KEEP_DAYS } from '../api/_backups.mjs';
+import { run } from '../api/_lib.mjs';
 import { config } from '../api/_lib.mjs';
 
 const SETUP = 'test-setup-key';
@@ -145,6 +146,8 @@ test('the shrink guard: records disappearing protect the last good backup and wa
     for (const id of gone) s.deleted[id] = Date.now();
     a.state = normalizeState(s);
     a.cloud.changed();
+    assert.equal((await a.cloud.sync()).hold?.to, a.state.tx.length, 'the device asks first (the delete guard)');
+    a.cloud.allowDelete(); // "Yes, I deleted them": the server's nightly guard is the second line
     await a.cloud.sync();
     const cfg = config({ TURSO_URL: turso.url, TURSO_TOKEN: turso.token });
     const session = (await post('/api/login', { pin: PIN })).json.session;
@@ -195,4 +198,33 @@ test('a restore made on a device: the server keeps a backup of now, and every de
   const bad = await post('/api/money', { op: 'restore-data', text: '{"hello":1}' }, session);
   assert.equal(bad.status, 400);
   assert.match(bad.json.error, /not Money data/);
+});
+
+test('the weekly check reads every backup back, finds a damaged one, and does a trial restore', async () => {
+  const a = device({ tx: [tx('w1', 100), tx('w2', 200), tx('w3', 300)] });
+  await a.cloud.signIn(PIN);
+  await a.cloud.sync();
+  const session = (await post('/api/login', { pin: PIN })).json.session;
+  await post('/api/money', { op: 'backup-now' }, session);
+  await post('/api/money', { op: 'backup-now' }, session);
+  const cfg = config({ TURSO_URL: turso.url, TURSO_TOKEN: turso.token });
+  let v = await verifyBackups(cfg);
+  assert.equal(v.bad.length, 0);
+  assert.ok(v.checked >= 2);
+  assert.equal(v.drill.ok, true);
+  // Damage the older one in the database.
+  const [older] = (await listBackups(cfg)).slice(1);
+  await run(cfg, [['UPDATE sys_money_backups SET data = ? WHERE id = ?', ['bm90IGd6aXA=', older.id]]]);
+  v = (await post('/api/money', { op: 'backup-verify' }, session)).json.verify;
+  assert.deepEqual(v.bad.map((b) => b.id), [older.id]);
+  assert.equal(v.bad[0].why, 'cannot be read');
+  const kept = (await post('/api/money', { op: 'backup-health' }, session)).json.verify;
+  assert.equal(kept.bad.length, 1);
+  assert.equal((await lastVerify(cfg)).checked, v.checked);
+  const { backupAlert } = await import('../api/cron.mjs');
+  assert.match(backupAlert({ verify: v }), /weekly check found 1 damaged backup/);
+  assert.equal(backupAlert({ verify: { checked: 3, bad: [], drill: { ok: true } } }), '');
+  // The nightly job with job=verify runs it too.
+  const r = await cron('verify');
+  assert.equal(r.json.verify.bad.length, 1);
 });

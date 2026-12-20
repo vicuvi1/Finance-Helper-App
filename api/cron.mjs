@@ -4,7 +4,7 @@
 // When the backup fails, or the shrink guard trips (records disappeared since the last
 // backup), the bot says so at once (when it is set up): backupAlert below.
 import { config, cronSecretOk, send } from './_lib.mjs'
-import { makeBackup } from './_backups.mjs'
+import { makeBackup, verifyBackups } from './_backups.mjs'
 import { runBotJob, botConfig, tg } from './_tgbot.mjs'
 
 export default async function handler(req, res) {
@@ -16,6 +16,11 @@ export default async function handler(req, res) {
   try {
     if (job === 'morning' || job === 'backup') out.backup = await makeBackup(cfg, { kind: 'daily' })
   } catch (e) { out.backupError = e.message }
+  // Sundays (Moldova), or job=verify: every backup read back, and a trial restore of the newest.
+  const sunday = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Chisinau', weekday: 'short' }).format(new Date()) === 'Sun'
+  if ((job === 'morning' && sunday) || job === 'verify') {
+    try { out.verify = await verifyBackups(cfg) } catch (e) { out.verifyError = e.message }
+  }
   const alert = backupAlert(out)
   if (alert) {
     const bot = botConfig()
@@ -31,6 +36,12 @@ const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt
 /** The Telegram warning for a night's backup, or '' when all is well. */
 export function backupAlert(out) {
   if (out.backupError) return `⚠️ <b>Tonight's backup of your Money failed</b>\n${esc(out.backupError)}\n\nYour records are still on your devices and the server. Open Settings → Data &amp; backups and press "Back up now". If it fails again, the server needs a look.`
+  const v = out.verify
+  if (v && (v.bad.length || (v.drill && !v.drill.ok))) {
+    const lines = v.bad.slice(0, 5).map((b) => `• ${esc(b.id)}: ${esc(b.why)}`)
+    if (v.drill && !v.drill.ok) lines.push(`• Trial restore of ${esc(v.drill.id)}: ${esc(v.drill.why)}`)
+    return `⚠️ <b>The weekly check found ${v.bad.length ? `${v.bad.length} damaged backup${v.bad.length === 1 ? '' : 's'}` : 'a problem'}</b>\n${lines.join('\n')}\n\nThe other ${v.checked - v.bad.length} are whole. Press "Back up now" in Settings → Data &amp; backups to have a fresh one, and download one to keep.`
+  }
   const s = out.backup?.shrink
   if (s) return `⚠️ <b>Records disappeared from your Money</b>\nThe last backup had ${s.from} records, now there are ${s.to} (${s.from - s.to} fewer).\n\nIf you didn't delete them, restore the backup <b>${esc(s.kept)}</b>: Settings → Data &amp; backups → Server backups. It is kept safe for 2 years.`
   return ''
