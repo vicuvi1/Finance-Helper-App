@@ -7441,3 +7441,11 @@ html[data-vt="right"]::view-transition-old(page) { animation-name: vt-page-out-r
 .bk-mark.ok { color: var(--income); background: color-mix(in srgb, var(--income) 12%, transparent); }
 .bk-mark.keep { color: var(--gold); background: color-mix(in srgb, var(--gold) 14%, transparent); }
 .bk-mark.warn { color: var(--expense); background: color-mix(in srgb, var(--expense) 12%, transparent); }
+
+/* Settings → Data & health → Data check (js/screens/datacheck.js). */
+.dc-list { display: grid; gap: 8px; }
+.dc-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 14px; border-radius: var(--radius); background: var(--surface-2); }
+.dc-row p { margin: 3px 0 0; }
+.dc-n { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 99px; font-size: 12px; font-weight: 600; color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
+.dc-acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.dc-ok { margin: 0; }

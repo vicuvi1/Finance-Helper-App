@@ -25,6 +25,7 @@ import * as PeopleScreen from './screens/people.js';
 import * as Security from './screens/security.js';
 import * as Updates from './screens/updates.js';
 import * as DataHealth from './screens/datahealth.js'; // Settings → Data & health
+import * as DataCheck from './screens/datacheck.js'; // Settings → Data & health → Data check
 import { parseQuick } from './quickadd.js';
 import * as CloseMonth from './screens/closemonth.js';
 import * as Wrapped from './screens/wrapped.js';
@@ -1987,7 +1988,7 @@ function viewSettings() {
   };
   // One section at a time, picked on the left (like any settings screen).
   const sections = [
-    { id: 'health', icon: '🩺', label: 'Data & health', sub: 'Space left, sync, devices', desc: 'Is everything working, how much room your data takes on the server and this device, and how long it lasts at your pace.', html: () => { DataHealth.init(); return DataHealth.card(); } },
+    { id: 'health', icon: '🩺', label: 'Data & health', sub: 'Space left, sync, devices', desc: 'Is everything working, how much room your data takes on the server and this device, and how long it lasts at your pace.', html: () => { DataHealth.init(); return DataHealth.card() + DataCheck.card(); } },
     { id: 'general', icon: '⚙️', label: 'General', sub: 'Look, keys', desc: 'How the app looks and the keyboard shortcuts.', html: () => cards.look + HomeCards.pickerHTML(state, esc) + Usage.settingsCard(usageScreens()) + Shortcuts.settingsCard() },
     { id: 'spending', icon: '💸', label: 'Spending', sub: 'Spending money, limit, salary', desc: 'Which accounts Safe to spend counts, your monthly spending limit, when your salary comes, and the checks that keep the numbers real.', html: () => spendSettingsCard() + limitSettingsCard() + MoneyB.settingsCard() + cards.accounts + Checkup.settingsCard() + CashCount.settingsCard() },
     { id: 'saving', icon: '🐷', label: 'Saving', sub: 'Smart split, pay yourself, goals', desc: 'How each income is split into jars, paying yourself a fixed salary, your goals and your emergency fund.', html: () => cards.split + paySettingsCard() + cards.goals + Money3.settingsCard() },
@@ -4019,6 +4020,7 @@ document.addEventListener('click', (e) => {
     if (ui.tab === 'settings' && ['general', 'extras'].includes(ui.settingsTab)) render();
     return;
   }
+  if (DataCheck.onClick(act, el)) return; // Data check: fix links, unreadable items
   if (Usage.onClick(act)) return; // What you use: counting on/off, start again
   if (RecordX.onClick(act, el)) return; // fields, tags, bulk "Set field" / "Add tag"
   if (Standalone.onClick(act, el)) return;

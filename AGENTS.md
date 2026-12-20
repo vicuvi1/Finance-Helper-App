@@ -366,3 +366,15 @@ Rules that keep three agents from tripping over each other:
   What you use: `js/usage.js` (pure, tests/usage.test.js: `noteOpen`, `usageReport`, `setCounting`), kept in localStorage
   `finance-helper.usage` (device-only, 90 days, apart from the state: counting never saves or syncs your data), counted in app.js
   `route()`, card `js/screens/usage.js` in Settings → General (acts `usage-toggle`, `usage-reset`).
+- Backups and data health (after 1.208.0): server backups (`api/_backups.mjs`) are read back after writing and checked
+  (SHA-256 + `recordCount`, table `sys_money_backup_check`: sha, total, keep, note), kept by `serverPrune` in js/backups.js
+  (30 days, weekly 13 weeks, monthly 2 years, before-restore 90 days, `keep` 2 years); the shrink guard (`shrank`: ≥20 and
+  ≥10% fewer records than the last backup, not after a restore) protects the last good backup and `api/cron.mjs`
+  `backupAlert` warns on Telegram, as it does when a backup fails. Device places: `js/screens/backups.js` (computer, Drive,
+  folder, browser; `meta.backupPlaces` per place, retried hourly) with `js/backupplaces.js` (File System Access folder kept
+  in IndexedDB `fh-backups`, browser copies 7 days, `placeProblems`). Data & health `backupCheck` (one missed night warns,
+  shrink is red, failing places warn). Restore from a file: `restorePreview` sheet, a copy of now first, and when signed in
+  `cloud.restoreEverywhere` → `/api/money` op `restore-data` (`restoreData`: before-restore backup + a restore mark every
+  device takes). Data: normalizeState keeps what it can't read in `meta.quarantine` (device-only, 200 max); `js/integrity.js`
+  `dataCheck`/`fixData` (missing category/person/subcategory/transfer account, ids twice, deleted-but-live, orphan goal money,
+  repeating with missing links), card `js/screens/datacheck.js` in Settings → Data & health.

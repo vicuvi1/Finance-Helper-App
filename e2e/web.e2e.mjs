@@ -636,6 +636,30 @@ test('Backups on this device: the browser keeps its own copy, checked, listed an
   await context.close();
 });
 
+test('Data check: a record in a category that no longer exists is found and fixed, with Undo', async () => {
+  const { page, errors, context } = await openPage(browser, server.url);
+  await page.goto(server.url);
+  await page.waitForSelector('#app header.top');
+  await page.evaluate(() => {
+    const st = JSON.parse(globalThis.__fhStore.getItem('finance-helper.state'));
+    const acc = st.settings.accounts.find((a) => !a.archived).id;
+    st.tx.push({ id: 'dc-1', date: '2026-12-01', type: 'expense', amount: 700, currency: st.settings.currency || 'MDL', account: acc, category: 'made-up-gone', note: 'Made-up', createdAt: 1, updatedAt: 1 });
+    globalThis.__fhStore.setItem('finance-helper.state', JSON.stringify(st));
+  });
+  await page.goto(`${server.url}#settings`);
+  await page.reload();
+  await page.locator('[data-act="set-tab"][data-sec="health"]').click();
+  await page.getByTestId('dc-missingCategory').waitFor();
+  await page.getByTestId('dc-fix-missingCategory').click();
+  await page.getByTestId('dc-ok').waitFor();
+  const cat = () => page.evaluate(() => JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).tx.find((t) => t.id === 'dc-1').category);
+  assert.equal(await cat(), 'other');
+  await page.keyboard.press('Control+z');
+  await page.getByTestId('dc-missingCategory').waitFor();
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('What you use: screens are counted on this device and shown in Settings, with an off switch', async () => {
   const { page, errors, context } = await openPage(browser, server.url);
   await page.goto(`${server.url}#home`);

@@ -111,6 +111,14 @@ function baseState() {
 export function normalizeState(raw) {
   const base = defaultState();
   if (!raw || typeof raw !== 'object') return base;
+  // Items that can't be read are not dropped without a trace: they go to meta.quarantine (this
+  // device only; js/integrity.js shows them and offers them as a file). quarantined() below.
+  const dropped = [];
+  const kept = (list, ok, kind) => (Array.isArray(list) ? list : []).filter((x) => {
+    if (ok(x)) return true;
+    if (x && typeof x === 'object') dropped.push({ kind, item: x });
+    return false;
+  });
   const s = raw.settings || {};
   const accounts = (Array.isArray(s.accounts) && s.accounts.length ? s.accounts : base.settings.accounts)
     .map((a, i) => {
@@ -139,7 +147,7 @@ export function normalizeState(raw) {
   ensureTree(settings);
   const baseCur = settings.currency || 'MDL';
   const accCur = Object.fromEntries(accounts.map((a) => [a.id, a.currency || baseCur]));
-  const tx = (Array.isArray(raw.tx) ? raw.tx : []).filter(validTx).map((t) => {
+  const tx = kept(raw.tx, validTx, 'record').map((t) => {
     const currency = t.currency || accCur[t.account ?? t.from] || baseCur;
     const out = { ...t, currency, updatedAt: t.updatedAt || t.createdAt || 0 };
     if (!Number.isInteger(out.base)) {
@@ -148,27 +156,37 @@ export function normalizeState(raw) {
     }
     return out;
   });
-  const people = (Array.isArray(raw.people) ? raw.people : [])
-    .filter((p) => p && typeof p.id === 'string' && p.name)
+  const people = kept(raw.people, (p) => p && typeof p.id === 'string' && p.name, 'person')
     .map((p) => ({ note: '', ...p, updatedAt: p.updatedAt || 0 }));
   const deleted = raw.deleted && typeof raw.deleted === 'object' ? { ...raw.deleted } : {};
-  const recurring = (Array.isArray(raw.recurring) ? raw.recurring : [])
-    .filter((r) => r && typeof r.id === 'string' && Number.isInteger(r.amount) && /^\d{4}-\d{2}-\d{2}$/.test(r.start || ''))
+  const recurring = kept(raw.recurring, (r) => r && typeof r.id === 'string' && Number.isInteger(r.amount) && /^\d{4}-\d{2}-\d{2}$/.test(r.start || ''), 'repeating')
     .map((r) => ({ every: 'month', currency: accCur[r.account] || baseCur, note: '', auto: false, paused: false, lastDone: null, ...r, updatedAt: r.updatedAt || 0 }));
-  const invoices = (Array.isArray(raw.invoices) ? raw.invoices : [])
-    .filter((i) => i && typeof i.id === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(i.date || ''))
+  const invoices = kept(raw.invoices, (i) => i && typeof i.id === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(i.date || ''), 'invoice')
     .map((i) => ({ items: [], note: '', sent: false, paidDate: null, paidTx: null, currency: 'USD', ...i, updatedAt: i.updatedAt || 0 }));
   const netWorth = (Array.isArray(raw.netWorth) ? raw.netWorth : []).filter((x) => x && /^\d{4}-\d{2}-\d{2}$/.test(x.date || '') && Number.isFinite(x.total));
   const goals = Array.isArray(raw.goals)
-    ? raw.goals.filter((g) => g && typeof g.id === 'string' && g.name).map((g) => ({ emoji: '🎯', account: 'all', saved: 0, history: [], deadline: null, doneAt: null, ...g, updatedAt: g.updatedAt || 0 }))
+    ? kept(raw.goals, (g) => g && typeof g.id === 'string' && g.name, 'goal').map((g) => ({ emoji: '🎯', account: 'all', saved: 0, history: [], deadline: null, doneAt: null, ...g, updatedAt: g.updatedAt || 0 }))
       // The untouched starter "Safe goal" used to count all money: it is about the safe.
       .map((g) => (g.id === 'g-main' && !g.updatedAt && g.account === 'all' && g.name === 'Safe goal' ? { ...g, account: 'savings' } : g))
     : [{ id: 'g-main', name: settings.goal.name || 'Safe goal', emoji: '🏦', target: settings.goal.target || 0, account: settings.goal.account || 'all', saved: 0, history: [], deadline: null, doneAt: null, theme: 'gold', updatedAt: 0 }];
-  const goalAllocations = (Array.isArray(raw.goalAllocations) ? raw.goalAllocations : []).filter((a) => a && typeof a.id === 'string' && typeof a.goalId === 'string' && Number.isSafeInteger(a.amount) && a.amount > 0 && isValidISO(a.date || '')).map((a) => ({ ...a, currency: a.currency || baseCur, updatedAt: a.updatedAt || 0 }));
-  const reconciliations = (Array.isArray(raw.reconciliations) ? raw.reconciliations : [])
-    .filter((r) => r && typeof r.id === 'string' && typeof r.account === 'string' && isValidISO(r.date || '') && Number.isSafeInteger(r.real))
+  const goalAllocations = kept(raw.goalAllocations, (a) => a && typeof a.id === 'string' && typeof a.goalId === 'string' && Number.isSafeInteger(a.amount) && a.amount > 0 && isValidISO(a.date || ''), 'goal money').map((a) => ({ ...a, currency: a.currency || baseCur, updatedAt: a.updatedAt || 0 }));
+  const reconciliations = kept(raw.reconciliations, (r) => r && typeof r.id === 'string' && typeof r.account === 'string' && isValidISO(r.date || '') && Number.isSafeInteger(r.real), 'balance check')
     .map((r) => ({ adjustment: null, ...r, updatedAt: r.updatedAt || 0 }));
-  return { version: SCHEMA_VERSION, settings, tx, people, recurring, invoices, netWorth, goals, goalAllocations, reconciliations, deleted, rates: raw.rates || (raw.lastRates?.usd?.MDL ? { usd: { ...raw.lastRates.usd }, crypto: {}, history: {}, fetchedAt: Date.parse(`${raw.lastRates.date}T12:00:00`) || null, synced: true } : null), meta: { ...base.meta, ...(raw.meta || {}) } };
+  return { version: SCHEMA_VERSION, settings, tx, people, recurring, invoices, netWorth, goals, goalAllocations, reconciliations, deleted, rates: raw.rates || (raw.lastRates?.usd?.MDL ? { usd: { ...raw.lastRates.usd }, crypto: {}, history: {}, fetchedAt: Date.parse(`${raw.lastRates.date}T12:00:00`) || null, synced: true } : null), meta: quarantined({ ...base.meta, ...(raw.meta || {}) }, dropped) };
+}
+
+// Adds what normalizeState couldn't read to meta.quarantine (each item once, the newest 200).
+export const QUARANTINE_MAX = 200;
+function quarantined(meta, dropped) {
+  if (!dropped.length) return meta;
+  const old = Array.isArray(meta.quarantine) ? meta.quarantine : [];
+  const seen = new Set(old.map((q) => `${q.kind}|${JSON.stringify(q.item)}`));
+  const add = [];
+  for (const d of dropped) {
+    const k = `${d.kind}|${JSON.stringify(d.item)}`;
+    if (!seen.has(k)) { seen.add(k); add.push({ ...d, at: Date.now() }); }
+  }
+  return add.length ? { ...meta, quarantine: [...old, ...add].slice(-QUARANTINE_MAX) } : meta;
 }
 
 function validTx(t) {
