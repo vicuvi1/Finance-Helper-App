@@ -39,7 +39,7 @@ span.sp-name { cursor: default; }
 .sp-foot { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
 .sp-sheet-part { display: grid; gap: 8px; padding: 12px; margin: 10px 0; border-radius: var(--radius); background: var(--surface-2); }
 
-@media (max-width: 900px) {
+@media (max-width: 899px) {
   .sp-card { padding: 16px; }
   .sp-row { grid-template-columns: 44px minmax(0, 1fr) 36px; row-gap: 10px; }
   .sp-row .sp-fig { grid-column: 2 / 3; display: flex; justify-content: space-between; align-items: baseline; }
@@ -74,7 +74,7 @@ span.sp-name { cursor: default; }
 .pr-end small { color: var(--muted); font-size: 12px; }
 .pr-end em { font-style: normal; font-size: 12px; }
 .pr-words { color: var(--muted); font-size: 13px; line-height: 1.4; }
-@media (max-width: 900px) {
+@media (max-width: 899px) {
   .pr-card { padding: 16px; }
   .pr-row { grid-template-columns: 1fr 1fr; }
   .pr-bars, .pr-words { grid-column: 1 / -1; }

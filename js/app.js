@@ -235,7 +235,9 @@ const fxLine = (c) => fxHint(c).replace('class="fx-hint"', 'class="fx-hint fx-li
 // one write, and leaving the page writes at once.
 const SAVE_FAILED = 'Could not save. Is your browser storage full or blocked?';
 let holdDepth = 0; // a paste or fill of many cells: every cell saves, but it is one undo step
+let dataRev = 1;
 function persist({ quiet = false } = {}) {
+  dataRev++;
   // Bills logged by hand, phone, bot or statement: the sure ones are linked to their monthly rule
   // now, as part of this save (js/billmatch.js), so they are never counted twice.
   if (!state._sealed) BillMatch.autoLink(state, todayISO());
@@ -458,9 +460,9 @@ function renderSidebar() {
   const lyBar = lyPos > 0 ? `<div class="sc-ly-bar" role="img" aria-label="${esc(ly.layers.filter((l) => l.amount > 0).map((l) => `${l.name} ${Math.round((l.amount / lyPos) * 100)}%`).join(', '))}">${ly.layers.filter((l) => l.amount > 0).map((l) => `<i class="ly-${l.id}" style="width:${((l.amount / lyPos) * 100).toFixed(2)}%" title="${esc(l.name)}"></i>`).join('')}</div>` : '';
   const lyLine = `<div class="sc-free" data-testid="sidebar-free" title="What's left after spending until your next income, safety money and goals"><span>Free to plan with</span><b>${money(Math.round(ly.free / 100) * 100)}</b></div>`;
 
-  top.innerHTML = `<div class="sc-body" role="button" tabindex="0" data-go="accounts" title="Open Accounts &amp; Net Worth">
+  top.innerHTML = `<div class="sc-body" data-go="accounts" title="Open Accounts &amp; Net Worth">
     <div class="sc-head">
-      <span class="sc-label">All my money</span>
+      <button type="button" class="sc-label" data-go="accounts" aria-label="All my money — open Accounts">All my money</button>
       <button type="button" class="sc-mask-btn" data-act="toggle-mask" data-testid="privacy-eye" title="${isMasked ? 'Show amounts (Space)' : 'Hide amounts (Space)'}" aria-label="${isMasked ? 'Show amounts' : 'Hide amounts'}" aria-pressed="${isMasked}">
         ${isMasked ? EYE_OFF : EYE_ON}
       </button>
@@ -2111,21 +2113,28 @@ function offerMonthlyBill(tx) {
   return true;
 }
 
+let lastMaintKey = '';
 function render({ enter = false } = {}) {
-  autoPay();
-  // Budgets that set themselves (js/budgetauto.js): once on the 1st open of a month.
-  if (!DEMO && !state._sealed && BudgetAuto.runBudgetAuto(state, todayISO())) { persist({ quiet: true }); Sync.changed(); }
-  // This month's forecast, remembered once (js/monthcheck.js) for next month's "plan vs what happened".
-  if (!DEMO && !state._sealed && recordForecast(state, todayISO())) { persist({ quiet: true }); Sync.changed(); }
-  // A missing exchange (js/fxgap.js): until mid-January the app adds the clear case itself, with Undo.
-  if (!DEMO && !state._sealed) {
-    const fixed = FxGap.autoFixGaps(state, todayISO());
-    if (fixed.length) {
-      persist();
-      Sync.changed();
-      const { gap: g, tx } = fixed[0];
-      setTimeout(() => toast(`Added the missing exchange: ${formatMoney(tx.amount, g.fromCurrency)} from ${g.fromName} → ≈ ${formatMoney(tx.toAmount, g.currency)} into ${g.accountName}. Check it with your bank and fix the amount in Log if it differs.`, 'Undo', () => undoRedo(-1)), 800);
+  const todayKey = todayISO();
+  const maintKey = `${todayKey}:${dataRev}:${state._sealed ? 1 : 0}`;
+  if (maintKey !== lastMaintKey) {
+    lastMaintKey = maintKey;
+    autoPay();
+    // Budgets that set themselves (js/budgetauto.js): once on the 1st open of a month.
+    if (!DEMO && !state._sealed && BudgetAuto.runBudgetAuto(state, todayKey)) { persist({ quiet: true }); Sync.changed(); }
+    // This month's forecast, remembered once (js/monthcheck.js) for next month's "plan vs what happened".
+    if (!DEMO && !state._sealed && recordForecast(state, todayKey)) { persist({ quiet: true }); Sync.changed(); }
+    // A missing exchange (js/fxgap.js): until mid-January the app adds the clear case itself, with Undo.
+    if (!DEMO && !state._sealed) {
+      const fixed = FxGap.autoFixGaps(state, todayKey);
+      if (fixed.length) {
+        persist();
+        Sync.changed();
+        const { gap: g, tx } = fixed[0];
+        setTimeout(() => toast(`Added the missing exchange: ${formatMoney(tx.amount, g.fromCurrency)} from ${g.fromName} → ≈ ${formatMoney(tx.toAmount, g.currency)} into ${g.accountName}. Check it with your bank and fix the amount in Log if it differs.`, 'Undo', () => undoRedo(-1)), 800);
+      }
     }
+    lastMaintKey = `${todayKey}:${dataRev}:${state._sealed ? 1 : 0}`;
   }
   // Once: work costs ("Work fees", "Taxes") leave the personal jars.
   if (!state._sealed && !state.meta.workJarsMoved) {
@@ -4687,7 +4696,7 @@ Object.assign(ctx, {
   replaceState: (next) => { state = next; persist({ quiet: true }); },
   // Swap the data in memory without saving (lock / unlock with encryption).
   // Undo steps hold readable data, so they go too.
-  setState: (next) => { state = next; history.clear(); history.reset(next); Changes.reset(next); },
+  setState: (next) => { state = next; dataRev++; history.clear(); history.reset(next); Changes.reset(next); },
   // After unlocking encrypted data: catch up on what waited for it.
   afterUnlock: () => {
     applyTheme();

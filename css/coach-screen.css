@@ -47,7 +47,7 @@
 .coach-spend { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 10px; }
 .coach-spend th, .coach-spend td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); }
 .coach-spend th { color: var(--muted); font-weight: 500; }
-@media (max-width: 900px) {
+@media (max-width: 899px) {
   .coach-layout { grid-template-columns: 1fr; }
   .coach-chat { min-height: 0; }
   .coach-log { max-height: 55vh; }
@@ -139,7 +139,7 @@
 .coach-steps li::before { content: counter(st); position: absolute; left: 0; top: -1px; width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 12px; background: var(--gold-soft); color: var(--gold); }
 .coach-keyrow { display: flex; gap: 8px; margin: 4px 0 10px; }
 .coach-keyrow input { flex: 1; min-width: 0; }
-@media (max-width: 900px) {
+@media (max-width: 899px) {
   .coach-app { grid-template-columns: 1fr; height: calc(100dvh - 150px); position: relative; border-radius: 16px; }
   .coach-chats { position: absolute; inset: 0 30% 0 0; z-index: 5; transform: translateX(-102%); transition: transform .2s; box-shadow: 0 0 40px rgba(0,0,0,.35); }
   .coach-chats.open { transform: none; }
@@ -261,7 +261,7 @@
 .coach-mem input { flex: 1; min-width: 0; }
 .coach-mem-add { display: flex; gap: 8px; }
 .coach-mem-add input { flex: 1; min-width: 0; }
-@media (max-width: 900px) { .coach-qs-txt { display: none; } .coach-title { min-width: 60px; } .coach-cards { grid-template-columns: 1fr; } }
+@media (max-width: 899px) { .coach-qs-txt { display: none; } .coach-title { min-width: 60px; } .coach-cards { grid-template-columns: 1fr; } }
 
 /* ---- Coach polish (1.159.0) ---- */
 .coach-main { position: relative; }
@@ -361,9 +361,9 @@ i.coach-guided { display: inline-block; width: 7px; height: 7px; padding: 0; mar
 /* light and Paper themes: soft depth instead of dark-only effects */
 :root[data-theme="light"] .coach-msg.coach, :root[data-design="paper"] .coach-msg.coach { background: var(--surface-2); box-shadow: 0 1px 2px rgb(14 19 27 / 6%); }
 :root[data-theme="light"] .coach-app, :root[data-design="paper"] .coach-app { box-shadow: var(--shadow-card); }
-@media (max-width: 1100px) { .coach-starts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1099px) { .coach-starts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* phone: the list is a bottom sheet, the composer stays at the bottom */
-@media (max-width: 900px) {
+@media (max-width: 899px) {
   .coach-app.folded { grid-template-columns: 1fr; }
   .coach-app.folded .coach-rail { display: none; }
   .coach-fold { display: none; }
@@ -383,7 +383,7 @@ i.coach-guided { display: inline-block; width: 7px; height: 7px; padding: 0; mar
 .coach-turn.fresh .coach-msg > * { animation: none; }
 .coach-msg.typing::after { content: '▍'; color: var(--gold); animation: coach-blink .8s steps(1) infinite; margin-left: 1px; }
 @keyframes coach-blink { 50% { opacity: 0; } }
-.coach-quote { position: fixed; z-index: 60; font: inherit; font-size: 12px; font-weight: 600; padding: 7px 12px; border-radius: 999px; border: 0; background: var(--btn-bg); color: var(--btn-ink); box-shadow: var(--shadow-pop); cursor: pointer; }
+.coach-quote { position: fixed; z-index: var(--z-popover, 60); font: inherit; font-size: 12px; font-weight: 600; padding: 7px 12px; border-radius: 999px; border: 0; background: var(--btn-bg); color: var(--btn-ink); box-shadow: var(--shadow-pop); cursor: pointer; }
 .coach-quote[hidden] { display: none; }
 .coach-you-row { display: flex; justify-content: flex-end; align-items: center; gap: 6px; margin: 6px 0; }
 .coach-you-row .coach-msg.you { margin-left: 0; }
@@ -438,8 +438,8 @@ body:has(.coach-app.focus) .tabbar, body:has(.coach-app.focus) .life-tabs { disp
 body:has(.coach-app.focus) .app { margin-left: 0; }
 .coach-app.focus { grid-template-columns: minmax(0, 1fr); max-width: 1100px; margin: 0 auto; }
 .coach-app.focus .coach-chats, .coach-app.focus .coach-rail { display: none; }
-@media (max-width: 1100px) { .coach-jump { display: none; } }
-@media (max-width: 900px) { .coach-slash { left: 12px; right: 12px; } .coach-streak { gap: 7px; } }
+@media (max-width: 1099px) { .coach-jump { display: none; } }
+@media (max-width: 899px) { .coach-slash { left: 12px; right: 12px; } .coach-streak { gap: 7px; } }
 @media (prefers-reduced-motion: reduce) { .coach-msg.typing::after { animation: none; } }
 .coach-num { font-style: normal; font: inherit; }
 .coach-jump { right: 2px; }
@@ -463,7 +463,7 @@ body:has(.coach-app.focus) .app { margin-left: 0; }
 .coach-steps-live li { animation: coach-in .25s ease-out both; }
 @media (prefers-reduced-motion: reduce) { .coach-skel i::after, .coach-ava.thinking::after, .coach-send.busy::after, .coach-bar-t i, .coach-steps-live li { animation: none; } }
 .coach-trend-stats i.coach-num, .coach-tile i.coach-num, .coach-pulse-t i.coach-num { display: inline; width: auto; height: auto; margin: 0; background: none; border-radius: 0; vertical-align: baseline; }
-@media (max-width: 900px) { .coach-focus-btn { display: none; } [data-testid="coach-qs-btn"] { white-space: nowrap; } .coach-card-h { flex-wrap: wrap; } }
+@media (max-width: 899px) { .coach-focus-btn { display: none; } [data-testid="coach-qs-btn"] { white-space: nowrap; } .coach-card-h { flex-wrap: wrap; } }
 
 /* ===== Coach 1.161.0: photo, changes bar, cost chooser, ✦ panel, Why?, new cards ===== */
 .coach-attach { flex: none; display: inline-grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; cursor: pointer; color: var(--muted); font-size: 17px; transition: background .15s, color .15s; }
@@ -520,7 +520,7 @@ body:has(.coach-app.focus) .app { margin-left: 0; }
 .coach-dock:hover { transform: translateY(-2px) scale(1.04); box-shadow: 0 12px 30px rgba(0,0,0,.34); }
 .coach-dock:active { transform: scale(.94); }
 @media (min-width: 720px) { .coach-dock { bottom: 22px; right: 22px; } }
-.coach-drawer { position: fixed; z-index: 30; top: 12px; right: 12px; bottom: 12px; width: min(420px, calc(100vw - 24px)); display: flex; flex-direction: column; border-radius: 18px; overflow: hidden;
+.coach-drawer { position: fixed; z-index: var(--z-drawer, 30); top: 12px; right: 12px; bottom: 12px; width: min(420px, calc(100vw - 24px)); display: flex; flex-direction: column; border-radius: 18px; overflow: hidden;
   background: var(--surface); box-shadow: 0 24px 60px rgba(0,0,0,.35), 0 0 0 1px var(--line); animation: coachDrawer .22s cubic-bezier(.2,.8,.2,1); }
 @keyframes coachDrawer { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 .coach-drawer-h { display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 14px; border-bottom: 1px solid var(--line); }
@@ -537,7 +537,7 @@ body:has(.coach-app.focus) .app { margin-left: 0; }
 @media (prefers-reduced-motion: reduce) { .coach-drawer, .coach-choose { animation: none; } }
 body:has(.buddy) .coach-dock { right: 124px; }
 body:has(.coach-drawer) .buddy { opacity: 0; transition: opacity .2s; }
-@media (max-width: 719px) { body:has(.coach-drawer) .calc-fab, body:has(.coach-drawer) .coach-dock { display: none; } .coach-drawer { z-index: 40; } }
+@media (max-width: 719px) { body:has(.coach-drawer) .calc-fab, body:has(.coach-drawer) .coach-dock { display: none; } .coach-drawer { z-index: var(--z-drawer, 30); } }
 @media (max-width: 719px) { .coach-drawer { bottom: calc(env(safe-area-inset-bottom, 0px) + 92px); height: min(70vh, 600px); } }
 
 /* ===== Coach 1.162.0: a calmer chat and the box you write in holds the tools ===== */
@@ -714,7 +714,7 @@ body:has(.coach-app) .buddy { display: none; }
 .coach-thinking { display: flex; align-items: baseline; gap: 10px; }
 .coach-thinking-s { font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
 /* One answer as a page */
-.coach-doc { position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(6px); animation: coach-in .2s ease-out; }
+.coach-doc { position: fixed; inset: 0; z-index: var(--z-overlay, 70); display: flex; flex-direction: column; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(6px); animation: coach-in .2s ease-out; }
 .coach-doc-bar { display: flex; align-items: center; gap: 8px; padding: 12px 18px; border-bottom: 1px solid var(--line); background: var(--surface); }
 .coach-doc-bar b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .coach-doc-scroll { flex: 1; overflow-y: auto; padding: 40px 20px 80px; }

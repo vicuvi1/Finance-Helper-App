@@ -76,3 +76,23 @@ test('sw.js does not cache /api/ responses and index.html removes aria-live from
   const html = read('index.html');
   assert.match(html, /<main id="app" class="app"><\/main>/);
 });
+
+test('CSS stacking order keeps lock screen above palette/popovers and sheets above coach drawer, and scopes .rc-k', () => {
+  const appCss = read('css/app.css');
+  const coachCss = read('css/coach-screen.css');
+  const planCss = read('css/plan-v2.css');
+  const linksCss = read('css/coachlinks.css');
+  const taxCss = read('css/tax.css');
+  const chartTools = read('js/screens/charttools.js');
+
+  assert.match(appCss, /--z-lock:\s*120;/);
+  assert.match(appCss, /\.lock-root\s*\{[^}]*var\(--z-lock/);
+  assert.match(appCss, /\.sheet-backdrop\s*\{[^}]*var\(--z-sheet/);
+  assert.doesNotMatch(appCss, /z-index:\s*9999/);
+  assert.doesNotMatch(planCss, /z-index:\s*1000/);
+  assert.doesNotMatch(linksCss, /z-index:\s*1000/);
+  assert.doesNotMatch(coachCss, /\.coach-drawer\s*\{\s*z-index:\s*40/);
+  assert.doesNotMatch(taxCss, /^\.rc-k\s*\{/m, 'tax.css must scope .rc-k to .rc-row so Recap is not clobbered');
+  assert.match(taxCss, /\.rc-row \.rc-k\s*\{/);
+  assert.ok(chartTools.includes('.goal-card'), 'charttools.js must attach plot-tools to .goal-card rather than .gc-ring');
+});

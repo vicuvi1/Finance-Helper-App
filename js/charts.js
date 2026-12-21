@@ -181,7 +181,7 @@ function milestoneBadges(drawn, { W, base, f, X, Y, avoid = [] }) {
 // The hover card: a small rounded box near the top of the plot, beside the guide
 // line (flips to the other side near the right edge), never outside the chart.
 // rows: { t: 'date' | 'value' | 'note' | 'series', text, name, value, color }
-function hoverCard(x, W, rows, f) {
+function hoverCard(x, W, rows, f, minX = 2) {
   const lineH = 16;
   const padX = 10;
   const est = (s, px) => String(s).length * px;
@@ -191,7 +191,7 @@ function hoverCard(x, W, rows, f) {
   const h = rows.length * lineH + 12;
   let cx = x + 12;
   if (cx + w > W - 2) cx = x - 12 - w;
-  cx = Math.max(2, Math.min(W - 2 - w, cx));
+  cx = Math.max(minX, Math.min(W - 2 - w, cx));
   const body = rows.map((r, k) => {
     const y = 6 + 15 + k * lineH;
     const tx = cx + padX;
@@ -452,7 +452,8 @@ function plotLines(list, fmt, { W, H, top, bottom, label, axis, split, markers, 
       : list.map(s => stack ? s.points[i]?.own : s.points[i]?.value);
     const data = isMoneyHidden() ? '' :
       ` data-when="${escapeText(rows[0].text)}" data-notes="${escapeText(rows.filter(r => r.t === 'note').map(r => r.text).join(' · '))}" data-values="${escapeText(JSON.stringify(values))}"`;
-    return `<g class="chart-point" ${inspect}${data} aria-label="${escapeText(tip)}"><rect class="point-hit" x="${f(Math.max(0, x - step / 2))}" y="0" width="${f(Math.min(step, W))}" height="${f(base)}" fill="transparent"/><line class="point-guide" x1="${f(x)}" x2="${f(x)}" y1="${top - 4}" y2="${f(base)}"/>${pts}${hoverCard(x, W, rows, f)}</g>`;
+    const tickClear = yAxis || axis ? Math.min(Math.round(W * 0.25), Math.max(0, ...ticks.map((v) => String(tickText(v)).length)) * 6.5 + 8) : 2;
+    return `<g class="chart-point" ${inspect}${data} aria-label="${escapeText(tip)}"><rect class="point-hit" x="${f(Math.max(0, x - step / 2))}" y="0" width="${f(Math.min(step, W))}" height="${f(base)}" fill="transparent"/><line class="point-guide" x1="${f(x)}" x2="${f(x)}" y1="${top - 4}" y2="${f(base)}"/>${pts}${hoverCard(x, W, rows, f, tickClear)}</g>`;
   }).join('');
 
   const defs = gid ? `<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${lead.color};stop-opacity:.3"/><stop offset="1" style="stop-color:${lead.color};stop-opacity:0"/></linearGradient></defs>` : '';

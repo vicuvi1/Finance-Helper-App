@@ -46,6 +46,7 @@
 .tip-card .tip-body span { color: var(--muted); }
 .tip-card .tip-x { flex: none; border: 0; background: none; color: var(--muted); font-size: 12px; padding: 2px 6px; border-radius: 6px; cursor: pointer; }
 .tip-card .tip-x:hover { color: var(--text); background: var(--surface-2); }
+@media (max-width: 719px) { .tip-card .tip-x { min-width: 36px; min-height: 36px; display: inline-grid; place-items: center; } }
 .tip-card.tip-in { animation: flow-in 0.2s var(--ease-out) both; }
 
 /* ---------- Archive (Settings -> Data) ---------- */

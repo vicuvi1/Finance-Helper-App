@@ -24,7 +24,7 @@
 td.gx-active { outline: 2px solid var(--gold); outline-offset: -2px; border-radius: 2px; }
 td.gx-sel { background: var(--gold-soft); }
 td.gx-active:focus { outline: 2px solid var(--gold); }
-.gx-pop { position: fixed; z-index: 400; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow-pop); padding: 6px; display: grid; gap: 6px; max-height: 260px; }
+.gx-pop { position: fixed; z-index: var(--z-popover, 60); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow-pop); padding: 6px; display: grid; gap: 6px; max-height: 260px; }
 .gx-pop-q { padding: 6px 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2, var(--surface)); color: var(--text); min-width: 0; }
 .gx-pop ul { list-style: none; margin: 0; padding: 0; overflow: auto; max-height: 190px; }
 .gx-pop li { padding: 6px 9px; border-radius: 8px; cursor: pointer; font-size: 13.5px; }
@@ -46,7 +46,7 @@ td.gx-active:focus { outline: 2px solid var(--gold); }
 .sub-more > summary::-webkit-details-marker { display: none; }
 .sub-more > summary:hover { color: var(--text); background: var(--surface-2, var(--surface)); }
 .sub-more.on > summary, .sub-more[open] > summary { color: var(--text); background: var(--gold-soft); border-color: color-mix(in srgb, var(--gold) 35%, transparent); }
-.sub-more-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 60; min-width: 150px; padding: 5px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--line-strong); box-shadow: var(--shadow-pop); display: grid; gap: 2px; }
+.sub-more-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: var(--z-popover, 60); min-width: 150px; padding: 5px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--line-strong); box-shadow: var(--shadow-pop); display: grid; gap: 2px; }
 .sub-more-menu a { padding: 7px 11px; border-radius: 8px; color: var(--text); text-decoration: none; font-size: 13px; white-space: nowrap; }
 .sub-more-menu a:hover { background: var(--surface-2, var(--surface)); }
 .sub-more-menu a[aria-current="page"] { background: var(--gold-soft); color: var(--gold); font-weight: 600; }
@@ -76,7 +76,7 @@ td.gx-active:focus { outline: 2px solid var(--gold); }
 .fx-kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
 .fx-kpi { padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-2, var(--surface)); border: 1px solid var(--line); display: grid; gap: 3px; }
 .fx-kpi b { font-size: 15px; }
-@media (max-width: 720px) { .fx-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 719px) { .fx-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* Credit card cycle meter & Balance sheet assets */
 .cc-cycle { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 5px; }

@@ -7,7 +7,7 @@
 .hm-demo::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 8px; border-radius: 50%; background: var(--gold); vertical-align: 2px; }
 .hm-note .tip-card { display: inline; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; font-size: inherit; animation: none; }
 .hm-note .hm-tip-x { margin-left: 6px; font-size: inherit; color: var(--gold); }
-@media (max-width: 720px) { .hm-note .hm-tip { display: none; } } /* no Space key on a phone */
+@media (max-width: 719px) { .hm-note .hm-tip { display: none; } } /* no Space key on a phone */
 .hd-tile:has(.hd-prog) { grid-template-areas: "k badge" "fig fig" "prog prog" "sub sub"; }
 .hd-prog { grid-area: prog; display: block; height: 4px; border-radius: 99px; overflow: hidden; background: color-mix(in srgb, var(--text) 9%, transparent); }
 .hd-prog i { display: block; height: 100%; border-radius: inherit; background: var(--ht); }
@@ -85,7 +85,7 @@
 .plan-add { position: relative; }
 .plan-add > summary { list-style: none; cursor: pointer; }
 .plan-add > summary::-webkit-details-marker { display: none; }
-.plan-add-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; background: var(--surface); border-radius: var(--radius-sm); box-shadow: var(--shadow-pop); padding: 6px; display: flex; flex-direction: column; gap: 4px; min-width: 240px; }
+.plan-add-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: var(--z-drawer, 30); background: var(--surface); border-radius: var(--radius-sm); box-shadow: var(--shadow-pop); padding: 6px; display: flex; flex-direction: column; gap: 4px; min-width: 240px; }
 .plan-add-menu .btn { justify-content: flex-start; text-align: left; width: 100%; }
 .mc-cell.mc-under { background: var(--income-soft); }
 .mc-cell.mc-near { background: var(--warn-soft); }
@@ -323,7 +323,7 @@
 .plan-fc-right .fd-reader { margin-top: 0; }
 .plan-fc .plan-mode { max-width: 340px; }
 .plan-setup { margin: 0 0 16px; }
-@media (max-width: 1100px) { .plan-fc-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1099px) { .plan-fc-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) {
   .plan-hero { padding: 18px; }
   .plan-hero .plan-answers .pa { border-left: 0; border-top: 1px solid var(--line); padding: 12px 0 0; margin-top: 12px; }
@@ -344,7 +344,7 @@
 .rep-row-tables { grid-template-columns: minmax(0, 1fr); }
 .rep-sub-grid, .rep-col-right { grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; }
 .rep-sub-grid > .card, .rep-col-right > .card { margin-bottom: 0; }
-@media (max-width: 720px) {
+@media (max-width: 719px) {
   .rep-sum { padding: 18px; }
   .rep-sum .rep-kpi-grid { gap: 14px 0; }
   .rep-sum .rep-kpi-card, .rep-sum .rep-kpi-card:hover { padding: 0 14px; }
@@ -412,6 +412,7 @@
 
 /* Charts you can click: a bar opens the records behind it. */
 .chart .ch-click { cursor: pointer; outline: none; }
+.chart .ch-click:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .chart .ch-hit { fill: transparent; }
 .chart .ch-click:hover .ch-hit, .chart .ch-click:focus-visible .ch-hit { fill: color-mix(in srgb, var(--text) 7%, transparent); }
 
@@ -434,6 +435,7 @@
 .money-flow .mf-ribbon { fill: var(--c); opacity: 0.28; transition: opacity 0.15s; }
 .money-flow .mf-trunk { fill: color-mix(in srgb, var(--text) 14%, transparent); }
 .money-flow .mf-node { outline: none; }
+.money-flow .mf-node:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .money-flow .mf-click { cursor: pointer; }
 .money-flow:hover .mf-ribbon { opacity: 0.14; }
 .money-flow .mf-node:hover .mf-ribbon, .money-flow .mf-node:focus-visible .mf-ribbon { opacity: 0.6; }
@@ -511,7 +513,7 @@ button.wf-col:focus-visible { outline: 2px solid var(--gold); outline-offset: 4p
 /* Plan, actions on one planned payment: the ⋯ menu, drag to another day, all that is due at once. */
 .pm-btn { appearance: none; border: 0; background: none; color: var(--muted); font: inherit; font-size: 16px; line-height: 1; padding: 2px 6px; margin-left: 6px; border-radius: 6px; cursor: pointer; vertical-align: middle; }
 .pm-btn:hover, .pm-btn:focus-visible { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); outline: none; }
-.pm-menu { position: fixed; z-index: 1000; min-width: 230px; max-width: 300px; padding: 6px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-pop, 0 12px 40px rgba(0, 0, 0, 0.4)); display: grid; gap: 1px; }
+.pm-menu { position: fixed; z-index: var(--z-popover, 60); min-width: 230px; max-width: 300px; padding: 6px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-pop, 0 12px 40px rgba(0, 0, 0, 0.4)); display: grid; gap: 1px; }
 .pm-menu > b { padding: 6px 10px 8px; font-size: 12px; color: var(--muted); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pm-menu button { appearance: none; border: 0; background: none; color: var(--text); font: inherit; font-size: 14px; text-align: left; padding: 9px 10px; border-radius: 8px; cursor: pointer; }
 .pm-menu button:hover, .pm-menu button:focus-visible { background: var(--gold-soft, color-mix(in srgb, var(--gold) 14%, transparent)); outline: none; }

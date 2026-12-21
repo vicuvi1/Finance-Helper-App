@@ -23,7 +23,7 @@ export function chartTools(root, { app, download }) {
   for (const chart of target.querySelectorAll('svg.chart')) chartDetails(chart, ctx.money);
   const groups = new Map();
   for (const graph of target.querySelectorAll(GRAPH_SELECTOR)) {
-    const host = graph.closest('.plan-fc,.coach-card,.card,.ph-panel,.sheet,section') || graph.closest('div');
+    const host = graph.closest('.plan-fc,.coach-card,.goal-card,.card,.ph-panel,.sheet,section') || graph.closest('div');
     if (!host || host === app || host.closest('button,a') || host.querySelector(':scope > .plot-tools, :scope > .sh-week .plot-tools')) continue;
     if (!groups.has(host)) groups.set(host, []);
     groups.get(host).push(graph);
