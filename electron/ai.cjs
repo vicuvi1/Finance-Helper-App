@@ -100,7 +100,8 @@ function createAI({ app, net, safeStorage }) {
       const text = JSON.stringify({ ...(body || {}), model, stream: true });
       if (text.length > MAX_BODY) return { status: 413, json: { error: { message: 'This conversation is too long: start a new one.' } } };
       try {
-        const r = await net.fetch(t.url, { method: 'POST', headers: { ...t.headers, 'user-agent': `FinanceHelper/${app.getVersion()}` }, body: text });
+        const signal = typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(90_000) : undefined;
+        const r = await net.fetch(t.url, { method: 'POST', headers: { ...t.headers, 'user-agent': `FinanceHelper/${app.getVersion()}` }, body: text, ...(signal ? { signal } : {}) });
         if (r.status !== 200 || !/event-stream/.test(r.headers.get('content-type') || '') || !r.body) {
           const raw = await r.text();
           let json;
@@ -109,10 +110,14 @@ function createAI({ app, net, safeStorage }) {
         }
         const reader = r.body.getReader();
         const dec = new TextDecoder();
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          onChunk(dec.decode(value, { stream: true }));
+        try {
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            onChunk(dec.decode(value, { stream: true }));
+          }
+        } finally {
+          reader.releaseLock?.();
         }
         return { status: 200, done: true };
       } catch (err) {
@@ -126,7 +131,8 @@ function createAI({ app, net, safeStorage }) {
       const text = JSON.stringify(provider === 'gemini' ? (body || {}) : { ...(body || {}), model });
       if (text.length > MAX_BODY) return { status: 413, json: { error: { message: 'This conversation is too long: start a new one.' } } };
       try {
-        const r = await net.fetch(t.url, { method: 'POST', headers: { ...t.headers, 'user-agent': `FinanceHelper/${app.getVersion()}` }, body: text });
+        const signal = typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(90_000) : undefined;
+        const r = await net.fetch(t.url, { method: 'POST', headers: { ...t.headers, 'user-agent': `FinanceHelper/${app.getVersion()}` }, body: text, ...(signal ? { signal } : {}) });
         const raw = await r.text();
         let json;
         try { json = JSON.parse(raw); } catch { json = { error: { message: raw.slice(0, 300) } }; }

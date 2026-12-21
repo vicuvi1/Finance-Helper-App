@@ -26,7 +26,10 @@ if (!app.isPackaged && process.env.FH_USER_DATA) app.setPath('userData', process
 if (!process.env.FH_LANG) app.commandLine.appendSwitch('lang', 'en-GB');
 else app.commandLine.appendSwitch('lang', process.env.FH_LANG);
 
-if (!app.requestSingleInstanceLock()) app.quit();
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+  return;
+}
 
 const boundsFile = () => path.join(app.getPath('userData'), 'window.json');
 
@@ -103,7 +106,8 @@ const FETCH_HOSTS = new Set([
 ipcMain.handle('fetch-text', async (_e, url) => {
   const u = new URL(url);
   if (u.protocol !== 'https:' || !FETCH_HOSTS.has(u.hostname)) throw new Error(`Not allowed: ${u.hostname}`);
-  const r = await net.fetch(url, { headers: { 'User-Agent': `FinanceHelper/${app.getVersion()}` } });
+  const signal = typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(30_000) : undefined;
+  const r = await net.fetch(url, { headers: { 'User-Agent': `FinanceHelper/${app.getVersion()}` }, ...(signal ? { signal } : {}) });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   return r.text();
 });
@@ -115,17 +119,19 @@ ipcMain.handle('app-info', () => ({ version: app.getVersion(), platform: process
 // cross-site rules are needed and the session only ever goes to the server
 // address the person chose: https only (http just for 127.0.0.1 in tests),
 // only the sign-in and Money endpoints, JSON in and out.
-const CLOUD_PATHS = new Set(['/api/login', '/api/money', '/api/telegram', '/api/calendar', '/api/ai']);
+const CLOUD_PATHS = new Set(['/api/login', '/api/money', '/api/telegram', '/api/calendar', '/api/capture', '/api/ai']);
 ipcMain.handle('cloud-request', async (_e, base, p, body, token) => {
   let u;
   try { u = new URL(String(p), String(base)); } catch { return { status: 0, json: { error: 'Bad server address' } }; }
   const local = !app.isPackaged && u.protocol === 'http:' && u.hostname === '127.0.0.1';
   if ((u.protocol !== 'https:' && !local) || !CLOUD_PATHS.has(u.pathname)) return { status: 0, json: { error: 'Not allowed' } };
   try {
+    const signal = typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(65_000) : undefined;
     const r = await net.fetch(u.href, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'User-Agent': `FinanceHelper/${app.getVersion()}`, ...(token ? { Authorization: `Bearer ${String(token)}` } : {}) },
       body: JSON.stringify(body ?? {}),
+      ...(signal ? { signal } : {}),
     });
     const text = await r.text();
     let json = null;
@@ -162,13 +168,10 @@ ipcMain.handle('binance-connect', async (_e, key, secret) => {
   const k = String(key || '').trim();
   const s = String(secret || '').trim();
   if (!/^[A-Za-z0-9]{20,128}$/.test(k) || !/^[A-Za-z0-9]{20,128}$/.test(s)) throw new Error('That doesn\'t look like a Binance API key and secret.');
+  // Verify the new key in memory first so a typo or network hiccup never wipes previously working keys.
+  const out = await binance.balances({ key: k, secret: s });
   binance.saveKeys(k, s);
-  try {
-    return await binance.balances(); // proves the key works
-  } catch (e) {
-    binance.forget();
-    throw e;
-  }
+  return out;
 });
 ipcMain.handle('binance-balances', () => binance.balances());
 ipcMain.handle('binance-forget', () => { binance.forget(); return true; });
@@ -336,10 +339,17 @@ ipcMain.handle('update-install', () => {
 
 app.whenReady().then(() => {
   protocol.handle('app', (req) => {
-    const rel = decodeURIComponent(new URL(req.url).pathname).replace(/^\/+/, '') || 'index.html';
-    const file = path.normalize(path.join(ROOT, rel));
-    const allowed = SERVED.some((p) => (p.endsWith('/') ? rel.startsWith(p) : rel === p));
-    if (!allowed || !file.startsWith(ROOT + path.sep)) return new Response('Not found', { status: 404 });
+    let rel;
+    try {
+      rel = decodeURIComponent(new URL(req.url).pathname).replace(/^\/+/, '') || 'index.html';
+    } catch {
+      return new Response('Bad request', { status: 400 });
+    }
+    const file = path.resolve(ROOT, rel);
+    if (!file.startsWith(ROOT + path.sep)) return new Response('Not found', { status: 404 });
+    const normRel = path.relative(ROOT, file).split(path.sep).join('/');
+    const allowed = SERVED.some((p) => (p.endsWith('/') ? normRel.startsWith(p) : normRel === p));
+    if (!allowed) return new Response('Not found', { status: 404 });
     return net.fetch(pathToFileURL(file).toString());
   });
 

@@ -55,9 +55,10 @@ let lastTick = 0;
 let lastError = '';
 const waiting = new Set(); // open "pull" requests: { res, timer }
 
-async function tg(method, params = {}, signal) {
-  const r = await fetch(`${API}/bot${st.token}/${method}`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(params), signal,
+async function tg(method, params = {}, signal, token = st.token) {
+  const sig = signal || (typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(method === 'getUpdates' ? 40_000 : 15_000) : undefined);
+  const r = await fetch(`${API}/bot${token}/${method}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(params), ...(sig ? { signal: sig } : {}),
   });
   const j = await r.json().catch(() => null);
   if (!j?.ok) { const e = new Error(j?.description || `Telegram HTTP ${r.status}`); e.code = j?.error_code || r.status; throw e; }
@@ -161,14 +162,16 @@ const status = () => ({
   lastTick, lastError, waiting: st.queue.length, snapshotAt: st.snapshot?.at || 0,
 });
 
-async function api(q) {
+async function api(q, res) {
   if (q.a === 'setup') {
     if (!q.token || !q.chat) return { ok: false, error: 'Missing bot token or chat.' };
-    const prev = st.token;
-    st.token = String(q.token);
-    try { await tg('getMe'); await tg('deleteWebhook'); } catch (e) { st.token = prev; return { ok: false, error: `Telegram: ${e.message}` }; }
-    if (st.chat !== Number(q.chat)) st.queue = [];
-    st.chat = Number(q.chat);
+    const chat = Number(q.chat);
+    if (!Number.isSafeInteger(chat)) return { ok: false, error: 'Invalid chat id.' };
+    const candidate = String(q.token);
+    try { await tg('getMe', {}, undefined, candidate); await tg('deleteWebhook', {}, undefined, candidate); } catch (e) { return { ok: false, error: `Telegram: ${e.message}` }; }
+    st.token = candidate;
+    if (st.chat !== chat) st.queue = [];
+    st.chat = chat;
     // Everything the app already handled is never read again.
     if (Number.isInteger(q.from) && q.from > st.offset) st.offset = q.from;
     lastPull = Date.now();
@@ -179,11 +182,18 @@ async function api(q) {
     lastPull = Date.now();
     const pending = () => st.queue.filter((x) => !(q.skip || []).includes(x.update_id));
     const wait = Math.min(Math.max(Number(q.wait) || 0, 0), 25) * 1000;
+    let closed = false;
     if (!pending().length && wait) {
       await new Promise((done) => {
-        const w = { done, timer: setTimeout(() => { waiting.delete(w); done(); }, wait) };
+        const w = {
+          done,
+          timer: setTimeout(() => { waiting.delete(w); res?.off?.('close', onClose); done(); }, wait),
+        };
+        const onClose = () => { closed = true; clearTimeout(w.timer); waiting.delete(w); done(); };
+        res?.once?.('close', onClose);
         waiting.add(w);
       });
+      if (closed) return null;
       lastPull = Date.now();
     }
     return { ...status(), updates: pending().map(({ at: _a, replied: _r, ...u }) => u) };
@@ -218,7 +228,7 @@ const sameKey = (h) => {
 };
 
 export const server = http.createServer((req, res) => {
-  const send = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+  const send = (code, obj) => { if (res.writableEnded || res.destroyed) return; res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
   if (req.method === 'GET' && req.url === '/health') { res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end('ok'); return; }
   if (req.method !== 'POST' || req.url !== '/api') return send(404, { ok: false, error: 'Not found.' });
   if (!sameKey(req.headers.authorization)) return send(401, { ok: false, error: 'Wrong key: copy it again from the server (docker logs).' });
@@ -227,7 +237,10 @@ export const server = http.createServer((req, res) => {
   req.on('end', async () => {
     let q = {};
     try { q = JSON.parse(body || '{}'); } catch { return send(400, { ok: false, error: 'Not JSON.' }); }
-    try { send(200, await api(q)); } catch (e) { send(500, { ok: false, error: e.message }); }
+    try {
+      const out = await api(q, res);
+      if (out != null) send(200, out);
+    } catch (e) { send(500, { ok: false, error: e.message }); }
   });
 });
 

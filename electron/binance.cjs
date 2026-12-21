@@ -40,7 +40,8 @@ function createBinance({ app, net, safeStorage }) {
   async function call(method, pathName, params = {}, keys) {
     const qs = new URLSearchParams({ ...params, recvWindow: '10000', timestamp: String(Date.now() + offset) }).toString();
     const url = `${API}${pathName}?${qs}&signature=${sign(qs, keys.secret)}`;
-    const r = await net.fetch(url, { method, headers: { 'X-MBX-APIKEY': keys.key } });
+    const signal = typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(15_000) : undefined;
+    const r = await net.fetch(url, { method, headers: { 'X-MBX-APIKEY': keys.key }, ...(signal ? { signal } : {}) });
     const text = await r.text();
     let json;
     try { json = JSON.parse(text); } catch { json = null; }
@@ -55,15 +56,17 @@ function createBinance({ app, net, safeStorage }) {
 
   async function syncClock() {
     try {
-      const r = await net.fetch(`${API}/api/v3/time`);
+      const signal = typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(10_000) : undefined;
+      const r = await net.fetch(`${API}/api/v3/time`, signal ? { signal } : {});
+      if (!r.ok) return;
       const { serverTime } = await r.json();
-      offset = serverTime - Date.now();
+      if (Number.isFinite(serverTime)) offset = serverTime - Date.now();
     } catch { /* keep the old offset */ }
   }
 
   // Raw payloads; the page parses them with js/binance.js.
-  async function balances() {
-    const keys = readKeys();
+  async function balances(overrideKeys = null) {
+    const keys = overrideKeys || readKeys();
     if (!keys) throw new Error('Binance is not connected.');
     await syncClock();
     const spot = await call('GET', '/api/v3/account', { omitZeroBalances: 'true' }, keys);

@@ -83,11 +83,21 @@ function createDrive({ app, net, safeStorage, shell }) {
     return access.token;
   }
 
+  const safeId = (id) => {
+    const s = String(id || '');
+    if (!/^[\w-]+$/.test(s)) throw new Error('Invalid Google Drive file id.');
+    return encodeURIComponent(s);
+  };
+
   async function api(url, opts = {}) {
-    const r = await net.fetch(url, { ...opts, headers: { ...(opts.headers || {}), Authorization: `Bearer ${await token()}` } });
+    const signal = typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(30_000) : undefined;
+    const r = await net.fetch(url, { ...opts, ...(signal ? { signal } : {}), headers: { ...(opts.headers || {}), Authorization: `Bearer ${await token()}` } });
     if (!r.ok) {
+      if (r.status === 401) access = null;
       const j = await r.json().catch(() => ({}));
-      throw new Error(j.error?.message || `Google Drive error (HTTP ${r.status})`);
+      const e = new Error(j.error?.message || `Google Drive error (HTTP ${r.status})`);
+      e.status = r.status;
+      throw e;
     }
     return r;
   }
@@ -104,15 +114,25 @@ function createDrive({ app, net, safeStorage, shell }) {
   async function pull() {
     const id = await findFile();
     if (!id) return null;
-    const r = await api(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`);
-    return r.text();
+    try {
+      const r = await api(`https://www.googleapis.com/drive/v3/files/${safeId(id)}?alt=media`);
+      return r.text();
+    } catch (e) {
+      if (e.status === 404) { fileId = null; return null; }
+      throw e;
+    }
   }
 
   async function push(text) {
     const id = await findFile();
     if (id) {
-      await api(`https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=media`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: text });
-      return true;
+      try {
+        await api(`https://www.googleapis.com/upload/drive/v3/files/${safeId(id)}?uploadType=media`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: text });
+        return true;
+      } catch (e) {
+        if (e.status !== 404) throw e;
+        fileId = null;
+      }
     }
     const boundary = `fh${crypto.randomBytes(8).toString('hex')}`;
     const body = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name: FILE, parents: ['appDataFolder'] })}\r\n--${boundary}\r\nContent-Type: application/json\r\n\r\n${text}\r\n--${boundary}--`;
@@ -123,7 +143,13 @@ function createDrive({ app, net, safeStorage, shell }) {
 
   async function disconnect() {
     const c = read();
-    if (c?.refreshToken) await net.fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(c.refreshToken)}`, { method: 'POST' }).catch(() => {});
+    if (c?.refreshToken) {
+      await net.fetch('https://oauth2.googleapis.com/revoke', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ token: c.refreshToken }).toString(),
+      }).catch(() => {});
+    }
     try { fs.unlinkSync(store()); } catch { /* already gone */ }
     access = null;
     fileId = null;
@@ -139,7 +165,7 @@ function createDrive({ app, net, safeStorage, shell }) {
   async function putSnapshot(name, text) {
     const existing = (await listSnapshots()).find((f) => f.name === name);
     if (existing) {
-      await api(`https://www.googleapis.com/upload/drive/v3/files/${existing.id}?uploadType=media`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: text });
+      await api(`https://www.googleapis.com/upload/drive/v3/files/${safeId(existing.id)}?uploadType=media`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: text });
       return true;
     }
     const boundary = `fh${crypto.randomBytes(8).toString('hex')}`;
@@ -147,8 +173,8 @@ function createDrive({ app, net, safeStorage, shell }) {
     await api('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', { method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${boundary}` }, body });
     return true;
   }
-  const readSnapshot = async (id) => (await api(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`)).text();
-  const deleteSnapshot = async (id) => { await api(`https://www.googleapis.com/drive/v3/files/${id}`, { method: 'DELETE' }); return true; };
+  const readSnapshot = async (id) => (await api(`https://www.googleapis.com/drive/v3/files/${safeId(id)}?alt=media`)).text();
+  const deleteSnapshot = async (id) => { await api(`https://www.googleapis.com/drive/v3/files/${safeId(id)}`, { method: 'DELETE' }); return true; };
 
   const status = () => ({ connected: !!read() });
 

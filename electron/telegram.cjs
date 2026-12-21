@@ -44,27 +44,19 @@ function createTelegram({ app, net, safeStorage, onUpdates = () => {}, onEvent =
     read() {
       try {
         if (!fs.existsSync(file())) return null;
+        if (typeof safeStorage === 'undefined' || !safeStorage.isEncryptionAvailable()) return null;
         const buf = fs.readFileSync(file());
         if (!buf || !buf.length) return null;
-        if (typeof safeStorage !== 'undefined' && safeStorage.isEncryptionAvailable()) {
-          return JSON.parse(safeStorage.decryptString(buf));
-        }
-      } catch {
-        // safeStorage decrypt failed or not available yet
-      }
-      try {
-        if (!fs.existsSync(file())) return null;
-        return JSON.parse(fs.readFileSync(file(), 'utf8'));
+        return JSON.parse(safeStorage.decryptString(buf));
       } catch {
         return null;
       }
     },
     write(obj) {
-      if (typeof safeStorage !== 'undefined' && safeStorage.isEncryptionAvailable()) {
-        fs.writeFileSync(file(), safeStorage.encryptString(JSON.stringify(obj)), { mode: 0o600 });
-      } else {
-        fs.writeFileSync(file(), JSON.stringify(obj), { mode: 0o600 });
+      if (typeof safeStorage === 'undefined' || !safeStorage.isEncryptionAvailable()) {
+        throw new Error('This computer has no secure key storage available.');
       }
+      fs.writeFileSync(file(), safeStorage.encryptString(JSON.stringify(obj)), { mode: 0o600 });
     },
     remove() { try { fs.unlinkSync(file()); } catch { /* already gone */ } },
   };
@@ -79,6 +71,8 @@ function createTelegram({ app, net, safeStorage, onUpdates = () => {}, onEvent =
   let running = false;
   let offset = 0;
   let pairCode = null;
+  let pairUntil = 0;
+  let pairFails = 0;
   const inbox = new Map(); // update_id -> update, handed to the app, not yet acked
   let wake = null;
   let lastError = '';
@@ -146,7 +140,7 @@ function createTelegram({ app, net, safeStorage, onUpdates = () => {}, onEvent =
   }
 
   // The relay is a Google web app: answers JSON, after a redirect.
-  async function relayCall(params, { post = false, url = cfg?.relay?.url } = {}) {
+  async function relayCall(params, { post = true, url = cfg?.relay?.url } = {}) {
     const q = new URLSearchParams(post ? {} : params).toString();
     const r = await net.fetch(post ? url : `${url}?${q}`, post
       ? { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(params) }
@@ -167,10 +161,10 @@ function createTelegram({ app, net, safeStorage, onUpdates = () => {}, onEvent =
     try {
       if (relayAcks.size) {
         const ids = [...relayAcks];
-        await relayCall({ k: cfg.relay.key, a: 'ack', ids: ids.join(',') });
+        await relayCall({ k: cfg.relay.key, a: 'ack', ids: ids.join(',') }, { post: true });
         relayAcks = new Set([...relayAcks].filter((x) => !ids.includes(x)));
       }
-      const j = await relayCall({ k: cfg.relay.key, a: 'pull', from: offset });
+      const j = await relayCall({ k: cfg.relay.key, a: 'pull', from: offset }, { post: true });
       relayInfo = relayFields(j);
       relayError = '';
       relayOkAt = Date.now();
@@ -220,6 +214,7 @@ function createTelegram({ app, net, safeStorage, onUpdates = () => {}, onEvent =
       const chat = msg?.chat?.id;
       const text = (u.message?.text || '').trim();
       if (!cfg.chatId) {
+        if (pairCode && Date.now() > pairUntil) { pairCode = null; pairUntil = 0; pairFails = 0; }
         // Linking: "/start 123456" (what the t.me link sends) or just the code.
         const code = text.replace(/^\/start\s*/, '');
         if (pairCode && code === pairCode && u.message?.chat?.type === 'private') {
@@ -228,11 +223,14 @@ function createTelegram({ app, net, safeStorage, onUpdates = () => {}, onEvent =
             store.write(next); // saved first: never "linked" only in memory
             cfg = next;
             pairCode = null;
+            pairUntil = 0;
+            pairFails = 0;
             onEvent({ type: 'linked', name: cfg.userName });
           } catch (e) {
             onEvent({ type: 'error', message: e.message });
           }
         } else if (chat && u.message) {
+          if (pairCode && ++pairFails >= 10) { pairCode = null; pairUntil = 0; pairFails = 0; }
           await call('sendMessage', { chat_id: chat, text: 'Open Finance Helper → Settings → Telegram and send the code shown there.' }).catch(() => {});
         }
         offset = Math.max(offset, u.update_id + 1);
@@ -330,15 +328,17 @@ function createTelegram({ app, net, safeStorage, onUpdates = () => {}, onEvent =
 
   function stop() {
     running = false;
+    poll?.abort();
     wake?.();
   }
 
   return {
     start,
     stop,
-    wake: () => wake?.(),
+    wake: () => { poll?.abort(); wake?.(); },
     status: () => {
       ensureConfig();
+      if (pairCode && Date.now() > pairUntil) { pairCode = null; pairUntil = 0; pairFails = 0; }
       if (!running && cfg?.token) start();
       return {
         connected: !!cfg?.token,
@@ -392,10 +392,12 @@ function createTelegram({ app, net, safeStorage, onUpdates = () => {}, onEvent =
       if (same && cfg.server) await serverCall({ a: 'setup', token: t, chat: cfg.chatId }).catch((e) => { serverError = e.message; });
       return { botName: me.username, kept: !!same };
     },
-    // A fresh one-time code to link your Telegram account.
+    // A fresh one-time code to link your Telegram account (valid for 10 minutes).
     pair() {
       ensureConfig();
       pairCode = String(crypto.randomInt(100000, 1000000));
+      pairUntil = Date.now() + 10 * 60_000;
+      pairFails = 0;
       return { code: pairCode, link: cfg?.botName ? `https://t.me/${cfg.botName}?start=${pairCode}` : null };
     },
     // The app handled these updates: confirm them to Telegram.
