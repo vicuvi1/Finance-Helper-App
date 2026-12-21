@@ -6,6 +6,12 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.212.0', items: [
+    'Stronger safety across sync, backups, and security: PIN lockouts recover cleanly after the wait, changing your PIN signs out old passkeys, backups verify before swapping, and restores work reliably even on large copies.',
+    'More accurate numbers everywhere: refunds lower spending instead of inflating income in Reports, split records scale cleanly when changing account currency or editing amounts, archived loans stay in People & loans, and Plan pays same-day bills before moving savings.',
+    'Fixed buttons inside pop-up sheets (Backup before erase, Keyboard shortcuts in More, Devices, Google Sheet feed, Phone pay, and Recap in Close the month), fixed the Wipe confirmation crash, and kept the PIN lock screen above every overlay.',
+    'Cleaner layouts and smoother speed: Reports "Where it went" fits without clipping, Goals Full screen no longer overlaps the progress ring, higher contrast and keyboard focus rings across charts, and less background work while typing or switching screens.',
+  ] },
   { v: '1.211.0', items: [
     'A locked copy on Telegram: turn it on in Settings → Data & backups and every Sunday your server sends your Money, locked with a password you choose, to your own Telegram chat. It survives even losing the server\'s database, and opens in the app with the password.',
     'If many records change at once (amounts, dates, accounts), the last good backup is kept safe and the bot warns you, as it does when records disappear.',
