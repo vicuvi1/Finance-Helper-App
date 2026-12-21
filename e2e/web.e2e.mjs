@@ -5,6 +5,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { serve, launch, openPage, ROOT } from './helpers.mjs';
+import { keyFromPassword, lockWithKey } from '../js/offsite.js';
 
 let server;
 let browser;
@@ -1220,6 +1221,127 @@ test('AI coach: off until turned on; asks, proposes a change that waits for Acce
   assert.equal(otherCall.provider, 'other');
   assert.equal(otherCall.model, 'Made-Up/Model-7B');
   assert.deepEqual(Object.keys(otherCall.body).sort(), ['messages', 'model', 'tools']);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('Log Table polish: FX move pill, subcategory pill, note autocomplete, bulk sum, fast in-place edit, and live transfer spread', async () => {
+  const { page, errors, context } = await openPage(browser, server.url, { width: 1500, height: 920 });
+  await page.goto(server.url);
+  await page.waitForSelector('#app header.top');
+  await page.evaluate(() => {
+    const st = JSON.parse(globalThis.__fhStore.getItem('finance-helper.state'));
+    const d = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    st.settings.accounts.push({ id: 'usd', name: 'USD Card', kind: 'card', currency: 'USD', opening: 500000 });
+    st.settings.subcats = st.settings.subcats || [];
+    if (!st.settings.subcats.some((x) => x.id === 's-cafes')) {
+      st.settings.subcats.push({ id: 's-cafes', parent: 'food', name: 'Cafés & coffee', emoji: '☕' });
+    }
+    st.rates = {
+      usd: { MDL: 17.80, EUR: 0.92 },
+      sources: { mdl: { name: 'National Bank of Moldova', date: d } },
+      history: { [d]: { MDL: 17.80, EUR: 0.92 } },
+    };
+    const now = Date.now();
+    st.tx.push(
+      { id: 'tp-exp', type: 'expense', date: d, category: 'food', sub: 's-cafes', account: 'wallet', currency: 'MDL', rate: 1, amount: 6500, base: 6500, note: 'Morning latte', createdAt: now, updatedAt: now },
+      { id: 'tp-inc', type: 'income', date: d, category: 'salary', account: 'wallet', currency: 'MDL', rate: 1, amount: 20000, base: 20000, note: 'Bonus', createdAt: now + 1, updatedAt: now + 1 },
+      { id: 'tp-fx', type: 'transfer', date: d, from: 'usd', to: 'wallet', currency: 'USD', rate: 17.8, amount: 100000, toAmount: 1770000, base: 1780000, note: '', createdAt: now + 2, updatedAt: now + 2 },
+    );
+    globalThis.__fhStore.setItem('finance-helper.state', JSON.stringify(st));
+    globalThis.localStorage.setItem('finance-helper.logview', 'table');
+  });
+  await page.reload();
+  await page.waitForSelector('#app header.top');
+  await page.goto(`${server.url}#log`);
+  await page.waitForSelector('#tx-table');
+
+  // Cross-currency Move pill, subcategory pill, and note autocomplete datalist
+  assert.match(await page.textContent('[data-testid="fx-move-pill"]'), /→ 17\s700 MDL · 17,7.*vs BNM/);
+  assert.match(await page.textContent('[data-testid="tbl-sub-pill"]'), /› Cafés & coffee/);
+  const noteOpts = await page.$$eval('#table-note-list option', (els) => els.map((o) => o.value));
+  assert.ok(noteOpts.includes('Morning latte'));
+
+  // Enhanced bulk bar sum shows Net when both expense & income are selected
+  await page.click('#tx-table tr[data-id="tp-exp"] input.sel');
+  await page.click('#tx-table tr[data-id="tp-inc"] input.sel');
+  await page.waitForSelector('[data-testid="bulk-sum"]');
+  assert.match(await page.textContent('[data-testid="bulk-sum"]'), /Net \+135/);
+
+  // Fast in-place note edit updates state WITHOUT rebuilding #tx-table
+  await page.evaluate(() => { window.__tblRef = document.querySelector('#tx-table'); });
+  const noteInput = page.locator('#tx-table tr[data-id="tp-inc"] input[data-col="note"]');
+  await noteInput.fill('Quarterly bonus');
+  await noteInput.dispatchEvent('change');
+  await page.waitForFunction(() => JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).tx.find((t) => t.id === 'tp-inc')?.note === 'Quarterly bonus');
+  const sameTable = await page.evaluate(() => document.querySelector('#tx-table') === window.__tblRef);
+  assert.equal(sameTable, true, 'safe inline note edit patched in place without rebuilding #tx-table');
+
+  // Transfer sheet live FX spread vs BNM
+  await page.click('[data-act="add"]');
+  await page.waitForSelector('#tx-form');
+  await page.click('#tx-form button[data-type="transfer"]');
+  await page.selectOption('#tx-from', 'usd');
+  await page.selectOption('#tx-to', 'wallet');
+  await page.fill('#tx-amount', '1000');
+  await page.fill('#tx-to-amount', '17500');
+  await page.waitForSelector('[data-testid="tx-fx-spread"]');
+  assert.match(await page.textContent('[data-testid="tx-fx-spread"]'), /Your rate: 1 USD = 17,5 MDL.*BNM: 17,8.*below BNM/);
+
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('Settings → Data & backups: Test backup file verifies plain and encrypted backups without modifying state', async () => {
+  const { page, errors, context } = await openPage(browser, server.url, { width: 1440, height: 900 });
+  await page.goto(`${server.url}#settings`);
+  await page.waitForSelector('#app header.top');
+  await page.click('[data-act="set-tab"][data-sec="data"]');
+  await page.waitForSelector('[data-testid="test-backup"]');
+
+  const beforeCount = await page.evaluate(() => JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).tx.length);
+  const sampleBackup = JSON.stringify({
+    app: 'finance-helper',
+    exportedAt: '2026-12-20T09:00:00.000Z',
+    version: 3,
+    settings: { currency: 'MDL', accounts: [{ id: 'wallet', name: 'Wallet', currency: 'MDL', opening: 0 }], categories: [{ id: 'food', name: 'Food', type: 'expense' }], jars: [] },
+    tx: [
+      { id: 'bk-1', type: 'expense', date: '2026-12-01', category: 'food', account: 'wallet', currency: 'MDL', amount: 12000, base: 12000, note: 'Sample' },
+      { id: 'bk-2', type: 'expense', date: '2026-12-19', category: 'food', account: 'wallet', currency: 'MDL', amount: 8000, base: 8000, note: 'Sample 2' },
+    ],
+  });
+
+  // 1) Plain backup check
+  await page.setInputFiles('#file-test-backup', {
+    name: 'sample-plain.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(sampleBackup),
+  });
+  await page.waitForSelector('[data-testid="backup-test-result"]');
+  assert.match(await page.textContent('[data-testid="backup-test-result"]'), /Plain JSON/);
+  assert.match(await page.textContent('[data-testid="backup-test-result"]'), /2026-12-01 → 2026-12-19/);
+  await page.click('.sheet [data-close]');
+
+  // 2) Encrypted backup check (wrong password rejected, right password passes)
+  const key = await keyFromPassword('backup-pass-2026', { iter: 100000 });
+  const locked = JSON.stringify(await lockWithKey(sampleBackup, key));
+  await page.setInputFiles('#file-test-backup', {
+    name: 'sample-locked.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(locked),
+  });
+  await page.waitForSelector('[data-testid="tb-pin"]');
+  await page.fill('[data-testid="tb-pin"]', 'wrong-pass');
+  await page.click('[data-testid="tb-go"]');
+  await page.waitForFunction(() => /Wrong password/i.test(document.querySelector('[data-testid="tb-msg"]')?.textContent || ''));
+
+  await page.fill('[data-testid="tb-pin"]', 'backup-pass-2026');
+  await page.click('[data-testid="tb-go"]');
+  await page.waitForSelector('[data-testid="backup-test-result"]');
+  assert.match(await page.textContent('[data-testid="backup-test-result"]'), /Encrypted \(password\/PIN verified\)/);
+
+  const afterCount = await page.evaluate(() => JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).tx.length);
+  assert.equal(afterCount, beforeCount, 'testing backups never modifies current app state');
   assert.deepEqual(errors, []);
   await context.close();
 });

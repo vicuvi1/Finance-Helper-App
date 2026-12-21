@@ -1,10 +1,13 @@
 // Small helpers for the Log table (pure, tested in tests/logextras.test.js):
 //  - transferPurpose: what a Move is for when you didn't write a note
 //    ("To savings", "Cash withdrawal", "Exchange USD → MDL"…), shown greyed, never saved;
+//  - moveFxInfo: implied rate and official/BNM spread for a cross-currency Move;
+//  - bulkTotals: accurate sums for selected rows (with refunds, loans, and moves);
 //  - weekTotals: what a week cost, against a usual week (the 8 weeks before).
 import { addDays, dowIndex } from './dates.js';
-import { B } from './model.js';
-import { countsAsSpending, signed } from './catshare.js';
+import { B, knownRates } from './model.js';
+import { countsAsSpending, countsAsIncome, signed } from './catshare.js';
+import { pairRate, rateOnDay } from './fx.js';
 
 const isSavings = (a) => !!a && (a.savings || a.kind === 'savings');
 
@@ -25,6 +28,110 @@ export function transferPurpose(state, t) {
   if (from.kind === 'crypto') return 'From crypto';
   if (from.kind === 'business' && to.kind !== 'business') return 'Pay yourself';
   return `${from.name} → ${to.name}`;
+}
+
+/**
+ * Cross-currency Move summary: arrival amount, implied exchange rate, and spread vs
+ * official/BNM rate on that date (or latest known rates). Returns null for same-currency
+ * moves or when `toAmount` is missing.
+ */
+export function moveFxInfo(state, t) {
+  if (!t || t.type !== 'transfer' || !(t.amount > 0) || !Number.isInteger(t.toAmount) || t.toAmount <= 0) return null;
+  const accs = state?.settings?.accounts || [];
+  const baseCur = state?.settings?.currency || 'MDL';
+  const from = accs.find((a) => a.id === t.from);
+  const to = accs.find((a) => a.id === t.to);
+  const fromCur = from?.currency || t.currency || baseCur;
+  const toCur = to?.currency || baseCur;
+  if (!fromCur || !toCur || fromCur === toCur) return null;
+
+  const implied = t.toAmount / t.amount; // toCur per 1 fromCur
+  let refRate = null;
+  if (t.date) {
+    if (toCur === baseCur) refRate = rateOnDay(state, fromCur, t.date);
+    else if (fromCur === baseCur) {
+      const r = rateOnDay(state, toCur, t.date);
+      refRate = r ? 1 / r : null;
+    } else {
+      const rf = rateOnDay(state, fromCur, t.date);
+      const rt = rateOnDay(state, toCur, t.date);
+      refRate = rf && rt ? rf / rt : null;
+    }
+  }
+  if (!(refRate > 0)) refRate = pairRate(fromCur, toCur, knownRates(state));
+
+  // Orient the displayed rate so it reads naturally (e.g. "1 USD = 17,73 MDL" even on MDL → USD).
+  const invert = implied < 1;
+  const unitFrom = invert ? toCur : fromCur;
+  const unitTo = invert ? fromCur : toCur;
+  const displayRate = invert ? 1 / implied : implied;
+  const displayRef = refRate > 0 ? (invert ? 1 / refRate : refRate) : null;
+
+  let refToAmount = null;
+  let diffToAmount = null;
+  let spreadPct = null;
+  if (refRate > 0) {
+    refToAmount = Math.round(t.amount * refRate);
+    diffToAmount = t.toAmount - refToAmount;
+    spreadPct = ((refRate - implied) / refRate) * 100;
+  }
+  const source = state?.rates?.sources?.mdl?.name ? 'BNM' : 'official';
+  return {
+    fromCur,
+    toCur,
+    amount: t.amount,
+    toAmount: t.toAmount,
+    implied,
+    refRate: refRate > 0 ? refRate : null,
+    refToAmount,
+    diffToAmount,
+    spreadPct,
+    unitFrom,
+    unitTo,
+    displayRate,
+    displayRef,
+    source,
+  };
+}
+
+/** Accurate totals for a selection of rows in the Log table. */
+export function bulkTotals(list = []) {
+  let out = 0;
+  let inc = 0;
+  let loanOut = 0;
+  let loanIn = 0;
+  let moves = 0;
+  let moveTotal = 0;
+  for (const t of list) {
+    if (t.type === 'transfer') {
+      moves++;
+      moveTotal += B(t);
+    } else if (t.loan) {
+      if (t.type === 'income') loanIn += B(t);
+      else loanOut += B(t);
+    } else {
+      if (countsAsSpending(t)) out += signed(t, B(t));
+      if (countsAsIncome(t)) inc += B(t);
+    }
+  }
+  return { count: list.length, out, inc, net: inc - out, loanOut, loanIn, moves, moveTotal };
+}
+
+/** Most-used notes across all record types, for the Log table's note autocomplete. */
+export function tableNoteSuggestions(state, limit = 60) {
+  const counts = new Map();
+  for (const t of state?.tx || []) {
+    const n = String(t?.note || '').trim();
+    if (!n) continue;
+    const entry = counts.get(n) || { n, c: 0, last: '' };
+    entry.c++;
+    if (t.date && t.date > entry.last) entry.last = t.date;
+    counts.set(n, entry);
+  }
+  return [...counts.values()]
+    .sort((a, b) => b.c - a.c || b.last.localeCompare(a.last))
+    .slice(0, limit)
+    .map((x) => x.n);
 }
 
 /** The Monday of a date's week. */

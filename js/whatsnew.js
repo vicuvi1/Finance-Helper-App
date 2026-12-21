@@ -6,6 +6,12 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.214.0', items: [
+    'Log → Table is cleaner and faster on wide screens: Account and Category columns widen automatically, cross-currency Moves show what arrived, your exchange rate, and the spread vs BNM right inline, subcategories appear as subtle pills, and Note cells offer autocomplete from past notes.',
+    'Faster Table editing and smarter selection totals: editing a note, category, account, or amount updates in place without redrawing the whole table, and selecting rows shows Net cash flow, refunds, loans, and Moves accurately.',
+    'Live exchange spread in the Move sheet: when moving money between currencies, see your rate compared against the official BNM rate and the exact spread before saving.',
+    'One-click sync status and backup peace of mind: the sidebar sync badge shows your last server backup time on hover and triggers an immediate sync on click or Enter, and "Test backup file" in Settings → Data & backups verifies plain or password-locked backups without changing your data.',
+  ] },
   { v: '1.213.0', items: [
     'Log → Table now shows the amount on the left and Category & Note on the right so you can read amounts next to the date without scanning across the screen. Tap "⇄ Amount left / Amount right" above the table any time to switch back and forth.',
   ] },

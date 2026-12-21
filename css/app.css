@@ -768,6 +768,65 @@ table.grid .debt-cur-tag {
 table.grid select.sel-loan { color: var(--gold); font-weight: 600; }
 table.grid .note-cell { display: flex; align-items: center; width: 100%; min-width: 0; }
 table.grid .note-cell input { flex: 1; min-width: 0; }
+table.grid col.col-sel { width: 38px; }
+table.grid col.col-date { width: 124px; }
+table.grid col.col-type { width: 118px; }
+table.grid col.col-category { width: 175px; }
+table.grid col.col-note { min-width: 220px; }
+table.grid col.col-person { width: 130px; }
+table.grid col.col-account { width: 145px; }
+table.grid col.col-account.col-account-wide { width: 195px; }
+table.grid col.col-amount { width: 145px; }
+table.grid col.col-amount.col-amount-first { width: 152px; }
+table.grid col.col-extra { width: 120px; }
+table.grid col.col-del { width: 40px; }
+@media (min-width: 1400px) {
+  table.grid col.col-category { width: 220px; }
+  table.grid col.col-account { width: 190px; }
+  table.grid col.col-account.col-account-wide { width: 235px; }
+  table.grid col.col-amount.col-amount-first { width: 162px; }
+}
+@media (min-width: 1700px) {
+  table.grid col.col-category { width: 250px; }
+  table.grid col.col-account { width: 220px; }
+  table.grid col.col-account.col-account-wide { width: 265px; }
+}
+table.grid .tbl-sub-pill {
+  display: inline-flex; align-items: center; flex-shrink: 0;
+  margin-left: 8px; padding: 2px 7px; border-radius: 999px;
+  font-size: 11px; font-weight: 500; color: var(--muted);
+  background: var(--surface-2); border: 1px solid var(--line);
+  max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+table.grid .fx-move-pill {
+  display: inline-flex; align-items: center; flex-shrink: 0;
+  margin-left: 8px; padding: 2px 8px; border-radius: 999px;
+  font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums;
+  color: var(--muted); background: color-mix(in srgb, var(--surface-2) 92%, transparent);
+  border: 1px solid var(--line); white-space: nowrap;
+}
+table.grid .fx-move-pill.good {
+  color: var(--income);
+  border-color: color-mix(in srgb, var(--income) 35%, transparent);
+  background: color-mix(in srgb, var(--income) 10%, var(--surface));
+}
+table.grid .fx-move-pill.warn {
+  color: var(--gold);
+  border-color: color-mix(in srgb, var(--gold) 40%, transparent);
+  background: color-mix(in srgb, var(--gold) 12%, var(--surface));
+}
+.tx-fx-spread {
+  margin: -4px 0 12px; padding: 8px 12px; border-radius: 10px;
+  font-size: 12.5px; line-height: 1.45; font-variant-numeric: tabular-nums;
+  color: var(--muted); background: var(--surface-2); border: 1px solid var(--line);
+}
+.tx-fx-spread:empty { display: none; }
+.tx-fx-spread b { color: var(--text); font-weight: 650; }
+.tx-fx-spread.good { border-color: color-mix(in srgb, var(--income) 38%, var(--line)); background: color-mix(in srgb, var(--income) 8%, var(--surface-2)); }
+.tx-fx-spread.good .spread-val { color: var(--income); font-weight: 650; }
+.tx-fx-spread.warn { border-color: color-mix(in srgb, var(--gold) 45%, var(--line)); background: color-mix(in srgb, var(--gold) 10%, var(--surface-2)); }
+.tx-fx-spread.warn .spread-val { color: var(--gold); font-weight: 650; }
+.bulk-bar .bulk-sum { font-variant-numeric: tabular-nums; }
 
 /* Calendar view modern styling */
 .cal-container {

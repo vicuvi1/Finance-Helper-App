@@ -379,6 +379,71 @@ export function restoreJSON(text) {
   return normalizeState(data);
 }
 
+/**
+ * Non-destructive check of a backup file (plain JSON or encrypted `enc1` box).
+ * Never mutates app state. For encrypted files, always checks the provided password/PIN
+ * directly via openWithPin so a wrong password can never silently succeed through a cached session.
+ */
+export async function verifyBackupText(text, pin = null) {
+  let box;
+  try {
+    box = JSON.parse(String(text || ''));
+  } catch {
+    return { ok: false, encrypted: false, error: 'This file is not a Finance Helper backup (not valid JSON).' };
+  }
+  const encrypted = isSealed(box);
+  const exportedAt = box?.exportedAt || box?.backupOf || null;
+  let plain = text;
+  if (encrypted) {
+    if (pin == null || pin === '') {
+      return {
+        ok: false,
+        needsPin: true,
+        encrypted: true,
+        exportedAt,
+        error: 'This backup is locked. Enter its password or PIN to test opening it.',
+      };
+    }
+    try {
+      plain = await openWithPin(box, String(pin));
+    } catch {
+      return {
+        ok: false,
+        needsPin: true,
+        encrypted: true,
+        exportedAt,
+        error: 'Wrong password or PIN, or the file was damaged.',
+      };
+    }
+  }
+  let next;
+  try {
+    next = restoreJSON(plain);
+  } catch (err) {
+    return { ok: false, encrypted, exportedAt, error: err?.message || 'This file is not a Finance Helper backup.' };
+  }
+  let earliest = null;
+  let latest = null;
+  for (const t of next.tx) {
+    if (!t?.date) continue;
+    if (!earliest || t.date < earliest) earliest = t.date;
+    if (!latest || t.date > latest) latest = t.date;
+  }
+  return {
+    ok: true,
+    encrypted,
+    exportedAt,
+    records: next.tx.length,
+    accounts: (next.settings.accounts || []).length,
+    categories: (next.settings.categories || []).length,
+    goals: (next.goals || []).length,
+    recurring: (next.recurring || []).length,
+    currency: next.settings.currency || 'MDL',
+    earliest,
+    latest,
+  };
+}
+
 // Ask the browser not to evict our data when the phone runs low on space.
 export async function requestPersistence() {
   try {

@@ -185,6 +185,7 @@ async function loadBackups() {
   try { bk = { list: (await cloud.api('/api/money', { op: 'backups' })).backups || [], verify: (await cloud.api('/api/money', { op: 'backup-health' }).catch(() => ({}))).verify || null, offsite: await cloud.api('/api/money', { op: 'offsite-status' }).catch(() => null) }; }
   catch (e) { bk = { error: e.message }; }
   paintBackups();
+  paintStatus();
 }
 function paintBackups() { const el = document.getElementById('srv-backups'); if (el) el.outerHTML = serverBackupsCard(); }
 /** The newest server backup's time (for Data & health), or 0. */
@@ -239,7 +240,7 @@ function offsiteHTML(o) {
   const state = o.lastError ? `<span class="bk-mark warn">⚠ ${esc(o.lastError)}</span>` : o.lastAt ? `<span class="bk-mark ok">✓ last sent ${esc(when(o.lastAt))}</span>` : '<span class="muted small">first one on Sunday</span>';
   return `<div class="bk-offsite on" data-testid="offsite"><b>A locked copy on Telegram, every Sunday</b> ${state}
     <p class="muted small">Locked with your backup password; the server never kept the password. To restore one: save the file from Telegram, then restore it from a file here and type the password.</p>
-    <div class="btns"><button type="button" class="btn sm" data-act="offsite-send" data-testid="offsite-send"${bkBusy ? ' disabled' : ''}>${bkBusy === 'offsite' ? 'Sending…' : 'Send one now'}</button><button type="button" class="btn sm" data-act="offsite-off">Turn off</button></div></div>`;
+    <div class="btns"><button type="button" class="btn sm" data-act="offsite-send" data-testid="offsite-send"${bkBusy ? ' disabled' : ''}>${bkBusy === 'offsite' ? 'Sending…' : 'Send one now'}</button><button type="button" class="btn sm" data-act="test-backup" data-testid="offsite-test">Test a locked file</button><button type="button" class="btn sm" data-act="offsite-off">Turn off</button></div></div>`;
 }
 
 function offsiteSheet() {
@@ -438,9 +439,10 @@ function renderWhenFree() {
 // ---------- Sync status under the app's name (instead of "Private & Offline") ----------
 
 const STYLE = `
-.brand-sub.fh-sync{cursor:default;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;background:none;border:0;padding:0;font:inherit;font-size:10.5px;font-weight:600;color:var(--faint);text-align:left}
+.brand-sub.fh-sync{cursor:default;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;background:none;border:0;padding:2px 6px;margin-left:-6px;border-radius:6px;font:inherit;font-size:10.5px;font-weight:600;color:var(--faint);text-align:left;transition:background .15s,color .15s}
 .brand-sub.fh-sync[data-act]{cursor:pointer}
-.brand-sub.fh-sync[data-act]:hover{color:var(--text)}
+.brand-sub.fh-sync[data-act]:hover,.brand-sub.fh-sync[data-act]:focus-visible{color:var(--text);background:color-mix(in srgb,var(--surface-2) 85%,transparent);outline:none}
+.brand-sub.fh-sync[data-act]:focus-visible{box-shadow:0 0 0 2px var(--gold)}
 .brand-sub.fh-sync.warn{color:var(--gold)}
 .brand-sub.fh-sync.bad{color:var(--expense)}
 .brand-sub.fh-sync .brand-dot{transition:background .3s}
@@ -495,6 +497,14 @@ function paintOffline() {
   document.body.appendChild(el);
 }
 
+function backupTooltipPart() {
+  const at = lastServerBackup();
+  if (!at) return '';
+  const d = new Date(at);
+  const when = `${d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })} ${d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`;
+  return ` · Last server backup: ${when}`;
+}
+
 function paintStatus() {
   if (typeof document === 'undefined') return;
   const el = document.querySelector('.tabbar .brand-sub');
@@ -514,10 +524,31 @@ function paintStatus() {
   el.className = `brand-sub fh-sync ${s.tone}`;
   el.innerHTML = `<i class="brand-dot"></i>${esc(s.text)}`;
   paintVersion();
-  el.title = s.act === 'cloud-signin' ? 'Sign in so this device and your other one share the same Money' : s.act === 'cloud-sync' ? 'Sync now' : s.text;
+  const bkPart = cfg.signedIn ? backupTooltipPart() : '';
+  el.title = s.act === 'cloud-signin'
+    ? 'Sign in so this device and your other one share the same Money'
+    : s.act === 'cloud-sync'
+      ? `Click to sync now${bkPart}`
+      : `${s.text}${bkPart}`;
   el.dataset.testid = 'sync-status';
-  if (s.act) { el.dataset.act = s.act; el.setAttribute('role', 'button'); el.tabIndex = 0; }
-  else { delete el.dataset.act; el.removeAttribute('role'); el.removeAttribute('tabindex'); }
+  if (s.act) {
+    el.dataset.act = s.act;
+    el.setAttribute('role', 'button');
+    el.tabIndex = 0;
+    if (!el.dataset.fhKey) {
+      el.dataset.fhKey = '1';
+      el.addEventListener('keydown', (e) => {
+        if ((e.key === 'Enter' || e.key === ' ') && el.dataset.act) {
+          e.preventDefault();
+          el.click();
+        }
+      });
+    }
+  } else {
+    delete el.dataset.act;
+    el.removeAttribute('role');
+    el.removeAttribute('tabindex');
+  }
 }
 export const _probe = probeServer;
 
@@ -889,7 +920,12 @@ export function onClick(act, el) {
   }
   if (act === 'cloud-signout') { cloud.signOut(); refreshCard(); ctx.toast('Signed out of Cloud sync. Your data stays on this device.'); return true; }
   if (act === 'cloud-sync') {
-    cloud.sync({ check: true }).then((r) => { after(r); ctx.toast(r.ok ? (r.got ? `Synced: ${r.got} records came in` : 'Synced: the server has everything') : r.error || r.skipped); });
+    cloud.sync({ check: true }).then((r) => {
+      after(r);
+      if (r.ok && !bk && !bkBusy) loadBackups();
+      const bkPart = r.ok ? backupTooltipPart() : '';
+      ctx.toast(r.ok ? `${r.got ? `Synced: ${r.got} records came in` : 'Synced: the server has everything'}${bkPart}` : r.error || r.skipped);
+    });
     refreshCard();
     return true;
   }

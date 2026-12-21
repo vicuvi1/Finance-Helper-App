@@ -1,7 +1,7 @@
 // The app: screens, the add/edit sheet, import and backup. All numbers come
 // from model.js; this file only turns them into HTML and handles taps.
 
-import { load, saveSoon, flushSave, hasPendingSave, onSaved, backupText, restoreJSON, requestPersistence, isSealed, openImported, wipeStore, hasSession, reopen, storeReady, STORAGE_KEYS } from './store.js';
+import { load, saveSoon, flushSave, hasPendingSave, onSaved, backupText, restoreJSON, verifyBackupText, requestPersistence, isSealed, openImported, wipeStore, hasSession, reopen, storeReady, STORAGE_KEYS } from './store.js';
 import * as M from './model.js';
 import * as T from './cattree.js';
 import * as Cats from './screens/categories.js';
@@ -105,7 +105,8 @@ import { inboxItems } from './inbox.js';
 import { bindTilt, cardHTML } from './cards.js';
 import { FREQS, markDone, dueItems, upcomingItems } from './recurring.js';
 import { invoiceStatus } from './invoices.js';
-import { tableHTML, calendarHTML, dayLabelHTML, accountOptionsHTML, accountDisplayName } from './logviews.js';
+import { tableHTML, calendarHTML, dayLabelHTML, daySummaryParts, tableFooterBarHTML, accountOptionsHTML, accountDisplayName } from './logviews.js';
+import { moveFxInfo, bulkTotals, tableNoteSuggestions, weekTotals, weekStart } from './logextras.js';
 import { sheetHTML, monthTabs } from './sheetview.js';
 import { toCheckIn } from './logcheck.js';
 import { staleRateText, rateDate } from './ratedate.js';
@@ -1412,12 +1413,19 @@ function selectedTx() {
 function bulkBar() {
   const list = selectedTx();
   if (!list.length) return '';
-  const out = list.filter((t) => t.type === 'expense' && !t.notSpending).reduce((a, t) => a + M.B(t), 0);
-  const inc = list.filter((t) => t.type === 'income' && !t.notIncome).reduce((a, t) => a + M.B(t), 0);
+  const tot = bulkTotals(list);
+  const sumParts = [
+    tot.out ? `−${money(tot.out)}` : '',
+    tot.inc ? `+${money(tot.inc)}` : '',
+    tot.out && tot.inc ? `Net ${tot.net >= 0 ? '+' : '−'}${money(Math.abs(tot.net))}` : '',
+    tot.loanOut ? `⚡ −${money(tot.loanOut)} lent` : '',
+    tot.loanIn ? `⚡ +${money(tot.loanIn)} back` : '',
+    tot.moves ? `${tot.moves} move${tot.moves === 1 ? '' : 's'} (${money(tot.moveTotal)})` : '',
+  ].filter(Boolean);
   const cats = (type, label) => `<optgroup label="${label}">${state.settings.categories.filter((c) => c.type === type).map((c) => `<option value="${esc(c.id)}">${esc(`${c.emoji || ''} ${c.name}`.trim())}</option>`).join('')}</optgroup>`;
   return `<div class="bulk-bar" role="toolbar" aria-label="Change selected records">
     <b data-testid="bulk-count">${list.length} selected</b>
-    <span class="muted small">${[out ? `−${money(out)}` : '', inc ? `+${money(inc)}` : ''].filter(Boolean).join(' · ')}</span>
+    <span class="muted small bulk-sum" data-testid="bulk-sum">${sumParts.join(' · ')}</span>
     <select data-bulk="category" aria-label="Set category"><option value="">Set category…</option>${cats('expense', 'Spent')}${cats('income', 'Earned')}</select>
     <select data-bulk="account" aria-label="Set account"><option value="">Set account…</option>${accountOptionsHTML(state.settings.accounts.filter((a) => !a.archived), '', { baseCur: state.settings.currency })}</select>
     ${list.some((t) => t.type === 'income' && !t.loan) ? '<select data-bulk="income" data-testid="bulk-income" aria-label="Count as income"><option value="">Count as income…</option><option value="yes">Count as income: yes</option><option value="no">Count as income: no</option></select>' : ''}
@@ -1765,7 +1773,8 @@ function viewLog() {
     for (const id of ui.selected) if (!shown.has(id)) ui.selected.delete(id);
     content = `<div id="bulk-slot">${bulkBar()}</div>`
       + tableHTML(state, list, { sort: ui.sort, draft: q ? null : draftRow(), fmt: (c) => money(c), selected: ui.selected, years: !!q, extra: RecordX.tableCols(), month: q ? null : ui.month, amountFirst })
-      + `<datalist id="people-list">${state.people.map((p) => `<option value="${esc(p.name)}">`).join('')}</datalist>`;
+      + `<datalist id="people-list">${state.people.map((p) => `<option value="${esc(p.name)}">`).join('')}</datalist>`
+      + `<datalist id="table-note-list">${tableNoteSuggestions(state).map((n) => `<option value="${esc(n)}">`).join('')}</datalist>`;
   } else {
     const groups = new Map();
     for (const t of M.sortTx(list)) {
@@ -1897,6 +1906,7 @@ function viewSettings() {
     <div class="btns">
       <button class="btn primary" data-act="export-json">Back up</button>
       <button class="btn" data-act="import-json">Restore backup</button>
+      <button class="btn" data-act="test-backup" data-testid="test-backup" title="Check that a backup file opens cleanly without changing your data">Test backup file</button>
     </div>
     <div class="btns" style="margin-top:8px">
       <button class="btn" data-act="import-csv">Import Excel / Google Sheet</button>
@@ -2604,7 +2614,8 @@ function openTxSheet(existing = null, preset = {}) {
       ${entryOn() ? `<label class="field fx-row"><span>Rate</span><span class="fx-line">1 ${esc(entryCur)} = <input id="tx-erate" type="text" inputmode="decimal" value="${esc(entryRateText)}" placeholder="?" aria-label="Rate from ${esc(entryCur)} to ${esc(cur)}"> ${esc(cur)}</span></label>` : ''}
       ${!isT && cur !== baseCur ? `<label class="field fx-row"><span>Rate</span><span class="fx-line">1 ${esc(cur)} = <input id="tx-rate" type="text" inputmode="decimal" value="${esc(rateText)}" placeholder="?" aria-label="Rate to ${esc(baseCur)}"> ${esc(baseCur)}</span></label>` : ''}
       ${(entryOn() || (!isT && cur !== baseCur) || cross) && staleRateText(state.rates, todayISO()) ? `<p class="muted small fx-stale" data-testid="fx-stale">⚠ ${esc(staleRateText(state.rates, todayISO()))}</p>` : ''}
-      ${cross ? `<label class="field"><span>Arrives as (${esc(toCur())})</span><input id="tx-to-amount" type="text" inputmode="decimal" value="${esc(toText)}" placeholder="0"></label>` : ''}
+      ${cross ? `<label class="field"><span>Arrives as (${esc(toCur())})</span><input id="tx-to-amount" type="text" inputmode="decimal" value="${esc(toText)}" placeholder="0"></label>
+      <div class="tx-fx-spread" id="tx-fx-spread" data-testid="tx-fx-spread" aria-live="polite"></div>` : ''}
       <label class="field"><span>${isT ? 'Note (optional)' : 'What for?'}</span>
         <input id="tx-note" type="text" list="note-list" autocomplete="off" value="${esc(draft.note)}" placeholder="${draft.type === 'income' ? 'e.g. salary, project for a client' : isT ? 'e.g. to the safe' : 'e.g. groceries, taxi, rent'}"></label>
       <datalist id="note-list">${M.noteSuggestions(state, draft.type).map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
@@ -2703,6 +2714,39 @@ function openTxSheet(existing = null, preset = {}) {
     hint.style.color = '';
     hint.textContent = parts.join('  ') || (draft.type === 'transfer' ? 'Move money between your accounts' : 'Tip: type 120+45 and it adds up');
     paintPriceMemory(sheet);
+    paintFxSpread(sheet);
+  };
+
+  // Live exchange rate & spread vs official/BNM rate on cross-currency moves.
+  const paintFxSpread = (sheet) => {
+    const box = sheet.querySelector('#tx-fx-spread');
+    if (!box) return;
+    const amount = evalAmount(sheet.querySelector('#tx-amount')?.value);
+    const toAmount = evalAmount(sheet.querySelector('#tx-to-amount')?.value);
+    const date = sheet.querySelector('#tx-date')?.value || draft.date;
+    const info = amount > 0 && toAmount > 0
+      ? moveFxInfo(state, { type: 'transfer', from: draft.from, to: draft.to, amount, toAmount, currency: curOf(), date })
+      : null;
+    if (!info) {
+      box.className = 'tx-fx-spread';
+      box.innerHTML = '';
+      return;
+    }
+    const rateStr = `1 ${esc(info.unitFrom)} = ${esc(formatRate(info.displayRate))} ${esc(info.unitTo)}`;
+    let refPart = '';
+    let tone = '';
+    if (info.displayRef) {
+      const abs = Math.abs(info.spreadPct || 0);
+      let cmp;
+      if (abs < 0.05) cmp = `Matches ${esc(info.source)} rate`;
+      else if (info.spreadPct > 0) cmp = `${abs.toFixed(2)}% below ${esc(info.source)} (${esc(formatMoney(Math.abs(info.diffToAmount), info.toCur))} spread)`;
+      else cmp = `${abs.toFixed(2)}% better than ${esc(info.source)} (+${esc(formatMoney(Math.abs(info.diffToAmount), info.toCur))})`;
+      refPart = ` · ${esc(info.source)}: ${esc(formatRate(info.displayRef))} · <span class="spread-val">${cmp}</span>`;
+      if (info.spreadPct >= 1.0) tone = ' warn';
+      else if (info.spreadPct <= -0.1) tone = ' good';
+    }
+    box.className = `tx-fx-spread${tone}`;
+    box.innerHTML = `Your rate: <b>${rateStr}</b>${refPart}`;
   };
 
   // What the same payee usually costs, under the amount (js/prices.js): read only, nothing stored.
@@ -2759,7 +2803,8 @@ function openTxSheet(existing = null, preset = {}) {
       updateHint(sheet);
       sheet.querySelector(entryRateText ? '#tx-amount' : '#tx-erate')?.focus();
     });
-    sheet.querySelector('#tx-to-amount')?.addEventListener('input', () => { toTouched = true; });
+    sheet.querySelector('#tx-to-amount')?.addEventListener('input', () => { toTouched = true; paintFxSpread(sheet); });
+    sheet.querySelector('#tx-date')?.addEventListener('change', () => paintFxSpread(sheet));
     for (const f of ['account', 'from', 'to']) {
       sheet.querySelector(`#tx-${f}`)?.addEventListener('change', () => {
         if (f === 'account') accTouched = true;
@@ -3373,6 +3418,57 @@ function renderKeepFocus() {
   }, 0);
 }
 
+function patchTableEditInPlace(row, t, col, el) {
+  if (col === 'amount' && el) el.value = formatMoney(t.amount, '', { reveal: true });
+  const list = logRecords();
+  if (col === 'amount') {
+    const dayRowEl = document.querySelector(`#tx-table tr.day-row[data-day="${t.date}"] .dr-sum`);
+    if (dayRowEl) {
+      const d = { in: 0, out: 0, n: 0, loanIn: 0, loanOut: 0 };
+      for (const r of list) {
+        if (r.date !== t.date) continue;
+        d.n++;
+        if (r.type === 'transfer' || isNotCounted(r)) continue;
+        if (r.loan) {
+          if (r.type === 'income') d.loanIn += M.B(r);
+          else d.loanOut += M.B(r);
+        } else if (r.type === 'income') d.in += M.B(r);
+        else d.out += M.B(r);
+      }
+      dayRowEl.innerHTML = daySummaryParts(d, (c) => money(c));
+    }
+    const wkStart = weekStart(t.date);
+    const weekEl = document.querySelector(`#tx-table tr.week-row[data-week="${wkStart}"] td`);
+    if (weekEl) {
+      const today = todayISO();
+      const w = weekTotals(state, t.date);
+      const fmt = (c) => money(Math.round(c / 100) * 100);
+      const part = w.to > today ? ' so far' : '';
+      const vs = w.usual > 0 ? ` · a usual week ${fmt(w.usual)}${w.change != null && !part ? ` <b class="${w.change > 0.1 ? 'bad' : w.change < -0.1 ? 'good' : ''}">${w.change > 0 ? '+' : ''}${Math.round(w.change * 100)}%</b>` : ''}` : '';
+      weekEl.innerHTML = `<span>Week ${Number(w.from.slice(8))} ${MONTHS[Number(w.from.slice(5, 7)) - 1].slice(0, 3)} – ${Number(w.to.slice(8))} ${MONTHS[Number(w.to.slice(5, 7)) - 1].slice(0, 3)}</span><span>spent <b>${fmt(w.spent)}</b>${part}${vs}</span>`;
+    }
+    const foot = document.querySelector('#tx-table tfoot td.tbl-footer-td');
+    if (foot) foot.innerHTML = tableFooterBarHTML(list, ui.selected, (c) => money(c));
+  }
+  const bar = document.querySelector('[data-testid="log-bar"]');
+  if (bar) bar.outerHTML = logBar(M.monthSummary(state, ui.month));
+  const undoEl = document.querySelector('.log-actions .undo-pair');
+  if (undoEl) undoEl.outerHTML = undoButtons({ history: false });
+  if (ui.selected.has(t.id)) {
+    const slot = document.getElementById('bulk-slot');
+    if (slot) slot.innerHTML = bulkBar();
+  }
+  if (col === 'note' && t.note) {
+    const dl = document.getElementById('table-note-list');
+    if (dl && ![...dl.options].some((o) => o.value === t.note)) {
+      const opt = document.createElement('option');
+      opt.value = t.note;
+      dl.prepend(opt);
+    }
+  }
+  renderSidebar();
+}
+
 function onCellChange(el) {
   const row = el.closest('tr');
   const col = el.dataset.col;
@@ -3411,6 +3507,9 @@ function onCellChange(el) {
   }
   const t = state.tx.find((x) => x.id === row.dataset.id);
   if (!t) return;
+  const prevCur = t.currency;
+  const prevLoan = !!t.loan;
+  const prevSub = t.sub;
   if (col === 'amount') {
     const c = evalAmount(v);
     if (!c || c <= 0) { toast('Amount must be a number bigger than 0'); el.value = formatMoney(t.amount, '', { reveal: true }); return; }
@@ -3493,7 +3592,17 @@ function onCellChange(el) {
   M.touch(t);
   persist();
   Sync.changed(); // a table edit is sent like any other change
-  renderKeepFocus();
+  const canPatchInPlace = !ui.search.trim()
+    && ui.filter !== 'check'
+    && ui.sort.col !== col
+    && (
+      (col === 'note' && !!t.loan === prevLoan)
+      || (col === 'category' && !prevSub)
+      || (col === 'account' && t.currency === prevCur)
+      || (col === 'amount' && t.type !== 'transfer' && !t.debt)
+    );
+  if (canPatchInPlace) patchTableEditInPlace(row, t, col, el);
+  else renderKeepFocus();
 }
 
 function addDraftRow() {
@@ -3762,6 +3871,68 @@ function askBackupPin(box) {
       }
     });
   });
+}
+
+function showTestBackupResult(res, fileName) {
+  const num = (n) => Number(n || 0).toLocaleString();
+  const range = res.earliest && res.latest
+    ? (res.earliest === res.latest ? res.latest : `${res.earliest} → ${res.latest}`)
+    : 'No dated records';
+  const exported = res.exportedAt ? String(res.exportedAt).slice(0, 10) : '';
+  openSheet(`<h3>✓ Backup opens cleanly <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></h3>
+    <p style="margin-top:0">${fileName ? `<b>${esc(fileName)}</b> is readable and intact.` : 'This backup file is readable and intact.'} Nothing in your app was changed.</p>
+    <div class="set-kv-list" data-testid="backup-test-result">
+      <div class="kv"><span>Protection</span><b class="${res.encrypted ? 'income' : ''}">${res.encrypted ? '🔒 Encrypted (password/PIN verified)' : 'Plain JSON (not encrypted)'}</b></div>
+      <div class="kv"><span>Records</span><b>${num(res.records)}</b></div>
+      <div class="kv"><span>Accounts</span><b>${num(res.accounts)}</b></div>
+      <div class="kv"><span>Categories</span><b>${num(res.categories)}</b></div>
+      <div class="kv"><span>Date range</span><b>${esc(range)}</b></div>
+      ${exported ? `<div class="kv"><span>Exported</span><b>${esc(exported)}</b></div>` : ''}
+    </div>
+    <div class="btns"><button type="button" class="btn primary" data-close>Done</button></div>`);
+}
+
+async function onTestBackupFile(text, fileName = '') {
+  if (text == null) return;
+  const res = await verifyBackupText(text);
+  if (res.ok) { showTestBackupResult(res, fileName); return; }
+  if (res.needsPin) {
+    openSheet(`<h3>Test locked backup <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></h3>
+      <form id="tb-pin-form" autocomplete="off">
+        <p style="margin-top:0">${fileName ? `<b>${esc(fileName)}</b> is locked.` : 'This backup is locked.'} Enter its backup password or PIN to verify you can open it. Nothing in your app will be changed.</p>
+        <label class="field"><span>Backup password or PIN</span><input id="tb-pin" data-testid="tb-pin" type="password" autocomplete="off"></label>
+        <p class="lock-msg" id="tb-msg" role="alert" data-testid="tb-msg"></p>
+        <div class="btns"><button class="btn" type="button" data-close>Cancel</button><button class="btn primary" type="submit" id="tb-go" data-testid="tb-go">Test open</button></div>
+      </form>`, (sheet) => {
+      const input = sheet.querySelector('#tb-pin');
+      const msg = sheet.querySelector('#tb-msg');
+      const go = sheet.querySelector('#tb-go');
+      input.focus();
+      sheet.querySelector('#tb-pin-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const pw = input.value;
+        if (!pw) { msg.textContent = 'Enter the password or PIN first.'; input.focus(); return; }
+        go.disabled = true;
+        go.textContent = 'Checking…';
+        msg.textContent = '';
+        const check = await verifyBackupText(text, pw);
+        if (check.ok) {
+          closeSheet();
+          showTestBackupResult(check, fileName);
+        } else {
+          go.disabled = false;
+          go.textContent = 'Test open';
+          msg.textContent = check.error || 'Could not open this backup.';
+          input.select();
+        }
+      });
+    });
+    return;
+  }
+  openSheet(`<h3>Backup check failed <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></h3>
+    <p style="margin-top:0" data-testid="backup-test-error">${esc(res.error || 'This file could not be read as a Finance Helper backup.')}</p>
+    <p class="muted small">Nothing in your app was changed.</p>
+    <div class="btns"><button type="button" class="btn primary" data-close>Close</button></div>`);
 }
 
 async function onJSONFile(text) {
@@ -4261,6 +4432,7 @@ document.addEventListener('click', (e) => {
   else if (act === 'import-bank') document.getElementById('file-bank').click();
   else if (act === 'paste-bank') openPasteStatement();
   else if (act === 'import-json') document.getElementById('file-json').click();
+  else if (act === 'test-backup') document.getElementById('file-test-backup').click();
   else if (act === 'jars-pct') { ui.settingsTab = 'saving'; if (location.hash === '#settings') render(); else location.hash = '#settings'; }
   else if (act === 'home-pick') { ui.settingsTab = 'general'; if (location.hash === '#settings') render(); else location.hash = '#settings'; setTimeout(() => document.getElementById('home-pick')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 120); }
   else if (act === 'home-preset') { HomeCards.applyPreset(state, el.dataset.preset); commit(); toast(el.dataset.preset === 'calm' ? 'Calm Home: only the essentials' : 'Home shows everything', 'Undo', () => undoRedo(-1)); }
@@ -4325,6 +4497,10 @@ document.addEventListener('change', (e) => {
     if (file) rowsFromFile(file).then((rows) => openBankImport(rows, { fileName: file.name })).catch((err) => (err.paste || /pdf/i.test(file.name) ? openPasteStatement(`${err.message}. It may be a scan, or a layout the app can't read.`) : toast(err.message)));
   }
   else if (e.target.id === 'file-json') readFile(e.target).then(onJSONFile);
+  else if (e.target.id === 'file-test-backup') {
+    const name = e.target.files?.[0]?.name || '';
+    readFile(e.target).then((txt) => onTestBackupFile(txt, name));
+  }
   else onSettingsChange(e.target);
 });
 

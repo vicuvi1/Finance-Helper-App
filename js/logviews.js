@@ -3,11 +3,13 @@
 
 import { formatMoney } from './money.js';
 import { daysInMonth, weekday, todayISO, dowIndex, DOW_LONG, DOW_SHORT, MONTHS, addDays } from './dates.js';
-import { transferPurpose, weekTotals, weekStart } from './logextras.js';
+import { transferPurpose, moveFxInfo, weekTotals, weekStart } from './logextras.js';
 import { TYPE_LABEL } from './importer.js';
 import { B, category } from './model.js';
 import { countsAsSpending, countsAsIncome, signed, isNotCounted } from './catshare.js';
 import { tagHTML as sourceTag } from './incomesources.js';
+import { subOf } from './cattree.js';
+import { formatRate } from './fx.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plain = (c) => formatMoney(c, '');
@@ -128,6 +130,34 @@ export function typeOptions(t) {
     <option value="loan-borrowed" ${curType === 'loan-borrowed' ? 'selected' : ''}>⚡ Borrowed</option>`;
 }
 
+export function fxMovePillHTML(state, t) {
+  const info = moveFxInfo(state, t);
+  if (!info) return '';
+  const rateText = formatRate(info.displayRate);
+  let spreadText = '';
+  let tone = '';
+  if (info.spreadPct != null && Math.abs(info.spreadPct) >= 0.05) {
+    const abs = Math.abs(info.spreadPct).toFixed(1);
+    spreadText = info.spreadPct > 0 ? ` · −${abs}% vs ${info.source}` : ` · +${abs}% vs ${info.source}`;
+    if (info.spreadPct >= 1.0) tone = ' warn';
+    else if (info.spreadPct <= -0.1) tone = ' good';
+  }
+  const titleParts = [
+    `Arrives: ${formatMoney(info.toAmount, info.toCur)}`,
+    `Rate: 1 ${info.unitFrom} = ${rateText} ${info.unitTo}`,
+  ];
+  if (info.displayRef) {
+    const abs2 = Math.abs(info.spreadPct || 0).toFixed(2);
+    const cmp = Math.abs(info.spreadPct || 0) < 0.05
+      ? `matches ${info.source}`
+      : info.spreadPct > 0
+        ? `${abs2}% below ${info.source}`
+        : `${abs2}% better than ${info.source}`;
+    titleParts.push(`${info.source}: ${formatRate(info.displayRef)} (${cmp})`);
+  }
+  return `<span class="fx-move-pill${tone}" data-testid="fx-move-pill" title="${esc(titleParts.join(' · '))}">→ ${esc(plain(info.toAmount))} ${esc(info.toCur)} · ${esc(rateText)}${esc(spreadText)}</span>`;
+}
+
 function cells(state, t, { who = true, amountFirst = false } = {}) {
   const { categories, accounts } = state.settings;
   const isLoan = Boolean(t.loan);
@@ -149,6 +179,9 @@ function cells(state, t, { who = true, amountFirst = false } = {}) {
   const shown = t.date ? `<span class="dow-tag dow-${di}">${DOW_SHORT[di]}</span><span class="dtext">${Number(t.date.slice(8, 10))} ${MONTHS[Number(t.date.slice(5, 7)) - 1].slice(0, 3)}</span>` : '';
   const ncTag = isNotCounted(t) ? `<span class="tbl-loan-badge not-counted-tag" data-testid="not-counted-tag" title="The balance changed, but this is left out of ${t.type === 'income' ? 'income' : 'spending'} totals">${t.type === 'income' ? 'not income' : 'not spending'}</span>` : '';
   const loanBadge = isLoan ? `<span class="tbl-loan-badge ${t.type === 'expense' ? 'lent' : 'borrowed'}" title="${t.type === 'expense' ? 'Loan given (Lent)' : 'Loan received (Borrowed)'}">⚡ ${t.type === 'expense' ? 'Lent' : 'Borrowed'}</span>` : '';
+  const sub = !isT && !split ? subOf(state, t) : null;
+  const subPill = sub ? `<span class="tbl-sub-pill" data-testid="tbl-sub-pill" title="Subcategory: ${esc(sub.name)}">› ${esc(sub.name)}</span>` : '';
+  const fxPill = isT ? fxMovePillHTML(state, t) : '';
   const debtTag = t.debt ? `<span class="cur-tag debt-cur-tag" title="Original loan: ${formatMoney(t.debt.amount, t.debt.currency)}">⚡ ${t.debt.amount ? plain(t.debt.amount) : ''} ${esc(t.debt.currency)}</span>` : '';
   const signPrefix = t.type === 'income' ? '+' : t.type === 'expense' ? '−' : '';
   const isBaseCur = !t.currency || t.currency === state.settings.currency;
@@ -156,7 +189,7 @@ function cells(state, t, { who = true, amountFirst = false } = {}) {
     date: `<td class="c-date"><span class="dcell">${shown}<input type="date" class="dpick" data-col="date" value="${esc(t.date)}" aria-label="Date"></span></td>`,
     type: `<td class="c-type">${typeSel}</td>`,
     category: `<td class="c-cat">${cat}</td>`,
-    note: `<td class="c-note"><span class="note-cell">${sourceTag(state, t)}${ncTag}${loanBadge}<input type="text" data-col="note" value="${esc(t.note)}" placeholder="${esc(isLoan ? 'Loan note' : isT ? transferPurpose(state, t) || 'What for?' : 'What for?')}" aria-label="Note"></span></td>`,
+    note: `<td class="c-note"><span class="note-cell">${sourceTag(state, t)}${ncTag}${loanBadge}${subPill}${fxPill}<input type="text" data-col="note" list="table-note-list" autocomplete="off" value="${esc(t.note)}" placeholder="${esc(isLoan ? 'Loan note' : isT ? transferPurpose(state, t) || 'What for?' : 'What for?')}" aria-label="Note"></span></td>`,
     person: `<td class="c-who">${isT ? '' : `<input type="text" data-col="person" list="people-list" value="${esc(state.people.find((p) => p.id === t.person)?.name || t.personName || '')}" placeholder="—" aria-label="Who" autocomplete="off">`}</td>`,
     account: `<td class="c-acc">${acc}</td>`,
     amount: `<td class="c-amt"><span class="amt-cell ${t.type}${isNotCounted(t) ? ' not-counted' : ''}"><span class="amt-sign" aria-hidden="true">${signPrefix}</span><input type="text" inputmode="decimal" class="amt" data-col="amount" value="${t.amount ? plain(t.amount) : ''}" placeholder="0" aria-label="Amount" autocomplete="off"${split ? ' readonly title="A split record: open it to change the amount and its lines"' : ''}>${debtTag || (!isBaseCur ? `<span class="cur-tag">${esc(t.currency)}</span>` : `<span class="cur-tag cur-faint">${esc(state.settings.currency || 'MDL')}</span>`)}</span></td>`,
@@ -171,18 +204,46 @@ export function dayLabelHTML(date, today) {
   return `<span class="dow-pill dow-${di}">${DOW_LONG[di]}</span><b>${Number(date.slice(8, 10))} ${MONTHS[Number(date.slice(5, 7)) - 1]}</b>${rel ? `<span class="rel-tag${rel === 'Today' ? ' today-tag' : ''}">${rel}</span>` : ''}`;
 }
 
-function dayRow(date, d, today, fmt0, year, span = 9) {
+export function daySummaryParts(d, fmt0) {
   d = d || { in: 0, out: 0, n: 0 };
   const fmt = (c) => fmt0(Math.round(c / 100) * 100); // day totals in whole lei
-  const parts = [
+  return [
     d.in ? `<span class="day-stat-pill in">+${fmt(d.in)}</span>` : '',
     d.out ? `<span class="day-stat-pill out">−${fmt(d.out)}</span>` : '',
     d.loanOut ? `<span class="day-stat-pill loan-out">⚡ −${fmt(d.loanOut)} lent</span>` : '',
     d.loanIn ? `<span class="day-stat-pill loan-in">⚡ +${fmt(d.loanIn)} back</span>` : '',
-    d.n ? `<span class="day-stat-pill count">${d.n} record${d.n === 1 ? '' : 's'}</span>` : '<span class="day-stat-pill count empty">nothing logged</span>'
+    d.n ? `<span class="day-stat-pill count">${d.n} record${d.n === 1 ? '' : 's'}</span>` : '<span class="day-stat-pill count empty">nothing logged</span>',
   ].filter(Boolean).join('');
+}
+
+function dayRow(date, d, today, fmt0, year, span = 9) {
+  d = d || { in: 0, out: 0, n: 0 };
+  const parts = daySummaryParts(d, fmt0);
   const add = date <= today ? `<button type="button" class="day-add" data-day-add="${date}" title="Add a record on this day" aria-label="Add a record on ${esc(date)}" data-testid="day-add">＋</button>` : '';
   return `<tr class="day-row dow-${dowIndex(date)}${date === today ? ' is-today' : ''}${d.n ? '' : ' empty-day'}" data-day="${date}"><td colspan="${span}"><div class="dr-wrap"><span class="dr">${dayLabelHTML(date, today)}${year ? `<span class="muted">${date.slice(0, 4)}</span>` : ''}${add}</span>${date <= today ? `<span class="day-quick-wrap" hidden><input type="text" class="day-quick" data-day-quick="${date}" placeholder="Type 120 lunch maib · Enter saves · Esc closes" aria-label="Add a record on ${esc(date)}" autocomplete="off"><span class="day-quick-hint" aria-live="polite"></span><button type="button" class="btn sm" data-day-form="${date}">Form…</button></span>` : ''}<div class="dr-sum">${parts}</div></div></td></tr>`;
+}
+
+export function tableFooterBarHTML(list, selected, fmtExact) {
+  const fmt = (c) => fmtExact(Math.round(c / 100) * 100);
+  const income = list.filter((t) => countsAsIncome(t)).reduce((a, t) => a + B(t), 0);
+  const expense = list.filter((t) => countsAsSpending(t)).reduce((a, t) => a + signed(t, B(t)), 0);
+  const loanOut = list.filter((t) => t.type === 'expense' && t.loan).reduce((a, t) => a + B(t), 0);
+  const loanIn = list.filter((t) => t.type === 'income' && t.loan).reduce((a, t) => a + B(t), 0);
+  return `<div class="tbl-footer-bar">
+        <div class="tbl-footer-left">
+          <span class="tbl-footer-badge count"><b>${list.length}</b> record${list.length === 1 ? '' : 's'}</span>
+          ${selected.size ? `<span class="tbl-footer-badge sel"><b>${selected.size}</b> selected</span>` : ''}
+        </div>
+        <div class="tbl-footer-right">
+          ${income ? `<span class="tbl-footer-pill in" title="Total Inflow">+${fmt(income)}</span>` : ''}
+          ${expense ? `<span class="tbl-footer-pill out" title="Total Outflow">−${fmt(expense)}</span>` : ''}
+          ${loanOut ? `<span class="tbl-footer-pill loan-out" title="Lent this month">⚡ −${fmt(loanOut)} lent</span>` : ''}
+          ${loanIn ? `<span class="tbl-footer-pill loan-in" title="Borrowed/returned this month">⚡ +${fmt(loanIn)} back</span>` : ''}
+          <span class="tbl-footer-pill net ${income - expense >= 0 ? 'good' : 'bad'}" title="Net Cash Flow (Inflow − Outflow)">
+            <b>Net: ${income - expense >= 0 ? '+' : '−'}${fmt(Math.abs(income - expense))}</b>
+          </span>
+        </div>
+      </div>`;
 }
 
 export function tableHTML(state, list, { sort, draft, fmt: fmtExact, selected = new Set(), years = false, extra = [], month = null, amountFirst = false }) {
@@ -230,7 +291,7 @@ export function tableHTML(state, list, { sort, draft, fmt: fmtExact, selected = 
     const w = weekTotals(state, anyDay);
     const part = w.to > today ? ' so far' : '';
     const vs = w.usual > 0 ? ` · a usual week ${fmt(w.usual)}${w.change != null && !part ? ` <b class="${w.change > 0.1 ? 'bad' : w.change < -0.1 ? 'good' : ''}">${w.change > 0 ? '+' : ''}${Math.round(w.change * 100)}%</b>` : ''}` : '';
-    return `<tr class="week-row"><td colspan="${span}"><span>Week ${Number(w.from.slice(8))} ${MONTHS[Number(w.from.slice(5, 7)) - 1].slice(0, 3)} – ${Number(w.to.slice(8))} ${MONTHS[Number(w.to.slice(5, 7)) - 1].slice(0, 3)}</span><span>spent <b>${fmt(w.spent)}</b>${part}${vs}</span></td></tr>`;
+    return `<tr class="week-row" data-week="${w.from}"><td colspan="${span}"><span>Week ${Number(w.from.slice(8))} ${MONTHS[Number(w.from.slice(5, 7)) - 1].slice(0, 3)} – ${Number(w.to.slice(8))} ${MONTHS[Number(w.to.slice(5, 7)) - 1].slice(0, 3)}</span><span>spent <b>${fmt(w.spent)}</b>${part}${vs}</span></td></tr>`;
   };
   let body;
   if (byDate && month) {
@@ -260,51 +321,25 @@ export function tableHTML(state, list, { sort, draft, fmt: fmtExact, selected = 
       return head + rowHTML(t, newDay);
     }).join('');
   }
-  const income = list.filter((t) => countsAsIncome(t)).reduce((a, t) => a + B(t), 0);
-  const expense = list.filter((t) => countsAsSpending(t)).reduce((a, t) => a + signed(t, B(t)), 0);
-  const loanOut = list.filter((t) => t.type === 'expense' && t.loan).reduce((a, t) => a + B(t), 0);
-  const loanIn = list.filter((t) => t.type === 'income' && t.loan).reduce((a, t) => a + B(t), 0);
   const draftHTML = draft ? `<tr class="draft t-${draft.loan ? (draft.type === 'income' ? 'loan-borrowed' : 'loan-lent') : draft.type}" data-draft><td class="selc"></td>${cells(state, { ...draft, amount: 0 }, { who, amountFirst })}${extra.map(() => '<td class="c-extra"></td>').join('')}
         <td class="c-del"><button type="button" class="row-add" data-act="row-add" aria-label="Add this record" title="Add (Enter)">＋</button></td></tr>` : '';
   // Newest first: the empty row to add a record sits on top, next to today.
   const draftFirst = byDate && sort.dir < 0;
   const arrow = (id) => (sort.col === id ? (sort.dir > 0 ? ' ▲' : ' ▼') : '');
-  const colWidth = {
-    date: 'width:124px',
-    type: 'width:120px',
-    category: 'width:170px',
-    note: 'min-width:220px',
-    person: 'width:130px',
-    account: `width:${who ? 140 : 190}px`,
-    amount: `width:${amountFirst ? 152 : 145}px`,
-  };
+  const colClass = (id) => `col-${id}${!who && id === 'account' ? ' col-account-wide' : ''}${amountFirst && id === 'amount' ? ' col-amount-first' : ''}`;
   return `<div class="grid-wrap"><table class="grid${amountFirst ? ' amount-first' : ''}" id="tx-table">
     <colgroup>
-      <col style="width:38px">
-      ${cols.map((c) => `<col style="${colWidth[c.id]}">`).join('')}
-      ${extra.map(() => '<col style="width:120px">').join('')}
-      <col style="width:40px">
+      <col class="col-sel">
+      ${cols.map((c) => `<col class="${colClass(c.id)}">`).join('')}
+      ${extra.map(() => '<col class="col-extra">').join('')}
+      <col class="col-del">
     </colgroup>
     <thead><tr><th class="selc"><input type="checkbox" class="sel" data-act="sel-all" ${list.length && list.every((t) => selected.has(t.id)) ? 'checked' : ''} aria-label="Select all shown"></th>${cols.map((c) => `<th class="${c.num ? 'num c-amt-h' : ''}"><button type="button" data-act="sort" data-col="${c.id}" aria-label="Sort by ${c.label}">${c.label}${arrow(c.id)}</button></th>`).join('')}${extra.map((c) => `<th class="c-extra">${esc(c.label)}</th>`).join('')}<th></th></tr></thead>
     <tbody>${draftFirst ? draftHTML : ''}${body}
       ${draftFirst ? '' : draftHTML}
     </tbody>
     <tfoot><tr><td colspan="${span}" class="tbl-footer-td">
-      <div class="tbl-footer-bar">
-        <div class="tbl-footer-left">
-          <span class="tbl-footer-badge count"><b>${list.length}</b> record${list.length === 1 ? '' : 's'}</span>
-          ${selected.size ? `<span class="tbl-footer-badge sel"><b>${selected.size}</b> selected</span>` : ''}
-        </div>
-        <div class="tbl-footer-right">
-          ${income ? `<span class="tbl-footer-pill in" title="Total Inflow">+${fmt(income)}</span>` : ''}
-          ${expense ? `<span class="tbl-footer-pill out" title="Total Outflow">−${fmt(expense)}</span>` : ''}
-          ${loanOut ? `<span class="tbl-footer-pill loan-out" title="Lent this month">⚡ −${fmt(loanOut)} lent</span>` : ''}
-          ${loanIn ? `<span class="tbl-footer-pill loan-in" title="Borrowed/returned this month">⚡ +${fmt(loanIn)} back</span>` : ''}
-          <span class="tbl-footer-pill net ${income - expense >= 0 ? 'good' : 'bad'}" title="Net Cash Flow (Inflow − Outflow)">
-            <b>Net: ${income - expense >= 0 ? '+' : '−'}${fmt(Math.abs(income - expense))}</b>
-          </span>
-        </div>
-      </div>
+      ${tableFooterBarHTML(list, selected, fmtExact)}
     </td></tr></tfoot>
   </table></div>`;
 }
