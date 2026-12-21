@@ -941,8 +941,9 @@ export function onClick(act, el) {
 
 /** Desktop: the tray icon's "Safe to spend today" (hover the icon by the clock). */
 function updateTray() {
-  if (window.FHAndroid && !ctx.DEMO) { try { window.FHAndroid.setWidgetLine(trayLine(ctx.state, todayISO()).line); } catch { /* older app */ } }
-  if (!window.desktop?.tray || ctx.DEMO) return;
+  if (ctx.DEMO || ctx.state?._sealed) return;
+  if (window.FHAndroid) { try { window.FHAndroid.setWidgetLine(trayLine(ctx.state, todayISO()).line); } catch { /* older app */ } }
+  if (!window.desktop?.tray) return;
   try { window.desktop.tray(trayLine(ctx.state, todayISO(), { hidden: isMoneyHidden() })).catch(() => {}); } catch { /* not critical */ }
 }
 
@@ -1086,9 +1087,9 @@ export function init() {
         }
       }, 6000);
     }
-    else if (isWeb()) {
+    if (!cloud.config.signedIn && isWeb()) {
       probeServer().then((here) => {
-        if (!here || ctx.state._sealed || document.querySelector('.sheet')) return;
+        if (!here || cloud.config.signedIn || ctx.state._sealed || document.querySelector('.sheet')) return;
         // First visit with nothing here: sign in to load Money from the server.
         if (!(ctx.state.tx || []).length) { openSignIn({ first: true }); return; }
         // Money is here but not syncing: ask once per visit, so web and desktop never drift apart unnoticed.

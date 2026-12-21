@@ -178,6 +178,8 @@ function failed(e) {
   globalThis.dispatchEvent?.(new Event('fh-save-failed'));
 }
 
+let storeGen = 0;
+
 export function save(state, storage = deviceStorage()) {
   // A direct save is the newest copy: a waiting (debounced) one must not land after it.
   cancelPending();
@@ -196,7 +198,14 @@ export function save(state, storage = deviceStorage()) {
     if (!session) return false;
     const text = JSON.stringify(state);
     const { key, salt, iter } = session;
-    queue = queue.then(async () => { storage.setItem(ENC, JSON.stringify(await seal(text, key, salt, iter))); await storage.flush?.(); }).catch(failed);
+    const my = storeGen;
+    queue = queue.then(async () => {
+      if (my !== storeGen) return;
+      const sealed = JSON.stringify(await seal(text, key, salt, iter));
+      if (my !== storeGen) return;
+      storage.setItem(ENC, sealed);
+      await storage.flush?.();
+    }).catch(failed);
     return true;
   } catch {
     return false;
@@ -286,28 +295,39 @@ export async function lockStore() {
 }
 
 // Turns encryption on (or re-keys it with a new PIN): seals the data with a
-// fresh salt, then removes the readable copy.
+// fresh salt, verifies the sealed copy reads back whole, and only then flips HEAD and removes KEY.
 export async function enableEncryption(state, pin, { storage = deviceStorage(), iter = 310000 } = {}) {
   await flush();
+  const prevEnc = storage.getItem(ENC);
   const salt = newSalt();
   const key = await keyFor(pin, salt, iter);
   const box = await seal(JSON.stringify(state), key, salt, iter);
   storage.setItem(ENC, JSON.stringify(box));
-  await storage.flush?.(); // the sealed copy is on disk before the readable one goes
+  await storage.flush?.(); // the sealed copy is on disk before anything changes
+  try {
+    // Read it back and decrypt BEFORE flipping HEAD or deleting the readable KEY.
+    const check = JSON.parse(await open(JSON.parse(storage.getItem(ENC)), key));
+    if (!Array.isArray(check.tx) || check.tx.length !== state.tx.length) throw new Error('Encryption check failed; nothing was changed.');
+  } catch (e) {
+    if (prevEnc != null) storage.setItem(ENC, prevEnc);
+    else storage.removeItem(ENC);
+    await storage.flush?.();
+    throw e;
+  }
   storage.setItem(HEAD, headerOf(state, { salt, iter }));
   storage.removeItem(KEY);
+  await storage.flush?.();
   session = { key, salt, iter, pin: String(pin) };
-  // Read it back before trusting it.
-  const check = JSON.parse(await open(JSON.parse(storage.getItem(ENC)), key));
-  if (!Array.isArray(check.tx) || check.tx.length !== state.tx.length) throw new Error('Encryption check failed; nothing was changed.');
 }
 
 export async function disableEncryption(state, storage = deviceStorage()) {
   await flush();
+  storeGen++;
   storage.setItem(KEY, JSON.stringify(state));
   await storage.flush?.(); // the readable copy is on disk before the sealed one goes
   storage.removeItem(ENC);
   storage.removeItem(HEAD);
+  await storage.flush?.();
   session = null;
   keyCache.clear();
 }
@@ -315,6 +335,7 @@ export async function disableEncryption(state, storage = deviceStorage()) {
 // "Reset this device": every stored copy goes.
 export function wipeStore(storage = deviceStorage()) {
   cancelPending();
+  storeGen++;
   session = null;
   keyCache.clear();
   painted = null;

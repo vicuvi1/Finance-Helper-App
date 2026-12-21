@@ -137,7 +137,27 @@ export function createCloud({ transport, store, app, now = () => Date.now(), str
   }
 
   /** Reads the server's copy: {raw, value, sealed}. Puts back lost pieces when this device can. */
-  async function readServer(check = false, pre = null) {
+  async function uploadPartsFor(text) {
+    const enc = manifestOf('app_sync_finance', text);
+    for (const p of enc.parts) cache.set(p.id, p.text);
+    const ids = [...new Set(enc.parts.map((p) => p.id))];
+    const have = new Set();
+    for (let i = 0; i < ids.length; i += 1000) for (const id of (await money({ op: 'has', ids: ids.slice(i, i + 1000) })).have || []) have.add(id);
+    let batch = [];
+    let size = 0;
+    const flush = async () => { if (batch.length) await money({ op: 'upload', parts: batch }); batch = []; size = 0; };
+    for (const id of ids) {
+      if (have.has(id)) continue;
+      const t = cache.get(id);
+      if (batch.length && size + t.length > UPLOAD_CHARS) await flush();
+      batch.push({ id, text: t });
+      size += t.length;
+    }
+    await flush();
+    return enc;
+  }
+
+  async function readServer(check = false, pre = null, healed = false) {
     const r = pre || await money({ op: 'read' });
     if (r.raw == null && !r.sliced) return { raw: null, value: null, sealed: !!r.sealed };
     try {
@@ -149,14 +169,18 @@ export function createCloud({ transport, store, app, now = () => Date.now(), str
         const ids = [...new Set(m.p)];
         const have = new Set();
         for (let i = 0; i < ids.length; i += 1000) for (const id of (await money({ op: 'has', ids: ids.slice(i, i + 1000) })).have || []) have.add(id);
-        if (ids.some((id) => !have.has(id))) await money({ op: 'heal', text });
+        if (ids.some((id) => !have.has(id))) {
+          if (text.length > WHOLE_UP_TO) await uploadPartsFor(text);
+          else await money({ op: 'heal', text });
+        }
       }
       return { raw: r.raw, value: parse(text), sealed: !!r.sealed };
     } catch (e) {
-      // A piece is missing on the server: heal it from the copy this device last agreed on, then read again.
-      if (lastText && looksLikeManifest(r.raw) && manifestOf('app_sync_finance', lastText).manifest === r.raw) {
-        await money({ op: 'heal', text: lastText });
-        return readServer();
+      // A piece is missing on the server: heal it once from the copy this device last agreed on, then read again.
+      if (!healed && lastText && looksLikeManifest(r.raw) && manifestOf('app_sync_finance', lastText).manifest === r.raw) {
+        if (lastText.length > WHOLE_UP_TO) await uploadPartsFor(lastText);
+        else await money({ op: 'heal', text: lastText });
+        return readServer(false, null, true);
       }
       throw new Error(`The server's copy of Money is damaged (${e.message}). Nothing was changed; sync from a device that has it.`);
     }
@@ -164,26 +188,9 @@ export function createCloud({ transport, store, app, now = () => Date.now(), str
 
   async function push(data, edited) {
     const text = JSON.stringify(data);
-    let body;
-    if (text.length > WHOLE_UP_TO) {
-      const enc = manifestOf('app_sync_finance', text);
-      for (const p of enc.parts) cache.set(p.id, p.text);
-      const ids = [...new Set(enc.parts.map((p) => p.id))];
-      const have = new Set();
-      for (let i = 0; i < ids.length; i += 1000) for (const id of (await money({ op: 'has', ids: ids.slice(i, i + 1000) })).have || []) have.add(id);
-      let batch = [];
-      let size = 0;
-      const flush = async () => { if (batch.length) await money({ op: 'upload', parts: batch }); batch = []; size = 0; };
-      for (const id of ids) {
-        if (have.has(id)) continue;
-        const t = cache.get(id);
-        if (batch.length && size + t.length > UPLOAD_CHARS) await flush();
-        batch.push({ id, text: t });
-        size += t.length;
-      }
-      await flush();
-      body = { op: 'push', manifest: enc.manifest };
-    } else body = { op: 'push', text };
+    const body = text.length > WHOLE_UP_TO
+      ? { op: 'push', manifest: (await uploadPartsFor(text)).manifest }
+      : { op: 'push', text };
     return money({ ...body, edited, editedAt: cfg.dirtyAt || 0 });
   }
 
@@ -222,17 +229,20 @@ export function createCloud({ transport, store, app, now = () => Date.now(), str
       checked = true;
       let local = startState;
       let got = 0;
+      let nextRestore = cfg.restore;
       // A restore made elsewhere: this device takes that copy as it is (its own device settings stay).
       // A device that never synced (a first sign-in) has nothing older than the restore to drop:
       // its records are merged like any others, and it only notes the mark.
-      if (srv.value?.restore && srv.value.restore !== cfg.restore && !cfg.okAt) cfg.restore = srv.value.restore;
-      if (srv.value?.restore && srv.value.restore !== cfg.restore) {
+      // Defer updating cfg.restore until the restored state actually lands so a concurrent edit or
+      // transient failure can never skip the restore on the next round and overwrite the server.
+      if (srv.value?.restore && srv.value.restore !== nextRestore && !cfg.okAt) nextRestore = srv.value.restore;
+      if (srv.value?.restore && srv.value.restore !== nextRestore) {
         await app.backup?.('Before taking a restore from the server');
         const own = {};
-        for (const k of ['theme', 'themeMotion', 'logView']) if (local.settings && k in local.settings) own[k] = local.settings[k];
+        for (const k of ['theme', 'themeMotion', 'themeInLife', 'logView']) if (local.settings && k in local.settings) own[k] = local.settings[k];
         const { lastRates: _r, settings, ...rest } = srv.value.data || {};
         local = normalizeState({ ...local, ...rest, settings: { ...(settings || {}), ...own }, version: SCHEMA_VERSION });
-        cfg.restore = srv.value.restore;
+        nextRestore = srv.value.restore;
         got = (rest.tx || []).length;
       }
       let merged = srv.value?.data ? mergeStates(local, remote(srv.value.data)).state : local;
@@ -277,6 +287,7 @@ export function createCloud({ transport, store, app, now = () => Date.now(), str
         got = got || Math.max(0, (merged.tx || []).length - (startState.tx || []).length);
         app.setState(merged);
       }
+      cfg.restore = nextRestore;
       cfg.seen = editedAt;
       cfg.dirtyAt = 0;
       cfg.okAt = now();
@@ -326,7 +337,11 @@ export function createCloud({ transport, store, app, now = () => Date.now(), str
      */
     async restoreEverywhere(state) {
       if (!cfg.session) throw new Error('Not signed in');
-      const r = await money({ op: 'restore-data', text: JSON.stringify(share(state)) });
+      const text = JSON.stringify(share(state));
+      const payload = text.length > WHOLE_UP_TO
+        ? { op: 'restore-data', manifest: (await uploadPartsFor(text)).manifest }
+        : { op: 'restore-data', text };
+      const r = await money(payload);
       cfg.restore = r.restore;
       cfg.dirtyAt = 0;
       lastRaw = null;
@@ -371,10 +386,10 @@ export function createCloud({ transport, store, app, now = () => Date.now(), str
     /**
      * A server call whose answer comes in pieces (the coach's streamed words): `onChunk(text)`
      * gets each piece; resolves {done: true}, or the JSON when the server answered with JSON.
-     * Without a streaming transport (the desktop's), it is a plain call.
+     * Without a streaming transport (the desktop's), it falls back to a plain JSON call (`op: 'call'`).
      */
     async apiStream(path, body, onChunk) {
-      if (!streamTransport) return call(path, body);
+      if (!streamTransport) return call(path, body?.op === 'stream' ? { ...body, op: 'call' } : body);
       let r;
       try { r = await streamTransport(path, body, cfg.session, onChunk); } catch { r = { status: 0, json: null }; }
       if (r.status === 200) return r.json ?? { done: true };

@@ -271,6 +271,8 @@ export function createBigStore(opts) {
         opts.channel?.postMessage({ key });
         failed.delete(key);
       } catch (e) {
+        // If a newer write was queued while this one failed, let the newer write run instead of overwriting with stale data.
+        if (waiting.get(key) !== value) return;
         waiting.delete(key);
         // Not lost: back to localStorage, as before this store existed.
         try {
@@ -441,7 +443,17 @@ export function createBigStore(opts) {
     // Leaving the page with a write still on its way: keep it where a closing page can.
     ownWin.addEventListener('pagehide', () => {
       for (const [key, value] of waiting) {
-        if (value == null) continue;
+        if (value == null) {
+          safeDel(PENDING + key);
+          safeDel(PENDING_BASE + key);
+          safeDel(key);
+          try {
+            const tx = db.transaction(STORE, 'readwrite');
+            tx.objectStore(STORE).delete(key);
+            tx.commit?.();
+          } catch { /* best effort on page close */ }
+          continue;
+        }
         try {
           local.setItem(PENDING + key, value);
           if (gated(key)) local.setItem(PENDING_BASE + key, [base.get(key), flying.get(key)].filter((t) => typeof t === 'string').map(textMark).join('|'));

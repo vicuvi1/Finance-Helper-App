@@ -34,7 +34,7 @@ const FINDERS = {
     for (const t of s.tx) seen.set(t.id, (seen.get(t.id) || 0) + 1);
     return s.tx.filter((t) => seen.get(t.id) > 1);
   },
-  deletedLive: (s) => s.tx.filter((t) => s.deleted && Object.prototype.hasOwnProperty.call(s.deleted, t.id)),
+  deletedLive: (s) => s.tx.filter((t) => s.deleted && Object.prototype.hasOwnProperty.call(s.deleted, t.id) && Number(s.deleted[t.id]) >= (Number(t.updatedAt) || 0)),
   orphanMoney: (s) => { const g = new Set((s.goals || []).map((x) => x.id)); return (s.goalAllocations || []).filter((a) => !g.has(a.goalId)); },
   orphanRepeating: (s) => {
     const a = new Set((s.settings?.accounts || []).map((x) => x.id));

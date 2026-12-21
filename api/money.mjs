@@ -105,8 +105,8 @@ export default async function handler(req, res) {
       out = await restoreBackup(cfg, body.id)
     } else if (op === 'restore-data') {
       // A restore made on a device: its data becomes the shared copy (a backup of now first).
-      if (typeof body.text !== 'string' || !body.text) return send(res, 400, { error: 'Nothing to restore' })
-      out = await restoreData(cfg, body.text)
+      if ((typeof body.text !== 'string' || !body.text) && typeof body.manifest !== 'string') return send(res, 400, { error: 'Nothing to restore' })
+      out = await restoreData(cfg, await incomingText(cfg, body))
     } else if (op === 'stats') {
       const st = await moneyStats(cfg)
       const dev = await listDevices(cfg).catch(() => ({ devices: [] }))
