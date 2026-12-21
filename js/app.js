@@ -619,7 +619,7 @@ function jarsCard(key) {
           <svg class="liquid-jar-wave" viewBox="0 0 100 20" preserveAspectRatio="none"><path d="M0 10 Q 25 18, 50 10 T 100 10 V 20 H 0 Z" fill="rgba(200, 160, 80, 0.7)"/></svg>
         </div>
         <div class="liquid-jar-header">
-          <span class="liquid-jar-title">${j.jar.emoji || '🏦'} ${esc(j.jar.name)}</span>
+          <span class="liquid-jar-title">${esc(j.jar.emoji || '🏦')} ${esc(j.jar.name)}</span>
           <span class="liquid-jar-pct">${j.jar.pct}%</span>
         </div>
         <div class="liquid-jar-content">
@@ -638,7 +638,7 @@ function jarsCard(key) {
         <svg class="liquid-jar-wave" viewBox="0 0 100 20" preserveAspectRatio="none"><path d="M0 10 Q 25 18, 50 10 T 100 10 V 20 H 0 Z" fill="${waveFill}"/></svg>
       </div>
       <div class="liquid-jar-header">
-        <span class="liquid-jar-title">${j.jar.emoji || '🫙'} ${esc(j.jar.name)}</span>
+        <span class="liquid-jar-title">${esc(j.jar.emoji || '🫙')} ${esc(j.jar.name)}</span>
         <span class="liquid-jar-pct">${j.jar.pct}%</span>
       </div>
       <div class="liquid-jar-content">
@@ -1263,7 +1263,7 @@ function viewHome() {
       <button class="btn primary" data-act="add">Log the first one</button>
       <button class="btn" data-act="import-csv">Import my Google Sheet</button>
     </div>
-    <p class="muted small" style="margin-bottom:0">Already have money in the wallet or safe? Set it under Settings → Accounts.</p>
+    <p class="muted small" style="margin-bottom:0">Already have money in the wallet or safe? Set it under Money → Accounts.</p>
   </section>`;
 
   const on = (id) => HomeCards.showOnHome(state, id);
@@ -2344,10 +2344,20 @@ document.addEventListener('change', (e) => {
   for (const c of box.querySelectorAll('[data-day-back]')) { const on = addDays(todayISO(), -Number(c.dataset.dayBack)) === e.target.value; c.classList.toggle('on', on); c.setAttribute('aria-pressed', String(on)); }
 });
 
+let sheetPrevFocus = null;
+
 function openSheet(html, onMount) {
+  if (!sheetRoot.contains(document.activeElement)) sheetPrevFocus = document.activeElement;
   sheetRoot.innerHTML = '';
   sheetRoot.innerHTML = `<div class="sheet-backdrop" data-close><div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div></div>`;
   const sheet = sheetRoot.querySelector('.sheet');
+  const heading = sheet.querySelector('h2, h3, h4');
+  if (heading) {
+    if (!heading.id) heading.id = 'sheet-dialog-title';
+    sheet.setAttribute('aria-labelledby', heading.id);
+  } else {
+    sheet.setAttribute('aria-label', 'Dialog');
+  }
   document.body.style.overflow = 'hidden';
   onMount?.(sheet);
   requestAnimationFrame(() => Motion.slideSegs(sheet));
@@ -2357,11 +2367,20 @@ function openSheet(html, onMount) {
 function closeSheet() {
   const el = sheetRoot.firstElementChild;
   document.body.style.overflow = '';
+  const back = sheetPrevFocus;
+  sheetPrevFocus = null;
   if (!el) return;
-  if (reducedMotion()) { el.remove(); return; }
+  const restore = () => {
+    if (!sheetRoot.querySelector('.sheet-backdrop:not(.closing)') && back && back.isConnected && typeof back.focus === 'function'
+      && (!document.activeElement || document.activeElement === document.body || el.contains(document.activeElement))) {
+      back.focus();
+    }
+  };
+  if (reducedMotion()) { el.remove(); restore(); return; }
   // Slide out, then remove only this sheet (a new one may already be open).
   el.classList.add('closing');
   el.removeAttribute('data-close');
+  restore();
   setTimeout(() => el.remove(), 180);
 }
 
@@ -3790,7 +3809,7 @@ async function onJSONFile(text) {
 
 function openWipeSheet() {
   const txCount = state.tx.length;
-  const accCount = state.accounts.length;
+  const accCount = (state.settings.accounts || []).length;
   const pplCount = (state.people || []).length;
 
   openSheet(`
@@ -3993,7 +4012,11 @@ document.addEventListener('click', (e) => {
   }
   const go = e.target.closest('[data-go]');
   if (go && !el) { location.hash = `#${go.dataset.go}`; return; }
-  if (!el || el.closest('.sheet')) return;
+  const SHEET_ACTS = new Set([
+    'export-json', 'shortcuts-help', 'recap-open',
+    'cloud-revoke', 'pk-remove', 'copy-text', 'sheet-reset', 'phone-pay-reset', 'phone-copy',
+  ]);
+  if (!el || (el.closest('.sheet') && !SHEET_ACTS.has(el.dataset.act))) return;
   const act = el.dataset.act;
   if (act === 'quick-pages') { openQuickPages(); return; }
   if (act === 'test-sound') {
@@ -4052,7 +4075,7 @@ document.addEventListener('click', (e) => {
   else if (act === 'shops-open') ShopNames.open();
   else if (act === 'budget-auto-seen') { state.meta.budgetAutoSeen = state.settings.budgetAutoLast?.month; persist({ quiet: true }); ui.planTab = 'budgets'; location.hash = '#plan'; render(); }
   else if (act === 'budget-auto-undo') { const n = BudgetAuto.undoBudgetAuto(state); state.meta.budgetAutoSeen = state.settings.budgetAutoLast?.month; commit(); toast(`${n} budget${n === 1 ? '' : 's'} put back`); }
-  else if (act === 'recap-open') openRecap(el.dataset.key || addMonths(monthKey(todayISO()), -1));
+  else if (act === 'recap-open') { if (el.closest('.sheet')) closeSheet(); openRecap(el.dataset.key || addMonths(monthKey(todayISO()), -1)); }
   else if (act === 'step-later') {
     const today = todayISO();
     const hidden = Object.fromEntries(Object.entries(state.meta.stepsHidden || {}).filter(([, d]) => d === today));
@@ -4079,7 +4102,7 @@ document.addEventListener('click', (e) => {
     openTxSheet(null, { type: 'transfer', amountText: centsToPlain(Number(el.dataset.amount) || 0), from, to: to?.id, note: 'From savings' });
   }
   else if (act === 'pay-now') payNow();
-  else if (act === 'pay-hide') { state.meta.payHide = 1; persist(); toast('Hidden. Set it up any time from Settings → Saving → Pay yourself.'); }
+  else if (act === 'pay-hide') { state.meta.payHide = 1; persist({ quiet: true }); render(); toast('Hidden. Set it up any time from Settings → Saving → Pay yourself.'); }
   else if (act === 'quick-pick') {
     const p = M.quickPicks(state, todayISO(), 8)[Number(el.dataset.i)];
     if (p) openTxSheet(null, { type: p.type, note: p.note, category: p.category, account: p.account, amountText: centsToPlain(p.amount) });
@@ -4104,7 +4127,6 @@ document.addEventListener('click', (e) => {
   else if (act === 'goto-month') goToMonth(el.dataset.month);
   else if (act === 'free-day') { try { window.parent.postMessage({ type: 'LIFE_SYSTEM_BRIDGE', action: 'FINANCE_FREE_DAY', payload: { op: 'mark' } }, location.origin); } catch {} }
   else if (act === 'year') goToMonth(`${Number(ui.month.slice(0, 4)) + Number(el.dataset.step)}${ui.month.slice(4)}`);
-  else if (act === 'year') { ui.year += Number(el.dataset.step); render({ enter: true }); }
   else if (act === 'open-month') { ui.month = el.dataset.key; ui.search = ''; location.hash = '#log'; }
   else if (act === 'filter') { ui.filter = el.dataset.filter; render(); }
   else if (act === 'log-quick-search') { ui.search = el.dataset.q; render(); document.getElementById('search')?.focus(); }
@@ -4213,8 +4235,8 @@ document.addEventListener('click', (e) => {
   else if (act === 'import-bank') document.getElementById('file-bank').click();
   else if (act === 'paste-bank') openPasteStatement();
   else if (act === 'import-json') document.getElementById('file-json').click();
-  else if (act === 'jars-pct') { ui.settingsTab = 'saving'; location.hash = '#settings'; }
-  else if (act === 'home-pick') { ui.settingsTab = 'general'; location.hash = '#settings'; setTimeout(() => document.getElementById('home-pick')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 120); }
+  else if (act === 'jars-pct') { ui.settingsTab = 'saving'; if (location.hash === '#settings') render(); else location.hash = '#settings'; }
+  else if (act === 'home-pick') { ui.settingsTab = 'general'; if (location.hash === '#settings') render(); else location.hash = '#settings'; setTimeout(() => document.getElementById('home-pick')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 120); }
   else if (act === 'home-preset') { HomeCards.applyPreset(state, el.dataset.preset); commit(); toast(el.dataset.preset === 'calm' ? 'Calm Home: only the essentials' : 'Home shows everything', 'Undo', () => undoRedo(-1)); }
   else if (act === 'install') installPrompt?.prompt().finally(() => { installPrompt = null; render(); });
   else if (act === 'add-cat') {
@@ -4324,15 +4346,11 @@ document.addEventListener('input', (e) => {
     applyWallpaper();
     const lbl = e.target.closest('label')?.querySelector('span');
     if (lbl) lbl.textContent = `Wallpaper Opacity (${Math.round(state.settings.wallpaperOpacity * 100)}%)`;
-    persist();
-    Sync.changed();
     return;
   }
   if (e.target.dataset.set === 'customWallpaper') {
     state.settings.customWallpaper = e.target.value.trim();
     applyWallpaper();
-    persist();
-    Sync.changed();
     return;
   }
   if (!e.target.closest('.sheet') && LifeEvents.onInput(e.target)) return;
@@ -4340,12 +4358,18 @@ document.addEventListener('input', (e) => {
   if (e.target.id === 'search') {
     ui.search = e.target.value;
     const pos = e.target.selectionStart;
-    render();
-    const s = document.getElementById('search');
-    s.focus();
-    s.setSelectionRange(pos, pos);
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      render();
+      const s = document.getElementById('search');
+      if (s) {
+        s.focus();
+        if (pos != null) s.setSelectionRange(pos, pos);
+      }
+    }, 90);
   }
 });
+let searchTimer = null;
 
 Money3.install();
 // Turning the phone or resizing past phone width: Home switches between the swipe screens and the long page.
@@ -4382,6 +4406,32 @@ function inspectSearch(kind, id) {
 
 // Desktop shortcuts: N = new record, / = search, 1-9 and 0 = sections, Esc = close.
 document.addEventListener('keydown', (e) => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.closest?.('.mf-node[data-act]')) {
+    e.preventDefault();
+    e.target.closest('.mf-node[data-act]').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    return;
+  }
+  if (e.key === 'Tab' && sheetRoot.firstElementChild) {
+    const sheet = sheetRoot.querySelector('.sheet');
+    if (sheet) {
+      const focusables = [...sheet.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
+        .filter((el) => el.offsetParent !== null);
+      if (focusables.length) {
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && (document.activeElement === first || !sheet.contains(document.activeElement))) {
+          e.preventDefault();
+          last.focus();
+          return;
+        }
+        if (!e.shiftKey && (document.activeElement === last || !sheet.contains(document.activeElement))) {
+          e.preventDefault();
+          first.focus();
+          return;
+        }
+      }
+    }
+  }
   if (e.key === 'Escape' && isPaletteOpen()) { e.preventDefault(); closePalette(); return; }
   // Space shows or hides every amount (never while typing in a box; see privacy.js).
   if (!Security.isLocked() && Privacy.onKey(e)) return;
@@ -4559,7 +4609,7 @@ async function updateRates({ force = false, announce = false } = {}) {
     await backfillRates(state, { fetchText: window.desktop.fetchText }).catch(() => 0);
   }
   ui.ratesBusy = false;
-  persist();
+  persist({ quiet: true });
   if (['home', 'accounts', 'rates'].includes(ui.tab) && !sheetRoot.firstElementChild) render();
   if (announce) toast(res.ok ? 'Rates updated' : res.partial ? `Partly updated. ${res.errors[0]}` : `Couldn't update rates. ${res.errors[0] || ''}`);
 }

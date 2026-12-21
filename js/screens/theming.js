@@ -67,9 +67,21 @@ export function applyAtmosphere() {
   layer.classList.toggle('paused', document.hidden);
 }
 
+let lastWallpaperSig = null;
+
+function safeWallpaperUrl(raw) {
+  const s = String(raw || '').trim();
+  if (!s || /[\r\n\0]/.test(s)) return '';
+  if (/^data:image\/(?:png|jpeg|jpg|webp|gif|avif);base64,[A-Za-z0-9+/=]+$/i.test(s)) return s;
+  try {
+    const u = new URL(s);
+    if (u.protocol === 'https:') return u.href;
+  } catch { /* invalid URL */ }
+  return '';
+}
+
 export function applyWallpaper() {
   const s = ctx.state?.settings || {};
-  document.getElementById('theme-wallpaper')?.remove();
   let wp = s.wallpaper;
   if (!wp || wp === 'auto') {
     if (s.theme === 'samurai') wp = 'samurai-moon';
@@ -77,20 +89,23 @@ export function applyWallpaper() {
     else if (s.theme === 'forest') wp = 'forest-canopy';
     else if (s.theme === 'ocean') wp = 'ocean-tides';
   }
-  if (!wp || wp === 'none') return;
+  const presets = ['samurai-moon', 'samurai-katana', 'paper-warm', 'forest-canopy', 'ocean-tides'];
+  const customUrl = wp === 'custom' ? safeWallpaperUrl(s.customWallpaper) : '';
+  const active = wp && wp !== 'none' && (presets.includes(wp) || !!customUrl);
+  const opacity = s.wallpaperOpacity != null ? Math.max(0.05, Math.min(1, Number(s.wallpaperOpacity))) : 0.45;
+  const sig = active ? `${wp}|${customUrl}|${opacity}` : 'none';
+  const existing = document.getElementById('theme-wallpaper');
+  if (sig === lastWallpaperSig && (active ? !!existing : !existing)) return;
+  lastWallpaperSig = sig;
+  existing?.remove();
+  if (!active) return;
   const layer = document.createElement('div');
   layer.id = 'theme-wallpaper';
   layer.className = 'theme-wallpaper';
   layer.setAttribute('aria-hidden', 'true');
-  const opacity = s.wallpaperOpacity != null ? Number(s.wallpaperOpacity) : 0.45;
-  layer.style.opacity = Math.max(0.05, Math.min(1, opacity));
-  if (wp === 'samurai-moon') layer.classList.add('wp-samurai-moon');
-  else if (wp === 'samurai-katana') layer.classList.add('wp-samurai-katana');
-  else if (wp === 'paper-warm') layer.classList.add('wp-paper-warm');
-  else if (wp === 'forest-canopy') layer.classList.add('wp-forest-canopy');
-  else if (wp === 'ocean-tides') layer.classList.add('wp-ocean-tides');
-  else if (wp === 'custom' && s.customWallpaper) layer.style.backgroundImage = `url("${s.customWallpaper.replace(/"/g, '\\"')}")`;
-  else return;
+  layer.style.opacity = opacity;
+  if (presets.includes(wp)) layer.classList.add(`wp-${wp}`);
+  else if (customUrl) layer.style.backgroundImage = `url("${customUrl.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}")`;
   document.body.prepend(layer);
 }
 

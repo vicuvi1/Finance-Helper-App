@@ -25,6 +25,12 @@ export function lock() {
   delete ctx.ui.fcPurchase;
   delete ctx.ui.fcView;
   ctx.closeSheet();
+  for (const sel of ['.coach-doc', '.recap', '.pa-menu', '.pm-menu', '.gx-pop', '.sub-more-menu']) {
+    document.querySelectorAll(sel).forEach((el) => {
+      if (typeof el._close === 'function') el._close();
+      else el.remove();
+    });
+  }
   document.body.classList.add('locked');
   const root = document.getElementById('lock-root');
   root.hidden = false;

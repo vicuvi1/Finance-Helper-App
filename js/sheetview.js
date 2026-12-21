@@ -55,8 +55,8 @@ function dataCells(t, side, key, base) {
   const cur = t && t.currency && t.currency !== base ? `<span class="gs-cur-tag">${esc(t.currency)}</span>` : '';
   const id = esc(t?.id || '');
   const catTag = t?.categoryName ? `<span class="gs-cat-tag" title="${esc(t.categoryPath || t.categoryName)}">${esc(t.categoryName)}</span>` : '';
-  return `<td class="gs-num ${side}"><span class="gs-flex"><input type="text" inputmode="decimal" autocomplete="off" data-sh="${key}|amount" data-id="${id}" value="${t ? plain(t.amount) : ''}" placeholder="0" aria-label="${side === 'in' ? 'Amount earned' : 'Amount invested'}">${cur}</span></td>
-    <td class="gs-text"><span class="gs-flex gs-desc-flex"><input type="text" autocomplete="off" data-sh="${key}|note" data-id="${id}" value="${esc(t?.note || '')}" placeholder="Note…" aria-label="${side === 'in' ? 'Description' : 'Description2'}">${catTag}</span></td>`;
+  return `<td class="gs-num ${side}"><span class="gs-flex"><input type="text" inputmode="decimal" autocomplete="off" data-sh="${key}|amount" data-id="${id}" value="${t ? plain(t.amount) : ''}" placeholder="0" aria-label="${side === 'in' ? 'Amount earned' : 'Amount spent'}">${cur}</span></td>
+    <td class="gs-text"><span class="gs-flex gs-desc-flex"><input type="text" autocomplete="off" data-sh="${key}|note" data-id="${id}" value="${esc(t?.note || '')}" placeholder="Note…" aria-label="${side === 'in' ? 'Income note' : 'Expense note'}">${catTag}</span></td>`;
 }
 
 /**

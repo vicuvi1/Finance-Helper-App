@@ -641,7 +641,10 @@ async function openPhonePay(reset = false) {
     if (window.FHAndroid) {
       try { window.FHAndroid.setCapture(url); } catch { /* older app */ }
       paintAndroid(sheet);
-      const again = () => { if (document.body.contains(sheet)) paintAndroid(sheet); };
+      const again = () => {
+        if (!document.body.contains(sheet)) { document.removeEventListener('visibilitychange', again); return; }
+        paintAndroid(sheet);
+      };
       document.addEventListener('visibilitychange', again);
       sheet.addEventListener('click', (e) => {
         if (e.target.closest('[data-pp-android="allow"]')) window.FHAndroid.openListenerSettings();

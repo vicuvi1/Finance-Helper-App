@@ -130,7 +130,7 @@ export function waterfallHTML(steps, fmt, { label = 'How the amount changes' } =
       <span class="wf-k">${esc(b.label)}</span>${b.sub ? `<span class="wf-s">${esc(b.sub)}</span>` : ''}
     </${b.act ? 'button' : 'div'}>`;
   }).join('');
-  return `<div class="waterfall${cut ? ' cut' : ''}" role="img" aria-label="${esc(label)}" style="--wf-zero:${cut ? '0' : pct(0).toFixed(2)}%">${cols}</div>${cut ? '<p class="wf-note muted small">The bars do not start at zero here, so the small steps can be seen.</p>' : ''}`;
+  return `<div class="waterfall${cut ? ' cut' : ''}" role="group" aria-label="${esc(label)}" style="--wf-zero:${cut ? '0' : pct(0).toFixed(2)}%">${cols}</div>${cut ? '<p class="wf-note muted small">The bars do not start at zero here, so the small steps can be seen.</p>' : ''}`;
 }
 
 /** heat: repdata.yearHeat. A day opens its records (app.js act "day"). */

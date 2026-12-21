@@ -763,7 +763,8 @@ function docHTML(m, print = false) {
 function openDoc(i) {
   const m = C.messages[i];
   if (!m || m.who !== 'coach') return;
-  document.querySelector('.coach-doc')?.remove();
+  const prevDoc = document.querySelector('.coach-doc');
+  if (prevDoc) { if (typeof prevDoc._close === 'function') prevDoc._close(); else prevDoc.remove(); }
   const el = document.createElement('div');
   el.className = 'coach-doc';
   el.setAttribute('role', 'dialog');
@@ -774,6 +775,7 @@ function openDoc(i) {
     <div class="coach-doc-scroll">${docHTML(m)}</div>`;
   const close = () => { el.remove(); document.removeEventListener('keydown', esc1, true); };
   const esc1 = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  el._close = close;
   document.addEventListener('keydown', esc1, true);
   el.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-doc]');
@@ -1313,7 +1315,9 @@ function autoHTML(a) {
 // Numbers in an answer that are a record, a month total or a category total become links to those records.
 const behindCache = new Map();
 function behind(v) {
-  const key = `${ctx.state.tx.length}:${v}`;
+  let latest = 0;
+  for (const t of ctx.state.tx || []) if ((t.updatedAt || 0) > latest) latest = t.updatedAt || 0;
+  const key = `${ctx.state.tx.length}:${latest}:${v}`;
   if (!behindCache.has(key)) { if (behindCache.size > 400) behindCache.clear(); let r = null; try { r = P.recordsBehind(ctx.state, v, today()); } catch { r = null; } behindCache.set(key, r); }
   return behindCache.get(key);
 }

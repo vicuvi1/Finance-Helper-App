@@ -225,7 +225,7 @@ function feedHTML(state, list, cur) {
         const a = M.account(state, t.account);
         const sign = t.type === 'income' ? '+' : '−';
         return `<div class="tg-feed-item">
-          <div class="tg-feed-icon" aria-hidden="true">${c?.emoji || (t.type === 'income' ? '💵' : '💸')}</div>
+          <div class="tg-feed-icon" aria-hidden="true">${esc(c?.emoji || (t.type === 'income' ? '💵' : '💸'))}</div>
           <div class="t"><b>${esc(t.note || c?.name || 'Expense')}</b><small class="muted">${esc(c?.name || 'Category')} · ${esc(a?.name || 'Account')}</small></div>
           <b class="amt ${t.type === 'income' ? 'income' : 'expense'}">${sign}${esc(formatMoney(t.amount, t.currency || cur))}</b>
         </div>`;

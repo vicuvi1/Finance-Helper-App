@@ -12,9 +12,14 @@ import { convert, FIAT } from '../fx.js';
 
 const initialOf = (name) => esc((String(name).match(/\p{L}|\p{N}/u) || ['?'])[0].toUpperCase());
 
+const SAFE_COLOR = /^(?:#[0-9a-f]{3,8}|rgba?\(\s*[\d.,%\s/]+\s*\)|var\(--[a-z0-9-]+\))$/i;
+const SAFE_TOKEN = /^[a-z0-9-]+$/i;
+
 export const colorOf = (p) => {
-  if (p && p.color) {
-    return p.color.startsWith('var(') || p.color.startsWith('#') || p.color.startsWith('rgb') ? p.color : `var(--${p.color})`;
+  if (p && typeof p.color === 'string') {
+    const raw = p.color.trim();
+    if (SAFE_COLOR.test(raw)) return raw;
+    if (SAFE_TOKEN.test(raw)) return `var(--${raw})`;
   }
   let h = 0;
   for (const ch of (p?.id || 'p')) h = (h * 31 + ch.charCodeAt(0)) % 997;
@@ -23,7 +28,7 @@ export const colorOf = (p) => {
 
 export function personAvatar(p, { size = '', cls = '' } = {}) {
   if (!p) return '';
-  const pc = colorOf(p);
+  const pc = esc(colorOf(p));
   const classes = ['pp-av', size, cls].filter(Boolean).join(' ');
   if (p.image) {
     return `<span class="${classes} has-img" style="--pc:${pc}" aria-hidden="true"><img src="${esc(p.image)}" alt="${esc(p.name)}" class="pp-av-img" onerror="this.parentElement.classList.remove('has-img'); this.remove();"></span>`;

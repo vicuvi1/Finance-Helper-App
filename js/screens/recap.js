@@ -119,6 +119,7 @@ function play(list, label) {
   paused = false;
   root = document.createElement('div');
   root.className = `recap${reduced() ? ' still' : ''}`;
+  root._close = closeRecap;
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'true');
   root.setAttribute('aria-label', label);

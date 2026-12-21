@@ -87,7 +87,7 @@ export async function autoBackup({ force = false } = {}) {
       meta.lastAutoBackup = Date.now();
       meta.lastAutoBackupWhere = done.join(' and ');
     }
-    ctx.persist();
+    ctx.persist({ quiet: true });
     return done;
   } finally { st.running = false; }
 }

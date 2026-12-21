@@ -11,6 +11,7 @@ import { sound } from './audio.js';
 let paletteEl = null;
 let selectedIndex = 0;
 let currentItems = [];
+let prevFocus = null;
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -18,7 +19,7 @@ export function isPaletteOpen() {
   return !!(paletteEl && paletteEl.classList.contains('open'));
 }
 
-export function closePalette() {
+export function closePalette({ restoreFocus = true } = {}) {
   if (!paletteEl) return;
   paletteEl.classList.remove('open');
   currentItems = [];
@@ -27,11 +28,15 @@ export function closePalette() {
   if (inp) inp.value = '';
   paletteEl.remove();
   paletteEl = null;
+  const back = prevFocus;
+  prevFocus = null;
+  if (restoreFocus && back && back.isConnected && typeof back.focus === 'function') back.focus();
 }
 
 export function openPalette(ctx) {
   if (document.body.classList.contains('locked') || ctx.state._sealed) return;
-  if (paletteEl) closePalette();
+  if (paletteEl) closePalette({ restoreFocus: false });
+  prevFocus = document.activeElement;
   initPalette(ctx);
   paletteEl.classList.add('open');
   selectedIndex = 0;
@@ -59,7 +64,7 @@ function getCommands(ctx) {
     { id: 'reports', icon: '📊', title: 'Reports & Year in Review', shortcut: '7', desc: 'Spending breakdown and tax summary', run: () => ctx.go('reports') },
     { id: 'sankey', icon: '🌊', title: 'Cash Flow Flowchart (Sankey)', desc: 'Visual distribution of income into jars and spending', run: () => ctx.go('reports') },
     ...(ctx.askCoach ? [{ id: 'coach', icon: '✦', title: 'Ask the coach', desc: 'Type a question here, or open the AI coach next to this page', run: () => ctx.askCoach('') }] : []),
-    { id: 'settings', icon: '⚙️', title: 'Settings', shortcut: 'S', desc: 'Themes, sync, backups, and bot settings', run: () => ctx.go('settings') },
+    { id: 'settings', icon: '⚙️', title: 'Settings', shortcut: '0', desc: 'Themes, sync, backups, and bot settings', run: () => ctx.go('settings') },
     ...(ctx.openSetupGuide ? [{ id: 'setup-guide', icon: '🧭', title: 'Setup guide', desc: 'Step-by-step checklist for accounts, plan, sync and capture', run: () => ctx.openSetupGuide() }] : []),
     { id: 'export-xlsx', icon: '📥', title: 'Export to Excel', desc: 'Download current data as .xlsx workbook', run: () => ctx.exportExcel() },
     ...(ctx.openPdfReport ? [{ id: 'pdf-report', icon: '📄', title: 'Printable PDF financial statement', desc: 'Preview and print monthly or annual statement with Balance Sheet & FX', run: () => ctx.openPdfReport() }] : []),
@@ -230,7 +235,7 @@ function initPalette(ctx) {
       const item = currentItems[selectedIndex];
       if (item && item.run) {
         sound.click(ctx.state);
-        closePalette();
+        closePalette({ restoreFocus: false });
         item.run();
       }
     } else if (e.key === 'Escape') {
@@ -247,7 +252,7 @@ function initPalette(ctx) {
     const item = currentItems[idx];
     if (item && item.run) {
       sound.click(ctx.state);
-      closePalette();
+      closePalette({ restoreFocus: false });
       item.run();
     }
   });

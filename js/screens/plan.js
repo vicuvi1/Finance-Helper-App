@@ -1711,7 +1711,9 @@ function bindZoom() {
     touch = null;
     if (Math.abs(dx) < Math.max(54, 2*Math.abs(dy))) return;
     const steps = [7,30,60,90,365];
-    const days = steps[steps.indexOf(ctx.ui.fcView.t.points.length-1) + (dx < 0 ? 1 : -1)];
+    const pts = ctx.ui.fcView?.t?.points;
+    if (!pts?.length) return;
+    const days = steps[steps.indexOf(pts.length-1) + (dx < 0 ? 1 : -1)];
     if (days) document.querySelector(`[data-act="fc-days"][data-n="${days}"]`)?.click();
   }, {passive:true});
   let drag = null;
@@ -1745,9 +1747,10 @@ function bindZoom() {
     const m = dayAt(Math.max(r.left + 2, Math.min(r.right - 2, e.clientX)), d.y);
     if (m == null || Math.abs(m - d.n) < 2) return;
     ctx.ui.fcZoom = { a: Math.min(d.n, m), b: Math.max(d.n, m) };
-    // The click that ends the drag must not pick a day.
-    document.addEventListener('click', (ev) => { ev.stopPropagation(); ev.preventDefault(); }, { capture: true, once: true });
-    setTimeout(() => ctx.render(), 0);
+    // The click that ends the drag must not pick a day, but expire it on the next tick so releasing outside never swallows a later click.
+    const swallow = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
+    document.addEventListener('click', swallow, { capture: true, once: true });
+    setTimeout(() => { document.removeEventListener('click', swallow, true); ctx.render(); }, 0);
   };
   document.addEventListener('pointerup', end);
   document.addEventListener('pointercancel', () => { drag?.sel?.remove(); drag = null; });

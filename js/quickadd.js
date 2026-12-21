@@ -185,7 +185,7 @@ export function parseQuick(state, text, { catOverride = null, today, accountId =
   let account = named || (accountId ? accounts.find((a) => a.id === accountId) : null) || null;
   if (!account && typedCur && typedCur !== base) account = accounts.find((a) => (a.currency || base) === typedCur && !a.savings && a.kind !== 'crypto') || null;
   const acc = account || M.account(state, M.defaultAccount(state, catType, category)) || accounts[0];
-  if (!acc) return { ok: false, missing: 'No account to put it in. Add one in Settings → Accounts.', kind };
+  if (!acc) return { ok: false, missing: 'No account to put it in. Add one in Money → Accounts.', kind };
   const accCur = acc.currency || base;
   let er = 1;
   if (want !== accCur) {
