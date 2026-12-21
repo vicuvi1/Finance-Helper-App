@@ -6,6 +6,9 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.212.0', items: [
+    'Safer desktop app: it now runs on Electron 45, the latest version, with current browser security fixes. The old version (33) no longer got them. Nothing changes in how the app looks or works.',
+  ] },
   { v: '1.211.0', items: [
     'A locked copy on Telegram: turn it on in Settings → Data & backups and every Sunday your server sends your Money, locked with a password you choose, to your own Telegram chat. It survives even losing the server\'s database, and opens in the app with the password.',
     'If many records change at once (amounts, dates, accounts), the last good backup is kept safe and the bot warns you, as it does when records disappear.',
