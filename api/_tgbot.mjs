@@ -53,10 +53,12 @@ export function moneyDay(ms, tz = MONEY_TZ) {
 }
 
 export async function tg(bot, method, params = {}, fetchImpl = fetch) {
+  const signal = typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(15_000) : undefined
   const r = await fetchImpl(`${bot.api}/bot${bot.token}/${method}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(params),
+    ...(signal ? { signal } : {}),
   })
   const j = await r.json().catch(() => null)
   if (!j?.ok) throw new Error(j?.description || `Telegram answered ${r.status}`)
@@ -302,7 +304,7 @@ export async function handleUpdate(cfg, bot, update, { now = Date.now(), fetchIm
   const id = `tg-${update.update_id}`
   const cur = await readValue(cfg, fetchImpl)
   const s = state(cur.value)
-  if (s.tx.some((t) => t.id === id || String(t.id).startsWith(`${id}-`)) || s.deleted?.[id]) return calls
+  if (s.tx.some((t) => t.id === id || String(t.id).startsWith(`${id}-`)) || Object.keys(s.deleted || {}).some((k) => k === id || k.startsWith(`${id}-`))) return calls
 
   // "used gym": one more use of a subscription (Plan → Subscriptions → Is it worth it?).
   const used = /^\/?(?:used|folosit|am folosit|использовал[аи]?)\s+(.+)$/i.exec(text)
@@ -459,24 +461,41 @@ export async function runBotJob(cfg, job, { now = Date.now(), fetchImpl = fetch,
   const s = state(cur.value)
   const on = botMsgs(s)
   const today = moneyDay(now)
-  const texts = []
+  const items = []
   if (job === 'morning') {
-    // Reminders you asked for ("remind me to … on the 27th"): always sent, morning message on or off.
-    const due = await takeDueReminders(cfg, today, fetchImpl).catch(() => [])
-    if (due.length) texts.push(`⏰ <b>Reminder${due.length === 1 ? '' : 's'}</b>\n${due.map((r) => `• ${esc(r.text)}${r.due < today ? ` <i>(from ${esc(shortDay(r.due))})</i>` : ''}`).join('\n')}`)
-    if (on.morning) texts.push(morningText(s, today))
-    else if (headsPrefs(s).on) texts.push(headsUpText(s, today)) // the heads-up comes even with the morning message off
-    if (on.weekly && new Date(`${today}T12:00:00Z`).getUTCDay() === 0) texts.push(weeklyText(s, weeklyReview(s, today)))
-    if (on.monthly && today.endsWith('-01')) texts.push(recapText(s, addMonths(monthKey(today), -1)))
+    // Reminders you asked for ("remind me to … on the 27th"): mark done only once delivered.
+    const due = await run(cfg, [[T_REM], ['SELECT id, due, text FROM sys_bot_reminders WHERE done = 0 AND due <= ? ORDER BY due', [today]]], fetchImpl)
+      .then(([, rows]) => rows.map(([id, d, text]) => ({ id: String(id), due: String(d), text: String(text) })))
+      .catch(() => [])
+    if (due.length) {
+      items.push({
+        text: `⏰ <b>Reminder${due.length === 1 ? '' : 's'}</b>\n${due.map((r) => `• ${esc(r.text)}${r.due < today ? ` <i>(from ${esc(shortDay(r.due))})</i>` : ''}`).join('\n')}`,
+        onSent: () => {
+          const ids = due.map((r) => r.id)
+          const q = ids.map(() => '?').join(', ')
+          return run(cfg, [[`UPDATE sys_bot_reminders SET done = 1 WHERE id IN (${q})`, ids]], fetchImpl).catch(() => {})
+        },
+      })
+    }
+    if (on.morning) items.push({ text: morningText(s, today) })
+    else if (headsPrefs(s).on) items.push({ text: headsUpText(s, today) }) // the heads-up comes even with the morning message off
+    if (on.weekly && new Date(`${today}T12:00:00Z`).getUTCDay() === 0) items.push({ text: weeklyText(s, weeklyReview(s, today)) })
+    if (on.monthly && today.endsWith('-01')) items.push({ text: recapText(s, addMonths(monthKey(today), -1)) })
     // The week ahead on Mondays; "money gets tight" once per low day (js/planbrief.js).
-    if (on.weekly && new Date(`${today}T12:00:00Z`).getUTCDay() === 1 && s.tx.length) texts.push(weekText(s, today, { html: true }))
+    if (on.weekly && new Date(`${today}T12:00:00Z`).getUTCDay() === 1 && s.tx.length) items.push({ text: weekText(s, today, { html: true }) })
     const tight = on.morning && s.tx.length ? tightAlert(s, today) : null
-    if (tight && await firstTime(cfg, tight.id, now, fetchImpl).catch(() => false)) texts.push(`⚠️ <b>${esc(tight.title)}</b>\n${esc(tight.body)}\n\n/plan: the next 30 days`)
-  } else if (job === 'evening' && on.evening) texts.push(eveningText(s, today))
+    if (tight && await firstTime(cfg, tight.id, now, fetchImpl).catch(() => false)) items.push({ text: `⚠️ <b>${esc(tight.title)}</b>\n${esc(tight.body)}\n\n/plan: the next 30 days` })
+  } else if (job === 'evening' && on.evening) items.push({ text: eveningText(s, today) })
   let sent = 0
-  for (const text of texts.filter(Boolean)) {
-    await tg(bot, 'sendMessage', { chat_id: bot.chat, text, parse_mode: 'HTML', disable_web_page_preview: true }, tgFetch)
-    sent++
+  const errors = []
+  for (const item of items.filter((x) => x.text)) {
+    try {
+      await tg(bot, 'sendMessage', { chat_id: bot.chat, text: item.text, parse_mode: 'HTML', disable_web_page_preview: true }, tgFetch)
+      sent++
+      if (item.onSent) await item.onSent()
+    } catch (e) {
+      errors.push(String(e?.message || e).slice(0, 120))
+    }
   }
-  return { job, sent }
+  return errors.length ? { job, sent, errors } : { job, sent }
 }

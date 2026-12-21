@@ -16,6 +16,7 @@ import { listDevices, removePasskey, revokeDevice, touchDevice } from './_device
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return send(res, 405, { error: 'POST only' })
+  if (String(req.headers?.['sec-fetch-site'] || '').toLowerCase() === 'cross-site') return send(res, 403, { error: 'Cross-site login requests are not allowed' })
   const cfg = config()
   if (!cfg.ok) return send(res, 503, { error: 'Server not set up: add TURSO_URL and TURSO_TOKEN in Vercel' })
   // Every session handed out here records its device (A6).
@@ -24,9 +25,14 @@ export default async function handler(req, res) {
     if (sid) await touchDevice(cfg, sid, req.headers?.['user-agent'])
     return send(res, code, body)
   }
+  let body
   try {
-    const body = await readBody(req)
-    const { pin, renew, signOutAll: all } = body
+    body = await readBody(req)
+  } catch {
+    return send(res, 400, { error: 'Bad request' })
+  }
+  try {
+    const { pin, renew, signOutAll: all } = body || {}
     // Devices (A6): list, sign one out, remove a passkey. Needs a valid session.
     if (body.devices || body.revokeDevice || body.revokePasskey) {
       const token = body.devices || body.session
@@ -36,7 +42,10 @@ export default async function handler(req, res) {
       return send(res, 200, { ...(await listDevices(cfg)), current: sessionSigned(cfg, token)?.sid ?? null })
     }
     // Passkeys (M7): options for either step; registering needs your session (PIN first).
-    if (body.passkey === 'options') return send(res, 200, await passkeyOptions(cfg, body.op))
+    if (body.passkey === 'options') {
+      if (body.op === 'register' && !(await sessionOk(cfg, body.session))) return send(res, 401, { error: 'Unlock with your PIN first' })
+      return send(res, 200, await passkeyOptions(cfg, body.op))
+    }
     if (body.passkey === 'register') {
       if (!(await sessionOk(cfg, body.session))) return send(res, 401, { error: 'Unlock with your PIN first' })
       return send(res, 200, await passkeyRegister(cfg, body, expectedSite(req), Date.now(), fetch, sessionSigned(cfg, body.session)?.sid ?? null))
@@ -61,6 +70,7 @@ export default async function handler(req, res) {
       try {
         return reply(200, await passkeyLogin(cfg, body, expectedSite(req)))
       } catch (e) {
+        if (/Database not reachable/i.test(String(e?.message || ''))) return send(res, 503, { error: 'Database not reachable: try again in a moment' })
         return send(res, 401, { error: e.message || 'Passkey failed' })
       }
     }
@@ -74,6 +84,6 @@ export default async function handler(req, res) {
     const r = await login(cfg, pin, Date.now(), fetch, clientIp(req), sidOf(cfg, body.prev))
     return r.body?.session ? reply(r.status, r.body) : send(res, r.status, r.body)
   } catch (e) {
-    send(res, 502, { error: e.message || 'Login failed' })
+    send(res, 503, { error: e.message || 'Login failed' })
   }
 }

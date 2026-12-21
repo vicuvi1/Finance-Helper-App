@@ -27,12 +27,21 @@ import { botConfig, moneyDay, recordButtons, tg } from './_tgbot.mjs'
 
 const T = 'CREATE TABLE IF NOT EXISTS sys_capture (id INTEGER PRIMARY KEY CHECK (id = 1), secret TEXT NOT NULL)'
 
-async function secret(cfg, { reset = false } = {}) {
+async function readSecret(cfg) {
   const [, rows] = await run(cfg, [[T], ['SELECT secret FROM sys_capture WHERE id = 1']])
-  if (rows[0] && !reset) return String(rows[0][0])
+  return rows[0] ? String(rows[0][0]) : null
+}
+
+async function secret(cfg, { reset = false } = {}) {
+  const cur = await readSecret(cfg)
+  if (cur && !reset) return cur
   const s = randomBytes(24).toString('base64url')
-  await run(cfg, [['INSERT INTO sys_capture (id, secret) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET secret = excluded.secret', [s]]])
-  return s
+  if (reset) {
+    await run(cfg, [['INSERT INTO sys_capture (id, secret) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET secret = excluded.secret', [s]]])
+    return s
+  }
+  await run(cfg, [['INSERT INTO sys_capture (id, secret) VALUES (1, ?) ON CONFLICT(id) DO NOTHING', [s]]])
+  return (await readSecret(cfg)) || s
 }
 const same = (k, want) => {
   const a = Buffer.from(String(k || ''))
@@ -67,13 +76,17 @@ export default async function handler(req, res) {
   if (!url.searchParams.has('k')) {
     if (!(await requireSession(res, cfg, bearer(req)))) return
     const b = await body(req).catch(() => ({}))
-    const s = await secret(cfg, { reset: b?.op === 'reset' })
-    return send(res, 200, { url: `https://${host}/api/capture?k=${s}` })
+    try {
+      const s = await secret(cfg, { reset: b?.op === 'reset' })
+      return send(res, 200, { url: `https://${host}/api/capture?k=${s}` })
+    } catch {
+      return send(res, 503, { error: 'Try again' })
+    }
   }
 
   let want
-  try { want = await secret(cfg) } catch { return send(res, 503, { error: 'Try again' }) }
-  if (!same(url.searchParams.get('k'), want)) return send(res, 404, { error: 'Not found' })
+  try { want = await readSecret(cfg) } catch { return send(res, 503, { error: 'Try again' }) }
+  if (!want || !same(url.searchParams.get('k'), want)) return send(res, 404, { error: 'Not found' })
   let input
   try { input = await body(req) } catch { return send(res, 400, { error: 'Bad request' }) }
   const now = Date.now()
@@ -96,7 +109,8 @@ export default async function handler(req, res) {
       const cur = await readValue(cfg)
       const st = normalizeState({ ...(cur.value?.data || {}), version: SCHEMA_VERSION })
       if (st.tx.some((t) => t.id === id) || st.deleted?.[id]) return send(res, 200, { ok: true, saved: false, text: 'Already saved.' })
-      const day = input.at ? moneyDay(Number(input.at)) : today
+      const atMs = Number(input.at)
+      const day = Number.isFinite(atMs) && atMs > 0 ? moneyDay(atMs) : today
       const r = parseQuick(st, text, { today: day })
       if (!r.ok) return send(res, 200, { ok: true, saved: false, text: r.missing || 'Type an amount and what it was for, like "120 lunch".' })
       const t = { id, createdAt: now, updatedAt: now, ...r.tx, source: 'phone-quick' }

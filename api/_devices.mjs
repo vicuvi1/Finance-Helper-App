@@ -21,13 +21,9 @@ export function deviceLabel(ua = '') {
 let revokedCache = { at: 0, set: new Set() }
 /** Signed-out device ids (cached 30 s per server instance). */
 export async function revokedSids(cfg, fetchImpl = fetch, now = Date.now()) {
-  if (now - revokedCache.at < 30_000) return revokedCache.set
-  try {
-    const [, rows] = await run(cfg, [[T_DEVICES], ['SELECT sid FROM sys_devices WHERE revoked = 1']], fetchImpl)
-    revokedCache = { at: now, set: new Set(rows.map((r) => String(r[0]))) }
-  } catch {
-    /* keep the last list */
-  }
+  if (revokedCache.at && now - revokedCache.at < 30_000) return revokedCache.set
+  const [, rows] = await run(cfg, [[T_DEVICES], ['SELECT sid FROM sys_devices WHERE revoked = 1']], fetchImpl)
+  revokedCache = { at: now, set: new Set(rows.map((r) => String(r[0]))) }
   return revokedCache.set
 }
 export const forgetRevoked = () => (revokedCache = { at: 0, set: new Set() })

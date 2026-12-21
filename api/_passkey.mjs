@@ -35,7 +35,14 @@ export function expectedSite(req) {
 export async function passkeyOptions(cfg, op, now = Date.now(), fetchImpl = fetch) {
   if (op !== 'register' && op !== 'login') throw new Error('Unknown passkey step')
   const challenge = b64u(randomBytes(32))
-  const [, , , ids] = await run(cfg, [[T_CHAL], [T_KEYS], ['DELETE FROM sys_passkey_chal WHERE exp < ?', [now]], ['SELECT id FROM sys_passkeys ORDER BY created'], ['INSERT INTO sys_passkey_chal (challenge, op, exp) VALUES (?, ?, ?)', [challenge, op, now + 5 * 60000]]], fetchImpl)
+  const [, , , ids] = await run(cfg, [
+    [T_CHAL],
+    [T_KEYS],
+    ['DELETE FROM sys_passkey_chal WHERE exp < ?', [now]],
+    ['SELECT id FROM sys_passkeys ORDER BY created'],
+    ['INSERT INTO sys_passkey_chal (challenge, op, exp) VALUES (?, ?, ?)', [challenge, op, now + 5 * 60000]],
+    ['DELETE FROM sys_passkey_chal WHERE challenge NOT IN (SELECT challenge FROM sys_passkey_chal ORDER BY exp DESC LIMIT 40)'],
+  ], fetchImpl)
   return { challenge, credentials: ids.map((r) => String(r[0])) }
 }
 

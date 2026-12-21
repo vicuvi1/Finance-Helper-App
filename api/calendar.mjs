@@ -21,12 +21,21 @@ const fold = (line) => line.length <= 74 ? line : line.match(/.{1,74}/gu).join('
 
 const T_SHEET = 'CREATE TABLE IF NOT EXISTS sys_sheetfeed (id INTEGER PRIMARY KEY CHECK (id = 1), secret TEXT NOT NULL)'
 
-async function secret(cfg, { reset = false, table = 'sys_calendar', create = T } = {}) {
+async function readSecret(cfg, { table = 'sys_calendar', create = T } = {}) {
   const [, rows] = await run(cfg, [[create], [`SELECT secret FROM ${table} WHERE id = 1`]])
-  if (rows[0] && !reset) return String(rows[0][0])
+  return rows[0] ? String(rows[0][0]) : null
+}
+
+async function secret(cfg, { reset = false, table = 'sys_calendar', create = T } = {}) {
+  const cur = await readSecret(cfg, { table, create })
+  if (cur && !reset) return cur
   const s = randomBytes(24).toString('base64url')
-  await run(cfg, [[`INSERT INTO ${table} (id, secret) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET secret = excluded.secret`, [s]]])
-  return s
+  if (reset) {
+    await run(cfg, [[`INSERT INTO ${table} (id, secret) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET secret = excluded.secret`, [s]]])
+    return s
+  }
+  await run(cfg, [[`INSERT INTO ${table} (id, secret) VALUES (1, ?) ON CONFLICT(id) DO NOTHING`, [s]]])
+  return (await readSecret(cfg, { table, create })) || s
 }
 const SHEET = { table: 'sys_sheetfeed', create: T_SHEET }
 const same = (k, want) => {
@@ -62,9 +71,10 @@ export default async function handler(req, res) {
   const url = new URL(req.url, 'http://x')
   if (req.method === 'GET' && url.searchParams.has('s')) {
     let want
-    try { want = await secret(cfg, SHEET) } catch { return send(res, 503, { error: 'Try again' }) }
-    if (!same(url.searchParams.get('s'), want)) return send(res, 404, { error: 'Not found' })
-    const cur = await readValue(cfg)
+    try { want = await readSecret(cfg, SHEET) } catch { return send(res, 503, { error: 'Try again' }) }
+    if (!want || !same(url.searchParams.get('s'), want)) return send(res, 404, { error: 'Not found' })
+    let cur
+    try { cur = await readValue(cfg) } catch { return send(res, 503, { error: 'Try again' }) }
     const state = normalizeState({ ...(cur.value?.data || {}), version: SCHEMA_VERSION })
     res.statusCode = 200
     res.setHeader('Content-Type', 'text/csv; charset=utf-8')
@@ -74,11 +84,10 @@ export default async function handler(req, res) {
   if (req.method === 'GET') {
     const k = url.searchParams.get('k') || ''
     let want
-    try { want = await secret(cfg) } catch { return send(res, 503, { error: 'Try again' }) }
-    const a = Buffer.from(k)
-    const b = Buffer.from(want)
-    if (a.length !== b.length || !timingSafeEqual(a, b)) return send(res, 404, { error: 'Not found' })
-    const cur = await readValue(cfg)
+    try { want = await readSecret(cfg) } catch { return send(res, 503, { error: 'Try again' }) }
+    if (!want || !same(k, want)) return send(res, 404, { error: 'Not found' })
+    let cur
+    try { cur = await readValue(cfg) } catch { return send(res, 503, { error: 'Try again' }) }
     const state = normalizeState({ ...(cur.value?.data || {}), version: SCHEMA_VERSION })
     res.statusCode = 200
     res.setHeader('Content-Type', 'text/calendar; charset=utf-8')
@@ -89,10 +98,14 @@ export default async function handler(req, res) {
   if (!(await requireSession(res, cfg, bearer(req)))) return
   const body = await readBody(req).catch(() => ({}))
   const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim()
-  if (body?.op === 'sheet-link' || body?.op === 'sheet-reset') {
-    const s = await secret(cfg, { ...SHEET, reset: body.op === 'sheet-reset' })
-    return send(res, 200, { records: `https://${host}/api/calendar?s=${s}&t=records`, months: `https://${host}/api/calendar?s=${s}&t=months` })
+  try {
+    if (body?.op === 'sheet-link' || body?.op === 'sheet-reset') {
+      const s = await secret(cfg, { ...SHEET, reset: body.op === 'sheet-reset' })
+      return send(res, 200, { records: `https://${host}/api/calendar?s=${s}&t=records`, months: `https://${host}/api/calendar?s=${s}&t=months` })
+    }
+    const s = await secret(cfg, { reset: body?.op === 'reset' })
+    return send(res, 200, { url: `https://${host}/api/calendar?k=${s}` })
+  } catch {
+    return send(res, 503, { error: 'Try again' })
   }
-  const s = await secret(cfg, { reset: body?.op === 'reset' })
-  return send(res, 200, { url: `https://${host}/api/calendar?k=${s}` })
 }

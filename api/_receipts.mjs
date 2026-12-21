@@ -67,7 +67,7 @@ export async function putReceipt(cfg, item = {}, now = Date.now(), fetchImpl = f
   const note = String(item.note || '').slice(0, 200)
   const name = String(item.name || 'receipt').slice(0, 160)
   const size = Math.max(0, Number(item.size) || Math.floor(b64.length * 0.75))
-  const updatedAt = Math.max(Number(item.updatedAt) || 0, now)
+  const updatedAt = Number(item.updatedAt) || now
   await ensureTable(cfg, fetchImpl)
   await run(cfg, [[
     `INSERT INTO ${RECEIPTS_TABLE} (rid, tx_id, date, note, name, mime, size, b64, updated_at, deleted)
@@ -82,7 +82,8 @@ export async function putReceipt(cfg, item = {}, now = Date.now(), fetchImpl = f
        b64 = excluded.b64,
        updated_at = excluded.updated_at,
        deleted = 0
-     WHERE excluded.updated_at >= ${RECEIPTS_TABLE}.updated_at`,
+     WHERE (${RECEIPTS_TABLE}.deleted = 0 AND excluded.updated_at >= ${RECEIPTS_TABLE}.updated_at)
+        OR (${RECEIPTS_TABLE}.deleted = 1 AND excluded.updated_at > ${RECEIPTS_TABLE}.updated_at)`,
     [rid, txId, date, note, name, mime, size, b64, updatedAt],
   ]], fetchImpl)
   return { rid, size, updatedAt, cloud: true }

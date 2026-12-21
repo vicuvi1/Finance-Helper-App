@@ -143,10 +143,10 @@ export async function hasParts(cfg, ids, fetchImpl = fetch) {
 
 const isConflict = (e) => /sys_cas|CHECK constraint failed|ok = 1|parts_ok/i.test(String(e?.message ?? e))
 
-/** "Still what I read?": the manifest itself, or a whole value told by its length and both ends (Life's chunked CAS). */
+/** "Still what I read?": exact match on the stored value (manifest or whole text). */
 const casStmt = (raw) => (raw == null
   ? ['INSERT INTO sys_cas (ok) VALUES ((SELECT COUNT(*) FROM settings WHERE key = ?) = 0)', [KEY]]
-  : ['INSERT INTO sys_cas (ok) VALUES (COALESCE((SELECT (value = ?) OR (length(value) = ? AND substr(value, 1, 96) = ? AND substr(value, -96) = ?) FROM settings WHERE key = ?), 0))', [raw, raw.length, raw.slice(0, 96), raw.slice(-96), KEY]])
+  : ['INSERT INTO sys_cas (ok) VALUES (COALESCE((SELECT (value = ?) FROM settings WHERE key = ?), 0))', [raw, KEY]])
 
 /**
  * Writes `text` as the new stored value, only if the stored value is still
@@ -162,12 +162,17 @@ export async function writeValue(cfg, text, expectRaw, now = Date.now(), fetchIm
   }
   const stored = big ? enc.manifest : text
   const version = `${now.toString(36)}-${randomBytes(4).toString('hex')}`
-  const ids = big ? JSON.stringify([...new Set(enc.parts.map((p) => p.id))]) : '[]'
+  const uniqIds = big ? [...new Set(enc.parts.map((p) => p.id))] : []
+  const ids = JSON.stringify(uniqIds)
   const stmts = [
     ...PARTS_DDL.map((sql) => [sql]),
     ['CREATE TABLE IF NOT EXISTS sys_cas (ok INTEGER NOT NULL CHECK (ok = 1))'],
     casStmt(expectRaw),
-    ...(big ? [[`INSERT INTO ${PARTS_OK_TABLE} (parts_ok) VALUES ((SELECT COUNT(*) FROM ${PARTS_TABLE} WHERE key = ? AND id IN (SELECT value FROM json_each(?))) = ?)`, [KEY, ids, new Set(enc.parts.map((p) => p.id)).size]]] : []),
+    ...(big ? [
+      [`INSERT INTO ${PARTS_OK_TABLE} (parts_ok) VALUES ((SELECT COUNT(*) FROM ${PARTS_TABLE} WHERE key = ? AND id IN (SELECT value FROM json_each(?))) = ?)`, [KEY, ids, uniqIds.length]],
+      // Refresh `at` on every still-referenced piece so concurrent readers keep their GRACE_MS window when a piece is later retired.
+      [`UPDATE ${PARTS_TABLE} SET at = ? WHERE key = ? AND id IN (SELECT value FROM json_each(?))`, [now, KEY, ids]],
+    ] : []),
     ['INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', [KEY, stored]],
     [`DELETE FROM ${PARTS_TABLE} WHERE key = ? AND at < ? AND id NOT IN (SELECT value FROM json_each(?))`, [KEY, now - GRACE_MS, ids]],
     // Life's change tracking (src/renderer/src/web/tableVersions.ts trackStatements), then data_version.

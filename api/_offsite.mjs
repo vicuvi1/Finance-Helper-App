@@ -59,7 +59,8 @@ export async function sendOffsite(cfg, { now = Date.now(), env = process.env, fe
     form.append('chat_id', bot.chat)
     form.append('caption', `🔒 Your Money, ${dayOf(now)}. Locked with your backup password. To restore: Settings → Data & backups → restore from a file.`)
     form.append('document', new Blob([body], { type: 'application/json' }), name)
-    const r = await fetchImpl(`${bot.api}/bot${bot.token}/sendDocument`, { method: 'POST', body: form })
+    const signal = typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(25_000) : undefined
+    const r = await fetchImpl(`${bot.api}/bot${bot.token}/sendDocument`, { method: 'POST', body: form, ...(signal ? { signal } : {}) })
     const j = await r.json().catch(() => null)
     if (!j?.ok) throw new Error(j?.description || `Telegram answered ${r.status}`)
     await note('', name)

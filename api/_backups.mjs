@@ -19,11 +19,11 @@
 // included), `keep` (protected) and a note.
 
 import { gzipSync, gunzipSync } from 'node:zlib'
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { serverPrune, recordCount, shrank } from '../js/backups.js'
 import { normalizeState } from '../js/model.js'
 import { run } from './_lib.mjs'
-import { readValue, readRaw, writeValue, wholeText } from './_money.mjs'
+import { atomic, readValue, readRaw, writeValue, wholeText } from './_money.mjs'
 
 const T = 'CREATE TABLE IF NOT EXISTS sys_money_backups (id TEXT NOT NULL, idx INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (id, idx))'
 const TI = 'CREATE TABLE IF NOT EXISTS sys_money_backup_info (id TEXT PRIMARY KEY, at INTEGER NOT NULL, kind TEXT NOT NULL, records INTEGER NOT NULL, chars INTEGER NOT NULL, size INTEGER NOT NULL)'
@@ -32,6 +32,7 @@ const TV = 'CREATE TABLE IF NOT EXISTS sys_money_backup_verify (id TEXT PRIMARY 
 const CHUNK = 600_000 // characters of base64 per row (well under a request's size)
 export const KEEP_DAYS = 30 // everything from the last 30 days (longer: js/backups.js SERVER_KEEP)
 const sha256 = (text) => createHash('sha256').update(text, 'utf8').digest('hex')
+const isCasConflict = (e) => /sys_cas|CHECK constraint failed|ok = 1|parts_ok/i.test(String(e?.message ?? e))
 
 const parse = (raw) => { try { return raw ? JSON.parse(raw) : null } catch { return null } }
 
@@ -40,9 +41,10 @@ const dayOf = (ms) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Chisi
 
 /**
  * Saves the current server copy. kind: 'daily' (one per day: a second one that day
- * replaces it) | 'manual' | 'before-restore'. Returns the backup's info (with `sha`,
- * `total` and, when the shrink guard tripped, `shrink: { from, to, kept }`), or null
- * when there is nothing to save yet. Throws when the backup doesn't read back whole.
+ * replaces it unless the first was protected) | 'manual' | 'before-restore'. Returns
+ * the backup's info (with `sha`, `total` and, when the shrink guard tripped,
+ * `shrink: { from, to, kept }`), or null when there is nothing to save yet. Throws when
+ * the backup doesn't read back whole.
  */
 export async function makeBackup(cfg, { kind = 'daily', now = Date.now(), fetchImpl = fetch } = {}) {
   const { raw } = await readRaw(cfg, fetchImpl)
@@ -50,26 +52,32 @@ export async function makeBackup(cfg, { kind = 'daily', now = Date.now(), fetchI
   const text = await wholeText(cfg, raw, fetchImpl)
   const value = parse(text)
   if (!value?.data) return null
-  const id = kind === 'daily' ? dayOf(now) : `${dayOf(now)}-${kind}-${now.toString(36)}`
+  const existing = await listBackups(cfg, fetchImpl)
+  let id = kind === 'daily' ? dayOf(now) : `${dayOf(now)}-${kind}-${now.toString(36)}`
+  // Never overwrite a protected (keep = 1) daily backup on the same day.
+  if (kind === 'daily' && existing.some((b) => b.id === id && b.keep)) {
+    id = `${dayOf(now)}-daily-${now.toString(36)}`
+  }
   const sha = sha256(text)
   const total = recordCount(value.data)
   const b64 = gzipSync(Buffer.from(text, 'utf8')).toString('base64')
+  const tmpId = `__tmp_${id}_${randomBytes(6).toString('hex')}`
   const rows = []
-  for (let i = 0; i * CHUNK < b64.length; i++) rows.push(['INSERT INTO sys_money_backups (id, idx, data) VALUES (?, ?, ?)', [id, i, b64.slice(i * CHUNK, (i + 1) * CHUNK)]])
+  for (let i = 0; i * CHUNK < b64.length; i++) rows.push(['INSERT INTO sys_money_backups (id, idx, data) VALUES (?, ?, ?)', [tmpId, i, b64.slice(i * CHUNK, (i + 1) * CHUNK)]])
   const info = { id, at: now, kind, records: (value.data.tx || []).length, chars: text.length, size: b64.length, sha, total }
 
   // The shrink guard: compared with the newest other backup.
-  const prev = (await listBackups(cfg, fetchImpl)).find((b) => b.id !== id)
+  const prev = existing.find((b) => b.id !== id)
   let note = ''
-  // A restore you made on purpose since that backup is not a loss (its mark is restore-<time in base 36>).
+  // A restore you made on purpose at or after that backup is not a loss (its mark is restore-<time in base 36>).
   const restoredAt = /^restore-([0-9a-z]+)$/.test(value.restore || '') ? parseInt(value.restore.slice(8), 36) : 0
   const protect = (why) => run(cfg, [[TC], ['UPDATE sys_money_backup_check SET keep = 1 WHERE id = ?', [prev.id]],
     ['INSERT OR IGNORE INTO sys_money_backup_check (id, sha, total, keep, note) VALUES (?, ?, ?, 1, ?)', [prev.id, prev.sha || '', prev.total, why]]], fetchImpl)
-  if (prev && shrank(prev.total, total) && !(restoredAt > prev.at)) {
+  if (prev && shrank(prev.total, total) && !(restoredAt >= prev.at)) {
     info.shrink = { from: prev.total, to: total, kept: prev.id }
     note = `${prev.total} records in ${prev.id}, ${total} now`
     await protect('kept: records disappeared after it')
-  } else if (prev && !(restoredAt > prev.at)) {
+  } else if (prev && !(restoredAt >= prev.at)) {
     // The mass-change guard: many records whose amount, date, type, account or currency changed at once.
     const before = parse(await readBackup(cfg, prev.id, fetchImpl).catch(() => null))?.data
     const changed = before ? massChanged(before, value.data) : null
@@ -80,17 +88,27 @@ export async function makeBackup(cfg, { kind = 'daily', now = Date.now(), fetchI
     }
   }
 
-  // The pieces first (a few per request), read back and checked, then the info row:
-  // a backup is listed only once it is whole.
-  await run(cfg, [[T], [TI], [TC], ['DELETE FROM sys_money_backup_info WHERE id = ?', [id]], ['DELETE FROM sys_money_backups WHERE id = ?', [id]], ['DELETE FROM sys_money_backup_check WHERE id = ?', [id]]], fetchImpl)
-  for (let i = 0; i < rows.length; i += 2) await run(cfg, rows.slice(i, i + 2), fetchImpl)
-  const back = await readBackup(cfg, id, fetchImpl).catch(() => null)
-  if (back == null || sha256(back) !== sha || recordCount(parse(back)?.data) !== total) {
-    await run(cfg, [['DELETE FROM sys_money_backups WHERE id = ?', [id]]], fetchImpl).catch(() => {})
-    throw new Error('The backup did not read back whole, so it was not kept')
+  // Write chunks under a staging id first, read back and verify, and only then atomically swap into place
+  // so a failed write or read-back never destroys today's earlier good backup.
+  await run(cfg, [[T], [TI], [TC]], fetchImpl)
+  try {
+    for (let i = 0; i < rows.length; i += 2) await run(cfg, rows.slice(i, i + 2), fetchImpl)
+    const back = await readBackup(cfg, tmpId, fetchImpl).catch(() => null)
+    if (back == null || sha256(back) !== sha || recordCount(parse(back)?.data) !== total) {
+      throw new Error('The backup did not read back whole, so it was not kept')
+    }
+    await atomic(cfg, [
+      ['DELETE FROM sys_money_backup_info WHERE id = ?', [id]],
+      ['DELETE FROM sys_money_backup_check WHERE id = ?', [id]],
+      ['DELETE FROM sys_money_backups WHERE id = ?', [id]],
+      ['UPDATE sys_money_backups SET id = ? WHERE id = ?', [id, tmpId]],
+      ['INSERT INTO sys_money_backup_check (id, sha, total, keep, note) VALUES (?, ?, ?, 0, ?)', [id, sha, total, note]],
+      ['INSERT INTO sys_money_backup_info (id, at, kind, records, chars, size) VALUES (?, ?, ?, ?, ?, ?)', [id, now, kind, info.records, info.chars, info.size]],
+    ], fetchImpl)
+  } catch (e) {
+    await run(cfg, [['DELETE FROM sys_money_backups WHERE id = ?', [tmpId]]], fetchImpl).catch(() => {})
+    throw e
   }
-  await run(cfg, [['INSERT INTO sys_money_backup_check (id, sha, total, keep, note) VALUES (?, ?, ?, 0, ?)', [id, sha, total, note]]], fetchImpl)
-  await run(cfg, [['INSERT INTO sys_money_backup_info (id, at, kind, records, chars, size) VALUES (?, ?, ?, ?, ?, ?)', [id, now, kind, info.records, info.chars, info.size]]], fetchImpl)
   await pruneBackups(cfg, { now, fetchImpl })
   return info
 }
@@ -156,11 +174,21 @@ export async function restoreData(cfg, text, { now = Date.now(), fetchImpl = fet
 
 async function putBack(cfg, data, { now, fetchImpl }) {
   const before = await makeBackup(cfg, { kind: 'before-restore', now, fetchImpl })
-  const cur = await readValue(cfg, fetchImpl)
   const mark = `restore-${now.toString(36)}`
-  const next = JSON.stringify({ savedAt: now, editedAt: now, data, restore: mark })
-  await writeValue(cfg, next, cur.raw, now, fetchImpl)
-  return { records: (data.tx || []).length, before: before?.id || null, restore: mark }
+  let last
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const cur = await readValue(cfg, fetchImpl)
+    const at = now + attempt
+    const next = JSON.stringify({ savedAt: at, editedAt: at, data, restore: mark })
+    try {
+      await writeValue(cfg, next, cur.raw, at, fetchImpl)
+      return { records: (data.tx || []).length, before: before?.id || null, restore: mark }
+    } catch (e) {
+      last = e
+      if (!isCasConflict(e)) throw e
+    }
+  }
+  throw last
 }
 
 /**

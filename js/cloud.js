@@ -344,7 +344,7 @@ export function createCloud({ transport, store, app, now = () => Date.now(), str
       return true;
     },
     /** Fingerprint / face sign-in (a passkey): a one-time challenge from the server. */
-    passkeyOptions(op) { return call('/api/login', { passkey: 'options', op }, ''); },
+    passkeyOptions(op) { return call('/api/login', { passkey: 'options', op, ...(op === 'register' ? { session: cfg.session } : {}) }, ''); },
     /** Saves a passkey made on this device (needs this device's session: the PIN came first). */
     passkeyRegister(answer) { return call('/api/login', { passkey: 'register', session: cfg.session, ...answer }, ''); },
     /** Removes one passkey from the server. */

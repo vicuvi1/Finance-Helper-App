@@ -5,7 +5,7 @@
 // backup), the bot says so at once (when it is set up): backupAlert below.
 // Every morning the data check (js/integrity.js) also runs on the server's copy: a new kind of
 // problem (broken links, records stored twice…) is told once (dataAlert).
-import { config, cronSecretOk, send } from './_lib.mjs'
+import { config, cronSecretOk, run, send } from './_lib.mjs'
 import { makeBackup, verifyBackups } from './_backups.mjs'
 import { sendOffsite } from './_offsite.mjs'
 import { runBotJob, botConfig, tg, firstTime } from './_tgbot.mjs'
@@ -41,32 +41,36 @@ export default async function handler(req, res) {
   const alert = backupAlert(out)
   if (alert && bot.token && bot.chat) out.alerted = await tg(bot, 'sendMessage', { chat_id: bot.chat, text: alert, parse_mode: 'HTML' }).then(() => true, () => false)
   // The data check: each kind of problem is told once (until it is fixed and comes back).
-  if (out.check?.length && bot.token && bot.chat) {
+  if (out.check && !out.check.length) {
+    await run(cfg, [["DELETE FROM sys_bot_sent WHERE id LIKE 'datacheck:%'"]]).catch(() => {})
+  } else if (out.check?.length && bot.token && bot.chat) {
     const sig = `datacheck:${out.check.map((x) => x.id).sort().join(',')}`
     if (await firstTime(cfg, sig).catch(() => false)) out.checkAlerted = await tg(bot, 'sendMessage', { chat_id: bot.chat, text: dataAlert(out.check), parse_mode: 'HTML' }).then(() => true, () => false)
   }
   try {
     if (job === 'morning' || job === 'evening') out.bot = await runBotJob(cfg, job)
   } catch (e) { out.botError = e.message }
-  return send(res, out.backupError ? 503 : 200, out)
+  return send(res, (out.backupError || out.verifyError) ? 503 : 200, out)
 }
 
 const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))
 /** The Telegram warning for a night's backup, or '' when all is well. */
 export function backupAlert(out) {
-  if (out.backupError) return `⚠️ <b>Tonight's backup of your Money failed</b>\n${esc(out.backupError)}\n\nYour records are still on your devices and the server. Open Settings → Data &amp; backups and press "Back up now". If it fails again, the server needs a look.`
+  const parts = []
+  if (out.backupError) parts.push(`⚠️ <b>Tonight's backup of your Money failed</b>\n${esc(out.backupError)}\n\nYour records are still on your devices and the server. Open Settings → Data &amp; backups and press "Back up now". If it fails again, the server needs a look.`)
+  if (out.verifyError) parts.push(`⚠️ <b>The weekly backup check could not run</b>\n${esc(out.verifyError)}\n\nOpen Settings → Data &amp; backups and press "Check all now".`)
   const v = out.verify
   if (v && (v.bad.length || (v.drill && !v.drill.ok))) {
     const lines = v.bad.slice(0, 5).map((b) => `• ${esc(b.id)}: ${esc(b.why)}`)
     if (v.drill && !v.drill.ok) lines.push(`• Trial restore of ${esc(v.drill.id)}: ${esc(v.drill.why)}`)
-    return `⚠️ <b>The weekly check found ${v.bad.length ? `${v.bad.length} damaged backup${v.bad.length === 1 ? '' : 's'}` : 'a problem'}</b>\n${lines.join('\n')}\n\nThe other ${v.checked - v.bad.length} are whole. Press "Back up now" in Settings → Data &amp; backups to have a fresh one, and download one to keep.`
+    parts.push(`⚠️ <b>The weekly check found ${v.bad.length ? `${v.bad.length} damaged backup${v.bad.length === 1 ? '' : 's'}` : 'a problem'}</b>\n${lines.join('\n')}\n\nThe other ${v.checked - v.bad.length} are whole. Press "Back up now" in Settings → Data &amp; backups to have a fresh one, and download one to keep.`)
   }
-  if (out.offsiteError) return `⚠️ <b>This week's locked copy could not be sent</b>\n${esc(out.offsiteError)}\n\nYour server backups are fine. Open Settings → Data &amp; backups → "Send one now" to try again.`
+  if (out.offsiteError) parts.push(`⚠️ <b>This week's locked copy could not be sent</b>\n${esc(out.offsiteError)}\n\nYour server backups are fine. Open Settings → Data &amp; backups → "Send one now" to try again.`)
   const m = out.backup?.mass
-  if (m) return `⚠️ <b>Many records changed at once</b>\n${m.changed} of ${m.of} records have a different amount, date, account or type than in the last backup.\n\nIf you didn't do that (an import, a currency fix…), restore the backup <b>${esc(m.kept)}</b>: Settings → Data &amp; backups → Server backups. It is kept safe for 2 years.`
+  if (m) parts.push(`⚠️ <b>Many records changed at once</b>\n${m.changed} of ${m.of} records have a different amount, date, account or type than in the last backup.\n\nIf you didn't do that (an import, a currency fix…), restore the backup <b>${esc(m.kept)}</b>: Settings → Data &amp; backups → Server backups. It is kept safe for 2 years.`)
   const s = out.backup?.shrink
-  if (s) return `⚠️ <b>Records disappeared from your Money</b>\nThe last backup had ${s.from} records, now there are ${s.to} (${s.from - s.to} fewer).\n\nIf you didn't delete them, restore the backup <b>${esc(s.kept)}</b>: Settings → Data &amp; backups → Server backups. It is kept safe for 2 years.`
-  return ''
+  if (s) parts.push(`⚠️ <b>Records disappeared from your Money</b>\nThe last backup had ${s.from} records, now there are ${s.to} (${s.from - s.to} fewer).\n\nIf you didn't delete them, restore the backup <b>${esc(s.kept)}</b>: Settings → Data &amp; backups → Server backups. It is kept safe for 2 years.`)
+  return parts.join('\n\n')
 }
 
 /** The Telegram note for what the data check found (items: [{ title, count }]). */

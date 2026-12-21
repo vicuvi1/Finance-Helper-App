@@ -32,8 +32,8 @@ export async function askCoach(cfg, state, question, today, { fetchImpl = fetch,
   // repeat never pays for the AI twice.
   if (askId != null) {
     const id = `ask-${askId}`
-    const [, , seen] = await run(cfg, [[T_AI], ['DELETE FROM sys_bot_ai WHERE created < ?', [now - 7 * 864e5]], ['SELECT id FROM sys_bot_ai WHERE id = ?', [id]], ['INSERT OR IGNORE INTO sys_bot_ai (id, json, created) VALUES (?, ?, ?)', [id, '{}', now]]], fetchImpl)
-    if (seen.length) return { text: '🧠 The coach took too long on that one. Ask again, or ask something narrower.' }
+    const [, , inserted] = await run(cfg, [[T_AI], ['DELETE FROM sys_bot_ai WHERE created < ?', [now - 7 * 864e5]], ['INSERT OR IGNORE INTO sys_bot_ai (id, json, created) VALUES (?, ?, ?) RETURNING id', [id, '{}', now]]], fetchImpl)
+    if (!inserted.length) return { text: '🧠 The coach took too long on that one. Ask again, or ask something narrower.' }
   }
   const send = async (body) => {
     const r = await callProvider(ai.provider, ai.model, body, ai.key, aiFetch)
@@ -63,15 +63,22 @@ export async function askCoach(cfg, state, question, today, { fetchImpl = fetch,
 
 /** A tap on ✓ (accept) or ✕ (reject) under an answer. Returns the text for the tap's toast. */
 export async function decideProposal(cfg, id, accept, { fetchImpl = fetch, now = Date.now(), state } = {}) {
-  const [, rows] = await run(cfg, [[T_AI], ['SELECT json FROM sys_bot_ai WHERE id = ?', [id]]], fetchImpl)
+  // Atomically claim the proposal so double-tapping ✓ can never apply it twice.
+  const [, rows] = await run(cfg, [[T_AI], ['DELETE FROM sys_bot_ai WHERE id = ? RETURNING json, created', [id]]], fetchImpl)
   const raw = rows?.[0]?.[0]
+  const created = Number(rows?.[0]?.[1]) || now
   if (!raw) return { text: 'Already decided' }
-  await run(cfg, [[T_AI], ['DELETE FROM sys_bot_ai WHERE id = ?', [id]]], fetchImpl)
   if (!accept) return { text: 'Rejected', done: true }
   const p = JSON.parse(raw)
   const s = state(await readValue(cfg, fetchImpl).then((c) => c.value))
   let out
   try { out = AI.applyProposal(s, p.proposal, now) } catch (e) { return { text: String(e?.message || e).slice(0, 180) } }
-  await pushCopy(cfg, s, { edited: true, editedAt: now }, now, fetchImpl)
+  try {
+    await pushCopy(cfg, s, { edited: true, editedAt: now }, now, fetchImpl)
+  } catch (e) {
+    // Restore the proposal so Telegram's retry can still apply it.
+    await run(cfg, [[T_AI], ['INSERT OR IGNORE INTO sys_bot_ai (id, json, created) VALUES (?, ?, ?)', [id, String(raw), created]]], fetchImpl).catch(() => {})
+    throw e
+  }
   return { text: out?.text || 'Done', done: true }
 }

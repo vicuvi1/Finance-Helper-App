@@ -71,7 +71,7 @@ export async function pinMatches(stored, pin) {
     const want = Buffer.from(hashHex, 'hex')
     return key.length === want.length && timingSafeEqual(key, want)
   }
-  return /^\d{4,12}$/.test(stored) && stored === pin
+  return /^\d{4,12}$/.test(stored) && sameSecret(stored, pin)
 }
 
 const b64 = (s) => Buffer.from(s).toString('base64url')
@@ -242,16 +242,18 @@ async function guardedTry(cfg, test, wrong, now, fetchImpl, ip) {
   const blocked = Math.max(0, ...rows.map((r) => Number(r[1]) || 0))
   const tooMany = (until) => ({ status: 429, body: { error: `Too many tries. Wait ${Math.ceil((until - now) / 1000)} s` } })
   if (now < blocked) return tooMany(blocked)
-  // Count this try first (atomic), then check the PIN.
-  const bump = 'INSERT INTO sys_login_guard (scope, fails, until, quota) VALUES (?, 1, 0, ?) ON CONFLICT(scope) DO UPDATE SET fails = fails + 1 RETURNING fails, quota'
-  const got = await run(cfg, scopes.map((sc, k) => [bump, [sc, lims[k].free]]), fetchImpl)
+  // Count this try first (atomic), then check the PIN. When an earlier lockout has expired
+  // (until <= now) and fails >= quota (e.g. from a burst of parallel tries), grant one fresh
+  // retry slot atomically so a burst can never deadlock the account permanently.
+  const bump = 'INSERT INTO sys_login_guard (scope, fails, until, quota) VALUES (?, 1, 0, ?) ON CONFLICT(scope) DO UPDATE SET quota = CASE WHEN until > 0 AND until <= ? AND fails >= quota THEN fails + 1 ELSE quota END, until = CASE WHEN until > 0 AND until <= ? AND fails >= quota THEN 0 ELSE until END, fails = fails + 1 RETURNING fails, quota'
+  const got = await run(cfg, scopes.map((sc, k) => [bump, [sc, lims[k].free, now, now]]), fetchImpl)
   const fails = got.map((r) => Number(r[0]?.[0]) || 1)
   const quota = got.map((r, k) => Number(r[0]?.[1]) || lims[k].free)
-  // More tries than allowed (parallel guesses): refused without checking.
+  // More tries than allowed (parallel guesses): refused without checking, and roll back the excess count.
   if (fails.some((f, k) => f > quota[k])) {
     const until = now + 60_000
     const over = scopes.filter((_, k) => fails[k] > quota[k])
-    await run(cfg, over.map((sc) => ['UPDATE sys_login_guard SET until = MAX(until, ?) WHERE scope = ?', [until, sc]]), fetchImpl)
+    await run(cfg, over.map((sc) => ['UPDATE sys_login_guard SET fails = MAX(quota, fails - 1), until = MAX(until, ?) WHERE scope = ? AND fails > quota', [until, sc]]), fetchImpl)
     return tooMany(until)
   }
   if (!(await test())) {
@@ -328,6 +330,8 @@ export async function changePin(cfg, current, next, sid, now = Date.now(), fetch
     ],
     fetchImpl
   )
+  await removeDevicePasskeys(cfg, sid, fetchImpl, true)
+  await dropPush(cfg, sid, true, fetchImpl).catch(() => {})
   forgetEpoch()
   return { status: 200, body: { session: makeSession(cfg, now, await liveEpoch(cfg, fetchImpl, now), sid || undefined) } }
 }
