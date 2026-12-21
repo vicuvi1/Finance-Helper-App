@@ -7773,3 +7773,384 @@ table.grid td.c-bal.neg { color: var(--expense); }
   .overview-tile:hover { transform: none; }
 }
 
+/* ==========================================================================
+   Signature Themes & Visual Craft (1.216)
+   6 designer themes + ambient lighting, frosted glass, specular bevels,
+   sidebar glow-up, metallic hero numerals, cursor spotlight & Theme Drawer
+   ========================================================================== */
+
+:root {
+  --mesh-a: color-mix(in srgb, var(--gold) 13%, transparent);
+  --mesh-b: color-mix(in srgb, var(--c1, #5b6cff) 9%, transparent);
+  --mesh-c: transparent;
+  --bevel: inset 0 1px 0 rgba(255, 255, 255, 0.065);
+  --card-alpha: 86%;
+  --side-alpha: 88%;
+  --glass-blur: 14px;
+}
+:root[data-theme="light"] {
+  --mesh-a: color-mix(in srgb, var(--gold) 10%, transparent);
+  --mesh-b: color-mix(in srgb, var(--c1, #5b6cff) 5%, transparent);
+  --bevel: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --card-alpha: 94%;
+  --side-alpha: 92%;
+}
+
+/* --- 1. Obsidian OLED: matte pitch-black metal & champagne gold --- */
+:root[data-design="obsidian"] {
+  --bg: #040406;
+  --surface: #0b0c10;
+  --surface-2: #121319;
+  --surface-3: #1a1c24;
+  --side-bg: #07080b;
+  --line: #1c1e26;
+  --line-strong: #2c2f3b;
+  --card-line: #1e2029;
+  --text: #f5f5f7;
+  --muted: #989aa6;
+  --faint: #6b6e7b;
+  --gold: #e6c373;
+  --gold-soft: rgb(230 195 115 / 13%);
+  --btn-bg: #e6c373;
+  --btn-ink: #080705;
+  --chart-bar: #d4ae58;
+  --mesh-a: rgb(230 195 115 / 11%);
+  --mesh-b: rgb(148 163 184 / 7%);
+  --bevel: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --radius: 16px;
+}
+
+/* --- 2. Aurora Glass: frosted glass over deep northern-lights mesh --- */
+:root[data-design="aurora"] {
+  --bg: #070a15;
+  --surface: #10152a;
+  --surface-2: #161d38;
+  --surface-3: #1f284b;
+  --side-bg: #0a0f20;
+  --line: rgb(156 176 255 / 14%);
+  --line-strong: rgb(156 176 255 / 24%);
+  --card-line: rgb(156 176 255 / 16%);
+  --text: #f1f4ff;
+  --muted: #a6b2d9;
+  --faint: #7d8ab5;
+  --gold: #9b8cff;
+  --gold-soft: rgb(155 140 255 / 16%);
+  --btn-bg: #9b8cff;
+  --btn-ink: #0a0818;
+  --chart-bar: #7c6df2;
+  --income: #38e2b5;
+  --mesh-a: rgb(139 92 246 / 22%);
+  --mesh-b: rgb(20 184 166 / 16%);
+  --mesh-c: rgb(56 189 248 / 12%);
+  --card-alpha: 68%;
+  --side-alpha: 72%;
+  --glass-blur: 20px;
+  --bevel: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --radius: 18px;
+}
+
+/* --- 3. Velvet Noir: moody espresso-plum lounge & warm rose gold --- */
+:root[data-design="velvet"] {
+  --bg: #0c080f;
+  --surface: #15101a;
+  --surface-2: #1e1725;
+  --surface-3: #281f31;
+  --side-bg: #100b14;
+  --line: #2a2033;
+  --line-strong: #41314e;
+  --card-line: #2e2238;
+  --text: #faf2f6;
+  --muted: #bca7b8;
+  --faint: #8c7788;
+  --gold: #e8a282;
+  --gold-soft: rgb(232 162 130 / 15%);
+  --btn-bg: #e8a282;
+  --btn-ink: #170b07;
+  --chart-bar: #d4896a;
+  --income: #5fd6a8;
+  --expense: #f2758a;
+  --mesh-a: rgb(232 162 130 / 15%);
+  --mesh-b: rgb(168 85 150 / 14%);
+  --bevel: inset 0 1px 0 rgba(255, 224, 210, 0.08);
+  --radius: 20px;
+}
+
+/* --- 4. Cyber Slate (Linear): ultra-crisp carbon bevels & electric indigo --- */
+:root[data-design="linear"] {
+  --bg: #080a0f;
+  --surface: #0f1219;
+  --surface-2: #151923;
+  --surface-3: #1d2230;
+  --side-bg: #0b0d13;
+  --line: #1f2432;
+  --line-strong: #31384c;
+  --card-line: #222838;
+  --text: #eef1f8;
+  --muted: #939db4;
+  --faint: #6c768e;
+  --gold: #7c8cff;
+  --gold-soft: rgb(124 140 255 / 14%);
+  --btn-bg: #7c8cff;
+  --btn-ink: #070a18;
+  --chart-bar: #6474f0;
+  --income: #34d399;
+  --display: "Geist", system-ui, sans-serif;
+  --mesh-a: rgb(124 140 255 / 14%);
+  --mesh-b: rgb(56 189 248 / 9%);
+  --bevel: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  --radius: 12px;
+  --radius-sm: 8px;
+}
+
+/* --- 5. Emerald Wealth: private-banking vault green & brushed gold --- */
+:root[data-design="emerald"] {
+  --bg: #050f0b;
+  --surface: #0b1b14;
+  --surface-2: #11261d;
+  --surface-3: #183428;
+  --side-bg: #08150f;
+  --line: #1c362a;
+  --line-strong: #2d5342;
+  --card-line: #203d30;
+  --text: #eef9f3;
+  --muted: #98baa9;
+  --faint: #6e9180;
+  --gold: #d9b86c;
+  --gold-soft: rgb(217 184 108 / 14%);
+  --btn-bg: #34d399;
+  --btn-ink: #041a11;
+  --chart-bar: #2bb986;
+  --income: #34d399;
+  --mesh-a: rgb(52 211 153 / 14%);
+  --mesh-b: rgb(217 184 108 / 12%);
+  --bevel: inset 0 1px 0 rgba(210, 255, 232, 0.08);
+  --radius: 16px;
+}
+
+/* --- 6. Porcelain & Ink: editorial daylight alabaster & deep burgundy --- */
+:root[data-design="porcelain"] {
+  --bg: #f6f4ee;
+  --surface: #ffffff;
+  --surface-2: #f1eee6;
+  --surface-3: #e7e2d7;
+  --side-bg: #efece4;
+  --line: #e4dfd3;
+  --line-strong: #cfc7b6;
+  --card-line: rgba(35, 28, 22, 0.08);
+  --text: #1c1917;
+  --muted: #655d55;
+  --faint: #8c8277;
+  --gold: #9b2c49;
+  --gold-ink: #9b2c49;
+  --gold-soft: rgb(155 44 73 / 10%);
+  --btn-bg: #9b2c49;
+  --btn-ink: #ffffff;
+  --chart-bar: #b3425e;
+  --income: #147a55;
+  --expense: #bf2e46;
+  --mesh-a: rgb(155 44 73 / 7%);
+  --mesh-b: rgb(212 163 115 / 10%);
+  --bevel: inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --lift: 0 2px 10px -4px rgba(32, 24, 16, 0.07), 0 10px 28px -18px rgba(32, 24, 16, 0.14);
+  --radius: 16px;
+}
+:root[data-design="porcelain"] .card {
+  box-shadow: var(--lift);
+}
+
+/* Preview card signature motifs for the 6 new themes */
+.style-obsidian .preview-motif { background: linear-gradient(135deg, #e6c373, #7c622a); border-radius: 50%; box-shadow: 0 0 10px rgba(230, 195, 115, 0.55); }
+.style-aurora { background: radial-gradient(circle at 20% 20%, rgba(139, 92, 246, 0.5), transparent 55%), radial-gradient(circle at 85% 75%, rgba(20, 184, 166, 0.4), transparent 55%), #070a15 !important; }
+.style-aurora .preview-motif { background: linear-gradient(135deg, #9b8cff, #38e2b5); border-radius: 50%; filter: blur(0.5px); }
+.style-velvet { background: radial-gradient(circle at 75% 20%, rgba(232, 162, 130, 0.3), transparent 55%), #0c080f !important; }
+.style-velvet .preview-motif { background: #e8a282; border-radius: 50% 50% 50% 2px; }
+.style-linear .preview-motif { background: transparent; border: 1.5px solid #7c8cff; border-radius: 3px; transform: rotate(45deg); }
+.style-emerald { background: radial-gradient(circle at 80% 20%, rgba(52, 211, 153, 0.28), transparent 55%), #050f0b !important; }
+.style-emerald .preview-motif { background: linear-gradient(135deg, #34d399, #d9b86c); border-radius: 2px 80% 2px 80%; }
+.style-porcelain .preview-motif { background: #9b2c49; border-radius: 50%; }
+
+/* --- Craft Upgrade 1: Ambient Page Lighting (Top Mesh Aura) --- */
+:root:not([data-look="life"]):not([data-glass="off"]) body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    radial-gradient(62% 48% at 18% -6%, var(--mesh-a), transparent 68%),
+    radial-gradient(50% 42% at 86% 6%, var(--mesh-b), transparent 66%),
+    radial-gradient(45% 40% at 52% 96%, var(--mesh-c), transparent 70%);
+}
+:root[data-glass="rich"]:not([data-look="life"]) body::before {
+  background:
+    radial-gradient(72% 56% at 18% -4%, var(--mesh-a), transparent 66%),
+    radial-gradient(58% 50% at 86% 8%, var(--mesh-b), transparent 64%),
+    radial-gradient(52% 46% at 52% 94%, var(--mesh-c), transparent 68%);
+  filter: saturate(1.25);
+}
+#app { position: relative; z-index: 1; }
+
+/* --- Craft Upgrade 2: Frosted Glass & Top-Lit Specular Bevels --- */
+:root:not([data-look="life"]):not([data-glass="off"]) .card,
+:root:not([data-look="life"]):not([data-glass="off"]) .side-card,
+:root:not([data-look="life"]):not([data-glass="off"]) .overview-tile,
+:root:not([data-look="life"]):not([data-glass="off"]) .log-bar,
+:root:not([data-look="life"]):not([data-glass="off"]) .grid-wrap {
+  background-color: color-mix(in srgb, var(--surface) var(--card-alpha), transparent);
+  box-shadow: var(--bevel), var(--lift, var(--shadow-card));
+}
+:root[data-design="aurora"]:not([data-glass="off"]) .card,
+:root[data-design="aurora"]:not([data-glass="off"]) .side-card,
+:root[data-design="aurora"]:not([data-glass="off"]) .overview-tile,
+:root[data-design="aurora"]:not([data-glass="off"]) .tabbar,
+:root[data-glass="rich"]:not([data-look="life"]) .card,
+:root[data-glass="rich"]:not([data-look="life"]) .side-card,
+:root[data-glass="rich"]:not([data-look="life"]) .overview-tile,
+:root[data-glass="rich"]:not([data-look="life"]) .tabbar {
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+}
+:root[data-glass="rich"]:not([data-look="life"]) {
+  --card-alpha: 74%;
+  --side-alpha: 76%;
+}
+:root:not([data-look="life"]):not([data-glass="off"]) .tabbar {
+  background-color: color-mix(in srgb, var(--side-bg) var(--side-alpha), transparent);
+}
+:root:not([data-look="life"]) .sheet {
+  box-shadow: var(--bevel), var(--shadow-pop);
+}
+
+/* --- Craft Upgrade 3: Sidebar Glow-Up --- */
+@media (min-width: 720px) {
+  .tabbar {
+    border-right-color: color-mix(in srgb, var(--line) 80%, transparent);
+  }
+  .tabbar .side-foot-actions { gap: 4px; }
+  .tabbar .side-foot-actions .side-settings-link { min-width: 0; padding-left: 8px; padding-right: 6px; }
+  .tabbar .side-foot-actions .side-mini-kbd { display: none; }
+  .tabbar .side-foot-actions .side-tool-btn,
+  .tabbar .side-foot-actions .keys > summary { width: 30px; height: 30px; flex-shrink: 0; }
+  .tabbar .side-card {
+    border-radius: 15px;
+    padding: 13px 14px;
+    border: 1px solid color-mix(in srgb, var(--gold) 18%, var(--line));
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+  .tabbar .side-card:hover {
+    border-color: color-mix(in srgb, var(--gold) 36%, var(--line-strong));
+  }
+  .tabbar a[data-tab] {
+    border-radius: 11px;
+    position: relative;
+    transition: background-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
+  }
+  .tabbar a[data-tab].active,
+  .tabbar a[data-tab][aria-current="page"] {
+    background: color-mix(in srgb, var(--nc, var(--gold)) 13%, var(--surface-2));
+    border-color: color-mix(in srgb, var(--nc, var(--gold)) 34%, transparent);
+    box-shadow: var(--bevel), 0 4px 14px -8px color-mix(in srgb, var(--nc, var(--gold)) 50%, transparent);
+  }
+  .tabbar a[data-tab].active::before,
+  .tabbar a[data-tab][aria-current="page"]::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 8px; bottom: 8px; width: 3px;
+    border-radius: 0 3px 3px 0;
+    background: var(--nc, var(--gold));
+  }
+  .tabbar .fab {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 6px 18px -6px color-mix(in srgb, var(--btn-bg) 55%, transparent);
+    transition: transform 0.14s ease, filter 0.15s ease, box-shadow 0.16s ease;
+  }
+  .tabbar .fab:hover {
+    filter: brightness(1.06);
+    transform: translateY(-1px);
+  }
+  .tabbar .fab:active { transform: scale(0.98); }
+}
+
+/* --- Craft Upgrade 4: Hero Numbers with Metallic Presence --- */
+.acc-hero .big, .safe-hero .sh-fig, .side-card .sc-bal {
+  letter-spacing: -0.03em;
+}
+:root[data-theme="dark"]:not([data-look="life"]) .acc-hero .big {
+  background: linear-gradient(180deg, var(--text) 15%, color-mix(in srgb, var(--gold) 52%, var(--text)) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* --- Craft Upgrade 5: Tactile Press States & Cursor Spotlight --- */
+.btn:active, .chip:active, .lq-chip:active, .side-tool-btn:active {
+  transform: scale(0.975);
+}
+.overview-tile, .safe-hero, .acc-hero, .side-card {
+  position: relative;
+}
+:root:not([data-glass="off"]):not([data-look="life"]) .overview-tile::after,
+:root:not([data-glass="off"]):not([data-look="life"]) .safe-hero::after,
+:root:not([data-glass="off"]):not([data-look="life"]) .acc-hero::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  background: radial-gradient(320px circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--gold) 14%, transparent), transparent 65%);
+}
+:root:not([data-glass="off"]):not([data-look="life"]) .overview-tile:hover::after,
+:root:not([data-glass="off"]):not([data-look="life"]) .safe-hero:hover::after,
+:root:not([data-glass="off"]):not([data-look="life"]) .acc-hero:hover::after {
+  opacity: 1;
+}
+
+/* --- Craft Upgrade 6: Quick Appearance / Theme Switcher Drawer --- */
+.sheet-backdrop:has(.theme-drawer-sheet) {
+  background: rgba(0, 0, 0, 0.36);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+.theme-drawer-sheet { max-width: 600px !important; }
+.td-sec-label {
+  font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--muted); margin: 12px 0 8px;
+}
+.glass-seg {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+  padding: 4px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line);
+}
+.glass-seg button {
+  border: 0; background: transparent; color: var(--muted); border-radius: 8px;
+  padding: 7px 10px; font-size: 13px; font-weight: 600; cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+.glass-seg button:hover { color: var(--text); }
+.glass-seg button[aria-pressed="true"] {
+  background: var(--surface); color: var(--text);
+  box-shadow: var(--bevel), 0 2px 8px -3px rgba(0, 0, 0, 0.35);
+}
+.td-accents { margin-bottom: 4px; }
+.td-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.td-choice {
+  text-align: left; font: inherit; color: inherit; display: block; width: 100%;
+}
+.td-choice .style-preview { height: 74px; }
+.td-choice[aria-pressed="true"] {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px var(--gold-soft);
+}
+.td-choice[aria-pressed="true"] .style-check { opacity: 1; transform: scale(1); }
+@media (max-width: 560px) {
+  .td-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn:active, .chip:active, .lq-chip:active, .side-tool-btn:active { transform: none; }
+  .overview-tile::after, .safe-hero::after, .acc-hero::after { display: none; }
+}
+
+

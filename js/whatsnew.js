@@ -6,6 +6,11 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.216.0', items: [
+    '6 new signature designer themes: Obsidian OLED (matte pitch-black metal & champagne), Aurora Glass (frosted glass over northern-lights mesh), Velvet Noir (espresso-plum lounge & rose gold), Cyber Slate (crisp carbon bevels & electric indigo), Emerald Wealth (private-bank green & brushed gold), and Porcelain & Ink (editorial ivory daylight & deep burgundy).',
+    'Quick Appearance drawer right in the sidebar footer: tap the palette icon next to Settings to preview themes, accents, and Surface & Lighting (Clean / Glass / Rich Glow) live on any screen.',
+    'Upgraded visual craft across every theme: subtle ambient page lighting, top-lit specular card bevels, a glowing sidebar wealth card with pill nav indicator, tighter metallic hero numerals, tactile press feedback, and a soft cursor spotlight on hero and KPI cards.',
+  ] },
   { v: '1.215.0', items: [
     'Cleaner, deeper Midnight Premium UI: fixed the Accounts hero card alignment so your balance and breakdown sit cleanly side by side, tightened Log vertical spacing so more rows appear immediately, added subtle hero sheen and semantic accents on Home KPI tiles, frosted modal backdrops, shimmer loading skeletons, and a sleek single-row Bulk toolbar with a More ▾ menu.',
     'Faster Log → Table workflow: hover any row for one-click Edit (✎), Duplicate to today (⧉), and Delete (×); see inline 🧾 receipt and ↩ refund badges; click a subcategory pill (or + sub on hover) to assign subcategories right from the table; and mark selected rows ✓ Checked in one click.',

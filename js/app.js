@@ -87,7 +87,7 @@ import * as GridEdit from './gridedit.js';
 import * as ChangesScreen from './screens/changes.js';
 import * as RecordX from './screens/recordx.js'; // your own fields, split records, colour tags
 import { ACCENTS, accentVars, isHex } from './accent.js';
-import { inLifeNow, themeChoice, themePicker, applyWallpaper, applyTheme, applyAccent, setAccent, accentPicker, initTheming } from './screens/theming.js';
+import { inLifeNow, themeChoice, themePicker, applyWallpaper, applyTheme, applyAccent, setAccent, accentPicker, openThemeDrawer, initTheming } from './screens/theming.js';
 import { chartTools as runChartTools, fitCharts as runFitCharts, initChartTools } from './screens/charttools.js';
 import { download, exportJSON, exportCSV, exportExcel, exportMonthExcel as exportMonthXlsx, copyTable as copyTableRows } from './screens/exportio.js';
 import * as BudgetWarn from './screens/budgetwarn.js';
@@ -4514,6 +4514,7 @@ document.addEventListener('click', (e) => {
   else if (act === 'bulk-del') bulkDelete();
   else if (act === 'bulk-note') bulkNote();
   else if (act === 'accent') setAccent(el.dataset.c);
+  else if (act === 'theme-drawer') openThemeDrawer();
   else if (act === 'undo') undoRedo(-1);
   else if (act === 'redo') undoRedo(1);
   else if (act === 'row-add') addDraftRow();

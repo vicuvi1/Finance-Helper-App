@@ -1422,3 +1422,32 @@ test('v1.215 UI & workflow: Accounts hero alignment, Table row actions/subcat/ba
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('Appearance drawer & 6 signature themes switch live and persist across reload', async () => {
+  const { page, errors, context } = await openPage(browser, server.url, { width: 1440, height: 900 });
+  await page.goto(server.url);
+  await page.waitForSelector('[data-testid="theme-drawer-btn"]');
+  await page.click('[data-testid="theme-drawer-btn"]');
+  await page.waitForSelector('[data-testid="theme-drawer-grid"]');
+
+  for (const [id, mode] of [['obsidian', 'dark'], ['aurora', 'dark'], ['velvet', 'dark'], ['linear', 'dark'], ['emerald', 'dark'], ['porcelain', 'light']]) {
+    await page.click(`[data-td-theme="${id}"]`);
+    const ds = await page.evaluate(() => ({ design: document.documentElement.dataset.design, theme: document.documentElement.dataset.theme }));
+    assert.equal(ds.design, id);
+    assert.equal(ds.theme, mode);
+  }
+
+  await page.click('[data-td-theme="aurora"]');
+  await page.click('[data-td-glass="rich"]');
+  await page.click('.sheet [data-close]');
+  await page.reload();
+  await page.waitForSelector('#app header.top');
+  const after = await page.evaluate(() => ({
+    design: document.documentElement.dataset.design,
+    theme: document.documentElement.dataset.theme,
+    glass: document.documentElement.dataset.glass,
+  }));
+  assert.deepEqual(after, { design: 'aurora', theme: 'dark', glass: 'rich' });
+  assert.deepEqual(errors, []);
+  await context.close();
+});
