@@ -1339,6 +1339,7 @@ function viewHome() {
 const isEmergencyGoal = (g) => !!g && (g.emergency || g.id === 'g-ef' || /emergency/i.test(g.name || ''));
 
 const LOG_VIEW_KEY = 'finance-helper.logview';
+const TABLE_ORDER_KEY = 'finance-helper.tableorder';
 const LOG_VIEWS = ['sheet', 'table', 'calendar', 'list'];
 function logView() {
   // Once: wide screens switch to the new Sheet view (like the Google Sheet).
@@ -1353,6 +1354,14 @@ function logView() {
   if (LOG_VIEWS.includes(mine)) return mine;
   if (window.innerWidth < 720) return 'list';
   return state.settings.logView || 'sheet';
+}
+function tableAmountFirst() {
+  try {
+    const v = localStorage.getItem(TABLE_ORDER_KEY);
+    if (v === 'amount-right') return false;
+    if (v === 'amount-left') return true;
+  } catch { /* private mode */ }
+  return true;
 }
 
 function logRecords() {
@@ -1745,15 +1754,17 @@ function viewLog() {
 
   let content;
   const sheetOn = view === 'sheet' && !q && ui.filter === 'all';
+  const tableOn = !sheetOn && (view === 'table' || view === 'sheet');
+  const amountFirst = tableAmountFirst();
   if (sheetOn) {
     content = sheetHTML(state, ui.month, { today: todayISO(), extra: ui.sheetExtra, ahead: ui.sheetAhead, fmt: (c) => formatMoney(c, ''), tabs: monthTabs(state, ui.month, todayISO(), state.meta.sheetMonths || []) });
   } else if (view === 'calendar') {
     content = `<section class="card">${calendarHTML(state, ui.month)}</section>`;
-  } else if (view === 'table' || view === 'sheet') {
+  } else if (tableOn) {
     const shown = new Set(list.map((t) => t.id));
     for (const id of ui.selected) if (!shown.has(id)) ui.selected.delete(id);
     content = `<div id="bulk-slot">${bulkBar()}</div>`
-      + tableHTML(state, list, { sort: ui.sort, draft: q ? null : draftRow(), fmt: (c) => money(c), selected: ui.selected, years: !!q, extra: RecordX.tableCols(), month: q ? null : ui.month })
+      + tableHTML(state, list, { sort: ui.sort, draft: q ? null : draftRow(), fmt: (c) => money(c), selected: ui.selected, years: !!q, extra: RecordX.tableCols(), month: q ? null : ui.month, amountFirst })
       + `<datalist id="people-list">${state.people.map((p) => `<option value="${esc(p.name)}">`).join('')}</datalist>`;
   } else {
     const groups = new Map();
@@ -1823,6 +1834,7 @@ function viewLog() {
       ${SavedBar.barHTML(state, ui)}
       ${q ? '<button type="button" class="lq-chip lq-clear" data-act="log-clear-search">✕ Clear search</button>' : ''}
       ${ui.filter !== 'all' ? '<button type="button" class="lq-chip lq-clear" data-act="filter" data-filter="all">✕ Show all</button>' : ''}
+      ${tableOn ? `<button type="button" class="chip tbl-order-btn" data-act="table-order" data-testid="table-order" aria-pressed="${amountFirst}" title="${amountFirst ? 'Switch back to Category & Note on the left, Amount on the right' : 'Put Amount on the left, Category & Note on the right'}">⇄ ${amountFirst ? 'Amount left' : 'Amount right'}</button>` : ''}
     </div>
     ${filterPanel(quick)}
   `}
@@ -3524,7 +3536,7 @@ function addDraftRow() {
   ui.draft = { ...d, type: 'expense', loan: false, note: '', category: '', amountText: '', personName: '' };
   commit();
   toast(isLoan ? `Added loan ${money(amount)}` : `Added ${money(amount)}`);
-  document.querySelector('#tx-table tr[data-draft] [data-col="note"]')?.focus();
+  document.querySelector(`#tx-table tr[data-draft] [data-col="${tableAmountFirst() ? 'amount' : 'note'}"]`)?.focus();
 }
 
 // Excel-style: Enter moves to the same column one row down; Enter in the new
@@ -4165,6 +4177,11 @@ document.addEventListener('click', (e) => {
     try { localStorage.setItem(LOG_VIEW_KEY, el.dataset.view); } catch { /* private mode */ }
     state.settings.logView = el.dataset.view;
     commit();
+  } else if (act === 'table-order') {
+    const next = !tableAmountFirst();
+    try { localStorage.setItem(TABLE_ORDER_KEY, next ? 'amount-left' : 'amount-right'); } catch { /* private mode */ }
+    render();
+    toast(next ? 'Amount on the left · Category & Note on the right' : 'Classic order · Category & Note on the left, Amount on the right');
   } else if (act === 'sh-ahead') { ui.sheetAhead = !ui.sheetAhead; render(); }
   else if (act === 'log-months') { ui.logMonths = !ui.logMonths; render(); }
   else if (act === 'log-today') {

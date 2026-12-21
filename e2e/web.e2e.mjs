@@ -834,6 +834,30 @@ test('Log table: changing a record to "Move" makes a real move between two accou
   await context.close();
 });
 
+test('Log table: Amount left by default, one-click toggle to classic reverse persists across reload', async () => {
+  const { page, errors, context } = await openPage(browser, server.url);
+  await page.goto(`${server.url}#log`);
+  await page.waitForSelector('#app header.top');
+  await page.click('[data-view="table"]');
+  await page.waitForSelector('#tx-table');
+  const cols = () => page.$$eval('#tx-table thead th button[data-col]', (els) => els.map((e) => e.dataset.col));
+  assert.deepEqual(await cols(), ['date', 'amount', 'type', 'account', 'category', 'note']);
+  assert.match(await page.textContent('[data-testid="table-order"]'), /Amount left/);
+
+  await page.click('[data-testid="table-order"]');
+  assert.deepEqual(await cols(), ['date', 'type', 'category', 'note', 'account', 'amount']);
+  assert.match(await page.textContent('[data-testid="table-order"]'), /Amount right/);
+
+  await page.reload();
+  await page.waitForSelector('#tx-table');
+  assert.deepEqual(await cols(), ['date', 'type', 'category', 'note', 'account', 'amount'], 'order persists after reload');
+
+  await page.click('[data-testid="table-order"]');
+  assert.deepEqual(await cols(), ['date', 'amount', 'type', 'account', 'category', 'note'], 'flips back cleanly');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('Log table: ＋ on a past day, type a record in its row; drag a record onto another day', async () => {
   const { page, errors, context } = await openPage(browser, server.url);
   await page.goto(`${server.url}#log`);

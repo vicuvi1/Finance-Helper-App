@@ -711,6 +711,9 @@ table.grid tr:hover input[type="date"]::-webkit-calendar-picker-indicator,
 table.grid input[type="date"]:focus::-webkit-calendar-picker-indicator { opacity: 0.6; }
 table.grid :is(input, select):focus { outline: 2px solid var(--gold); outline-offset: -2px; background-color: var(--surface-3); }
 table.grid .amt-cell { display: flex; align-items: center; justify-content: flex-end; padding-right: 8px; position: relative; }
+table.grid.amount-first .amt-cell { padding-right: 14px; border-right: 1px solid var(--line); }
+table.grid.amount-first th.c-amt-h button { padding-right: 16px; }
+.tbl-order-btn { margin-left: auto; font-size: 12.5px; white-space: nowrap; }
 table.grid .amt-sign { font-weight: 700; font-size: 13px; opacity: 0.8; margin-right: 2px; }
 table.grid .amt-cell.income .amt-sign { color: var(--income); }
 table.grid .amt-cell.expense .amt-sign { color: var(--expense); }
@@ -5820,6 +5823,12 @@ details.card > summary { color: var(--text); font-size: 15px; }
   #tx-table td.c-amt input { width: 6em; text-align: right; }
   #tx-table td.selc { justify-self: end; }
   #tx-table :is(input, select) { min-height: 32px; padding: 5px 6px; }
+  #tx-table.amount-first tr[data-id], #tx-table.amount-first tr.draft {
+    grid-template-areas: "amt amt note note" "date acc cat del" "type who who sel";
+  }
+  #tx-table.amount-first td.c-amt { text-align: left; }
+  #tx-table.amount-first .amt-cell { justify-content: flex-start; padding-left: 4px; padding-right: 0; border-right: 0; }
+  #tx-table.amount-first td.c-amt input { text-align: left; }
 }
 
 /* Wide screens: the table never pushes the Amount column or the footer

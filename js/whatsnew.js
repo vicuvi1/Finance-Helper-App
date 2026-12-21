@@ -6,6 +6,9 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.213.0', items: [
+    'Log → Table now shows the amount on the left and Category & Note on the right so you can read amounts next to the date without scanning across the screen. Tap "⇄ Amount left / Amount right" above the table any time to switch back and forth.',
+  ] },
   { v: '1.212.0', items: [
     'Stronger safety across sync, backups, and security: PIN lockouts recover cleanly after the wait, changing your PIN signs out old passkeys, backups verify before swapping, and restores work reliably even on large copies.',
     'More accurate numbers everywhere: refunds lower spending instead of inflating income in Reports, split records scale cleanly when changing account currency or editing amounts, archived loans stay in People & loans, and Plan pays same-day bills before moving savings.',
