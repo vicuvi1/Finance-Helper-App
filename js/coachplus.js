@@ -6,9 +6,10 @@
 
 import { convert, pairRate } from './fx.js';
 import { forRange } from './archive.js';
-import { signed } from './catshare.js';
+import { countsAsIncome, countsAsSpending, signed } from './catshare.js';
 import { fxFee, withFee } from './fees.js';
 import * as M from './model.js';
+import { expandSplits } from './splits.js';
 import { safeToSpend, isEveryday } from './safespend.js';
 import { upcomingItems, dueItems } from './recurring.js';
 import { addDays, addMonths, daysInMonth, monthKey } from './dates.js';
@@ -30,7 +31,7 @@ export function paydayPlan(state, today) {
   const key = monthKey(today);
   let usual = 0;
   try { usual = M.expectedIncome(state, key); } catch { usual = 0; }
-  const big = state.tx.filter((t) => t.type === 'income' && t.date >= from && t.date <= today)
+  const big = state.tx.filter((t) => countsAsIncome(t) && t.date >= from && t.date <= today)
     .sort((a, b) => M.B(b) - M.B(a))[0];
   if (!big) return null;
   const amount = M.B(big);
@@ -165,10 +166,12 @@ export function whatIfMonth(state, today, { cuts = {}, extra = 0 } = {}) {
   const income = Math.max(s.income, expected);
   const every = {};
   let other = 0;
-  for (const t of state.tx) {
-    if (!t.date?.startsWith(key) || t.date > today || t.type !== 'expense') continue;
-    if (isEveryday(state, t)) every[t.category] = (every[t.category] || 0) + M.B(t);
-    else other += M.B(t);
+  for (const t of expandSplits(state.tx)) {
+    if (!t.date?.startsWith(key) || t.date > today) continue;
+    if (!countsAsSpending(t)) continue;
+    const v = signed(t, M.B(t));
+    if (isEveryday(state, t)) every[t.category] = (every[t.category] || 0) + v;
+    else other += v;
   }
   const rows = Object.entries(every).map(([id, spent]) => {
     const pace = Math.round((spent / day) * days);

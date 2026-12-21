@@ -161,10 +161,10 @@ export function timeline(state, today, { days = 365, months = null, scenario = n
   // so a dollar card doesn't count as 0 on a device whose rate download failed.
   const rates = knownRates(state);
   const toBase = (c, cur) => (!cur || cur === base ? c : convert(c, cur, base, rates));
-  const bal = accountBalances(state);
+  const bal = accountBalances(state, today);
   const spend = spendingIds(state, today);
   const start = state.settings.accounts.filter((a) => spend.has(a.id)).reduce((a, acc) => a + (toBase(bal[acc.id] || 0, acc.currency) || 0), 0);
-  const other = totalBalance(state).total - start;
+  const other = totalBalance(state, { upTo: today }).total - start;
   const pay = payOn(state) ? state.settings.pay : null;
   const events = [];
   const add = (e) => events.push({ all: e.amount, late: false, ...e });
@@ -270,14 +270,14 @@ export function timeline(state, today, { days = 365, months = null, scenario = n
         return x;
       }).filter((e) => e.date <= end);
     }
-    out = [...out].sort((a, b) => a.date.localeCompare(b.date));
+    const rank = (e) => (e.kind === 'save' ? 2 : e.amount > 0 ? 0 : 1);
     const withSaves = nowLeft > 0 ? [{ date: today, amount: -nowLeft, all: 0, label: "Move to savings (this month's plan)", kind: 'save', late: false }] : [];
     for (const e of out) {
       withSaves.push(e);
       const x = e.income && e.amount > 0 ? Math.round(e.amount * saveRate) : 0;
       if (x > 0) withSaves.push({ date: e.date, amount: -x, all: 0, label: 'Move to savings (plan)', kind: 'save', late: false });
     }
-    return withSaves;
+    return withSaves.sort((a, b) => a.date.localeCompare(b.date) || rank(a) - rank(b));
   };
   const scale = Number(incomeScale);
   // Stress-test incoming money without moving bills that share its recurrence kind.

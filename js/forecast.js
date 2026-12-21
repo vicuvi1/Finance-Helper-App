@@ -70,7 +70,7 @@ export function dailySpend(state, today, window = 90) {
 export function usualIncome(state, today) {
   if (state.settings?.incomeManual) return null; // "Only count income I enter" (Plan → Your pay)
   if ((state.recurring || []).some((r) => r.type === 'income' && !r.paused && r.every !== 'once')) return null;
-  if (state.settings.pay?.on) return null;
+  if (payOn(state)) return null;
   const key = monthKey(today);
   const months = [];
   for (let n = 1; n <= 3; n++) {

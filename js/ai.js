@@ -626,12 +626,20 @@ function checkRecurring(state, name, input, { today, reason, fail }) {
     const from = isDay(input.start) ? input.start : today;
     if (!from) return fail('give a start date');
     days.sort((a, b) => a - b);
-    const starts = (days.length ? days.map((d) => onDayFrom(from, d)) : [from]).sort();
+    const pairs = days.length ? days.map((d) => ({ day: d, start: onDayFrom(from, d) })).sort((a, b) => a.start.localeCompare(b.start)) : [{ day: null, start: from }];
+    const starts = pairs.map((x) => x.start);
     if (isDay(input.end) && starts.some((d) => input.end < d)) return fail('end is before the first date');
     const currency = acc.currency || main;
     const dup = rules.find((r) => !r.paused && r.type === type && fold(r.note) === fold(note) && r.amount === amount && starts.some((d) => ruleDay(r) === Number(d.slice(8, 10))));
     if (dup) return fail(`that is already a rule (id ${dup.id})`);
-    const list = starts.map((start) => ({ type, amount, currency, account: acc.id, category: cat.id, note, every, start, end: isDay(input.end) ? input.end : null, auto: input.auto === true }));
+    const domFields = (ev, d) => {
+      if (!d || d <= 28) return { every: ev };
+      if (ev === 'month') return { every: 'custom', unit: 'month', n: 1, dom: d };
+      if (ev === '3months') return { every: 'custom', unit: 'month', n: 3, dom: d };
+      if (ev === 'year') return { every: 'custom', unit: 'year', n: 1, dom: d };
+      return { every: ev };
+    };
+    const list = pairs.map(({ day: d, start }) => ({ type, amount, currency, account: acc.id, category: cat.id, note, ...domFields(every, d), start, end: isDay(input.end) ? input.end : null, auto: input.auto === true }));
     const when = every === 'once' ? `Once on ${starts[0]}` : days.length ? `${R.describe({ every })} on the ${daysText(days)}` : R.describe({ every });
     return { ok: true, title: `${type === 'income' ? 'Regular income' : 'Regular bill'}: ${note}, ${n(amount)} ${currency}${days.length > 1 ? ' each time' : ''}`,
       lines: [`${when} · first ${starts.join(', ')}`, `${cat.name} · ${acc.name}${list[0].end ? ` · until ${list[0].end}` : ''}${list[0].auto ? ' · logs itself' : ''}`], proposal: { name, reason, rules: list } };
@@ -668,6 +676,12 @@ function checkRecurring(state, name, input, { today, reason, fail }) {
         const start = onDayFrom(patch.start || today, d);
         patch.start = start;
         if (r.every === 'custom' && !patch.every) patch.dom = d;
+        else if (d > 28 && DAY_EVERY.includes(every)) {
+          patch.every = 'custom';
+          patch.unit = every === 'year' ? 'year' : 'month';
+          patch.n = every === '3months' ? 3 : 1;
+          patch.dom = d;
+        }
         lines.push(`Day: ${was ? nthDay(was) : '—'} → ${nthDay(d)} (next ${start})`);
       }
     }
@@ -1117,8 +1131,23 @@ export function applyProposal(state, p, now = Date.now()) {
     case 'propose_edit_record': {
       const patch = { ...p.patch };
       if (patch.amount != null) {
+        const old = t.amount;
         const rate = t.rate > 0 ? t.rate : 1;
         patch.base = Math.round(patch.amount * rate);
+        if (Array.isArray(t.splits) && t.splits.length && old > 0) {
+          const ratio = patch.amount / old;
+          let sum = 0;
+          patch.splits = t.splits.map((l) => {
+            const amount = Math.max(0, Math.round(l.amount * ratio));
+            sum += amount;
+            return { ...l, amount };
+          });
+          const diff = patch.amount - sum;
+          if (diff !== 0) {
+            const last = patch.splits[patch.splits.length - 1];
+            last.amount = Math.max(0, last.amount + diff);
+          }
+        }
       }
       if (patch.category) delete t.sub;
       Object.assign(t, patch);
@@ -1190,14 +1219,19 @@ export function applyProposal(state, p, now = Date.now()) {
       return { text: 'Plan saved: find it on the coach page' };
     }
     case 'propose_planned_buy': {
-      const plan = addPlan(state, { ...p.plan, currency: state.settings.currency }, { id: M.uid(), now, today: new Date(now).toISOString().slice(0, 10) });
+      const d = new Date(now);
+      const localDay = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const plan = addPlan(state, { ...p.plan, currency: state.settings.currency }, { id: M.uid(), now, today: localDay });
       plan.by = 'ai';
       return { text: 'Planned buy added (see Plan → Planned)' };
     }
     case 'propose_recurring': {
       // The same rule the "Confirm what's regular" sheet makes (ruleFrom), with the sheet's other fields.
       const list = state.recurring || (state.recurring = []);
-      for (const f of p.rules) list.push({ ...R.ruleFrom(f, { id: M.uid(), now }), every: f.every, end: f.end || null, auto: !!f.auto });
+      for (const f of p.rules) {
+        const extra = f.every === 'custom' ? { unit: f.unit, n: f.n, ...(f.dom ? { dom: f.dom } : {}) } : {};
+        list.push({ ...R.ruleFrom(f, { id: M.uid(), now }), every: f.every, ...extra, end: f.end || null, auto: !!f.auto });
+      }
       return { text: p.rules.length === 1 ? 'Repeating rule added (see Plan → All repeating)' : `${p.rules.length} repeating rules added (see Plan → All repeating)` };
     }
     case 'propose_edit_recurring': {
@@ -1224,13 +1258,17 @@ export function applyProposal(state, p, now = Date.now()) {
     case 'propose_setting':
       return applySetting(state, p, now);
     case 'propose_life_event': {
-      addEvent(state, p.event, { id: M.uid(), now, today: new Date(now).toISOString().slice(0, 10) });
+      const d = new Date(now);
+      const localDay = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      addEvent(state, p.event, { id: M.uid(), now, today: localDay });
       return { text: 'Life event added (see Plan → This year)' };
     }
     case 'propose_invoice': {
       const client = (state.people || []).find((x) => x.id === p.client);
       if (!client) throw new Error('That client is gone.');
-      const inv = newInvoice(state, client, new Date(now).toISOString().slice(0, 10), { id: M.uid(), now, days: p.days });
+      const d = new Date(now);
+      const localDay = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const inv = newInvoice(state, client, localDay, { id: M.uid(), now, days: p.days });
       inv.items = p.items.map((l) => ({ ...l }));
       if (p.note) inv.note = p.note;
       (state.invoices || (state.invoices = [])).push(inv);
@@ -1779,7 +1817,9 @@ export function requestBody(provider, { model, system, context, history, effort 
  * current question's thinking goes back (it is needed between its tool calls); the words stay.
  */
 export function dropOldThinking(history) {
-  const isQuestion = (m) => m.role === 'user' && Array.isArray(m.content) && m.content.some((b) => b.type === 'text');
+  const isQuestion = (m) => m.role === 'user' && Array.isArray(m.content)
+    && m.content.some((b) => b.type === 'text')
+    && !m.content.some((b) => b.type === 'tool_result');
   let start = -1;
   for (let i = history.length - 1; i >= 0; i--) if (isQuestion(history[i])) { start = i; break; }
   return history.map((m, i) => {
@@ -1978,10 +2018,10 @@ export async function runTurn({ state, today, provider, model, effort, history =
       // "I can't see…" about something the app gives it: once more, with a reminder of what it has
       // (js/coachbrain.js). Still "I can't" after that: a bigger model tries once (when there is one).
       const fix = retryNote(r.text, TOOLS);
-      if (fix && (!retried || goUp('it still said it could not see what the app gives it'))) { retried = true; said.pop(); addWords(provider, h, fix); continue; }
+      if (fix && (!retried || goUp('it still said it could not see what the app gives it'))) { retried = true; if (r.text) said.pop(); addWords(provider, h, fix); continue; }
       // Proposals failed the self-check twice: a bigger model looks again.
       if (failed >= 2 && goUp('its proposals failed the app\'s check twice')) {
-        said.pop();
+        if (r.text) said.pop();
         addWords(provider, h, '(The app: your proposals failed the app\'s check twice. Look again at the owner\'s numbers and either propose a version that passes or explain the risk plainly. Answer the owner in words.)');
         continue;
       }
@@ -2084,11 +2124,13 @@ export async function runTurn({ state, today, provider, model, effort, history =
         tell({ type: 'review', model: secondOpinion.model });
         const body = reviewBody(rp, secondOpinion.model, { brief: base, question: ownWords(text), answer: out, proposals });
         const rr = readResponse(rp, await (secondOpinion.send || send)(body, { model: secondOpinion.model, review: true }));
-        const rc = rr.cost ?? costOf(secondOpinion.model, rr.usage, null);
+        const rb = modelInfo(rr.served) ? rr.served : secondOpinion.model;
+        const rc = rr.cost ?? costOf(rb, rr.usage, rp === provider ? price : null);
         const v = readReview(rr.text);
+        usage = addUsage(usage, rr.usage || ZERO_USAGE);
         cost += rc;
         if (rr.cost == null) exact = false;
-        if (v) review = { ...v, model: secondOpinion.model, provider: rp, cost: rc, why: big.why };
+        if (v) review = { ...v, model: rb, provider: rp, cost: rc, why: big.why };
       } catch { review = null; }
     }
   }

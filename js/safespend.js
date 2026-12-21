@@ -96,7 +96,7 @@ export function safeToSpend(state, today) {
   const plan = jar?.savings ? Math.round((income * jar.pct) / 10000) * 100 : 0;
   let moved = 0;
   for (const t of state.tx) {
-    if (t.type !== 'transfer' || monthKey(t.date) !== key) continue;
+    if (t.type !== 'transfer' || monthKey(t.date) !== key || t.date > today) continue;
     const v = B(t);
     if (liquidIds.has(t.from) && !liquidIds.has(t.to)) moved += v;
     else if (!liquidIds.has(t.from) && liquidIds.has(t.to)) moved -= v;

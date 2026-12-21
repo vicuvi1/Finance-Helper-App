@@ -389,6 +389,20 @@ export function changeAccountCurrency(state, accountId, newCur, rate, now = Date
       t.amount = conv(old);
       if (!t.orig) t.orig = { amount: old, currency: oldCur, rate };
     }
+    if (Array.isArray(t.splits) && t.splits.length && old > 0) {
+      const ratio = t.amount / old;
+      let sum = 0;
+      t.splits = t.splits.map((l) => {
+        const amount = Math.max(0, Math.round(l.amount * ratio));
+        sum += amount;
+        return { ...l, amount };
+      });
+      const diff = t.amount - sum;
+      if (diff !== 0) {
+        const last = t.splits[t.splits.length - 1];
+        last.amount = Math.max(0, last.amount + diff);
+      }
+    }
     t.currency = newCur;
     if (newCur === baseCur) { t.rate = 1; t.base = t.amount; } else if (t.amount) t.rate = t.base / t.amount;
     t.updatedAt = now; n++;
@@ -465,10 +479,10 @@ export function accountValues(state, upTo = null) {
 
 // Total of all money in the base currency; `missing` lists accounts that
 // could not be converted yet (no rate).
-export function totalBalance(state, { includeArchived = false } = {}) {
+export function totalBalance(state, { includeArchived = false, upTo = null } = {}) {
   let total = 0;
   const missing = [];
-  for (const v of accountValues(state)) {
+  for (const v of accountValues(state, upTo)) {
     if (v.account.archived && !includeArchived) continue;
     if (v.inBase == null) missing.push(v); else total += v.inBase;
   }
@@ -581,8 +595,9 @@ export function expectedIncome(state, key) {
   // Paying yourself a salary: that salary is your income.
   if (payOn(state)) return state.settings.pay.amount;
   const base = state.settings.currency;
+  const rates = knownRates(state);
   const regular = (state.recurring || []).filter((r) => r.type === 'income' && !r.paused)
-    .reduce((a, r) => a + ((r.currency || base) === base ? perMonth(r) : convert(perMonth(r), r.currency, base, state.rates) || 0), 0);
+    .reduce((a, r) => a + ((r.currency || base) === base ? perMonth(r) : convert(perMonth(r), r.currency, base, rates) || 0), 0);
   const past = [1, 2, 3].map((n) => personalMonth(state, addMonths(key, -n)).personalIncome).filter((x) => x > 0);
   const average = past.length ? Math.round(past.reduce((a, x) => a + x, 0) / past.length) : 0;
   return Math.max(regular, average);
@@ -703,12 +718,13 @@ export const mainGoal = (state) => (state.goals || []).find((g) => !g.doneAt && 
 // offline allocations from funding the same income or account balance twice.
 export function goalAllocationSummary(state, asOf = null) {
   const base = state.settings.currency;
+  const rates = knownRates(state);
   const cash = Math.max(0, accountValues(state, asOf).filter((v) => !v.account.archived && v.account.kind !== 'crypto').reduce((sum, v) => sum + (v.inBase || 0), 0));
   const rows = (state.goalAllocations || []).filter((a) => !asOf || a.date <= asOf).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0) || a.id.localeCompare(b.id));
   const byGoal = {}, byIncome = {}, effectiveById = {}, unpriced = [];
   let reserved = 0, requested = 0;
   for (const a of rows) {
-    const amount = a.currency && a.currency !== base ? convert(a.amount, a.currency, base, state.rates) : a.amount;
+    const amount = a.currency && a.currency !== base ? convert(a.amount, a.currency, base, rates) : a.amount;
     if (amount == null) unpriced.push(a.id);
     const validAmount = Number.isSafeInteger(amount) && amount > 0 ? amount : 0;
     const goal = (state.goals || []).find((g) => g.id === a.goalId);
@@ -733,9 +749,10 @@ export function goalAllocationSummary(state, asOf = null) {
 export function goalShortfalls(state) {
   const s = goalAllocationSummary(state);
   const base = state.settings.currency;
+  const rates = knownRates(state);
   const per = new Map();
   for (const a of state.goalAllocations || []) {
-    const amount = a.currency && a.currency !== base ? convert(a.amount, a.currency, base, state.rates) : a.amount;
+    const amount = a.currency && a.currency !== base ? convert(a.amount, a.currency, base, rates) : a.amount;
     if (!Number.isSafeInteger(amount) || amount <= 0) continue;
     const funded = s.effectiveById[a.id] || 0;
     const r = per.get(a.goalId) || { goalId: a.goalId, requested: 0, funded: 0, lowerable: [] };
@@ -758,11 +775,12 @@ export function lowerGoalReservations(state, goalId, now = Date.now()) {
   const row = goalShortfalls(state).rows.find((r) => r.goalId === goalId);
   if (!row) return 0;
   const base = state.settings.currency;
+  const rates = knownRates(state);
   let n = 0;
   for (const part of row.lowerable) {
     const a = (state.goalAllocations || []).find((x) => x.id === part.id);
     if (!a) continue;
-    const own = a.currency && a.currency !== base ? convert(part.funded, base, a.currency, state.rates) : part.funded;
+    const own = a.currency && a.currency !== base ? convert(part.funded, base, a.currency, rates) : part.funded;
     if (!Number.isSafeInteger(own) || own <= 0 || own >= a.amount) continue;
     a.amount = own;
     touch(a, now);
@@ -1022,7 +1040,9 @@ export function budgetAlert(state, t) {
 function subBudgetAlert(state, t) {
   const s = t.type === 'expense' && counts(t) && !t.splits ? subOf(state, t) : null;
   if (!(s?.budget > 0)) return null;
-  const after = txInMonth(state, monthKey(t.date)).filter((x) => x.type === 'expense' && counts(x) && x.sub === s.id && x.category === s.parent).reduce((a, x) => a + B(x), 0);
+  const after = expandSplits(txInMonth(state, monthKey(t.date)))
+    .filter((x) => ((x.type === 'expense' && counts(x)) || isRefund(x)) && x.sub === s.id && x.category === s.parent)
+    .reduce((a, x) => a + signed(x, B(x)), 0);
   const before = after - B(t);
   const fmt = (x) => formatMoney(x, state.settings.currency);
   if (before <= s.budget && after > s.budget) return { level: 'over', text: `${s.name} is over budget: ${fmt(after)} of ${fmt(s.budget)} (${fmt(after - s.budget)} over).` };
@@ -1325,7 +1345,7 @@ export function noteSuggestions(state, type, limit = 30) {
 // you owe them.
 export function peopleSummary(state, { from = null, to = null } = {}) {
   const rows = new Map(state.people.map((p) => [p.id, { person: p, received: 0, given: 0, owesMe: 0, owes: {}, count: 0, last: null }]));
-  for (const t of state.tx) {
+  for (const t of withArchive(state).tx) {
     if (!t.person || !rows.has(t.person) || t.type === 'transfer') continue;
     const r = rows.get(t.person);
     const v = B(t);
@@ -1494,7 +1514,9 @@ function group(list, key) {
     const k = key(t);
     if (k == null) continue;
     const r = m.get(k) || { id: k, income: 0, expense: 0, count: 0 };
-    if (t.type === 'income') r.income += B(t); else r.expense += B(t);
+    if (isRefund(t)) r.expense -= B(t);
+    else if (t.type === 'income') r.income += B(t);
+    else r.expense += B(t);
     r.count++;
     m.set(k, r);
   }
@@ -1522,7 +1544,8 @@ export function report(state, from, to, { withPrev = true, today = null } = {}) 
   for (const t of real) {
     const k = t.currency || state.settings.currency;
     const r = cur.get(k) || { id: k, income: 0, expense: 0 };
-    r[t.type === 'income' ? 'income' : 'expense'] += t.amount;
+    if (isRefund(t)) r.expense -= t.amount;
+    else r[t.type === 'income' ? 'income' : 'expense'] += t.amount;
     cur.set(k, r);
   }
   const loans = inRange.filter((t) => t.loan);
@@ -1560,7 +1583,10 @@ export function reportSeries(state, from, to) {
   else for (let k = from.slice(0, 7); k <= to.slice(0, 7); k = addMonths(k, 1)) buckets.set(k, { key: k, income: 0, expense: 0 });
   for (const t of real) {
     const b = buckets.get(keyOf(t.date));
-    if (b) b[t.type === 'income' ? 'income' : 'expense'] += B(t);
+    if (b) {
+      if (isRefund(t)) b.expense -= B(t);
+      else b[t.type === 'income' ? 'income' : 'expense'] += B(t);
+    }
   }
   return { unit: days <= 62 ? 'day' : 'month', rows: [...buckets.values()] };
 }
