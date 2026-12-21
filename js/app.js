@@ -106,7 +106,7 @@ import { bindTilt, cardHTML } from './cards.js';
 import { FREQS, markDone, dueItems, upcomingItems } from './recurring.js';
 import { invoiceStatus } from './invoices.js';
 import { tableHTML, calendarHTML, dayLabelHTML, daySummaryParts, tableFooterBarHTML, accountOptionsHTML, accountDisplayName } from './logviews.js';
-import { moveFxInfo, bulkTotals, tableNoteSuggestions, weekTotals, weekStart } from './logextras.js';
+import { moveFxInfo, bulkTotals, tableNoteSuggestions, weekTotals, weekStart, accountRunningBalances } from './logextras.js';
 import { sheetHTML, monthTabs } from './sheetview.js';
 import { toCheckIn } from './logcheck.js';
 import { staleRateText, rateDate } from './ratedate.js';
@@ -160,6 +160,7 @@ const ui = {
   month: monthKey(todayISO()),
   year: Number(todayISO().slice(0, 4)),
   filter: 'all',
+  accountFilter: '',
   search: '',
   // Newest first: today on top (the Table's ▲/▼ still flips it).
   sort: { col: 'date', dir: -1 },
@@ -1372,6 +1373,10 @@ function logRecords() {
   if (ui.filter === 'loan') list = list.filter((t) => t.loan);
   else if (ui.filter === 'check') list = toCheckIn(state, list, todayISO());
   else if (ui.filter !== 'all') list = list.filter((t) => t.type === ui.filter);
+  if (ui.accountFilter) {
+    const aid = ui.accountFilter;
+    list = list.filter((t) => (t.type === 'transfer' ? (t.from === aid || t.to === aid) : t.account === aid));
+  }
   return list;
 }
 
@@ -1422,23 +1427,103 @@ function bulkBar() {
     tot.loanIn ? `⚡ +${money(tot.loanIn)} back` : '',
     tot.moves ? `${tot.moves} move${tot.moves === 1 ? '' : 's'} (${money(tot.moveTotal)})` : '',
   ].filter(Boolean);
+  const needsCheck = list.some((t) => t.review);
   const cats = (type, label) => `<optgroup label="${label}">${state.settings.categories.filter((c) => c.type === type).map((c) => `<option value="${esc(c.id)}">${esc(`${c.emoji || ''} ${c.name}`.trim())}</option>`).join('')}</optgroup>`;
   return `<div class="bulk-bar" role="toolbar" aria-label="Change selected records">
-    <b data-testid="bulk-count">${list.length} selected</b>
-    <span class="muted small bulk-sum" data-testid="bulk-sum">${sumParts.join(' · ')}</span>
-    <select data-bulk="category" aria-label="Set category"><option value="">Set category…</option>${cats('expense', 'Spent')}${cats('income', 'Earned')}</select>
-    <select data-bulk="account" aria-label="Set account"><option value="">Set account…</option>${accountOptionsHTML(state.settings.accounts.filter((a) => !a.archived), '', { baseCur: state.settings.currency })}</select>
-    ${list.some((t) => t.type === 'income' && !t.loan) ? '<select data-bulk="income" data-testid="bulk-income" aria-label="Count as income"><option value="">Count as income…</option><option value="yes">Count as income: yes</option><option value="no">Count as income: no</option></select>' : ''}
-    ${list.some((t) => t.type === 'expense' && !t.loan) ? '<select data-bulk="spending" data-testid="bulk-spending" aria-label="Count as spending"><option value="">Count as spending…</option><option value="yes">Count as spending: yes</option><option value="no">Count as spending: no</option></select>' : ''}
-    ${list.some((t) => IS.canHaveSource(t)) && IS.hasSources(state) ? `<select data-bulk="source" data-testid="bulk-source" aria-label="Set source"><option value="">Set source…</option>${IS.activeSources(state).map((s) => `<option value="${esc(s.id)}">${esc(`${s.emoji || ''} ${s.name}`.trim())}</option>`).join('')}<option value="${IS.NONE}">No source</option></select>` : ''}
-    ${Taxes.bulkSelectHTML()}
-    ${RecordX.bulkHTML()}
-    <label class="bulk-date"><span>Set date</span><input type="date" data-bulk="date" aria-label="Set date"></label>
-    <button type="button" class="btn" data-act="bulk-note" data-testid="bulk-note">Note…</button>
-    <button type="button" class="btn" data-act="bulk-all" data-testid="bulk-all">Select all shown</button>
+    <span class="bulk-meta">
+      <b data-testid="bulk-count">${list.length} selected</b>
+      <span class="muted small bulk-sum" data-testid="bulk-sum">${sumParts.join(' · ')}</span>
+    </span>
+    <span class="bulk-spacer" aria-hidden="true"></span>
+    <select data-bulk="category" aria-label="Set category"><option value="">Category…</option>${cats('expense', 'Spent')}${cats('income', 'Earned')}</select>
+    <select data-bulk="account" aria-label="Set account"><option value="">Account…</option>${accountOptionsHTML(state.settings.accounts.filter((a) => !a.archived), '', { baseCur: state.settings.currency })}</select>
+    ${needsCheck ? '<button type="button" class="btn" data-act="bulk-check" data-testid="bulk-check" title="Mark selected records as checked">✓ Checked</button>' : ''}
+    <details class="bulk-more" data-testid="bulk-more"><summary class="btn">More ▾</summary>
+      <div class="bulk-more-menu">
+        <label class="bulk-date"><span>Set date</span><input type="date" data-bulk="date" aria-label="Set date"></label>
+        <button type="button" class="btn" data-act="bulk-note" data-testid="bulk-note">✎ Note…</button>
+        <button type="button" class="btn" data-act="bulk-dup" data-testid="bulk-dup">⧉ Duplicate to today</button>
+        ${list.some((t) => t.type === 'income' && !t.loan) ? '<select data-bulk="income" data-testid="bulk-income" aria-label="Count as income"><option value="">Count as income…</option><option value="yes">Count as income: yes</option><option value="no">Count as income: no</option></select>' : ''}
+        ${list.some((t) => t.type === 'expense' && !t.loan) ? '<select data-bulk="spending" data-testid="bulk-spending" aria-label="Count as spending"><option value="">Count as spending…</option><option value="yes">Count as spending: yes</option><option value="no">Count as spending: no</option></select>' : ''}
+        ${list.some((t) => IS.canHaveSource(t)) && IS.hasSources(state) ? `<select data-bulk="source" data-testid="bulk-source" aria-label="Set source"><option value="">Set source…</option>${IS.activeSources(state).map((s) => `<option value="${esc(s.id)}">${esc(`${s.emoji || ''} ${s.name}`.trim())}</option>`).join('')}<option value="${IS.NONE}">No source</option></select>` : ''}
+        ${Taxes.bulkSelectHTML()}
+        ${RecordX.bulkHTML()}
+        <button type="button" class="btn" data-act="bulk-all" data-testid="bulk-all">Select all shown</button>
+      </div>
+    </details>
     <button type="button" class="btn danger" data-act="bulk-del" data-testid="bulk-del">Delete</button>
     <button type="button" class="btn" data-act="bulk-clear">Clear</button>
   </div>`;
+}
+
+function cloneTxToToday(t, now = Date.now()) {
+  const copy = { ...t, id: M.uid(), date: todayISO(), createdAt: now, updatedAt: now };
+  for (const k of ['review', 'receipts', 'reconcile', 'adjustment', 'aiOk']) delete copy[k];
+  if (Array.isArray(t.splits)) copy.splits = t.splits.map((s) => ({ ...s }));
+  if (t.debt) copy.debt = { ...t.debt };
+  if (t.orig) copy.orig = { ...t.orig };
+  return copy;
+}
+
+function duplicateRow(id) {
+  const t = state.tx.find((x) => x.id === id);
+  if (!t) return;
+  const copy = cloneTxToToday(t);
+  state.tx.push(copy);
+  ui.flashId = copy.id;
+  const targetMonth = monthKey(copy.date);
+  if (ui.month !== targetMonth && !ui.search.trim()) ui.month = targetMonth;
+  commit();
+  toast(`Duplicated to today (${money(M.B(copy))})`, 'Undo', () => undoRedo(-1));
+}
+
+function bulkMarkChecked() {
+  const list = selectedTx().filter((t) => t.review);
+  if (!list.length) return;
+  const now = Date.now();
+  for (const t of list) { delete t.review; t.updatedAt = now; }
+  ui.selected.clear();
+  commit();
+  toast(`Marked ${list.length} record${list.length === 1 ? '' : 's'} checked`, 'Undo', () => undoRedo(-1));
+}
+
+function bulkDuplicate() {
+  const list = selectedTx();
+  if (!list.length) return;
+  const now = Date.now();
+  const copies = list.map((t, i) => cloneTxToToday(t, now + i));
+  state.tx.push(...copies);
+  ui.selected.clear();
+  ui.flashId = copies[0]?.id || null;
+  commit();
+  toast(`Duplicated ${copies.length} record${copies.length === 1 ? '' : 's'} to today`, 'Undo', () => undoRedo(-1));
+}
+
+function openSubPickerSheet(id) {
+  const t = state.tx.find((x) => x.id === id);
+  if (!t || t.type === 'transfer') return;
+  const subs = T.subsOf(state, t.category);
+  const cur = T.subOf(state, t);
+  const cat = catOf(t.category);
+  openSheet(`<h3>Subcategory <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></h3>
+    <p class="muted small" style="margin-top:0">${esc(`${cat.emoji || ''} ${cat.name}`.trim())}${t.note ? ` · “${esc(t.note)}”` : ''}</p>
+    <div class="sub-pop-grid" data-testid="sub-pop-grid">
+      ${subs.map((s) => `<button type="button" class="sub-pop-chip" data-pick-sub="${esc(s.id)}" aria-pressed="${cur?.id === s.id}">${s.emoji ? `${esc(s.emoji)} ` : ''}${esc(s.name)}</button>`).join('')}
+      ${cur ? '<button type="button" class="sub-pop-chip" data-pick-sub="">✕ None</button>' : ''}
+    </div>
+    <div class="btns"><button type="button" class="btn" data-close>Cancel</button></div>`, (sheet) => {
+    sheet.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-pick-sub]');
+      if (!btn) return;
+      const subId = btn.dataset.pickSub;
+      if (subId) T.setSub(state, t, subId);
+      else { delete t.sub; M.touch(t); }
+      closeSheet();
+      commit();
+      const chosen = subId ? T.subById(state, subId)?.name : null;
+      toast(chosen ? `Filed under › ${chosen}` : 'Subcategory cleared', 'Undo', () => undoRedo(-1));
+    });
+  });
 }
 
 // Ticking rows updates only the ticks and the bar, not the whole table.
@@ -1761,7 +1846,7 @@ function viewLog() {
   const list = logRecords();
 
   let content;
-  const sheetOn = view === 'sheet' && !q && ui.filter === 'all';
+  const sheetOn = view === 'sheet' && !q && ui.filter === 'all' && !ui.accountFilter;
   const tableOn = !sheetOn && (view === 'table' || view === 'sheet');
   const amountFirst = tableAmountFirst();
   if (sheetOn) {
@@ -1771,8 +1856,9 @@ function viewLog() {
   } else if (tableOn) {
     const shown = new Set(list.map((t) => t.id));
     for (const id of ui.selected) if (!shown.has(id)) ui.selected.delete(id);
+    const running = ui.accountFilter ? accountRunningBalances(state, ui.accountFilter) : null;
     content = `<div id="bulk-slot">${bulkBar()}</div>`
-      + tableHTML(state, list, { sort: ui.sort, draft: q ? null : draftRow(), fmt: (c) => money(c), selected: ui.selected, years: !!q, extra: RecordX.tableCols(), month: q ? null : ui.month, amountFirst })
+      + tableHTML(state, list, { sort: ui.sort, draft: q ? null : draftRow(), fmt: (c) => money(c), selected: ui.selected, years: !!q, extra: RecordX.tableCols(), month: q ? null : ui.month, amountFirst, running })
       + `<datalist id="people-list">${state.people.map((p) => `<option value="${esc(p.name)}">`).join('')}</datalist>`
       + `<datalist id="table-note-list">${tableNoteSuggestions(state).map((n) => `<option value="${esc(n)}">`).join('')}</datalist>`;
   } else {
@@ -1800,6 +1886,8 @@ function viewLog() {
   const past = ui.month < nowKey;
   const closed = past && monthClosed(state, ui.month);
   const closeBtn = past ? `<button type="button" class="btn" data-act="cm-open" data-key="${ui.month}" data-testid="log-close-month">${closed ? '✓ Checked' : 'Close the month'}</button>` : '';
+  const activeAccs = M.activeAccounts(state);
+  const activeAccObj = ui.accountFilter ? state.settings.accounts.find((a) => a.id === ui.accountFilter) : null;
   const quick = `<div class="log-quick-chips">
         ${chip('loan', '⚡ Loans')}
         <button type="button" class="lq-chip" data-act="log-quick-search" data-q="today">📅 Today</button>
@@ -1808,7 +1896,8 @@ function viewLog() {
         ${M.allTags(state).slice(0, 4).map((g) => `<button type="button" class="lq-chip" data-act="log-quick-search" data-q="#${esc(g.tag)}">#${esc(g.tag)}</button>`).join('')}
         ${IS.activeSources(state).slice(0, 6).map((x) => `<button type="button" class="lq-chip src-lq" data-act="log-quick-search" data-testid="src-filter" data-q="${esc(`source:"${x.name}"`)}" style="--c:${IS.colorVar(x)}"><i aria-hidden="true"></i>${esc(x.name)}</button>`).join('')}
         ${isArchived(state) ? `<button type="button" class="lq-chip" data-act="log-archived" aria-pressed="${!!ui.archived}" data-testid="include-archived">${ui.archived ? '✓ ' : ''}Include archived years</button>` : ''}
-      </div>`;
+      </div>
+      ${activeAccs.length > 1 ? `<div class="log-acc-chips" data-testid="log-acc-chips"><span class="lac-lbl">Account ledger:</span>${activeAccs.map((a) => `<button type="button" class="chip" data-act="filter-acc" data-acc="${esc(a.id)}" data-testid="filter-acc-${esc(a.id)}" aria-pressed="${ui.accountFilter === a.id}">${esc(a.name)}${a.currency && a.currency !== state.settings.currency ? ` · ${esc(a.currency)}` : ''}</button>`).join('')}</div>` : ''}`;
   return `<header class="top"><div><h1>Log</h1><div class="sub">${q ? 'Searching all months' : `Today is ${DOW_LONG[dowIndex(t0)]}, ${Number(t0.slice(8, 10))} ${MONTHS[Number(t0.slice(5, 7)) - 1]}`}</div></div></header>
   ${MoneyB.quickAddHTML({ compact: true })}
   ${q ? '' : logBar(s)}
@@ -1843,6 +1932,7 @@ function viewLog() {
       ${SavedBar.barHTML(state, ui)}
       ${q ? '<button type="button" class="lq-chip lq-clear" data-act="log-clear-search">✕ Clear search</button>' : ''}
       ${ui.filter !== 'all' ? '<button type="button" class="lq-chip lq-clear" data-act="filter" data-filter="all">✕ Show all</button>' : ''}
+      ${activeAccObj ? `<button type="button" class="lq-chip lq-clear" data-act="filter-acc" data-acc="" data-testid="clear-acc-filter">✕ ${esc(activeAccObj.name)}</button>` : ''}
       ${tableOn ? `<button type="button" class="chip tbl-order-btn" data-act="table-order" data-testid="table-order" aria-pressed="${amountFirst}" title="${amountFirst ? 'Switch back to Category & Note on the left, Amount on the right' : 'Put Amount on the left, Category & Note on the right'}">⇄ ${amountFirst ? 'Amount left' : 'Amount right'}</button>` : ''}
     </div>
     ${filterPanel(quick)}
@@ -3598,8 +3688,8 @@ function onCellChange(el) {
     && (
       (col === 'note' && !!t.loan === prevLoan)
       || (col === 'category' && !prevSub)
-      || (col === 'account' && t.currency === prevCur)
-      || (col === 'amount' && t.type !== 'transfer' && !t.debt)
+      || (col === 'account' && !ui.accountFilter && t.currency === prevCur)
+      || (col === 'amount' && !ui.accountFilter && t.type !== 'transfer' && !t.debt)
     );
   if (canPatchInPlace) patchTableEditInPlace(row, t, col, el);
   else renderKeepFocus();
@@ -4373,6 +4463,14 @@ document.addEventListener('click', (e) => {
     ui.sort = { col, dir: ui.sort.col === col ? -ui.sort.dir : 1 };
     render();
   } else if (act === 'row-del') deleteTx(el.dataset.id);
+  else if (act === 'row-dup') duplicateRow(el.dataset.id);
+  else if (act === 'row-sub') openSubPickerSheet(el.dataset.id);
+  else if (act === 'filter-acc') {
+    const id = el.dataset.acc || '';
+    ui.accountFilter = ui.accountFilter === id ? '' : id;
+    ui.selected.clear();
+    render();
+  }
   else if (act === 'sel') onSelect(el, e.shiftKey);
   else if (act === 'set-tab') { ui.settingsTab = el.dataset.sec; render(); window.scrollTo(0, 0); }
   else if (act === 'sh-year') {
@@ -4411,6 +4509,8 @@ document.addEventListener('click', (e) => {
   }
   else if (act === 'sel-all') onSelectAll(el);
   else if (act === 'bulk-clear') { ui.selected.clear(); refreshSelection(); }
+  else if (act === 'bulk-check') bulkMarkChecked();
+  else if (act === 'bulk-dup') bulkDuplicate();
   else if (act === 'bulk-del') bulkDelete();
   else if (act === 'bulk-note') bulkNote();
   else if (act === 'accent') setAccent(el.dataset.c);

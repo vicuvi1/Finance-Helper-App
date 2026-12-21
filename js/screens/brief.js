@@ -61,7 +61,7 @@ export function brief(today,phone=false) {
         <a class="card-link" href="#plan">Low of ${money(t.low.value)} on ${shortDay(t.low.date)} · Open Plan ›</a></section>`;
     }
     const [value,note,page]=info[k];
-    return `<a class="overview-tile${wide.includes(k)?' wide':''}" href="#${page}"><span>${labels[k]} <i aria-hidden="true">↗</i></span><strong>${esc(value)}</strong>
+    return `<a class="overview-tile${wide.includes(k)?' wide':''}" data-k="${k}" href="#${page}"><span>${labels[k]} <i aria-hidden="true">↗</i></span><strong>${esc(value)}</strong>
       <small>${esc(note)}</small>${mode==='detailed' && k==='bills'?s.bills.slice(0,3).map(b=>`<small>${esc(b.label)} · ${money(b.amount)}</small>`).join(''):''}</a>`;
   };
   const due=s.bills.slice().sort((a,b)=>a.date.localeCompare(b.date));

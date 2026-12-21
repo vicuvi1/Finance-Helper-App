@@ -5,9 +5,9 @@
 //  - bulkTotals: accurate sums for selected rows (with refunds, loans, and moves);
 //  - weekTotals: what a week cost, against a usual week (the 8 weeks before).
 import { addDays, dowIndex } from './dates.js';
-import { B, knownRates } from './model.js';
+import { B, knownRates, accountBalances } from './model.js';
 import { countsAsSpending, countsAsIncome, signed } from './catshare.js';
-import { pairRate, rateOnDay } from './fx.js';
+import { pairRate, rateOnDay, convert } from './fx.js';
 
 const isSavings = (a) => !!a && (a.savings || a.kind === 'savings');
 
@@ -155,4 +155,116 @@ export function weekTotals(state, iso) {
   }
   const usual = weeks ? Math.round(total / weeks) : 0;
   return { from, to, spent, usual, change: usual > 0 ? (spent - usual) / usual : null };
+}
+
+/**
+ * Running own-currency balance after each transaction affecting `accId`.
+ * Matches `accountBalances(state)[accId]` exactly (including `start` and archived years).
+ * Returns `{ currency, balances: Map<txId, number> }` or `null` if account not found.
+ */
+export function accountRunningBalances(state, accId) {
+  if (!accId) return null;
+  const acc = (state?.settings?.accounts || []).find((a) => a.id === accId);
+  if (!acc) return null;
+  const endBal = accountBalances(state)[accId] || 0;
+  const deltaOf = (t) => {
+    if (t.type === 'income' && t.account === accId) return t.amount || 0;
+    if (t.type === 'expense' && t.account === accId) return -(t.amount || 0);
+    if (t.type === 'transfer') {
+      let d = 0;
+      if (t.from === accId) d -= t.amount || 0;
+      if (t.to === accId) d += Number.isInteger(t.toAmount) ? t.toAmount : (t.amount || 0);
+      return d;
+    }
+    return 0;
+  };
+  const relevant = (state.tx || [])
+    .filter((t) => (t.type === 'transfer' ? (t.from === accId || t.to === accId) : t.account === accId))
+    .sort((a, b) => String(a.date || '').localeCompare(String(b.date || ''))
+      || ((a.createdAt || 0) - (b.createdAt || 0))
+      || String(a.id || '').localeCompare(String(b.id || '')));
+  const totalDelta = relevant.reduce((sum, t) => sum + deltaOf(t), 0);
+  let cur = endBal - totalDelta;
+  const balances = new Map();
+  for (const t of relevant) {
+    cur += deltaOf(t);
+    balances.set(t.id, cur);
+  }
+  return { currency: acc.currency || state?.settings?.currency || 'MDL', balances };
+}
+
+/**
+ * Aggregates cross-currency Moves in `list` by currency pair (`USD → MDL`, `EUR → MDL`, ...),
+ * computing total exchanged, weighted average rate vs official/BNM rate, and total spread cost in base currency.
+ */
+export function fxExchangeSummary(state, list = []) {
+  const baseCur = state?.settings?.currency || 'MDL';
+  const rates = knownRates(state);
+  const byPair = new Map();
+  let count = 0;
+  let totalSpreadBase = 0;
+  let hasSpread = false;
+  const source = state?.rates?.sources?.mdl?.name ? 'BNM' : 'official';
+
+  for (const t of list) {
+    const info = moveFxInfo(state, t);
+    if (!info) continue;
+    count++;
+    const key = `${info.fromCur}→${info.toCur}`;
+    let g = byPair.get(key);
+    if (!g) {
+      g = {
+        key,
+        fromCur: info.fromCur,
+        toCur: info.toCur,
+        unitFrom: info.unitFrom,
+        unitTo: info.unitTo,
+        count: 0,
+        totalFrom: 0,
+        totalTo: 0,
+        refToSum: 0,
+        refFromSum: 0,
+        diffTo: 0,
+        diffBase: 0,
+        hasRef: false,
+      };
+      byPair.set(key, g);
+    }
+    g.count++;
+    g.totalFrom += info.amount;
+    g.totalTo += info.toAmount;
+    if (info.refToAmount != null) {
+      g.hasRef = true;
+      g.refToSum += info.refToAmount;
+      g.refFromSum += info.amount;
+      g.diffTo += info.diffToAmount;
+      const inBase = info.toCur === baseCur
+        ? info.diffToAmount
+        : convert(info.diffToAmount, info.toCur, baseCur, rates);
+      if (inBase != null) {
+        g.diffBase += inBase;
+        totalSpreadBase += inBase;
+        hasSpread = true;
+      }
+    }
+  }
+
+  const pairs = [...byPair.values()].map((g) => {
+    const implied = g.totalFrom > 0 ? g.totalTo / g.totalFrom : 0;
+    const invert = implied > 0 && implied < 1;
+    const weightedRate = implied > 0 ? (invert ? 1 / implied : implied) : null;
+    const refImplied = g.hasRef && g.refFromSum > 0 ? g.refToSum / g.refFromSum : null;
+    const weightedRef = refImplied > 0 ? (invert ? 1 / refImplied : refImplied) : null;
+    const spreadPct = g.hasRef && g.refToSum > 0 ? ((g.refToSum - g.totalTo) / g.refToSum) * 100 : null;
+    return {
+      ...g,
+      unitFrom: invert ? g.toCur : g.fromCur,
+      unitTo: invert ? g.fromCur : g.toCur,
+      weightedRate,
+      weightedRef,
+      spreadPct,
+    };
+  }).sort((a, b) => b.count - a.count || b.totalTo - a.totalTo);
+
+  return { count, pairs, totalSpreadBase: hasSpread ? totalSpreadBase : null, source };
 }

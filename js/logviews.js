@@ -6,9 +6,9 @@ import { daysInMonth, weekday, todayISO, dowIndex, DOW_LONG, DOW_SHORT, MONTHS, 
 import { transferPurpose, moveFxInfo, weekTotals, weekStart } from './logextras.js';
 import { TYPE_LABEL } from './importer.js';
 import { B, category } from './model.js';
-import { countsAsSpending, countsAsIncome, signed, isNotCounted } from './catshare.js';
+import { countsAsSpending, countsAsIncome, signed, isNotCounted, isRefund } from './catshare.js';
 import { tagHTML as sourceTag } from './incomesources.js';
-import { subOf } from './cattree.js';
+import { subOf, subsOf } from './cattree.js';
 import { formatRate } from './fx.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -158,7 +158,7 @@ export function fxMovePillHTML(state, t) {
   return `<span class="fx-move-pill${tone}" data-testid="fx-move-pill" title="${esc(titleParts.join(' · '))}">→ ${esc(plain(info.toAmount))} ${esc(info.toCur)} · ${esc(rateText)}${esc(spreadText)}</span>`;
 }
 
-function cells(state, t, { who = true, amountFirst = false } = {}) {
+function cells(state, t, { who = true, amountFirst = false, isDraft = false } = {}) {
   const { categories, accounts } = state.settings;
   const isLoan = Boolean(t.loan);
   const typeSel = `<select data-col="type" aria-label="Type" class="${isLoan ? 'sel-loan' : `sel-${t.type}`}">${typeOptions(t)}</select>`;
@@ -178,9 +178,17 @@ function cells(state, t, { who = true, amountFirst = false } = {}) {
   const di = t.date ? dowIndex(t.date) : 0;
   const shown = t.date ? `<span class="dow-tag dow-${di}">${DOW_SHORT[di]}</span><span class="dtext">${Number(t.date.slice(8, 10))} ${MONTHS[Number(t.date.slice(5, 7)) - 1].slice(0, 3)}</span>` : '';
   const ncTag = isNotCounted(t) ? `<span class="tbl-loan-badge not-counted-tag" data-testid="not-counted-tag" title="The balance changed, but this is left out of ${t.type === 'income' ? 'income' : 'spending'} totals">${t.type === 'income' ? 'not income' : 'not spending'}</span>` : '';
+  const refundPill = !isDraft && isRefund(t) ? '<span class="tbl-refund-pill" data-testid="tbl-refund-pill" title="Refund: lowers this category\'s spending">↩ refund</span>' : '';
   const loanBadge = isLoan ? `<span class="tbl-loan-badge ${t.type === 'expense' ? 'lent' : 'borrowed'}" title="${t.type === 'expense' ? 'Loan given (Lent)' : 'Loan received (Borrowed)'}">⚡ ${t.type === 'expense' ? 'Lent' : 'Borrowed'}</span>` : '';
-  const sub = !isT && !split ? subOf(state, t) : null;
-  const subPill = sub ? `<span class="tbl-sub-pill" data-testid="tbl-sub-pill" title="Subcategory: ${esc(sub.name)}">› ${esc(sub.name)}</span>` : '';
+  const rcCount = !isDraft && Array.isArray(t.receipts) ? t.receipts.length : 0;
+  const receiptBtn = rcCount ? `<button type="button" class="tbl-badge-btn tbl-receipt-btn" data-act="edit" data-id="${esc(t.id)}" data-testid="tbl-receipt-btn" title="${rcCount} receipt${rcCount === 1 ? '' : 's'} attached — click to open">🧾${rcCount > 1 ? ` ${rcCount}` : ''}</button>` : '';
+  const sub = !isDraft && !isT && !split ? subOf(state, t) : null;
+  const canSub = !isDraft && !isT && !split && !sub && t.type === 'expense' && t.category && subsOf(state, t.category).length > 0;
+  const subPill = sub
+    ? `<button type="button" class="tbl-badge-btn tbl-sub-pill" data-act="row-sub" data-id="${esc(t.id)}" data-testid="tbl-sub-pill" title="Subcategory: ${esc(sub.name)} — click to change">› ${esc(sub.name)}</button>`
+    : canSub
+      ? `<button type="button" class="tbl-badge-btn sub-add-hint" data-act="row-sub" data-id="${esc(t.id)}" data-testid="tbl-sub-add" title="Assign a subcategory">+ sub</button>`
+      : '';
   const fxPill = isT ? fxMovePillHTML(state, t) : '';
   const debtTag = t.debt ? `<span class="cur-tag debt-cur-tag" title="Original loan: ${formatMoney(t.debt.amount, t.debt.currency)}">⚡ ${t.debt.amount ? plain(t.debt.amount) : ''} ${esc(t.debt.currency)}</span>` : '';
   const signPrefix = t.type === 'income' ? '+' : t.type === 'expense' ? '−' : '';
@@ -189,7 +197,7 @@ function cells(state, t, { who = true, amountFirst = false } = {}) {
     date: `<td class="c-date"><span class="dcell">${shown}<input type="date" class="dpick" data-col="date" value="${esc(t.date)}" aria-label="Date"></span></td>`,
     type: `<td class="c-type">${typeSel}</td>`,
     category: `<td class="c-cat">${cat}</td>`,
-    note: `<td class="c-note"><span class="note-cell">${sourceTag(state, t)}${ncTag}${loanBadge}${subPill}${fxPill}<input type="text" data-col="note" list="table-note-list" autocomplete="off" value="${esc(t.note)}" placeholder="${esc(isLoan ? 'Loan note' : isT ? transferPurpose(state, t) || 'What for?' : 'What for?')}" aria-label="Note"></span></td>`,
+    note: `<td class="c-note"><span class="note-cell">${sourceTag(state, t)}${ncTag}${refundPill}${loanBadge}${receiptBtn}${subPill}${fxPill}<input type="text" data-col="note" list="table-note-list" autocomplete="off" value="${esc(t.note)}" placeholder="${esc(isLoan ? 'Loan note' : isT ? transferPurpose(state, t) || 'What for?' : 'What for?')}" aria-label="Note"></span></td>`,
     person: `<td class="c-who">${isT ? '' : `<input type="text" data-col="person" list="people-list" value="${esc(state.people.find((p) => p.id === t.person)?.name || t.personName || '')}" placeholder="—" aria-label="Who" autocomplete="off">`}</td>`,
     account: `<td class="c-acc">${acc}</td>`,
     amount: `<td class="c-amt"><span class="amt-cell ${t.type}${isNotCounted(t) ? ' not-counted' : ''}"><span class="amt-sign" aria-hidden="true">${signPrefix}</span><input type="text" inputmode="decimal" class="amt" data-col="amount" value="${t.amount ? plain(t.amount) : ''}" placeholder="0" aria-label="Amount" autocomplete="off"${split ? ' readonly title="A split record: open it to change the amount and its lines"' : ''}>${debtTag || (!isBaseCur ? `<span class="cur-tag">${esc(t.currency)}</span>` : `<span class="cur-tag cur-faint">${esc(state.settings.currency || 'MDL')}</span>`)}</span></td>`,
@@ -246,7 +254,7 @@ export function tableFooterBarHTML(list, selected, fmtExact) {
       </div>`;
 }
 
-export function tableHTML(state, list, { sort, draft, fmt: fmtExact, selected = new Set(), years = false, extra = [], month = null, amountFirst = false }) {
+export function tableHTML(state, list, { sort, draft, fmt: fmtExact, selected = new Set(), years = false, extra = [], month = null, amountFirst = false, running = null }) {
   const fmt = (c) => fmtExact(Math.round(c / 100) * 100); // totals in whole lei
   const rows = sortRows(state, list, sort);
   const today = todayISO();
@@ -254,8 +262,9 @@ export function tableHTML(state, list, { sort, draft, fmt: fmtExact, selected = 
   // to the note and the account otherwise.
   const who = list.some((t) => t.person) || !!draft?.personName;
   const cols = tableColumns({ who, amountFirst });
+  const hasBal = !!(running && running.balances);
   // `extra`: your own fields as columns ([{ label, cell(t) }], js/screens/recordx.js tableCols).
-  const span = cols.length + 2 + extra.length;
+  const span = cols.length + 2 + extra.length + (hasBal ? 1 : 0);
   // Sorted by date: a header row for each day with its weekday and totals.
   const byDate = sort.col === 'date';
   const perDay = {};
@@ -280,11 +289,17 @@ export function tableHTML(state, list, { sort, draft, fmt: fmtExact, selected = 
     for (let d = `${month}-01`; d <= end; d = addDays(d, 1)) out.push(d);
     return out;
   })() : [];
+  const balCell = (t) => {
+    if (!hasBal) return '';
+    const v = running.balances.get(t.id);
+    if (v == null) return '<td class="c-bal">—</td>';
+    return `<td class="c-bal${v < 0 ? ' neg' : ''}" data-testid="row-bal" title="Account balance after this record">${esc(formatMoney(v, running.currency))}</td>`;
+  };
   const rowHTML = (t, newDay) => {
     const isLoan = Boolean(t.loan);
     const on = selected.has(t.id);
-    return `<tr data-id="${esc(t.id)}" data-date="${esc(t.date)}" class="t-${t.type}${isLoan ? ' is-loan' : ''}${newDay ? ' newday' : ''}${t.date === today ? ' is-today' : ''}${on ? ' selected' : ''}"><td class="selc">${byDate ? `<span class="drag-h" draggable="true" title="Drag onto another day to move it (ticked rows move together)" aria-hidden="true">⠿</span>` : ''}<input type="checkbox" class="sel" data-act="sel" data-id="${esc(t.id)}" ${on ? 'checked' : ''} aria-label="Select this record"></td>${cells(state, t, { who, amountFirst })}${extra.map((c) => `<td class="c-extra">${c.cell(t)}</td>`).join('')}
-      <td class="c-del"><button type="button" class="row-del" data-act="row-del" data-id="${esc(t.id)}" aria-label="Delete this record" title="Delete">×</button></td></tr>`;
+    return `<tr data-id="${esc(t.id)}" data-date="${esc(t.date)}" class="t-${t.type}${isLoan ? ' is-loan' : ''}${newDay ? ' newday' : ''}${t.date === today ? ' is-today' : ''}${on ? ' selected' : ''}"><td class="selc">${byDate ? `<span class="drag-h" draggable="true" title="Drag onto another day to move it (ticked rows move together)" aria-hidden="true">⠿</span>` : ''}<input type="checkbox" class="sel" data-act="sel" data-id="${esc(t.id)}" ${on ? 'checked' : ''} aria-label="Select this record"></td>${cells(state, t, { who, amountFirst })}${extra.map((c) => `<td class="c-extra">${c.cell(t)}</td>`).join('')}${balCell(t)}
+      <td class="c-del"><span class="row-acts"><button type="button" class="row-act row-edit" data-act="edit" data-id="${esc(t.id)}" data-testid="row-edit" aria-label="Open full record" title="Open details">✎</button><button type="button" class="row-act row-dup" data-act="row-dup" data-id="${esc(t.id)}" data-testid="row-dup" aria-label="Duplicate to today" title="Duplicate to today">⧉</button><button type="button" class="row-act row-del" data-act="row-del" data-id="${esc(t.id)}" aria-label="Delete this record" title="Delete">×</button></span></td></tr>`;
   };
   // A week's line after its days: what it cost against a usual week.
   const weekRow = (anyDay) => {
@@ -321,7 +336,7 @@ export function tableHTML(state, list, { sort, draft, fmt: fmtExact, selected = 
       return head + rowHTML(t, newDay);
     }).join('');
   }
-  const draftHTML = draft ? `<tr class="draft t-${draft.loan ? (draft.type === 'income' ? 'loan-borrowed' : 'loan-lent') : draft.type}" data-draft><td class="selc"></td>${cells(state, { ...draft, amount: 0 }, { who, amountFirst })}${extra.map(() => '<td class="c-extra"></td>').join('')}
+  const draftHTML = draft ? `<tr class="draft t-${draft.loan ? (draft.type === 'income' ? 'loan-borrowed' : 'loan-lent') : draft.type}" data-draft><td class="selc"></td>${cells(state, { ...draft, amount: 0 }, { who, amountFirst, isDraft: true })}${extra.map(() => '<td class="c-extra"></td>').join('')}${hasBal ? '<td class="c-bal"></td>' : ''}
         <td class="c-del"><button type="button" class="row-add" data-act="row-add" aria-label="Add this record" title="Add (Enter)">＋</button></td></tr>` : '';
   // Newest first: the empty row to add a record sits on top, next to today.
   const draftFirst = byDate && sort.dir < 0;
@@ -332,9 +347,10 @@ export function tableHTML(state, list, { sort, draft, fmt: fmtExact, selected = 
       <col class="col-sel">
       ${cols.map((c) => `<col class="${colClass(c.id)}">`).join('')}
       ${extra.map(() => '<col class="col-extra">').join('')}
+      ${hasBal ? '<col class="col-bal">' : ''}
       <col class="col-del">
     </colgroup>
-    <thead><tr><th class="selc"><input type="checkbox" class="sel" data-act="sel-all" ${list.length && list.every((t) => selected.has(t.id)) ? 'checked' : ''} aria-label="Select all shown"></th>${cols.map((c) => `<th class="${c.num ? 'num c-amt-h' : ''}"><button type="button" data-act="sort" data-col="${c.id}" aria-label="Sort by ${c.label}">${c.label}${arrow(c.id)}</button></th>`).join('')}${extra.map((c) => `<th class="c-extra">${esc(c.label)}</th>`).join('')}<th></th></tr></thead>
+    <thead><tr><th class="selc"><input type="checkbox" class="sel" data-act="sel-all" ${list.length && list.every((t) => selected.has(t.id)) ? 'checked' : ''} aria-label="Select all shown"></th>${cols.map((c) => `<th class="${c.num ? 'num c-amt-h' : ''}"><button type="button" data-act="sort" data-col="${c.id}" aria-label="Sort by ${c.label}">${c.label}${arrow(c.id)}</button></th>`).join('')}${extra.map((c) => `<th class="c-extra">${esc(c.label)}</th>`).join('')}${hasBal ? '<th class="num c-bal-h"><span>Balance</span></th>' : ''}<th></th></tr></thead>
     <tbody>${draftFirst ? draftHTML : ''}${body}
       ${draftFirst ? '' : draftHTML}
     </tbody>

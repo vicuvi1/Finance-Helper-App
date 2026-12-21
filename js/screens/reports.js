@@ -33,6 +33,8 @@ import * as Spending from './spending.js';
 import * as IncomeSources from './incomesources.js';
 import * as IS from '../incomesources.js';
 import * as AiPrompt from './aiprompt.js';
+import { fxExchangeSummary } from '../logextras.js';
+import { formatRate } from '../fx.js';
 import { countsAsSpending, signed, isRefund } from '../catshare.js';
 import { withArchive, cutoffOf } from '../archive.js';
 
@@ -462,7 +464,7 @@ export function view() {
   ReportSheet.init();
   const view = ctx.ui?.reportView || (state.meta?.pageLayout?.reports ? 'all' : 'overview');
   const pinned=state.meta?.reportPins?.includes(view);
-  const sections = {explore:[],overview:['tips','where','biggest','habits'], charts:['flow','pace','waterfall','trends','heat'], details:['sources','tables']};
+  const sections = {explore:[],overview:['tips','where','biggest','habits','fx'], charts:['flow','pace','waterfall','trends','heat'], details:['sources','fx','tables']};
   const omit = view==='all' ? [] : REPORT_SECTIONS.map(([id])=>id).filter(id=>!sections[view].includes(id));
   const header = `<header class="top"><div><h1>Reports</h1><div class="sub">${esc(r0.label)} · ${r.days} day${r.days === 1 ? '' : 's'} · ${r.count} record${r.count === 1 ? '' : 's'}${filtered ? ' · filtered' : ''}</div></div>
     <div class="btns rep-head-btns"><button class="btn" data-act="recap-open" data-key="${rs.preset === 'month' ? rs.month || monthKey(today) : addMonths(monthKey(today), -1)}">✨ ${rs.preset === 'month' && (rs.month || monthKey(today)) === monthKey(today) ? 'Recap so far' : 'Month recap'}</button><button class="btn" data-act="rep-export">Export to Excel</button><button class="btn primary" data-rep-open data-testid="report-open">📄 Report</button></div></header>
@@ -627,6 +629,7 @@ export function view() {
   ${lifestyleCard(state,today)}${spendingReview(state,today)}
 
   ${mark('sources')}${IncomeSources.reportCard(today)}
+  ${mark('fx')}${fxExchangesCard(state, fs, r0, money)}
 
   ${mark('tables')}<div class="rep-row-tables">
     <div class="rep-col-left">
@@ -699,10 +702,56 @@ export function view() {
   return `${Arrange.pageHTML('reports', page, omit)}${Arrange.footHTML('reports')}`;
 }
 
+function fxExchangesCard(state, fs, r0, money) {
+  const periodTx = (fs.tx || []).filter((t) => t.type === 'transfer' && t.date >= r0.from && t.date <= r0.to);
+  const fx = fxExchangeSummary(state, periodTx);
+  if (!fx.count) return '';
+  const totalSpreadLine = fx.totalSpreadBase != null
+    ? (Math.abs(fx.totalSpreadBase) < 100
+      ? `Matches ${esc(fx.source)} rates overall`
+      : fx.totalSpreadBase < 0
+        ? `Spread cost vs ${esc(fx.source)}: <b class="expense">${money(Math.abs(fx.totalSpreadBase))}</b>`
+        : `Saved vs ${esc(fx.source)}: <b class="income">+${money(fx.totalSpreadBase)}</b>`)
+    : `${fx.count} exchange${fx.count === 1 ? '' : 's'}`;
+  return `<section class="card" data-testid="rep-fx-exchanges">
+    <div style="display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:6px 14px;">
+      <h2 style="margin:0;">Currency exchanges</h2>
+      <span class="muted small">${totalSpreadLine}</span>
+    </div>
+    <div class="fx-rep-grid">
+      ${fx.pairs.map((g) => {
+        const rateTxt = g.weightedRate ? `Avg: 1 ${esc(g.unitFrom)} = ${esc(formatRate(g.weightedRate))} ${esc(g.unitTo)}` : '';
+        const refTxt = g.weightedRef ? ` · ${esc(fx.source)}: ${esc(formatRate(g.weightedRef))}` : '';
+        let spreadHtml = '<span class="muted">—</span>';
+        let tone = '';
+        if (g.spreadPct != null) {
+          const abs = Math.abs(g.spreadPct);
+          if (abs < 0.05) spreadHtml = `≈ ${esc(fx.source)}`;
+          else if (g.spreadPct > 0) {
+            tone = g.spreadPct >= 1.0 ? ' warn' : '';
+            spreadHtml = `−${abs.toFixed(2)}% (${esc(formatMoney(Math.abs(g.diffTo), g.toCur))} spread)`;
+          } else {
+            tone = ' good';
+            spreadHtml = `+${abs.toFixed(2)}% (+${esc(formatMoney(Math.abs(g.diffTo), g.toCur))})`;
+          }
+        }
+        return `<div class="fx-rep-row">
+          <div>
+            <div class="fx-rep-pair">${esc(g.fromCur)} → ${esc(g.toCur)} <span class="muted small">· ${g.count}×</span></div>
+            <div class="fx-rep-sub">${esc(formatMoney(g.totalFrom, g.fromCur))} → ${esc(formatMoney(g.totalTo, g.toCur))}</div>
+          </div>
+          <div class="fx-rep-sub">${rateTxt}${refTxt}</div>
+          <div class="fx-rep-spread${tone}">${spreadHtml}</div>
+        </div>`;
+      }).join('')}
+    </div>
+  </section>`;
+}
+
 /** The parts "Arrange this page" lists, in their usual order. */
 const REPORT_SECTIONS = [['tips', 'What your money says'], ['where', 'Where it went'], ['biggest', 'Biggest expenses and spending per day'], ['flow', 'Where it came from, where it went'],
   ['pace', 'This period against the one before'], ['waterfall', 'From what came in to what you kept'], ['trends', 'Biggest categories, month by month'], ['heat', 'The year day by day'],
-  ['habits', 'Your spending habits'], ['sources', 'Income sources'], ['tables', 'Tables: income, accounts, people, currencies']];
+  ['habits', 'Your spending habits'], ['sources', 'Income sources'], ['fx', 'Currency exchanges'], ['tables', 'Tables: income, accounts, people, currencies']];
 
 function exportReport() {
   const { state } = ctx;

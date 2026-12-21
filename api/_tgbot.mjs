@@ -16,7 +16,7 @@
 import { createHash } from 'node:crypto'
 import { normalizeState, SCHEMA_VERSION } from '../js/model.js'
 import { parseQuick } from '../js/quickadd.js'
-import { loggedText, todayText, balanceText, monthText, lastText, weeklyText, affordReply, parseAfford } from '../js/telegram.js'
+import { loggedText, todayText, balanceText, monthText, lastText, weeklyText, affordReply, parseAfford, ratesText, isFxQuery } from '../js/telegram.js'
 import { formatMoney } from '../js/money.js'
 import { safeLine, shortDay } from '../js/safespend.js'
 import { weeklyReview } from '../js/review.js'
@@ -266,6 +266,7 @@ export async function handleUpdate(cfg, bot, update, { now = Date.now(), fetchIm
     else if (cmd === 'soon' || cmd === 'coming') await reply(cur.sealed ? LOCKED : soonText(s, today))
     else if (cmd === 'week') await reply(weekText(s, today, { html: true }))
     else if (cmd === 'balance') await reply(balanceText(s))
+    else if (cmd === 'fx' || cmd === 'rates' || cmd === 'rate') await reply(ratesText(s, today))
     else if (cmd === 'last') await reply(lastText(s, 10))
     else if (cmd === 'afford') await reply(cur.sealed ? LOCKED : affordReply(s, today, parseAfford(text, today)))
     else if (cmd === 'reminders') {
@@ -304,6 +305,7 @@ export async function handleUpdate(cfg, bot, update, { now = Date.now(), fetchIm
   const id = `tg-${update.update_id}`
   const cur = await readValue(cfg, fetchImpl)
   const s = state(cur.value)
+  if (isFxQuery(text)) { await reply(ratesText(s, today)); return calls }
   if (s.tx.some((t) => t.id === id || String(t.id).startsWith(`${id}-`)) || Object.keys(s.deleted || {}).some((k) => k === id || k.startsWith(`${id}-`))) return calls
 
   // "used gym": one more use of a subscription (Plan → Subscriptions → Is it worth it?).

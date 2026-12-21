@@ -1345,3 +1345,80 @@ test('Settings → Data & backups: Test backup file verifies plain and encrypted
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('v1.215 UI & workflow: Accounts hero alignment, Table row actions/subcat/badges, Account ledger running balance, bulk Checked, and Reports FX card', async () => {
+  const { page, errors, context } = await openPage(browser, server.url, { width: 1500, height: 920 });
+  await page.goto(server.url);
+  await page.waitForSelector('#app header.top');
+  await page.evaluate(() => {
+    const st = JSON.parse(globalThis.__fhStore.getItem('finance-helper.state'));
+    const d = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    st.settings.accounts.push({ id: 'usd', name: 'USD Card', kind: 'card', currency: 'USD', start: 200000 });
+    st.settings.accounts.find((a) => a.id === 'wallet').start = 100000;
+    st.settings.subcats = st.settings.subcats || [];
+    if (!st.settings.subcats.some((x) => x.id === 's-cafes')) st.settings.subcats.push({ id: 's-cafes', parent: 'food', name: 'Cafés & coffee', emoji: '☕' });
+    if (!st.settings.subcats.some((x) => x.id === 's-groceries')) st.settings.subcats.push({ id: 's-groceries', parent: 'food', name: 'Groceries', emoji: '🛒' });
+    st.rates = { usd: { MDL: 17.80, EUR: 0.92 }, sources: { mdl: { name: 'National Bank of Moldova', date: d } }, history: { [d]: { MDL: 17.80, EUR: 0.92 } } };
+    const now = Date.now();
+    st.tx.push(
+      { id: 'v5-exp', type: 'expense', date: d, category: 'food', account: 'wallet', currency: 'MDL', rate: 1, amount: 15000, base: 15000, note: 'Linella', review: true, receipts: ['rc-1'], createdAt: now, updatedAt: now },
+      { id: 'v5-ref', type: 'income', refund: true, date: d, category: 'food', account: 'wallet', currency: 'MDL', rate: 1, amount: 3000, base: 3000, note: 'Return', createdAt: now + 1, updatedAt: now + 1 },
+      { id: 'v5-fx', type: 'transfer', date: d, from: 'usd', to: 'wallet', currency: 'USD', rate: 17.8, amount: 10000, toAmount: 176000, base: 178000, note: '', createdAt: now + 2, updatedAt: now + 2 },
+    );
+    globalThis.__fhStore.setItem('finance-helper.state', JSON.stringify(st));
+    globalThis.localStorage.setItem('finance-helper.logview', 'table');
+  });
+  await page.reload();
+  await page.waitForSelector('#app header.top');
+
+  // 1) Accounts hero has .ah-main and .ah-split side by side (no dead-space grid push)
+  await page.goto(`${server.url}#accounts`);
+  await page.waitForSelector('[data-testid="acc-hero"]');
+  const heroBox = await page.evaluate(() => {
+    const m = document.querySelector('.acc-hero .ah-main')?.getBoundingClientRect();
+    const s = document.querySelector('.acc-hero .ah-split')?.getBoundingClientRect();
+    return { mLeft: m?.left, sLeft: s?.left, dy: Math.abs((m?.top || 0) - (s?.top || 0)) };
+  });
+  assert.ok(heroBox.sLeft > heroBox.mLeft + 100, 'Accounts hero split sits to the right of All my money');
+  assert.ok(heroBox.dy < 40, 'Accounts hero columns align vertically without dead space');
+
+  // 2) Log Table badges, clickable +sub picker, hover Duplicate, Bulk ✓ Checked, and Account ledger running balance
+  await page.goto(`${server.url}#log`);
+  await page.waitForSelector('#tx-table');
+  assert.ok(await page.$('[data-testid="tbl-receipt-btn"]'), 'receipt pill shown');
+  assert.ok(await page.$('[data-testid="tbl-refund-pill"]'), 'refund pill shown');
+
+  // Click +sub to assign Groceries inline
+  await page.click('#tx-table tr[data-id="v5-exp"] [data-testid="tbl-sub-add"]');
+  await page.waitForSelector('[data-testid="sub-pop-grid"]');
+  await page.click('[data-pick-sub="s-groceries"]');
+  await page.waitForSelector('#tx-table tr[data-id="v5-exp"] [data-testid="tbl-sub-pill"]');
+  assert.match(await page.textContent('#tx-table tr[data-id="v5-exp"] [data-testid="tbl-sub-pill"]'), /Groceries/);
+
+  // Bulk ✓ Checked clears review flag on selected row
+  await page.click('#tx-table tr[data-id="v5-exp"] input.sel');
+  await page.waitForSelector('[data-testid="bulk-check"]');
+  await page.click('[data-testid="bulk-check"]');
+  await page.waitForFunction(() => !JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).tx.find((t) => t.id === 'v5-exp')?.review);
+
+  // Duplicate row via ⧉ button
+  const countBeforeDup = await page.evaluate(() => JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).tx.length);
+  await page.click('#tx-table tr[data-id="v5-exp"] [data-testid="row-dup"]');
+  await page.waitForFunction((n) => JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).tx.length === n + 1, countBeforeDup);
+
+  // Open Filters -> click Wallet account ledger -> Running Balance column appears
+  await page.click('details.log-filters > summary, [data-testid="log-filters"] summary, summary:has-text("Filters")');
+  await page.waitForSelector('[data-testid="filter-acc-wallet"]');
+  await page.click('[data-testid="filter-acc-wallet"]');
+  await page.waitForSelector('[data-testid="row-bal"]');
+  assert.ok(await page.$('[data-testid="clear-acc-filter"]'), 'active account clear chip shown');
+
+  // 3) Reports shows Currency exchanges card
+  await page.goto(`${server.url}#reports`);
+  await page.waitForSelector('[data-testid="rep-fx-exchanges"]');
+  assert.match(await page.textContent('[data-testid="rep-fx-exchanges"]'), /USD → MDL/);
+  assert.match(await page.textContent('[data-testid="rep-fx-exchanges"]'), /spread/);
+
+  assert.deepEqual(errors, []);
+  await context.close();
+});

@@ -6,6 +6,12 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.215.0', items: [
+    'Cleaner, deeper Midnight Premium UI: fixed the Accounts hero card alignment so your balance and breakdown sit cleanly side by side, tightened Log vertical spacing so more rows appear immediately, added subtle hero sheen and semantic accents on Home KPI tiles, frosted modal backdrops, shimmer loading skeletons, and a sleek single-row Bulk toolbar with a More ▾ menu.',
+    'Faster Log → Table workflow: hover any row for one-click Edit (✎), Duplicate to today (⧉), and Delete (×); see inline 🧾 receipt and ↩ refund badges; click a subcategory pill (or + sub on hover) to assign subcategories right from the table; and mark selected rows ✓ Checked in one click.',
+    'One-tap Account ledger & Running Balance: pick any account inside Log → Filters to see a bank-statement Running Balance column after every transaction.',
+    'Currency exchanges report & Telegram /fx: Reports now summarizes your cross-currency exchanges per pair with weighted average rate and total spread vs BNM, and the Telegram bot answers /fx or "curs usd" with today\'s USD/EUR rates plus the 90-day range.',
+  ] },
   { v: '1.214.0', items: [
     'Log → Table is cleaner and faster on wide screens: Account and Category columns widen automatically, cross-currency Moves show what arrived, your exchange rate, and the spread vs BNM right inline, subcategories appear as subtle pills, and Note cells offer autocomplete from past notes.',
     'Faster Table editing and smarter selection totals: editing a note, category, account, or amount updates in place without redrawing the whole table, and selecting rows shows Net cash flow, refunds, loans, and Moves accurately.',

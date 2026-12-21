@@ -247,7 +247,7 @@ async function handle(updates) {
       }
       else if (T.parseAfford(text, todayISO())) { if (!late) send(T.affordReply(state, todayISO(), T.parseAfford(text, todayISO())), keyboard()); }
       else if (cmd === '/goals' || text === '🎯 Goals') { if (!late) send(T.goalsText(state, todayISO()), keyboard()); }
-      else if (cmd === '/rates' || text === '💵 Rates') { if (!late) send(T.ratesText(state), keyboard()); }
+      else if (T.isFxQuery(text)) { if (!late) send(T.ratesText(state, todayISO()), keyboard()); }
       else if (cmd === '/today' || text === '📊 Today') { if (!late) send(T.todayText(state, todayISO()), keyboard()); }
       else if (cmd === '/month' || text === '📅 Month') { if (!late) send(T.monthText(state, todayISO()), keyboard()); }
       else if (cmd === '/balance' || text === '💰 Balance') { if (!late) send(T.balanceText(state)); }

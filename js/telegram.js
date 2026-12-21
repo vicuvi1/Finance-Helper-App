@@ -18,6 +18,8 @@ import { countsAsSpending, countsAsIncome, signed } from './catshare.js';
 import { linesOf } from './splits.js';
 import { affordCheck, affordText } from './lifeevents.js';
 import { headingLine } from './homeheading.js';
+import { pairRate } from './fx.js';
+import { rateAdvice } from './fxsmart.js';
 
 export { parseAfford } from './lifeevents.js';
 
@@ -271,24 +273,41 @@ export function goalsText(state, today = new Date().toISOString().slice(0, 10)) 
   return lines.join('\n');
 }
 
-// Exchange rates from the latest cached rates.
-export function ratesText(state) {
+// True for /fx, /rates, "curs usd", "exchange rate", "курс евро", etc.
+export function isFxQuery(text) {
+  const s = fold(String(text || '').trim());
+  if (!s) return false;
+  if (/^\/(fx|rates?)(@\w+)?(\s+(usd|eur|ron|gbp|mdl))?$/.test(s)) return true;
+  if (s === '💵 rates' || s === 'rates' || s === 'fx') return true;
+  return /^(curs(\s+valutar)?|exchange\s+rates?|fx\s+rates?|rates?|курс(\s+валют|\s+доллара|\s+евро)?)(\s+(usd|eur|ron|gbp|mdl|dollar|euro|доллар\w*|евро))?[\s?!.]*$/.test(s);
+}
+
+// Exchange rates from the latest cached rates, with 90-day range & advice when history exists.
+export function ratesText(state, today = new Date().toISOString().slice(0, 10)) {
   const rates = state.rates;
-  const cur = state.settings.currency;
+  const cur = state.settings.currency || 'MDL';
   if (!rates || (!rates.fiat && !rates.usd)) return '💵 No exchange rates saved yet. Open Rates in the app to fetch them.';
-  const lines = ['💵 <b>Exchange Rates</b>'];
-  const usdRate = rates.usd?.[cur] || rates.fiat?.[cur] || rates[cur];
-  const eurRate = rates.eur?.[cur];
-  if (usdRate) lines.push(`🇺🇸 1 USD = <b>${usdRate.toFixed(2)} ${cur}</b>`);
-  if (eurRate) lines.push(`🇪🇺 1 EUR = <b>${eurRate.toFixed(2)} ${cur}</b>`);
-  else if (rates.usd?.EUR && usdRate) {
-    const eurInCur = usdRate / rates.usd.EUR;
-    lines.push(`🇪🇺 1 EUR ≈ <b>${eurInCur.toFixed(2)} ${cur}</b>`);
-  }
-  if (rates.coins) {
+  const src = rates.sources?.mdl?.name ? `BNM${rates.sources.mdl.date ? ` · ${rates.sources.mdl.date}` : ''}` : (rates.sources?.fiat?.date || '');
+  const lines = [`💵 <b>Exchange Rates</b>${src ? ` <i>(${esc(src)})</i>` : ''}`];
+  const fmtPair = (code, flag) => {
+    if (code === cur) return;
+    const rate = pairRate(code, cur, rates) || (code === 'USD' ? (rates.usd?.[cur] || rates.fiat?.[cur] || rates[cur]) : rates[code.toLowerCase()]?.[cur]);
+    if (!(rate > 0)) return;
+    let extra = '';
+    const adv = rateAdvice(state, code, today);
+    if (adv && adv.verdict !== 'unknown') {
+      const tag = adv.verdict === 'high' ? 'good to sell' : adv.verdict === 'low' ? 'good to buy' : 'near avg';
+      extra = `\n   <i>90d avg ${adv.avg.toFixed(2)} (${adv.min.toFixed(2)}–${adv.max.toFixed(2)}) · ${tag}</i>`;
+    }
+    lines.push(`${flag} 1 ${code} = <b>${rate.toFixed(2)} ${esc(cur)}</b>${extra}`);
+  };
+  fmtPair('USD', '🇺🇸');
+  fmtPair('EUR', '🇪🇺');
+  const coins = rates.crypto || rates.coins;
+  if (coins && Object.keys(coins).length) {
     lines.push('', '🪙 <b>Crypto</b>');
-    for (const [coin, price] of Object.entries(rates.coins).slice(0, 5)) {
-      lines.push(`${coin.toUpperCase()}: $${price.toLocaleString()}`);
+    for (const [coin, price] of Object.entries(coins).slice(0, 5)) {
+      if (price > 0) lines.push(`${esc(coin.toUpperCase())}: $${Number(price).toLocaleString()}`);
     }
   }
   return lines.join('\n');
@@ -296,7 +315,7 @@ export function ratesText(state) {
 
 export const HELP = `Tap a block below to log it for today, or type: <code>coffee 35</code>, <code>taxi 45 maib</code>, <code>120+45 groceries</code>. Income starts with +: <code>+500 salary</code>. Another day: <code>coffee 35 yesterday</code>.
 
-🟢 /safe · 🚦 /limit · ✨ /recap · 🎯 /goals · 📊 /today · 📅 /month · 💰 /balance · 💵 /rates · 🧾 /last · ↩️ /undo
+🟢 /safe · 🚦 /limit · ✨ /recap · 🎯 /goals · 📊 /today · 📅 /month · 💰 /balance · 💵 /fx · 🧾 /last · ↩️ /undo
 🔔 /soon: bills and pay coming · 🗓 /plan: the next 30 days · 📆 /week: the week ahead
 🛍️ <code>/afford 25000 march</code>: can you buy it then?
 🧱 /blocks: your buttons · <code>/addblock 🍕 Pizza 120</code> · <code>/delblock pizza</code>

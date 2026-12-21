@@ -7543,3 +7543,233 @@ html[data-vt="right"]::view-transition-old(page) { animation-name: vt-page-out-r
 .bk-offsite { margin: 0 0 12px; padding: 12px 14px; border-radius: var(--radius); background: var(--surface-2); }
 .bk-offsite.on { border-left: 3px solid var(--income); }
 .bk-offsite p { margin: 6px 0 8px; }
+
+/* ==========================================================================
+   UI Polish (1.215): Midnight Premium depth, Accounts hero fix, tighter Log,
+   single-row Bulk bar, inline Table actions/badges, frosted sheets & shimmer
+   ========================================================================== */
+
+/* 1. Fix Accounts hero dead-space bug: keep charttools .plot-tools out of the 2-column grid flow */
+.acc-hero { position: relative; align-items: center; }
+.acc-hero > .plot-tools { position: absolute; top: 14px; right: 16px; margin: 0; z-index: 2; }
+@media (max-width: 760px) {
+  .acc-hero > .plot-tools { position: static; grid-column: 1 / -1; justify-self: end; margin: -6px 0 -8px; }
+}
+
+/* 2. Hero & KPI card depth ("Midnight Premium" subtle champagne top sheen) */
+.safe-hero, .acc-hero, .side-card {
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--gold) 5%, transparent) 0%, transparent 52%);
+  border-color: color-mix(in srgb, var(--line-strong) 85%, transparent);
+}
+.overview-tile {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.16s ease, border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+}
+.overview-tile::before {
+  content: '';
+  position: absolute; top: 0; left: 16px; right: 16px; height: 2px; border-radius: 2px;
+  background: transparent; opacity: 0.7; transition: opacity 0.16s ease;
+}
+.overview-tile[data-k="total"]::before, .overview-tile[data-k="month"]::before { background: linear-gradient(90deg, var(--gold), transparent); }
+.overview-tile[data-k="income"]::before { background: linear-gradient(90deg, var(--income), transparent); }
+.overview-tile[data-k="expense"]::before { background: linear-gradient(90deg, var(--expense), transparent); }
+.overview-tile[data-k="income"] strong { color: var(--income); }
+.overview-tile[data-k="expense"] strong { color: var(--text); }
+.overview-tile:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--gold) 32%, var(--line-strong));
+  box-shadow: 0 6px 20px -10px rgba(0, 0, 0, 0.45);
+}
+.overview-tile:hover::before { opacity: 1; }
+
+/* Quieter tip banners so financial figures stay the visual priority */
+.tip-card {
+  background: color-mix(in srgb, var(--surface-2) 60%, transparent);
+  border-color: color-mix(in srgb, var(--line) 80%, transparent);
+  padding: 8px 12px;
+  font-size: 12.5px;
+}
+
+/* 3. Calmer unified sub-navigation */
+.page-nav { gap: 8px; margin-bottom: 12px; }
+.page-nav .quick-pages { opacity: 0.72; font-size: 12px; transition: opacity 0.15s ease, color 0.15s ease; }
+.page-nav .quick-pages:hover, .page-nav .quick-pages:focus-visible { opacity: 1; color: var(--text); }
+.nav-path { align-items: center; }
+.nav-path .subtabs + .subtabs {
+  position: relative;
+  margin-left: 4px;
+}
+.subtabs a[aria-current="page"], .nav-row a[aria-current="page"], .nav-row button[aria-current="page"] {
+  border-color: color-mix(in srgb, var(--gold) 32%, var(--line-strong));
+  box-shadow: 0 1px 6px -2px rgba(0, 0, 0, 0.35), inset 0 1px 0 color-mix(in srgb, var(--gold) 18%, transparent);
+}
+
+/* 4. Tighter Log vertical rhythm so more rows show above the fold */
+.view-log header.top { margin-bottom: 10px; }
+.view-log .qa-card { padding: 7px 12px; margin-bottom: 8px; }
+.view-log .qa-card input { min-height: 34px; font-size: 13.5px; }
+.view-log .log-bar { padding: 8px 14px; margin-bottom: 8px; border-radius: 13px; }
+.view-log .log-tools { margin-bottom: 8px; gap: 6px; }
+.view-log .log-tools input[type="search"] { min-height: 36px; font-size: 13.5px; }
+.view-log .log-tools .seg-views button { min-height: 34px; padding: 6px 10px; }
+.view-log .log-filter-row { margin-bottom: 8px; gap: 6px; }
+.view-log .tip-card { margin-bottom: 8px; }
+
+/* Slimmer day-group dividers & crisper row readability in Log Table */
+table.grid tr.day-row td { padding: 6px 8px 3px; }
+table.grid tr.day-row:first-child td { padding-top: 6px; }
+table.grid .dr-wrap {
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface-2) 52%, transparent);
+  border-color: color-mix(in srgb, var(--line) 80%, transparent);
+}
+table.grid tbody tr[data-id]:nth-child(even):not(.selected):not(.is-loan) td {
+  background: color-mix(in srgb, var(--surface-2) 22%, transparent);
+}
+table.grid tbody tr[data-id]:hover td {
+  background: color-mix(in srgb, var(--surface-2) 92%, transparent);
+}
+
+/* Row inline hover actions (Edit, Duplicate, Delete) & badges */
+table.grid col.col-del { width: 74px; }
+table.grid td.c-del { padding: 0 4px; }
+table.grid .row-acts { display: flex; align-items: center; justify-content: flex-end; gap: 1px; }
+table.grid .row-act {
+  width: 22px; min-height: 34px; border: 0; background: none; color: var(--faint);
+  font-size: 13px; cursor: pointer; border-radius: 6px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  transition: opacity 0.12s ease, color 0.12s ease, background-color 0.12s ease, transform 0.12s ease;
+}
+table.grid tr:not(:hover) .row-act { opacity: 0; }
+table.grid .row-act:focus-visible { opacity: 1; outline: 2px solid var(--gold); outline-offset: -2px; }
+table.grid .row-act:hover { color: var(--text); background: var(--surface-3); }
+table.grid .row-act.row-del { font-size: 16px; }
+table.grid .row-act.row-del:hover { color: var(--expense); transform: scale(1.1); }
+table.grid .tbl-badge-btn {
+  display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0;
+  margin-left: 6px; padding: 1px 6px; border-radius: 999px;
+  font-size: 11px; font-weight: 550; color: var(--muted);
+  background: var(--surface-2); border: 1px solid var(--line);
+  cursor: pointer; white-space: nowrap; transition: border-color 0.12s ease, color 0.12s ease, background-color 0.12s ease;
+}
+table.grid .tbl-badge-btn:hover { color: var(--text); border-color: color-mix(in srgb, var(--gold) 45%, var(--line)); background: var(--surface-3); }
+table.grid .tbl-badge-btn.sub-add-hint { opacity: 0; color: var(--faint); border-style: dashed; }
+table.grid tr:hover .tbl-badge-btn.sub-add-hint, table.grid .tbl-badge-btn.sub-add-hint:focus-visible { opacity: 0.9; }
+table.grid .tbl-refund-pill {
+  display: inline-flex; align-items: center; flex-shrink: 0;
+  margin-left: 6px; padding: 1px 6px; border-radius: 999px;
+  font-size: 10.5px; font-weight: 600; color: var(--income);
+  background: color-mix(in srgb, var(--income) 12%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--income) 32%, transparent);
+  white-space: nowrap;
+}
+table.grid col.col-bal { width: 112px; }
+table.grid:has(col.col-bal) col.col-date { width: 112px; }
+table.grid:has(col.col-bal) col.col-type { width: 104px; }
+table.grid:has(col.col-bal) col.col-amount,
+table.grid:has(col.col-bal) col.col-amount.col-amount-first { width: 136px; }
+table.grid:has(col.col-bal) col.col-account,
+table.grid:has(col.col-bal) col.col-account.col-account-wide { width: 175px; }
+table.grid:has(col.col-bal) col.col-category { width: 175px; }
+table.grid:has(col.col-bal) col.col-note { min-width: 170px; }
+table.grid td.c-bal {
+  padding: 0 10px 0 8px; text-align: right; font-variant-numeric: tabular-nums;
+  font-size: 12.5px; font-weight: 550; color: var(--muted);
+  border-left: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+}
+table.grid td.c-bal.neg { color: var(--expense); }
+
+/* Inline subcategory popover */
+.sub-pop-grid { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 14px; }
+.sub-pop-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px;
+  border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface-2);
+  color: var(--text); font-size: 13px; cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+.sub-pop-chip:hover { border-color: var(--gold); background: var(--surface-3); }
+.sub-pop-chip[aria-pressed="true"] {
+  border-color: var(--gold);
+  background: color-mix(in srgb, var(--gold) 18%, var(--surface-2));
+  color: var(--gold);
+  font-weight: 600;
+}
+
+/* 5. Single-row uncluttered Bulk bar with More popover */
+.bulk-bar {
+  flex-wrap: nowrap;
+  gap: 8px;
+  padding: 8px 12px;
+  overflow: visible;
+}
+.bulk-bar .bulk-meta { display: flex; align-items: center; gap: 8px; min-width: 0; flex-shrink: 1; overflow: hidden; }
+.bulk-bar .bulk-meta > b { white-space: nowrap; }
+.bulk-bar .bulk-sum { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bulk-bar .bulk-spacer { flex: 1; min-width: 4px; }
+.bulk-bar .btn:first-of-type { margin-left: 0; }
+.bulk-bar select, .bulk-bar .btn { min-height: 34px; padding: 5px 10px; font-size: 12.5px; white-space: nowrap; }
+.bulk-more { position: relative; }
+.bulk-more > summary { list-style: none; cursor: pointer; }
+.bulk-more > summary::-webkit-details-marker { display: none; }
+.bulk-more-menu {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 30;
+  min-width: 240px; padding: 10px; border-radius: 12px;
+  background: var(--surface-3); border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-pop);
+  display: flex; flex-direction: column; gap: 8px;
+}
+.bulk-more-menu select, .bulk-more-menu .btn, .bulk-more-menu .bulk-date { width: 100%; justify-content: flex-start; }
+.bulk-more-menu .bulk-date input { flex: 1; }
+@media (max-width: 960px) {
+  .bulk-bar { flex-wrap: wrap; }
+  .bulk-bar .bulk-spacer { display: none; }
+}
+
+/* Account filter chips inside Log Filters */
+.log-acc-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.log-acc-chips .lac-lbl { font-size: 11.5px; color: var(--muted); font-weight: 600; margin-right: 2px; }
+
+/* 6. Reports Currency Exchanges card */
+.fx-rep-grid { display: grid; gap: 8px; margin-top: 10px; }
+.fx-rep-row {
+  display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto;
+  gap: 8px 14px; align-items: center; padding: 10px 12px;
+  border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line);
+}
+.fx-rep-pair { font-weight: 650; font-size: 14px; }
+.fx-rep-sub { font-size: 12px; color: var(--muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
+.fx-rep-spread { text-align: right; font-variant-numeric: tabular-nums; font-weight: 650; font-size: 13px; }
+.fx-rep-spread.warn { color: var(--gold); }
+.fx-rep-spread.good { color: var(--income); }
+@media (max-width: 640px) {
+  .fx-rep-row { grid-template-columns: minmax(0, 1fr); }
+  .fx-rep-spread { text-align: left; }
+}
+
+/* 7. Frosted glass sheets, soft focus halo & smooth shimmer loading */
+.sheet-backdrop { backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.sheet {
+  border-color: color-mix(in srgb, var(--line-strong) 90%, transparent);
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--gold) 4%, transparent) 0%, transparent 120px);
+}
+.sheet :is(input, select, textarea):focus-visible {
+  outline: none;
+  border-color: var(--gold);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 20%, transparent);
+}
+@keyframes fhShimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.lazy-bar {
+  background: linear-gradient(90deg, var(--surface-2) 25%, color-mix(in srgb, var(--surface-3) 85%, var(--gold) 6%) 50%, var(--surface-2) 75%);
+  background-size: 200% 100%;
+  animation: fhShimmer 1.6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lazy-bar { animation: none; }
+  .overview-tile:hover { transform: none; }
+}
+
