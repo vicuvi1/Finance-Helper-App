@@ -76,19 +76,39 @@ export function project(state, today, inputs = planInputs(state, today), goals =
       const key = addMonths(now, i);
       const years = i / 12;
       const grow = (pct) => (1 + pct / 100) ** years;
+      const deflator = grow(inputs.prices);
+      let inc = 0;
+      let sp = 0;
+      let retEarned = 0;
       if (i > 0) {
-        money = money * (1 + inputs.ret / 100 / 12) + inputs.income * grow(inputs.raise) - inputs.spending * grow(inputs.prices) + extraPerMonth;
+        retEarned = money * (inputs.ret / 100 / 12);
+        inc = inputs.income * grow(inputs.raise) + extraPerMonth;
+        sp = inputs.spending * deflator;
+        money = money + retEarned + inc - sp;
       }
-      const keepAside = inputs.keep * inputs.spending * grow(inputs.prices);
+      const keepAside = inputs.keep * inputs.spending * deflator;
       const paid = [];
+      let goalSpend = 0;
       for (const g of list.filter((x) => x.month === key)) {
-        const cost = Math.round(g.amount * grow(inputs.prices));
+        const cost = Math.round(g.amount * deflator);
         const before = money;
         money -= cost;
+        goalSpend += cost;
         res.set(g.id, { cost, before: Math.round(before), after: Math.round(money), fits: money >= keepAside, short: Math.max(0, Math.round(keepAside - money)) });
         paid.push(g.id);
       }
-      out.push({ key, money: Math.round(money), keep: Math.round(keepAside), paid });
+      out.push({
+        key,
+        money: Math.round(money),
+        realMoney: Math.round(money / Math.max(1e-6, deflator)),
+        keep: Math.round(keepAside),
+        realKeep: Math.round(keepAside / Math.max(1e-6, deflator)),
+        income: Math.round(inc),
+        spending: Math.round(sp),
+        returns: Math.round(retEarned),
+        goalSpend,
+        paid,
+      });
     }
     return { months: out, res };
   };
@@ -118,6 +138,44 @@ export function project(state, today, inputs = planInputs(state, today), goals =
   const lowest = all.months.reduce((m, x) => (x.money < m.money ? x : m), all.months[0]);
   return { months: all.months, goals: goalsOut, skipped, fit: goalsOut.filter((g) => g.fits).length, total: goalsOut.length, lowest, inputs };
 }
+
+/** Group a lifeplan projection into calendar years for a detailed wealth schedule table. */
+export function yearlySummary(projection) {
+  if (!projection?.months?.length) return [];
+  const byGoal = new Map((projection.goals || []).map((g) => [g.id, g]));
+  const years = new Map();
+  let prevMoney = projection.months[0].money;
+  for (let i = 0; i < projection.months.length; i++) {
+    const m = projection.months[i];
+    const yr = m.key.slice(0, 4);
+    let row = years.get(yr);
+    if (!row) {
+      row = { year: yr, months: 0, startMoney: i === 0 ? m.money : prevMoney, income: 0, spending: 0, returns: 0, goalSpend: 0, endMoney: m.money, realEndMoney: m.realMoney, keepAside: m.keep, goalNames: [] };
+      years.set(yr, row);
+    }
+    row.months += 1;
+    row.income += m.income || 0;
+    row.spending += m.spending || 0;
+    row.returns += m.returns || 0;
+    row.goalSpend += m.goalSpend || 0;
+    row.endMoney = m.money;
+    row.realEndMoney = m.realMoney;
+    row.keepAside = m.keep;
+    for (const id of m.paid || []) {
+      const g = byGoal.get(id);
+      if (g) row.goalNames.push(g.name);
+    }
+    prevMoney = m.money;
+  }
+  return [...years.values()].map((r) => ({ ...r, netSaved: r.income - r.spending }));
+}
+
+export const PLANNER_PRESETS = [
+  { id: 'records', label: 'My records', desc: 'Reset to your actual income & spending', patch: () => ({ income: null, spending: null, prices: 5, raise: 3, ret: 4, keep: 3 }) },
+  { id: 'conservative', label: 'Conservative', desc: '0% raise, 7% inflation, 2% return, 6-mo buffer', patch: () => ({ prices: 7, raise: 0, ret: 2, keep: 6 }) },
+  { id: 'balanced', label: 'Balanced growth', desc: '4% raise, 5% inflation, 6% return, 4-mo buffer', patch: () => ({ prices: 5, raise: 4, ret: 6, keep: 4 }) },
+  { id: 'ambitious', label: 'Ambitious saver', desc: '+10% income, −15% spend, 8% return', patch: (b) => ({ income: Math.round((b.income * 1.1) / 50000) * 50000, spending: Math.round((b.spending * 0.85) / 50000) * 50000, prices: 5, raise: 6, ret: 8, keep: 3 }) },
+];
 
 export function addGoal(state, f, { id, now = Date.now() }) {
   const g = { id, name: String(f.name || '').trim() || 'A big goal', amount: Math.max(1, Math.round(f.amount || 0)), month: f.month, updatedAt: now };

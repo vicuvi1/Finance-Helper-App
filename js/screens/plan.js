@@ -14,7 +14,7 @@ import { bigEvents, timeline, cycles, agenda, QUICK, quickScenario, isPayday } f
 import { allowanceTable } from './brief.js';
 import { stressPlan } from '../decisions.js';
 import { payOn } from '../model.js';
-import { scenarioStats, shortfallWindows, payCalendar, purchaseDates, forecastSpan, forecastDay, FLOOR_CHIPS, floorPick, floorAmount, applyFloor } from '../planmath.js';
+import { scenarioStats, shortfallWindows, payCalendar, purchaseDates, forecastSpan, forecastDay, FLOOR_CHIPS, floorPick, floorAmount, applyFloor, monthlyCashflowBreakdown, accountFundingReadiness, billConcentration } from '../planmath.js';
 import { forecastReview, pastLine } from '../monthcheck.js';
 import { payParts, nextPaydays } from '../payplan.js';
 import { planSetup, confirmSetup } from '../plansetup.js';
@@ -1052,6 +1052,49 @@ function scenarioHTML(t,lines,baseValues,floor,a,b,selected,all) {
     }).join('')}</div>`;
 }
 
+// Monthly cashflow breakdown table for the active forecast window: click any month to zoom the chart to it.
+function monthlyLedgerHTML(t, floor, all) {
+  const rows = monthlyCashflowBreakdown(t, { floor, all });
+  if (rows.length < 2) return '';
+  const m = (c, o) => ctx.money(lei(c), o);
+  const compact = typeof matchMedia !== 'undefined' && matchMedia('(max-width: 719px)').matches;
+  const totalIn = rows.reduce((a, r) => a + r.income, 0);
+  const totalFixed = rows.reduce((a, r) => a + r.bills + r.buys, 0);
+  const totalEvery = rows.reduce((a, r) => a + r.everyday, 0);
+  const totalSaved = rows.reduce((a, r) => a + r.saved, 0);
+  const totalNet = rows.at(-1).closing - rows[0].opening;
+  return `<details class="plan-ledger" data-testid="plan-ledger"${compact ? '' : ' open'}>
+    <summary><span>Monthly cashflow breakdown</span><span class="muted small">${rows.length} month${rows.length === 1 ? '' : 's'} · click a month to zoom</span></summary>
+    <div class="pl-scroll"><table class="pl-table">
+      <thead><tr><th>Month</th><th class="num">Income</th><th class="num">Bills &amp; buys</th><th class="num">Everyday</th>${!all && totalSaved ? '<th class="num">To savings</th>' : ''}<th class="num">Net</th><th class="num">Closing</th><th class="num">Lowest</th></tr></thead>
+      <tbody>${rows.map((r) => {
+        const fixed = r.bills + r.buys;
+        const tight = !all && r.belowFloorDays > 0;
+        return `<tr class="pl-row${tight ? ' is-tight' : ''}" data-act="fc-zoom-month" data-a="${r.startIdx}" data-b="${r.endIdx}" tabindex="0" role="button" title="Zoom forecast to ${esc(monthLabel(r.key))}">
+          <td><b>${esc(monthLabel(r.key, true))}</b>${tight ? ` <span class="pill pill-out">${r.belowFloorDays}d low</span>` : `<span class="muted small"> · ${r.days}d</span>`}</td>
+          <td class="num ${r.income ? 'income' : 'muted'}">${r.income ? m(r.income, { sign: true }) : '—'}</td>
+          <td class="num ${fixed ? 'expense' : 'muted'}">${fixed ? m(-fixed) : '—'}</td>
+          <td class="num muted">${r.everyday ? m(-r.everyday) : '—'}</td>
+          ${!all && totalSaved ? `<td class="num muted">${r.saved ? m(-r.saved) : '—'}</td>` : ''}
+          <td class="num ${r.net >= 0 ? 'income' : 'expense'}"><b>${m(r.net, { sign: true })}</b></td>
+          <td class="num"><b>${m(r.closing)}</b></td>
+          <td class="num ${!all && r.low.value < floor ? 'expense' : 'muted'}">${m(r.low.value)}<small class="pl-lowd"> ${esc(shortDay(r.low.date))}</small></td>
+        </tr>`;
+      }).join('')}</tbody>
+      <tfoot><tr class="pl-tot">
+        <td><b>Total</b></td>
+        <td class="num income"><b>${totalIn ? m(totalIn, { sign: true }) : '—'}</b></td>
+        <td class="num expense"><b>${totalFixed ? m(-totalFixed) : '—'}</b></td>
+        <td class="num muted"><b>${totalEvery ? m(-totalEvery) : '—'}</b></td>
+        ${!all && totalSaved ? `<td class="num muted"><b>${m(-totalSaved)}</b></td>` : ''}
+        <td class="num ${totalNet >= 0 ? 'income' : 'expense'}"><b>${m(totalNet, { sign: true })}</b></td>
+        <td class="num"><b>${m(rows.at(-1).closing)}</b></td>
+        <td class="num muted">—</td>
+      </tr></tfoot>
+    </table></div>
+  </details>`;
+}
+
 function forecastCard(d, today) {
   const { t, days, floor } = d;
   const mode = ctx.ui.planMode === 'all' ? 'all' : 'spend';
@@ -1162,6 +1205,7 @@ function forecastCard(d, today) {
     ${all?'':riskWindowsHTML(t,floor)}
     ${reviewHTML(review)}
     ${compact ? `<details class="fc-fold"><summary>How you get there</summary>${path}</details>` : path}
+    ${monthlyLedgerHTML(t, floor, all)}
     <button class="card-link" data-act="stress-open">Compare a combined scenario ›</button>
     <details class="plan-fc-more" data-testid="plan-fc-more"${ctx.ui.planFcMore || whatIfs().size ? ' open' : ''}><summary data-act="plan-fc-more">What if… and how this is worked out</summary>
     <div class="chips plan-whatif" role="group" aria-label="What if"><span class="muted small">What if:</span>${QUICK.map((q) => `<button class="chip" data-act="plan-whatif" data-id="${q.id}" aria-pressed="${whatIfs().has(q.id)}" data-testid="plan-whatif-${q.id}">${esc(q.label)}</button>`).join('')}</div>
@@ -1227,10 +1271,42 @@ function cyclesHTML(d) {
   </div>`).join('')}</div>`;
 }
 
-// One list of everything ahead, day by day, with the balance after each day. One currency.
+// One list of everything ahead, day by day, with filters, totals strip, and the balance after each day.
 function agendaHTML(d) {
-  const days = agenda(d.t, { days: d.days });
-  if (!days.length) return '<section class="card"><h2>Coming up</h2><p class="muted" style="margin:0">Nothing planned yet. Add your bills and income with + Add.</p></section>';
+  const allDays = agenda(d.t, { days: d.days });
+  if (!allDays.length) return '<section class="card"><h2>Coming up</h2><p class="muted" style="margin:0">Nothing planned yet. Add your bills and income with + Add.</p></section>';
+  const filter = ctx.ui.agendaFilter || 'all';
+  const matchItem = (x) => {
+    const v = x.amount || x.all || 0;
+    if (filter === 'income') return v > 0;
+    if (filter === 'bills') return v < 0 && x.kind !== 'save';
+    if (filter === 'save') return x.kind === 'save';
+    return true;
+  };
+  let days = allDays;
+  if (filter === 'tight') days = allDays.filter((g) => g.balance != null && g.balance < d.floor);
+  else if (filter !== 'all') days = allDays.map((g) => ({ ...g, items: g.items.filter(matchItem) })).filter((g) => g.items.length);
+
+  // Totals across the active horizon.
+  let totIn = 0; let totOut = 0;
+  for (const g of allDays) {
+    for (const x of g.items) {
+      const v = x.amount || x.all || 0;
+      if (x.kind === 'save') continue;
+      if (v > 0) totIn += v; else totOut += -v;
+    }
+  }
+  const tightCount = allDays.filter((g) => g.balance != null && g.balance < d.floor).length;
+  const fBtn = (id, label) => `<button type="button" class="chip" data-act="ag-filter" data-f="${id}" aria-pressed="${filter === id}" data-testid="ag-filter-${id}">${label}</button>`;
+  const filters = `<div class="ag-bar">
+    <div class="chips" role="group" aria-label="Filter upcoming">${fBtn('all', 'All')}${fBtn('income', 'Income')}${fBtn('bills', 'Bills')}${fBtn('save', 'Savings')}${tightCount ? fBtn('tight', `Tight (${tightCount})`) : ''}</div>
+    <div class="ag-totals">
+      <span class="income">+${esc(compactM(totIn))}</span>
+      <span class="expense">−${esc(compactM(totOut))}</span>
+      <span class="${totIn - totOut >= 0 ? 'income' : 'expense'}"><b>Net ${totIn - totOut >= 0 ? '+' : '−'}${esc(compactM(Math.abs(totIn - totOut)))}</b></span>
+    </div>
+  </div>`;
+
   const limit = ctx.ui.planAgendaAll ? days.length : matchMedia('(max-width:719px)').matches ? 4 : 12;
   let g0 = null; // the day being drawn
   const item = (x) => {
@@ -1241,11 +1317,12 @@ function agendaHTML(d) {
     return `<div class="ag-item ag-${esc(x.kind)}${x.rule ? ' tappable' : ''}"${tap}><span>${esc(x.label)}${tag}</span><b class="${v > 0 ? 'income' : x.kind === 'save' ? '' : 'expense'}">${ctx.money(lei(v), { sign: true })}${orig}</b>${x.rule ? itemMenuBtn(x.rule, x.slot, g0.date, x.label) : ''}</div>`;
   };
   return `<section class="card plan-agenda" data-testid="plan-agenda"><h2>Coming up <span class="right muted small">${d.days} days</span></h2>
-    ${days.slice(0, limit).map((g) => (g0 = g, `<div class="ag-day${g.balance != null && g.balance < d.floor ? ' tight' : ''}" data-date="${g.date}">
+    ${filters}
+    ${days.length ? days.slice(0, limit).map((g) => (g0 = g, `<div class="ag-day${g.balance != null && g.balance < d.floor ? ' tight' : ''}" data-date="${g.date}">
       <div class="ag-date"><b>${esc(shortDay(g.date))}</b><span class="muted small">${esc(dayLabel(g.date).split(',')[0])}</span></div>
       <div class="ag-items">${g.items.map(item).join('')}</div>
       <div class="ag-bal" title="Spending money at the end of the day">${g.balance != null ? esc(compactM(g.balance)) : ''}</div>
-    </div>`)).join('')}
+    </div>`)).join('') : '<p class="muted small" style="margin:8px 0 0">Nothing matches this filter in the next ' + d.days + ' days.</p>'}
     ${days.length > limit ? `<button class="btn sm" data-act="plan-agenda-all">Show all ${days.length} days</button>` : ''}
   </section>`;
 }
@@ -1461,20 +1538,58 @@ function verdictLine(state, today) {
   return v ? `<p class="plan-verdict tone-${v.tone}" data-testid="plan-verdict">${esc(v.text)}${v.sub ? ` <span class="muted small" data-testid="plan-fresh">· ${esc(v.sub)}</span>` : ''}</p>` : '';
 }
 
+function accountReadinessHTML(state, today) {
+  const list = accountFundingReadiness(state, today, { days: 30 });
+  if (!list.length) return '';
+  const fmtA = (c, cur) => formatMoney(lei(c), cur);
+  const shortCount = list.filter((x) => x.status === 'short').length;
+  return `<section class="card plan-readiness" data-testid="plan-readiness">
+    <h2>Account readiness <span class="right muted small">${shortCount ? `<b class="expense">${shortCount} short</b>` : '30-day bills'}</span></h2>
+    <div class="pr-acc-list">${list.map((a) => {
+      const tone = a.status === 'short' ? 'bad' : a.status === 'tight' ? 'warn' : 'ok';
+      const note = a.status === 'short'
+        ? `Short <b class="expense">${esc(fmtA(a.shortfall, a.currency))}</b> by ${esc(shortDay(a.firstShortDate))}`
+        : a.status === 'tight'
+          ? `Tight: lowest ${esc(fmtA(a.minBalance, a.currency))}`
+          : `Covered · ${esc(fmtA(a.minBalance, a.currency))} left after`;
+      return `<div class="pr-acc pr-acc-${tone}" data-testid="plan-readiness-row">
+        <div class="pr-acc-top"><b>${esc(a.name)}</b><span class="muted small">${a.billCount} bill${a.billCount === 1 ? '' : 's'} · ${esc(fmtA(a.billsOut, a.currency))}</span></div>
+        <div class="pr-acc-bar"><i style="width:${a.coveragePct}%"></i></div>
+        <div class="pr-acc-foot">
+          <span class="small">${note}</span>
+          ${a.status === 'short' ? `<button type="button" class="btn sm primary" data-act="plan-topup" data-to="${esc(a.id)}" data-amount="${a.shortfall}" data-cur="${esc(a.currency)}">Top up</button>` : `<span class="muted small">Now ${esc(fmtA(a.balance, a.currency))}</span>`}
+        </div>
+      </div>`;
+    }).join('')}</div>
+  </section>`;
+}
+
 // Coming up: answers, what to do, the forecast and one list of what's ahead.
 function comingTab(state, today, due, up, sugg) {
   if (!ctx.ui.fcDays) ctx.ui.fcDays = 90;
   const d = planData(state, today);
   const bills = up.filter((x) => x.rule.type === 'expense').reduce((a, x) => a + (inBase(x.rule) || 0), 0);
   const budget = M.budgetStatus(state, monthKey(today), today);
+  const conc = billConcentration(state, today, { days: 30 });
+  const maxWeek = Math.max(1, ...conc.weeks.map((w) => w.amount));
+  const weekBars = conc.heaviest ? `<div class="plan-weeks" data-testid="plan-weeks">
+    <div class="pw-head"><span class="muted small">Bill concentration (30d)</span><b class="small">Peak: ${esc(conc.heaviest.label)}</b></div>
+    <div class="pw-grid">${conc.weeks.map((w) => `<div class="pw-col${w === conc.heaviest ? ' peak' : ''}" title="${esc(w.label)}: ${esc(ctx.money(lei(w.amount)))} (${w.count} bill${w.count === 1 ? '' : 's'})">
+      <span class="pw-track"><i style="height:${w.amount ? Math.max(12, Math.round((w.amount / maxWeek) * 100)) : 0}%"></i></span>
+      <small>${esc(w.label.replace('Days ', ''))}</small>
+    </div>`).join('')}</div>
+  </div>` : '';
   const side = `${due.length ? `<section class="card">
       <h2>Due now <span class="right muted">${due.length}</span></h2>
       ${due.length > 1 ? `<div class="plan-due-all" data-testid="plan-due-all"><button class="btn sm primary" data-act="plan-due-all" data-kind="log">Mark all ${due.length} as done</button><button class="btn sm" data-act="plan-due-all" data-kind="skip">Skip all</button></div>` : ''}
       <div class="list">${due.map((x) => itemRow(x, today, { due: true })).join('')}</div>
     </section>` : ''}
+    ${accountReadinessHTML(state, today)}
     <section class="card plan-side-sum"><h2>This month</h2>
       <div class="kv"><span>Bills, next 30 days</span><b class="expense">${ctx.money(bills)}</b></div>
+      ${conc.monthlyIncome > 0 ? `<div class="kv"><span>Fixed-cost ratio</span><b class="${conc.ratio > 0.6 ? 'expense' : ''}">${Math.round(conc.ratio * 100)}% of regular pay</b></div>` : ''}
       ${budget?.total ? `<div class="kv"><span>Budgets</span><b>${ctx.money(budget.spent || 0)} of ${ctx.money(budget.total)}</b></div>` : ''}
+      ${weekBars}
       <div class="plan-side-links"><button class="card-link" data-act="plan-tab" data-tab="subtable">Bills & subscriptions</button><button class="card-link" data-act="plan-tab" data-tab="budgets">Budgets</button></div>
     </section>
     ${sugg.length ? `<section class="card">
@@ -2167,6 +2282,28 @@ export function onClick(act, el) {
     return true;
   }
   if (act === 'fc-days') { delete ctx.ui.fcAnchor; delete ctx.ui.fcIndex; delete ctx.ui.fcZoom; ctx.ui.fcDays = Number(el.dataset.n); ctx.ui.planView = 'line'; ctx.render(); return true; }
+  if (act === 'fc-zoom-month') {
+    const a = Number(el.dataset.a);
+    const b = Number(el.dataset.b);
+    if (Number.isFinite(a) && Number.isFinite(b) && b - a >= 2) {
+      ctx.ui.fcZoom = { a, b };
+      ctx.ui.fcIndex = a;
+      ctx.render();
+      document.querySelector('.plan-chart')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+    return true;
+  }
+  if (act === 'ag-filter') { ctx.ui.agendaFilter = el.dataset.f || 'all'; ctx.ui.planAgendaAll = false; ctx.render(); return true; }
+  if (act === 'plan-topup') {
+    const to = el.dataset.to;
+    const amt = Number(el.dataset.amount) || 0;
+    const targetAcc = M.account(ctx.state, to);
+    const fromAcc = M.accountValues(ctx.state)
+      .filter((v) => !v.account.archived && v.account.id !== to && v.balance > 0)
+      .sort((a, b) => Number(b.account.currency === targetAcc?.currency) - Number(a.account.currency === targetAcc?.currency) || (b.inBase || 0) - (a.inBase || 0))[0]?.account;
+    ctx.openTxSheet(null, { type: 'transfer', from: fromAcc?.id, to, amountText: amt > 0 ? centsToPlain(amt) : '', note: `Top up ${targetAcc?.name || ''}`.trim() });
+    return true;
+  }
   if (act === 'plan-view') { ctx.ui.planView = el.dataset.v; ctx.render(); return true; }
   if (act === 'plan-mode') { ctx.ui.planMode = el.dataset.m; ctx.render(); return true; }
   if (act === 'plan-agenda-all') { ctx.ui.planAgendaAll = true; ctx.render(); return true; }

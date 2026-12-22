@@ -8153,4 +8153,145 @@ table.grid td.c-bal.neg { color: var(--expense); }
   .overview-tile::after, .safe-hero::after, .acc-hero::after { display: none; }
 }
 
+/* ==========================================================================
+   v1.217 — Detailed Plan & Future Studio
+   ========================================================================== */
+
+/* Shared precision financial ledger table */
+.plan-ledger, .fu-ledger, .lp-yearly {
+  margin-top: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--surface-2) 72%, transparent);
+  padding: 12px 14px;
+}
+.plan-ledger > summary, .fu-ledger > summary, .lp-yearly > summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  cursor: pointer; font-weight: 600; font-size: 13.5px; list-style: none;
+}
+.plan-ledger > summary::-webkit-details-marker,
+.fu-ledger > summary::-webkit-details-marker,
+.lp-yearly > summary::-webkit-details-marker { display: none; }
+.plan-ledger[open] > summary, .fu-ledger[open] > summary, .lp-yearly[open] > summary { margin-bottom: 10px; }
+.pl-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.pl-table {
+  width: 100%; border-collapse: collapse; font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.pl-table th, .pl-table td {
+  padding: 8px 10px; text-align: left; border-bottom: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
+  white-space: nowrap;
+}
+.pl-table th {
+  font-size: 11.5px; font-weight: 600; color: var(--muted);
+  border-bottom-color: var(--line);
+}
+.pl-table th.num, .pl-table td.num { text-align: right; }
+.pl-table tbody tr:last-child td { border-bottom: 0; }
+.pl-row { cursor: pointer; transition: background-color 0.14s ease; }
+.pl-row:hover { background: color-mix(in srgb, var(--gold) 8%, transparent); }
+.pl-row.is-tight td:first-child { border-left: 2px solid var(--expense); }
+.pl-lowd { font-size: 11px; opacity: 0.72; }
+.pl-tot td { border-top: 1px solid var(--line); background: color-mix(in srgb, var(--surface-2) 60%, transparent); }
+
+/* Plan: Agenda filter bar & totals strip */
+.ag-bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 8px 12px; margin-bottom: 10px; padding-bottom: 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
+}
+.ag-bar .chips { margin: 0; }
+.ag-totals {
+  display: inline-flex; align-items: center; gap: 10px;
+  font-size: 12.5px; font-variant-numeric: tabular-nums;
+}
+
+/* Plan: Account readiness & 4-week bill concentration */
+.pr-acc-list { display: grid; gap: 10px; }
+.pr-acc {
+  padding: 10px 12px; border-radius: 12px;
+  background: var(--surface-2); border: 1px solid var(--line);
+  display: grid; gap: 6px;
+}
+.pr-acc-bad { border-color: color-mix(in srgb, var(--expense) 48%, var(--line)); }
+.pr-acc-warn { border-color: color-mix(in srgb, var(--warn) 48%, var(--line)); }
+.pr-acc-top, .pr-acc-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.pr-acc-bar { height: 6px; border-radius: 99px; background: color-mix(in srgb, var(--line) 80%, transparent); overflow: hidden; }
+.pr-acc-bar i { display: block; height: 100%; border-radius: 99px; background: var(--income); }
+.pr-acc-warn .pr-acc-bar i { background: var(--warn); }
+.pr-acc-bad .pr-acc-bar i { background: var(--expense); }
+
+.plan-weeks { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.pw-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+.pw-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; align-items: end; }
+.pw-col { display: grid; gap: 4px; justify-items: center; }
+.pw-track { width: 100%; height: 42px; display: flex; align-items: flex-end; background: color-mix(in srgb, var(--surface-2) 85%, transparent); border-radius: 8px; padding: 3px; }
+.pw-track i { display: block; width: 100%; border-radius: 5px; background: color-mix(in srgb, var(--text) 32%, transparent); transition: height 0.2s ease; }
+.pw-col.peak .pw-track i { background: var(--gold); }
+.pw-col small { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* Future (#future): Jump nav bar, KPI strip & assumptions bar */
+.ty-jump {
+  display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px;
+  padding: 6px 8px; border-radius: 14px;
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  border: 1px solid var(--line);
+}
+.ty-jump .chip { font-size: 12.5px; padding: 5px 11px; }
+
+.fu-kpis {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px;
+  margin: 12px 0;
+}
+.fu-kpi {
+  padding: 12px 14px; border-radius: 14px;
+  background: var(--surface-2); border: 1px solid var(--line);
+  display: grid; gap: 3px; min-width: 0;
+}
+.fu-kpi .k { font-size: 12px; color: var(--muted); }
+.fu-kpi .v { font-family: var(--display, inherit); font-size: 21px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.fu-kpi .s { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.fu-assump {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px;
+  padding: 10px 12px; margin-bottom: 12px; border-radius: 12px;
+  background: color-mix(in srgb, var(--surface-2) 68%, transparent);
+  border: 1px solid var(--line);
+}
+.fu-ag { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.fu-ag .chips { margin: 0; gap: 4px; }
+.fu-ag .chip { font-size: 12px; padding: 4px 9px; }
+
+/* Future Planner (lifeplan.js) enhancements */
+.lp-presets { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 14px; }
+.lp-presets .chip { font-size: 12px; padding: 4px 10px; }
+.lp-sl-top { flex-wrap: wrap; gap: 4px 8px; }
+.lp-sl-right { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+.lp-sl-right b { white-space: nowrap; font-size: 13px; }
+.lp-num-in {
+  width: 68px; padding: 3px 6px; font-size: 12px; text-align: right;
+  font-variant-numeric: tabular-nums; border-radius: 7px;
+  border: 1px solid var(--line); background: var(--surface-2); color: var(--text);
+}
+.lp-num-in:focus { outline: none; border-color: var(--gold); }
+.lp-ch-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.lp-mode { margin: 0; grid-template-columns: 1fr 1fr; min-width: 210px; }
+.lp-mode button { padding: 5px 10px; font-size: 12.5px; }
+.lp-ghead { display: flex; align-items: center; justify-content: space-between; gap: 8px 14px; flex-wrap: wrap; margin-bottom: 8px; }
+.lp-ghead .lp-h3 { margin: 0; }
+.lp-tpls { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.lp-tpls .chip { font-size: 12px; padding: 4px 9px; }
+.lp-yearly { padding: 14px 16px; }
+.lp-yearly .pl-table th, .lp-yearly .pl-table td { padding: 7px 6px; font-size: 12.5px; }
+
+@media (max-width: 900px) {
+  .fu-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .fu-kpis { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .fu-kpi { padding: 10px; }
+  .fu-kpi .v { font-size: 17px; }
+}
+
+
 

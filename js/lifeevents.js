@@ -45,17 +45,19 @@ export const kindOf = (id) => KINDS.find((k) => k.id === id) || KINDS.at(-1);
 const isMonth = (k) => typeof k === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(k);
 const int = (v) => Math.round(Number(v) || 0);
 
-/** One event, tidied: known kind, a name, whole bani, valid months. */
+/** One event, tidied: known kind, a name, whole bani, valid months, optional end month `until`. */
 export function cleanEvent(e = {}, today) {
   const kind = kindOf(e.kind).id;
   const next = addMonths(monthKey(today), 1);
   const from = isMonth(e.from) ? e.from : next;
+  const until = isMonth(e.until) && e.until >= from ? e.until : null;
   return {
     id: String(e.id || ''),
     kind,
     name: String(e.name || '').trim().slice(0, 40) || kindOf(kind).label,
     on: e.on !== false,
     from,
+    ...(until ? { until } : {}),
     monthly: int(e.monthly),
     oneOff: int(e.oneOff),
     oneOffMonth: isMonth(e.oneOffMonth) ? e.oneOffMonth : from,
@@ -81,7 +83,7 @@ export function addEvent(state, fields, { id, now = Date.now(), today }) {
   return e;
 }
 
-/** Changes the fields given (name, on, from, monthly, oneOff, oneOffMonth, kind). */
+/** Changes the fields given (name, on, from, until, monthly, oneOff, oneOffMonth, kind). */
 export function updateEvent(state, id, patch, { now = Date.now(), today }) {
   const list = lifeEvents(state);
   const i = list.findIndex((e) => e.id === id);
@@ -106,19 +108,21 @@ export function removeEvent(state, id, { now = Date.now() } = {}) {
   return gone;
 }
 
-/** Where an event falls on the 12-month line: the month its change starts (1..) and of its one-off (0 = this month, null = gone). */
+/** Where an event falls on the 12-month line: the month its change starts (1..), optional end month `until` (1.. | null), and of its one-off (0 = this month, null = gone). */
 export function offsets(e, today) {
   const cur = monthKey(today);
   const from = Math.max(1, monthsBetween(cur, e.from));
+  const u = isMonth(e.until) ? monthsBetween(cur, e.until) : null;
+  const until = u != null && u >= from ? u : null;
   const o = e.oneOff ? monthsBetween(cur, e.oneOffMonth) : null;
-  return { from, oneOff: o == null || o < 0 ? null : o };
+  return { from, until, oneOff: o == null || o < 0 ? null : o };
 }
 
 const MAX_ONE_OFF = 6; // js/future.js keeps up to 6 one-offs
 
 /**
  * The events that are on, as one scenario for js/future.js. Monthly changes that
- * start in different months are made exact with small one-off corrections; a
+ * start in different months (or end early via `until`) are made exact with small one-off corrections; a
  * one-off in this month counts in month 1 (the line starts with today's money).
  * Also says what it left out: `later` (beyond 12 months), `past` (a one-off already
  * gone) and `exact` (false only when more than 6 one-offs had to be folded together).
@@ -139,7 +143,10 @@ export function toScenario(events, today) {
     const o = offsets(e, today);
     if (e.monthly) {
       if (o.from > 12) later.push(e.id);
-      else for (let i = o.from; i <= 12; i++) d[i] += e.monthly;
+      else {
+        const stop = o.until != null ? Math.min(12, o.until) : 12;
+        for (let i = o.from; i <= stop; i++) d[i] += e.monthly;
+      }
     }
     if (e.oneOff) {
       if (o.oneOff == null) past.push(e.id);

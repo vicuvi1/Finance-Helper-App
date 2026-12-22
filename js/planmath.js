@@ -15,8 +15,12 @@
 import { dailySpend } from './forecast.js';
 import { timeline, isPayday, cycles as payCycles } from './timeline.js';
 import { formatMoney } from './money.js';
-import { addDays, daysBetween } from './dates.js';
+import { addDays, daysBetween, monthKey } from './dates.js';
 import { safeToSpend, shortDay } from './safespend.js';
+import { activeAccounts, accountBalances, knownRates } from './model.js';
+import { dueItems, upcomingItems, perMonth } from './recurring.js';
+import { convert } from './fx.js';
+import { fxFee, withFee } from './fees.js';
 
 export const FLOOR_CHIPS = [
   { id: 'month', label: '1 month of spending' },
@@ -245,4 +249,154 @@ export function scenarioStats(base,values,floor,start,end) {
   }
   const bottom=values[low];
   return {low,bottom,end:values[end],change:values[end]-base[end],below,first,gap:Math.max(0,floor-bottom)};
+}
+
+/**
+ * Month-by-month cashflow breakdown across a timeline horizon (7D..365D).
+ * Groups every day in `t.points` by calendar month ('YYYY-MM') and reconciles
+ * opening + income - bills - everyday - saved = closing.
+ */
+export function monthlyCashflowBreakdown(t, { floor = 0, all = false } = {}) {
+  if (!t?.points?.length) return [];
+  const keyOf = all ? 'total' : 'value';
+  const buckets = new Map();
+  for (let i = 0; i < t.points.length; i++) {
+    const p = t.points[i];
+    const mk = monthKey(p.date);
+    let b = buckets.get(mk);
+    if (!b) {
+      const opening = i === 0 ? t.start + (all ? t.other : 0) : t.points[i - 1][keyOf];
+      b = { key: mk, days: 0, startIdx: i, endIdx: i, opening, income: 0, bills: 0, buys: 0, everyday: 0, saved: 0, closing: p[keyOf], net: 0, low: { date: p.date, value: p[keyOf], idx: i }, belowFloorDays: 0 };
+      buckets.set(mk, b);
+    }
+    b.days += 1;
+    b.endIdx = i;
+    b.closing = p[keyOf];
+    if (p[keyOf] < b.low.value) b.low = { date: p.date, value: p[keyOf], idx: i };
+    if (!all && p.value < floor) b.belowFloorDays += 1;
+    const day = forecastDay(t, i, all);
+    for (const r of day.rows) {
+      if (r.kind === 'daily') b.everyday += -r.amount;
+      else if (r.kind === 'save') b.saved += -r.amount;
+      else if (r.kind === 'buy' && r.amount < 0) b.buys += -r.amount;
+      else if (r.amount > 0) b.income += r.amount;
+      else if (r.amount < 0) b.bills += -r.amount;
+    }
+  }
+  const out = [...buckets.values()];
+  for (const b of out) b.net = b.closing - b.opening;
+  return out;
+}
+
+/**
+ * Per-account funding check over the next `days` (default 30): verifies whether each active
+ * account has enough balance (plus scheduled incoming rules into that same account) to cover
+ * upcoming recurring bills assigned to it, day by day, in that account's own currency.
+ */
+export function accountFundingReadiness(state, today, { days = 30 } = {}) {
+  const accounts = activeAccounts(state);
+  if (!accounts.length) return [];
+  const bal = accountBalances(state, today);
+  const rates = knownRates(state);
+  const fee = fxFee(state);
+  const items = [...dueItems(state, today), ...upcomingItems(state, today, days)];
+  const byAcc = new Map();
+  for (const a of accounts) {
+    byAcc.set(a.id, { account: a, balance: bal[a.id] || 0, events: [], billsOut: 0, incomeIn: 0, billCount: 0, nextBill: null });
+  }
+  for (const { rule, date, on, amount: overrideAmt } of items) {
+    const slot = byAcc.get(rule.account);
+    if (!slot) continue;
+    const accCur = slot.account.currency || state.settings.currency || 'MDL';
+    const rawAmt = overrideAmt ?? rule.amount;
+    const inAcc = rule.currency === accCur ? rawAmt : withFee(convert(rawAmt, rule.currency, accCur, rates), fee, rule.type === 'income');
+    if (inAcc == null || inAcc <= 0) continue;
+    const day = (on || date) < today ? today : (on || date);
+    const signedAmt = rule.type === 'income' ? inAcc : -inAcc;
+    slot.events.push({ date: day, amount: signedAmt, label: rule.note || 'Recurring', type: rule.type });
+    if (signedAmt < 0) {
+      slot.billsOut += inAcc;
+      slot.billCount += 1;
+      if (!slot.nextBill || day < slot.nextBill.date) slot.nextBill = { date: day, label: rule.note || 'Bill', amount: inAcc };
+    } else {
+      slot.incomeIn += inAcc;
+    }
+  }
+  const out = [];
+  for (const slot of byAcc.values()) {
+    if (!slot.billCount) continue;
+    slot.events.sort((a, b) => a.date.localeCompare(b.date) || b.amount - a.amount);
+    let cur = slot.balance;
+    let minBalance = cur;
+    let firstShortDate = null;
+    for (const ev of slot.events) {
+      cur += ev.amount;
+      if (cur < minBalance) minBalance = cur;
+      if (cur < 0 && !firstShortDate) firstShortDate = ev.date;
+    }
+    const shortfall = Math.max(0, -minBalance);
+    const tight = !shortfall && slot.billsOut > 0 && minBalance < Math.round(slot.billsOut * 0.2);
+    const status = shortfall > 0 ? 'short' : tight ? 'tight' : 'ok';
+    const coveragePct = slot.billsOut > 0 ? Math.min(100, Math.max(0, Math.round(((slot.balance + slot.incomeIn) / slot.billsOut) * 100))) : 100;
+    out.push({
+      id: slot.account.id,
+      name: slot.account.name,
+      currency: slot.account.currency || state.settings.currency || 'MDL',
+      balance: slot.balance,
+      billsOut: slot.billsOut,
+      incomeIn: slot.incomeIn,
+      billCount: slot.billCount,
+      nextBill: slot.nextBill,
+      endBalance: cur,
+      minBalance,
+      shortfall,
+      firstShortDate,
+      coveragePct,
+      status,
+    });
+  }
+  const rank = { short: 0, tight: 1, ok: 2 };
+  return out.sort((a, b) => rank[a.status] - rank[b.status] || b.shortfall - a.shortfall || b.billsOut - a.billsOut);
+}
+
+/**
+ * Fixed-commitment overview: monthly recurring bills vs recurring income, fixed-cost ratio,
+ * and which week of the month carries the heaviest bill load.
+ */
+export function billConcentration(state, today, { days = 30 } = {}) {
+  const base = state.settings.currency || 'MDL';
+  const rates = knownRates(state);
+  const toBase = (c, cur) => (!cur || cur === base ? c : (convert(c, cur, base, rates) ?? c));
+  const rules = (state.recurring || []).filter((r) => !r.paused && r.every !== 'once');
+  let monthlyBills = 0;
+  let monthlyIncome = 0;
+  for (const r of rules) {
+    const m = toBase(perMonth(r), r.currency) || 0;
+    if (r.type === 'income') monthlyIncome += m;
+    else if (r.type === 'expense') monthlyBills += m;
+  }
+  const weeks = [
+    { id: 'w1', label: 'Days 1–7', amount: 0, count: 0 },
+    { id: 'w2', label: 'Days 8–14', amount: 0, count: 0 },
+    { id: 'w3', label: 'Days 15–21', amount: 0, count: 0 },
+    { id: 'w4', label: 'Days 22–31', amount: 0, count: 0 },
+  ];
+  const up = [...dueItems(state, today), ...upcomingItems(state, today, days)].filter((x) => x.rule.type === 'expense');
+  for (const x of up) {
+    const d = Number((x.on || x.date).slice(8, 10));
+    const idx = d <= 7 ? 0 : d <= 14 ? 1 : d <= 21 ? 2 : 3;
+    const amt = toBase(x.amount ?? x.rule.amount, x.rule.currency) || 0;
+    weeks[idx].amount += amt;
+    weeks[idx].count += 1;
+  }
+  const heaviest = weeks.reduce((best, w) => (w.amount > best.amount ? w : best), weeks[0]);
+  const ratio = monthlyIncome > 0 ? Math.min(2, monthlyBills / monthlyIncome) : null;
+  return {
+    monthlyBills,
+    monthlyIncome,
+    netRecurring: monthlyIncome - monthlyBills,
+    ratio,
+    weeks,
+    heaviest: heaviest.amount > 0 ? heaviest : null,
+  };
 }

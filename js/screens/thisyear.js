@@ -37,23 +37,47 @@ function bigPlansHTML() {
   </section>`;
 }
 
+const JUMP_ITEMS = [
+  ['fu-top', 'Projection'],
+  ['saved-plans', 'Your plans'],
+  ['year-so-far', 'Year so far'],
+  ['long-view', 'Long view'],
+  ['life-events', 'Life events'],
+  ['big-planner', 'Future planner'],
+  ['big-plans', 'Planned & Debts'],
+  ['planned-buys', 'Wishlist'],
+];
+
 export function view() {
   Planned.init();
   Debts.init();
   Life.init();
   return `<header class="top"><div><h1>Plan</h1><div class="sub">This year: where your money is heading, the year so far, the long view, the big things ahead and what you want to buy · trying ideas changes no record</div></div></header>
+    <nav class="ty-jump" aria-label="Jump to section" data-testid="ty-jump">${JUMP_ITEMS.map(([id, label]) => `<button type="button" class="chip" data-act="ty-jump" data-target="${id}">${esc(label)}</button>`).join('')}</nav>
     ${withoutHeader(Future.view())}
     ${Plans.sectionHTML()}
     ${Plans.realityHTML()}
     ${YearLife.yearHTML()}
     ${YearLife.longHTML()}
-    ${LifeEvents.sectionHTML()}${LifeEvents.affordHTML()}
+    <div id="life-events">${LifeEvents.sectionHTML()}${LifeEvents.affordHTML()}</div>
     ${bigPlansHTML()}
     ${Wishlist.plannedBuysHTML()}
     ${Future.investView()}`;
 }
 
 export function onClick(act, el) {
+  if (act === 'ty-jump') {
+    const id = el.dataset.target;
+    if (id === 'big-planner') {
+      ctx.ui.bigTab = 'life';
+      ctx.render();
+      setTimeout(() => document.getElementById('big-plans')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30);
+      return true;
+    }
+    const target = id === 'fu-top' ? document.querySelector('[data-testid="future"]') : document.getElementById(id);
+    target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return true;
+  }
   // "plan-tab" is what the Big plans links used on Plan (e.g. "Add a debt here").
   if ((act === 'ty-tab' || act === 'plan-tab') && isBigTab(el.dataset.tab)) {
     ctx.ui.bigTab = el.dataset.tab;

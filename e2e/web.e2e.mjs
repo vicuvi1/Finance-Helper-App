@@ -1451,3 +1451,88 @@ test('Appearance drawer & 6 signature themes switch live and persist across relo
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('v1.217 Plan & Future studio: monthly ledger, account readiness, agenda filters, 20Y projection, plan end dates & Future Planner yearly schedule', async () => {
+  const { page, errors, context } = await openPage(browser, server.url, { width: 1440, height: 900 });
+  await page.goto(server.url);
+  await page.waitForSelector('#app header.top');
+
+  // Seed realistic made-up history + recurring bills (including one short account)
+  await page.evaluate(async () => {
+    const { ctx } = await import('./js/ctx.js');
+    const { todayISO, addMonths, addDays, monthKey } = await import('./js/dates.js');
+    const today = todayISO();
+    const cur = monthKey(today);
+    const card = ctx.state.settings.accounts.find((a) => a.id === 'card');
+    if (card) card.start = 1800000;
+    ctx.state.settings.accounts.push({ id: 'billcard', name: 'Bills Card', kind: 'card', currency: 'MDL', start: 100000, color: '#6aa7ff' });
+    for (const k of [1, 2, 3]) {
+      const m = addMonths(cur, -k);
+      ctx.state.tx.push(
+        { id: `pf-in-${k}`, type: 'income', amount: 3000000, currency: 'MDL', rate: 1, base: 3000000, date: `${m}-01`, category: 'work', account: 'card', note: 'Salary', createdAt: 1, updatedAt: 1 },
+        { id: `pf-ex-${k}`, type: 'expense', amount: 1500000, currency: 'MDL', rate: 1, base: 1500000, date: `${m}-10`, category: 'food', account: 'card', note: 'Groceries', createdAt: 1, updatedAt: 1 },
+      );
+    }
+    ctx.state.recurring.push(
+      { id: 'pf-rec-in', type: 'income', amount: 3000000, currency: 'MDL', account: 'card', category: 'work', note: 'Salary', every: 'month', start: addDays(today, 12), updatedAt: Date.now() },
+      { id: 'pf-rec-rent', type: 'expense', amount: 800000, currency: 'MDL', account: 'billcard', category: 'home', note: 'Rent', every: 'month', start: addDays(today, 5), updatedAt: Date.now() },
+    );
+    ctx.commit();
+  });
+
+  // 1) Plan (#plan): monthly cashflow breakdown ledger, account readiness short alert, bill concentration, agenda filters
+  await page.goto(`${server.url}#plan`);
+  await page.waitForSelector('[data-testid="plan-ledger"]');
+  await page.waitForSelector('[data-testid="plan-readiness"]');
+  assert.match(await page.textContent('[data-testid="plan-readiness"]'), /Bills Card[\s\S]*Short/);
+  await page.waitForSelector('[data-testid="plan-weeks"]');
+  await page.click('[data-testid="ag-filter-bills"]');
+  assert.equal(await page.getAttribute('[data-testid="ag-filter-bills"]', 'aria-pressed'), 'true');
+  // Click a month row in the ledger to zoom forecast
+  await page.click('[data-testid="plan-ledger"] .pl-row');
+  await page.waitForSelector('[data-testid="plan-zoom"]');
+
+  // 2) Future (#future): jump bar, KPI strip, 5Y & 20Y spans, inflation + Today's money toggle, projection table
+  await page.goto(`${server.url}#future`);
+  await page.waitForSelector('[data-testid="ty-jump"]');
+  await page.waitForSelector('[data-testid="fu-kpis"]');
+  await page.waitForSelector('[data-testid="fu-ledger"]');
+  await page.click('[data-testid="fu-span-5"]');
+  await page.click('[data-testid="fu-rate-8"]');
+  await page.click('[data-testid="fu-infl-5"]');
+  await page.waitForSelector('[data-testid="fu-real"]');
+  await page.click('[data-testid="fu-real"]');
+  await page.click('[data-testid="fu-invshare-80"]');
+  assert.match(await page.textContent('[data-testid="fu-kpis"]'), /today's money/i);
+  assert.equal(await page.locator('[data-testid="fu-ledger"] tbody tr').count(), 5);
+
+  // 3) Your plans: create a plan, add a step with end month, verify side-by-side matrix
+  await page.click('[data-testid="sp-ready-car"]');
+  await page.waitForSelector('[data-testid="sp-matrix"]');
+  await page.click('[data-testid="sp-span-5"]');
+  assert.equal(await page.getAttribute('[data-testid="sp-span-5"]', 'aria-pressed'), 'true');
+  assert.match(await page.textContent('[data-testid="sp-matrix"]'), /Side-by-side plan breakdown/);
+
+  // 4) Future planner: jump via jump bar, add tight goal, click auto-fit, toggle Today's money, verify yearly schedule & presets
+  await page.click('[data-act="ty-jump"][data-target="big-planner"]');
+  await page.waitForSelector('[data-testid="life-planner"]');
+  await page.waitForSelector('[data-testid="lp-presets"]');
+  await page.waitForSelector('[data-testid="lp-yearly"]');
+  await page.click('[data-lp-act="preset"][data-preset="balanced"]');
+  await page.fill('[data-lp="name"]', 'Big Studio Goal');
+  await page.fill('[data-lp="amount"]', '1200000');
+  const soon = new Date();
+  soon.setDate(1);
+  soon.setMonth(soon.getMonth() + 6);
+  await page.fill('[data-lp="month"]', `${soon.getFullYear()}-${String(soon.getMonth() + 1).padStart(2, '0')}`);
+  await page.click('[data-testid="lp-add"]');
+  await page.waitForSelector('[data-testid="lp-fit-btn"]');
+  await page.click('[data-testid="lp-fit-btn"]');
+  await page.waitForFunction(() => document.querySelector('[data-testid="lp-row"] .lp-status')?.classList.contains('ok'));
+  await page.click('[data-testid="lp-mode-real"]');
+  assert.equal(await page.getAttribute('[data-testid="lp-mode-real"]', 'aria-pressed'), 'true');
+
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+

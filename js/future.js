@@ -397,3 +397,181 @@ export function readyPlans(state, today, rates = null) {
   out.push({ id: 'trip', label: 'A trip (30 000)', scenario: { name: 'A trip', from: 1, oneOff: [{ month: 7, amount: MDL(30000), label: 'Trip' }] } });
   return out;
 }
+
+export const FUTURE_SPANS = [1, 3, 5, 10, 20];
+
+/**
+ * Rich multi-year wealth & cashflow projection for the Future studio.
+ * Preserves the exact 12-month timeline() forecast for year 1, then extends up to 20 years
+ * with configurable return %, inflation % (purchasing power deflation), share of monthly surplus
+ * invested for compounding, and period-by-period breakdown rows (monthly for 1Y, yearly for 3Y–20Y).
+ */
+export function projectDetailed(state, today, {
+  years = 1,
+  ratePct = EXAMPLE_RATE,
+  inflationPct = 0,
+  investSharePct = 0,
+  scenario = null,
+} = {}) {
+  const y = FUTURE_SPANS.includes(Number(years)) ? Number(years) : 1;
+  const rPct = Math.max(0, Math.min(20, Number(ratePct) || 0));
+  const iPct = Math.max(0, Math.min(20, Number(inflationPct) || 0));
+  const invShare = Math.max(0, Math.min(100, Number(investSharePct) || 0)) / 100;
+  const p = pace(state, today);
+  const L = moneyLayers(state, today);
+  const layersNow = Object.fromEntries(L.layers.map((l) => [l.id, l.amount]));
+  const investedStart = Math.max(0, layersNow.invest || 0);
+  const baseLine = futureLine(state, today, scenario || { name: 'As now' }, { months: 12 });
+  const n = y * 12;
+  const first = baseLine.points[0].key;
+  const lastI = Math.min(12, baseLine.points.length - 1);
+  const lastBase = baseLine.points[lastI];
+  const drift0 = Math.max(0, ((lastBase.high ?? lastBase.value) - (lastBase.low ?? lastBase.value)) / 2);
+  const extraMonthly = scenario ? planMonthly(cleanScenario(scenario)) : 0;
+  const perMonth = p.kept + extraMonthly;
+  const monthlyRate = rPct / 100 / 12;
+  const monthlySpend = L.monthly > 0 ? L.monthly : Math.max(0, p.spent);
+  const fiTarget = monthlySpend > 0 ? monthlySpend * 12 * 25 : 0; // 25× annual spending (4% rule)
+
+  const deflate = (val, monthIdx) => (iPct > 0 && monthIdx > 0 ? Math.round(val / ((1 + iPct / 100) ** (monthIdx / 12))) : val);
+
+  const points = [];
+  let investedBal = investedStart;
+  let totalSaved = 0;
+  let totalGrowth = 0;
+  let nominal = baseLine.start;
+
+  points.push({
+    key: first,
+    value: nominal,
+    realValue: nominal,
+    low: nominal,
+    high: nominal,
+    realLow: nominal,
+    realHigh: nominal,
+    growth: 0,
+    monthGrowth: 0,
+    monthSaved: 0,
+    invested: investedBal,
+  });
+
+  for (let m = 1; m <= n; m++) {
+    const key = m <= lastI ? baseLine.points[m].key : addMonths(first, m);
+    const monthSaved = m <= lastI
+      ? (baseLine.points[m].value - baseLine.points[m - 1].value)
+      : perMonth;
+    const applyGrowth = (y > 1 || invShare > 0 || rPct !== EXAMPLE_RATE) ? rPct > 0 : false;
+    const monthGrowth = applyGrowth && investedBal > 0 ? Math.round(investedBal * monthlyRate) : 0;
+    if (monthSaved > 0 && invShare > 0) investedBal += Math.round(monthSaved * invShare);
+    investedBal += monthGrowth;
+    totalSaved += monthSaved;
+    totalGrowth += monthGrowth;
+    nominal += monthSaved + monthGrowth;
+
+    let low;
+    let high;
+    if (m <= lastI) {
+      const bp = baseLine.points[m];
+      low = (bp.low ?? bp.value) + Math.round(totalGrowth * 0.5);
+      high = (bp.high ?? bp.value) + Math.round(totalGrowth * 1.5);
+    } else {
+      const drift = Math.round(drift0 * Math.sqrt(m / Math.max(1, lastI)) + Math.abs(perMonth) * (m - lastI) * 0.15 + totalGrowth * 0.5);
+      low = nominal - drift;
+      high = nominal + drift;
+    }
+    points.push({
+      key,
+      value: nominal,
+      realValue: deflate(nominal, m),
+      low,
+      high,
+      realLow: deflate(low, m),
+      realHigh: deflate(high, m),
+      growth: totalGrowth,
+      monthGrowth,
+      monthSaved,
+      invested: investedBal,
+    });
+  }
+
+  // Build period rows: monthly for 1Y, annual for 3Y / 5Y / 10Y / 20Y.
+  const rows = [];
+  if (y === 1) {
+    for (let m = 1; m <= n; m++) {
+      const prev = points[m - 1];
+      const cur = points[m];
+      rows.push({
+        label: monthLabel(cur.key, true),
+        key: cur.key,
+        opening: prev.value,
+        saved: cur.monthSaved,
+        growth: cur.monthGrowth,
+        closing: cur.value,
+        realClosing: cur.realValue,
+        invested: cur.invested,
+        freedomMonths: monthlySpend > 0 ? Math.round((cur.realValue / monthlySpend) * 10) / 10 : null,
+      });
+    }
+  } else {
+    for (let yr = 1; yr <= y; yr++) {
+      const i0 = (yr - 1) * 12;
+      const i1 = yr * 12;
+      const prev = points[i0];
+      const cur = points[i1];
+      let yrSaved = 0;
+      let yrGrowth = 0;
+      for (let m = i0 + 1; m <= i1; m++) {
+        yrSaved += points[m].monthSaved;
+        yrGrowth += points[m].monthGrowth;
+      }
+      rows.push({
+        label: `Year ${yr} (${cur.key.slice(0, 4)})`,
+        key: cur.key,
+        year: yr,
+        opening: prev.value,
+        saved: yrSaved,
+        growth: yrGrowth,
+        closing: cur.value,
+        realClosing: cur.realValue,
+        invested: cur.invested,
+        freedomMonths: monthlySpend > 0 ? Math.round((cur.realValue / monthlySpend) * 10) / 10 : null,
+      });
+    }
+  }
+
+  const endP = points.at(-1);
+  const fiHit = fiTarget > 0 ? points.find((pt) => pt.realValue >= fiTarget) : null;
+  const freedomNow = monthlySpend > 0 ? Math.round((baseLine.start / monthlySpend) * 10) / 10 : null;
+  const freedomEnd = monthlySpend > 0 ? Math.round((endP.realValue / monthlySpend) * 10) / 10 : null;
+  const savingsRate = p.income > 0 ? Math.round((p.kept / p.income) * 100) : null;
+
+  return {
+    years: y,
+    ratePct: rPct,
+    inflationPct: iPct,
+    investSharePct: Math.round(invShare * 100),
+    pace: p,
+    layersNow,
+    investedStart,
+    monthlySpend,
+    points,
+    rows,
+    events: baseLine.events,
+    summary: {
+      start: baseLine.start,
+      end: endP.value,
+      realEnd: endP.realValue,
+      netChange: endP.value - baseLine.start,
+      totalSaved,
+      totalGrowth,
+      inflationDrag: Math.max(0, endP.value - endP.realValue),
+      avgMonthlySurplus: Math.round((endP.value - baseLine.start) / Math.max(1, n)),
+      savingsRate,
+      freedomNow,
+      freedomEnd,
+      fiTarget,
+      fiProgressPct: fiTarget > 0 ? Math.min(100, Math.max(0, Math.round((endP.realValue / fiTarget) * 100))) : null,
+      fiReachKey: fiHit ? fiHit.key : null,
+    },
+  };
+}

@@ -98,40 +98,88 @@ export function planTotals(plan) {
 
 const lowestOf = (points) => points.reduce((lo, p) => (p.value < lo.value ? p : lo), points[0]);
 
+export const PLAN_SPANS = [1, 3, 5, 10];
+
 /**
- * The line as now and one line per plan, over `years` (1, 3 or 10).
+ * The line as now and one line per plan, over `years` (1, 3, 5 or 10).
  * → { years, pace, base: { points, end, lowest: { key, value }, belowZero },
  *     rows: [{ id, name, on, points, end, vsBase, lowest, belowZero, monthly, oneOff, steps,
- *              after (steps starting after this view), exact }] }
+ *              after (steps starting after this view), exact, breakEven }] }
  * Every plan gets its numbers (so the table can show a plan that is switched off); the
  * screen draws only the ones that are on.
  */
 export function comparePlans(state, today, { years = 1 } = {}) {
-  const y = SPANS.includes(years) ? years : 1;
-  const none = longCompare(state, today, [], { years: y });
+  const y = PLAN_SPANS.includes(years) ? years : 1;
+  const longY = SPANS.includes(y) ? y : 10;
+  const trim = (pts) => pts.slice(0, y * 12 + 1);
+  const none = longCompare(state, today, [], { years: longY });
   const shape = (pts) => ({ points: pts, end: pts.at(-1).value, lowest: (({ key, value }) => ({ key, value }))(lowestOf(pts)), belowZero: pts.find((p) => p.value < 0)?.key || null });
-  const base = shape(none.base.points.map((p) => ({ key: p.key, value: p.value, low: p.low, high: p.high })));
+  const base = shape(trim(none.base.points).map((p) => ({ key: p.key, value: p.value, low: p.low, high: p.high })));
   const n = base.points.length - 1; // months in view
   const rows = savedPlans(state).map((raw) => {
     const plan = cleanPlan(raw, today);
     const sc = toScenario(plan.steps, today);
-    const line = longCompare(state, today, [{ ...sc, name: plan.name }], { years: y }).scenarios[0];
-    // Steps that start after the 12 months the forecast covers: added month by month.
+    const line = longCompare(state, today, [{ ...sc, name: plan.name }], { years: longY }).scenarios[0];
+    // Steps that start after month 12, or end at/after month 12 via `until`: exact adjustment month by month.
     const add = Array(n + 1).fill(0);
     let after = 0;
     for (const s of plan.steps) {
       if (s.on === false) continue;
       const o = offsets(s, today);
       let late = false;
-      if (s.monthly && o.from > 12) { if (o.from > n) late = true; for (let i = o.from; i <= n; i++) add[i] += s.monthly * (i - o.from + 1); }
+      if (s.monthly) {
+        if (o.from > 12) {
+          if (o.from > n) late = true;
+          const stop = o.until != null ? Math.min(n, o.until) : n;
+          for (let i = o.from; i <= n; i++) {
+            const active = Math.min(i, stop) - o.from + 1;
+            if (active > 0) add[i] += s.monthly * active;
+          }
+        } else if (o.until != null && o.until >= 12) {
+          // toScenario kept this monthly step active at month 12, so longCompare extended it past o.until.
+          for (let i = o.until + 1; i <= n; i++) add[i] -= s.monthly * (i - o.until);
+        }
+      }
       if (s.oneOff && o.oneOff != null && o.oneOff > 12) { if (o.oneOff > n) late = true; for (let i = o.oneOff; i <= n; i++) add[i] -= s.oneOff; }
       if (late) after += 1;
     }
-    const pts = line.points.map((p, i) => ({ key: p.key, value: p.value + add[i] }));
+    const pts = trim(line.points).map((p, i) => ({ key: p.key, value: p.value + add[i] }));
     const t = planTotals(plan);
-    return { id: plan.id, name: plan.name, on: plan.on, ...shape(pts), vsBase: pts.at(-1).value - base.end, monthly: t.monthly, oneOff: t.oneOff, steps: t.steps, after, exact: sc.exact };
+    // Break-even month: if the plan dips below base (e.g. upfront cost) and later overtakes base, when?
+    let dipped = false;
+    let breakEven = null;
+    for (let i = 1; i <= n; i++) {
+      const d = pts[i].value - base.points[i].value;
+      if (d < 0) dipped = true;
+      else if (dipped && d >= 0) { breakEven = pts[i].key; break; }
+    }
+    return { id: plan.id, name: plan.name, on: plan.on, ...shape(pts), vsBase: pts.at(-1).value - base.end, monthly: t.monthly, oneOff: t.oneOff, steps: t.steps, after, exact: sc.exact, breakEven };
   });
   return { years: y, pace: none.pace, base, rows };
+}
+
+/**
+ * Side-by-side matrix snapshots for comparing Base vs Active Plans across key checkpoints
+ * (e.g. 6M, 1Y, 3Y, 5Y, 10Y inside the chosen span) + optional wealth goal reach month per plan.
+ */
+export function comparePlansMatrix(state, today, { years = 1, goalAmount = 0 } = {}) {
+  const c = comparePlans(state, today, { years });
+  const n = c.base.points.length - 1;
+  const picks = c.years === 1 ? [3, 6, 9, 12] : c.years === 3 ? [12, 24, 36] : c.years === 5 ? [12, 24, 36, 60] : [12, 36, 60, 120];
+  const checkpoints = picks.filter((m) => m <= n).map((m) => ({
+    idx: m,
+    key: c.base.points[m].key,
+    label: m < 12 ? `${m}M` : `${m / 12}Y`,
+    base: c.base.points[m].value,
+    plans: c.rows.map((r) => ({ id: r.id, value: r.points[m].value, diff: r.points[m].value - c.base.points[m].value })),
+  }));
+  const goalReach = (pts) => (goalAmount > 0 ? (pts.find((p) => p.value >= goalAmount)?.key || null) : null);
+  return {
+    ...c,
+    checkpoints,
+    baseGoalReach: goalReach(c.base.points),
+    rows: c.rows.map((r) => ({ ...r, goalReach: goalReach(r.points) })),
+  };
 }
 
 /**

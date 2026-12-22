@@ -12,11 +12,11 @@ import { uid } from '../model.js';
 import { formatMoney, evalAmount, centsToPlain } from '../money.js';
 import { todayISO, monthLabel, addMonths, monthKey } from '../dates.js';
 import { multiLineChart } from '../charts.js';
-import { pace, SPANS, readyPlans } from '../future.js';
+import { pace, readyPlans, cleanGoal } from '../future.js';
 import { knownRates } from '../model.js';
 import { KINDS, kindOf, kindDefaults, lifeEvents } from '../lifeevents.js';
 import { planVsActual } from '../planreal.js';
-import { savedPlans, addPlan, updatePlan, removePlan, duplicatePlan, addStep, updateStep, removeStep, toggleStep, stepsInOrder, comparePlans, fromScenario, adoptOldPlans, MAX_PLANS, MAX_STEPS } from '../plans.js';
+import { savedPlans, addPlan, updatePlan, removePlan, duplicatePlan, addStep, updateStep, removeStep, toggleStep, stepsInOrder, comparePlansMatrix, fromScenario, adoptOldPlans, MAX_PLANS, MAX_STEPS, PLAN_SPANS } from '../plans.js';
 
 const COLORS = ['var(--income)', 'var(--info, #6aa7ff)', 'var(--c5, #c58af9)', 'var(--warn)'];
 const ui = { years: 1, open: null }; // this page only
@@ -54,7 +54,8 @@ function stepRow(plan, s) {
   const nums = [];
   if (s.monthly) nums.push(`<span class="${s.monthly > 0 ? 'income' : 'expense'}">${esc(signed(s.monthly))} a month</span>`);
   if (s.oneOff) nums.push(`<span class="${s.oneOff > 0 ? 'expense' : 'income'}">${esc(signed(-s.oneOff))} once</span>`);
-  const when = s.monthly && s.oneOff && s.oneOffMonth !== s.from ? `From ${mon(s.from)} · once in ${mon(s.oneOffMonth)}` : s.monthly ? `From ${mon(s.from)}` : mon(s.oneOffMonth);
+  const range = s.until ? `${mon(s.from)} → ${mon(s.until)}` : `From ${mon(s.from)}`;
+  const when = s.monthly && s.oneOff && s.oneOffMonth !== s.from ? `${range} · once in ${mon(s.oneOffMonth)}` : s.monthly ? range : mon(s.oneOffMonth);
   return `<article class="sp-step${on ? '' : ' off'}" data-testid="sp-step">
     <button type="button" class="lev-sw" role="switch" aria-checked="${on}" data-act="sp-step-toggle" data-plan="${esc(plan.id)}" data-id="${esc(s.id)}" aria-label="${esc(s.name)}: ${on ? 'counted, tap to leave it out' : 'left out, tap to count it'}"><i></i></button>
     <span class="sp-when">${esc(when)}</span>
@@ -71,10 +72,17 @@ function planRow(plan, row, color, c) {
   const low = row.belowZero
     ? `<span class="expense">Runs out in ${esc(monthLabel(row.belowZero))}</span>`
     : `${esc(short(row.lowest.value))}<small> in ${esc(mon(row.lowest.key))}</small>`;
+  const metaBits = [
+    `${row.steps} step${row.steps === 1 ? '' : 's'}`,
+    row.monthly ? `${row.monthly > 0 ? '+' : '−'}${short(Math.abs(row.monthly))}/mo` : '',
+    row.oneOff ? `${row.oneOff > 0 ? '−' : '+'}${short(Math.abs(row.oneOff))} once` : '',
+    row.breakEven ? `breaks even ${mon(row.breakEven)}` : '',
+    row.after ? `${row.after} after this view` : '',
+  ].filter(Boolean).join(' · ');
   return `<div class="sp-plan${plan.on ? '' : ' off'}${open ? ' open' : ''}" data-testid="sp-plan" style="--c:${color}">
     <div class="sp-row">
       <button type="button" class="lev-sw" role="switch" aria-checked="${plan.on}" data-act="sp-toggle" data-id="${esc(plan.id)}" aria-label="${esc(plan.name)}: ${plan.on ? 'on the chart, tap to hide' : 'hidden, tap to show'}"><i></i></button>
-      <button type="button" class="sp-name" data-act="sp-open" data-id="${esc(plan.id)}" aria-expanded="${open}"><i class="sp-dot"></i><b>${esc(plan.name)}</b><small>${row.steps} step${row.steps === 1 ? '' : 's'}${row.after ? ` · ${row.after} after this view` : ''}</small></button>
+      <button type="button" class="sp-name" data-act="sp-open" data-id="${esc(plan.id)}" aria-expanded="${open}"><i class="sp-dot"></i><b>${esc(plan.name)}</b><small>${esc(metaBits)}</small></button>
       <span class="sp-fig"><small>In ${esc(spanWords(c.years))}</small><b>${esc(short(row.end))}</b></span>
       <span class="sp-fig"><small>Against as now</small><b class="${tone}">${row.vsBase ? esc(`${row.vsBase > 0 ? '+' : '−'}${short(Math.abs(row.vsBase))}`) : 'the same'}</b></span>
       <span class="sp-fig"><small>Lowest point</small><b>${low}</b></span>
@@ -92,6 +100,26 @@ function planRow(plan, row, color, c) {
   </div>`;
 }
 
+function matrixHTML(c, goal) {
+  if (!c.rows.length || !c.checkpoints.length) return '';
+  const cols = [{ name: 'As now', color: 'var(--gold)', isBase: true }, ...c.rows.map((r, i) => ({ name: r.name, color: COLORS[i % COLORS.length], row: r }))];
+  const cellDiff = (v, d) => `<b>${esc(short(v))}</b>${d ? `<small class="${d > 0 ? 'income' : 'expense'}">${d > 0 ? '+' : '−'}${esc(short(Math.abs(d)))}</small>` : ''}`;
+  return `<details class="sp-matrix" data-testid="sp-matrix">
+    <summary><span>Side-by-side plan breakdown</span><span class="muted small">Checkpoints, break-even &amp; cashflow impact</span></summary>
+    <div class="pl-scroll"><table class="pl-table sp-mtable">
+      <thead><tr><th>Metric</th>${cols.map((col) => `<th class="num"><i class="sp-mdot" style="background:${col.color}"></i>${esc(col.name)}</th>`).join('')}</tr></thead>
+      <tbody>
+        <tr><td>Monthly delta</td><td class="num muted">Base</td>${c.rows.map((r) => `<td class="num ${r.monthly > 0 ? 'income' : r.monthly < 0 ? 'expense' : 'muted'}">${r.monthly ? `${r.monthly > 0 ? '+' : '−'}${esc(short(Math.abs(r.monthly)))}/mo` : '—'}</td>`).join('')}</tr>
+        <tr><td>One-off costs</td><td class="num muted">—</td>${c.rows.map((r) => `<td class="num ${r.oneOff > 0 ? 'expense' : r.oneOff < 0 ? 'income' : 'muted'}">${r.oneOff ? `${r.oneOff > 0 ? '−' : '+'}${esc(short(Math.abs(r.oneOff)))}` : '—'}</td>`).join('')}</tr>
+        ${c.checkpoints.map((cp) => `<tr><td>At ${esc(cp.label)} <span class="muted small">(${esc(mon(cp.key))})</span></td><td class="num"><b>${esc(short(cp.base))}</b></td>${cp.plans.map((p) => `<td class="num">${cellDiff(p.value, p.diff)}</td>`).join('')}</tr>`).join('')}
+        <tr><td>Lowest point</td><td class="num">${esc(short(c.base.lowest.value))}<small class="muted"> ${esc(mon(c.base.lowest.key))}</small></td>${c.rows.map((r) => `<td class="num ${r.belowZero ? 'expense' : ''}">${esc(short(r.lowest.value))}<small class="muted"> ${esc(mon(r.lowest.key))}</small></td>`).join('')}</tr>
+        <tr><td>Break-even</td><td class="num muted">—</td>${c.rows.map((r) => `<td class="num muted">${r.breakEven ? esc(mon(r.breakEven)) : '—'}</td>`).join('')}</tr>
+        ${goal ? `<tr><td>Reaches goal (${esc(short(goal.amount))})</td><td class="num">${c.baseGoalReach ? esc(mon(c.baseGoalReach)) : '<span class="muted">Not in span</span>'}</td>${c.rows.map((r) => `<td class="num">${r.goalReach ? `<b>${esc(mon(r.goalReach))}</b>` : '<span class="muted">Not in span</span>'}</td>`).join('')}</tr>` : ''}
+      </tbody>
+    </table></div>
+  </details>`;
+}
+
 /** The "Your plans" card. */
 export function sectionHTML() {
   ensureStyles();
@@ -101,17 +129,18 @@ export function sectionHTML() {
   if (state.meta?.scenarios?.length && adoptOldPlans(state, today, { newId: () => `sp-${uid()}` }) >= 0) setTimeout(() => ctx.persistSync(), 0);
   const ready = readyPlans(state, today, knownRates(state));
   const list = savedPlans(state);
-  const c = comparePlans(state, today, { years: ui.years });
+  const goal = cleanGoal(state.settings.wealthGoal);
+  const c = comparePlansMatrix(state, today, { years: ui.years, goalAmount: goal?.amount || 0 });
   const known = c.pace.months || c.pace.partial;
   const shown = c.rows.map((r, i) => ({ r, color: COLORS[i % COLORS.length] })).filter((x) => x.r.on);
   const pt = (p) => ({ ...pointLabel(p.key, c.years), value: p.value });
   const series = [{ name: 'As now', color: 'var(--gold)', points: c.base.points.map(pt), band: c.base.points.map((p) => ({ low: p.low ?? p.value, high: p.high ?? p.value })) },
     ...shown.map(({ r, color }) => ({ name: r.name, color, dash: true, points: r.points.map(pt) }))];
-  const seg = `<div class="seg sp-span" role="group" aria-label="How far ahead" style="grid-template-columns:repeat(${SPANS.length},1fr)">${SPANS.map((y) => `<button type="button" data-act="sp-span" data-y="${y}" aria-pressed="${y === c.years}" data-testid="sp-span-${y}">${esc(spanWords(y))}</button>`).join('')}</div>`;
+  const seg = `<div class="seg sp-span" role="group" aria-label="How far ahead" style="grid-template-columns:repeat(${PLAN_SPANS.length},1fr)">${PLAN_SPANS.map((y) => `<button type="button" data-act="sp-span" data-y="${y}" aria-pressed="${y === c.years}" data-testid="sp-span-${y}">${esc(spanWords(y))}</button>`).join('')}</div>`;
   const canAdd = list.length < MAX_PLANS;
   const hasEvents = lifeEvents(state).length > 0;
   return `<section class="card sp-card" id="saved-plans" data-testid="saved-plans">
-    <div class="sp-head"><div><h2>Your plans</h2><p class="muted small">Plans you keep by name, each made of dated steps, next to the line as it is now. They change no record and follow you to your other devices.</p></div>${seg}</div>
+    <div class="sp-head"><div><h2>Your plans</h2><p class="muted small">Plans you keep by name, each made of dated steps (with optional end dates), next to the line as it is now. They change no record and follow you to your other devices.</p></div>${seg}</div>
     ${list.length && known ? `<div class="sp-chart">${multiLineChart(series, (v) => fm(v), { label: `Your plans over ${spanWords(c.years)}`, axis: (v) => short(v), split: 0, zero: 'auto', height: 260 })}</div>` : ''}
     ${list.length && !known ? '<div class="empty"><b>Not enough months yet</b>Log at least one full month to see where each plan leads.</div>' : ''}
     ${list.length ? `<div class="sp-list">
@@ -122,6 +151,7 @@ export function sectionHTML() {
         <span class="sp-fig"><small>Lowest point</small><b>${c.base.belowZero ? `<span class="expense">Runs out in ${esc(monthLabel(c.base.belowZero))}</span>` : `${esc(short(c.base.lowest.value))}<small> in ${esc(mon(c.base.lowest.key))}</small>`}</b></span><span></span></div></div>
       ${list.map((p, i) => planRow(p, c.rows[i], COLORS[i % COLORS.length], c)).join('')}
     </div>` : `<div class="sp-none"><b>No plans yet</b><span>Make one for each idea you are weighing ("New job", "Bigger flat", "A year abroad") and see them side by side.</span></div>`}
+    ${list.length && known ? matrixHTML(c, goal) : ''}
     <div class="sp-foot">
       ${canAdd ? '<button type="button" class="btn primary" data-act="sp-new" data-testid="sp-new">+ New plan</button>' : `<span class="muted small">You can keep ${MAX_PLANS} plans. Delete one to make another.</span>`}
       ${canAdd && hasEvents ? '<button type="button" class="btn" data-act="sp-from-events" data-testid="sp-from-events">Make one from my life events</button>' : ''}
@@ -162,11 +192,11 @@ export function realityHTML() {
 
 // ---------- Sheets ----------
 
-function monthOptions(sel, today, { from = 0, count = 60 } = {}) {
+function monthOptions(sel, today, { from = 0, count = 60, allowEmpty = false } = {}) {
   const key = monthKey(today);
   const keys = Array.from({ length: count }, (_, i) => addMonths(key, from + i));
   if (sel && !keys.includes(sel)) keys.unshift(sel);
-  return keys.map((k) => `<option value="${k}"${k === sel ? ' selected' : ''}>${esc(monthLabel(k))}</option>`).join('');
+  return `${allowEmpty ? `<option value=""${!sel ? ' selected' : ''}>Ongoing (no end)</option>` : ''}${keys.map((k) => `<option value="${k}"${k === sel ? ' selected' : ''}>${esc(monthLabel(k))}</option>`).join('')}`;
 }
 
 function openNameSheet(plan) {
@@ -212,11 +242,14 @@ function openStepSheet(planId, stepId, kind) {
       <div class="seg" role="group" aria-label="More or less money each month" style="grid-template-columns:1fr 1fr">
         <button type="button" data-dir="out" aria-pressed="${dir === 'out'}">Costs more</button><button type="button" data-dir="in" aria-pressed="${dir === 'in'}">Brings more</button></div>
       <label class="field"><span>${esc(k.monthlyLabel || 'Amount a month')} (leave empty for none)</span><input id="sp-s-monthly" type="text" inputmode="decimal" autocomplete="off" value="${esc(plain(e.monthly))}" placeholder="0" aria-label="Monthly amount"></label>
-      <label class="field"><span>Starting</span><select id="sp-s-from" aria-label="Starting month">${monthOptions(e.from, today, { from: 1 })}</select></label></div>
+      <div class="row2">
+        <label class="field"><span>Starting</span><select id="sp-s-from" aria-label="Starting month">${monthOptions(e.from, today, { from: 1 })}</select></label>
+        <label class="field"><span>Ends (optional)</span><select id="sp-s-until" aria-label="Ending month">${monthOptions(e.until || '', today, { from: 1, count: 120, allowEmpty: true })}</select></label>
+      </div></div>
     <div class="sp-sheet-part"><b>Once</b>
       <label class="field"><span>${esc(k.oneOffLabel || 'A cost paid once')} (leave empty for none)</span><input id="sp-s-once" type="text" inputmode="decimal" autocomplete="off" value="${esc(plain(e.oneOff))}" placeholder="0" aria-label="One-off amount"></label>
       <label class="field"><span>In</span><select id="sp-s-once-month" aria-label="Month of the one-off">${monthOptions(e.oneOffMonth, today)}</select></label></div>
-    <p class="muted small">Amounts can be sums, e.g. 1200+300.</p>
+    <p class="muted small">Amounts can be sums, e.g. 1200+300. Set an end month for fixed-length contracts, leases, or courses.</p>
     <div class="btns" style="margin-top:12px">${old ? '<button type="button" class="btn" id="sp-s-del">Remove</button>' : ''}<button type="button" class="btn primary" id="sp-s-save">${old ? 'Save' : 'Add'}</button></div>`, (sheet) => {
     const val = (sel) => sheet.querySelector(sel)?.value ?? '';
     const amt = (sel) => { const t = String(val(sel)).trim(); if (!t) return 0; const c = evalAmount(t.replace(/^[−+-]/, '')); return c == null ? null : c; };
@@ -229,7 +262,10 @@ function openStepSheet(planId, stepId, kind) {
       const oneOff = amt('#sp-s-once');
       if (monthly == null || oneOff == null) { ctx.toast('Type a number, e.g. 2000 or 1200+300'); return; }
       if (!monthly && !oneOff) { ctx.toast('Type an amount first'); return; }
-      const fields = { kind: k.id, name: val('#sp-s-name').trim() || k.label, on: old ? old.on !== false : true, from: val('#sp-s-from'), monthly: dir === 'in' ? monthly : -monthly, oneOff, oneOffMonth: val('#sp-s-once-month') };
+      const from = val('#sp-s-from');
+      const until = val('#sp-s-until') || null;
+      if (until && until < from) { ctx.toast('End month must be on or after the starting month'); return; }
+      const fields = { kind: k.id, name: val('#sp-s-name').trim() || k.label, on: old ? old.on !== false : true, from, ...(until ? { until } : { until: null }), monthly: dir === 'in' ? monthly : -monthly, oneOff, oneOffMonth: val('#sp-s-once-month') };
       if (old) updateStep(ctx.state, planId, old.id, fields, opts());
       else addStep(ctx.state, planId, fields, { id: `st-${uid()}`, ...opts() });
       ctx.closeSheet();

@@ -6,6 +6,11 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.217.0', items: [
+    'Deeper Plan (Next 90 days): added a clickable Monthly Cashflow Breakdown ledger (click any month to zoom the forecast chart directly to it), a per-account 30-day Bill Readiness check with one-click Top up transfers when an account will run short, a 4-week bill concentration view with fixed-cost ratio, and filter chips + totals strip on Coming up.',
+    'Future Projection Studio (Plan → This year): expanded horizons to 1Y / 3Y / 5Y / 10Y / 20Y with a 4-card Wealth & FI KPI strip, interactive Return %, Inflation % (with Today\'s money purchasing-power toggle), Invest-surplus % compounding, live chart overlays for Life events and Active plans, a quick section jump bar, and a full Month-by-month / Year-by-year projection table.',
+    'Richer Your Plans & Future Planner: steps now support optional end dates (ideal for contracts, leases, or courses) with break-even detection and a Side-by-Side Plan Comparison Matrix; Future Planner adds scenario presets, direct numeric inputs beside sliders, Nominal vs Today\'s money toggle, one-click "Move to earliest fit" for tight goals, quick goal templates, and a Year-by-Year Wealth Schedule.',
+  ] },
   { v: '1.216.0', items: [
     '6 new signature designer themes: Obsidian OLED (matte pitch-black metal & champagne), Aurora Glass (frosted glass over northern-lights mesh), Velvet Noir (espresso-plum lounge & rose gold), Cyber Slate (crisp carbon bevels & electric indigo), Emerald Wealth (private-bank green & brushed gold), and Porcelain & Ink (editorial ivory daylight & deep burgundy).',
     'Quick Appearance drawer right in the sidebar footer: tap the palette icon next to Settings to preview themes, accents, and Surface & Lighting (Clean / Glass / Rich Glow) live on any screen.',
