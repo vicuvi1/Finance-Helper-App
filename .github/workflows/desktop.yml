@@ -58,12 +58,25 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: xvfb-run -a npm run e2e
 
-  build:
+  # The release starts as a draft, made once: the Windows build uploads the Setup and
+  # Portable files at the same time and would otherwise try to create it twice (1.217.1
+  # failed that way). Installed apps don't see a draft, so they never meet half a release.
+  draft:
     needs: [version, e2e]
+    runs-on: ubuntu-24.04
+    steps:
+      - if: needs.version.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: v${{ needs.version.outputs.version }}
+        run: |
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 ||
+            gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "${TAG#v}" --notes "" --repo "$GITHUB_REPOSITORY"
+
+  build:
+    needs: [version, draft]
     strategy:
       fail-fast: false
-      # One at a time, so the first build creates the release and the next
-      # one adds its files to it.
       max-parallel: 1
       matrix:
         os: [windows-latest, ubuntu-24.04]
@@ -137,3 +150,16 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload "v${{ needs.version.outputs.version }}" finance-helper.apk --clobber --repo "${{ github.repository }}"
+      # Last step: every file is there, so installed apps may see it now.
+      - name: Publish the release
+        if: needs.version.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: v${{ needs.version.outputs.version }}
+        run: |
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' > files.txt
+          cat files.txt
+          for f in latest.yml latest-linux.yml "Finance-Helper-Setup-${TAG#v}.exe" finance-helper.apk; do
+            grep -qxF "$f" files.txt || { echo "::error::$f is missing, the release stays a draft"; exit 1; }
+          done
+          gh release edit "$TAG" --draft=false --latest --repo "$GITHUB_REPOSITORY"
