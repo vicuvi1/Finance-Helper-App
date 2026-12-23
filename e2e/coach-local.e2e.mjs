@@ -22,7 +22,8 @@ test('local coach traces spending and tests purchase follow-ups without sending 
       });
       const card=page.getByTestId('coach-local');
       await card.waitFor();
-      const ledger=()=>page.evaluate(async()=>JSON.stringify((await import('./js/ctx.js')).ctx.state.tx));
+      // The app stamps new records with the device (editedOn) in its own time: that isn't the coach changing them.
+      const ledger=()=>page.evaluate(async()=>JSON.stringify((await import('./js/ctx.js')).ctx.state.tx.map(({editedOn,...t})=>t)));
       const before=await ledger();
       await context.setOffline(true);
       page.on('request',r=>{if(r.method()==='POST') requests.push(new URL(r.url()).pathname);});
