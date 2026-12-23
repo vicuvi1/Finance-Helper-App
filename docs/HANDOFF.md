@@ -165,8 +165,9 @@ Life's GitHub off-site backup workflow (calls /api/cron?job=backup) will fail af
    force longer PINs yet).
 5. Life's PIN-locked cloud copy (`app_sync_finance_sealed`) is not read: if Money was locked in
    Life, the plain server copy may be old. Unlock in Life (or import the locked file) first.
-6. Node 22 end of life 2027-04-30; Electron 33 in this repo is old (MEGA uses 45). Unsigned
-   Windows builds (SmartScreen warning).
+6. Node 22 end of life 2027-04-30; Electron is 45 since 1.217.1. Before Electron 46,
+   move `safeStorage` (telegram, binance, ai, gdrive in `electron/`) to its async methods: 46 removes
+   the sync ones. Unsigned Windows builds (SmartScreen warning).
 7. Single hostname `mega-system-ten.vercel.app` hardcoded as the desktop default (configurable
    in Settings → Cloud sync); a custom domain would remove that.
 8. The first web visit with nothing stored asks for the PIN; on a shared computer, sign out after.

@@ -6,6 +6,9 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.217.1', items: [
+    'Under the hood: the desktop app runs on a new, current engine (Electron 45 instead of 33), with about a year and a half of security fixes. Your records, settings and saved keys stay as they are.',
+  ] },
   { v: '1.217.0', items: [
     'Deeper Plan (Next 90 days): added a clickable Monthly Cashflow Breakdown ledger (click any month to zoom the forecast chart directly to it), a per-account 30-day Bill Readiness check with one-click Top up transfers when an account will run short, a 4-week bill concentration view with fixed-cost ratio, and filter chips + totals strip on Coming up.',
     'Future Projection Studio (Plan → This year): expanded horizons to 1Y / 3Y / 5Y / 10Y / 20Y with a 4-card Wealth & FI KPI strip, interactive Return %, Inflation % (with Today\'s money purchasing-power toggle), Invest-surplus % compounding, live chart overlays for Life events and Active plans, a quick section jump bar, and a full Month-by-month / Year-by-year projection table.',
