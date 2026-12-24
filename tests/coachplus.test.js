@@ -286,3 +286,9 @@ test('foreign account cover uses its base rate and preserves a negative starting
   const t=P.coverTransfer(s,b,'2028-02-29',42);
   assert.deepEqual([b.gap,t.rate,t.base,t.updatedAt],[10001,18,360000,42]);
 });
+
+test('what the month\'s chats cost adds up chats from every device, this month only', () => {
+  const chats = [{ at: '2026-03-02', cost: 0.2 }, { at: '2026-03-20', cost: 0.05 }, { at: '2026-02-28', cost: 9 }, { at: '2026-03-21' }, null];
+  assert.ok(Math.abs(P.chatsCost(chats, '2026-03') - 0.25) < 1e-9);
+  assert.equal(P.chatsCost(undefined, '2026-03'), 0);
+});

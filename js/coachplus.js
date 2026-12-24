@@ -634,3 +634,8 @@ export function spendingEvidence(state,today) {
   return {key,prior,days,comparable,current:current.expense,previous:previous.expense,
     change:comparable?current.expense-previous.expense:null,rows};
 }
+
+/** About what this month's chats cost, from every device (chats sync, `meta.ai.spend` counts one device). */
+export function chatsCost(chats, month) {
+  return (Array.isArray(chats) ? chats : []).reduce((a, c) => a + (String(c?.at || '').startsWith(month) ? Math.max(0, Number(c.cost) || 0) : 0), 0);
+}

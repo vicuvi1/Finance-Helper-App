@@ -962,8 +962,12 @@ export function mdLite(text) {
       const rows = [];
       while (i + 1 < lines.length && /^\s*\|.*\|\s*$/.test(lines[i + 1])) rows.push(cells(lines[++i]));
       // Money and numbers line up on the right, like a statement.
-      const td = (c) => `<td${/^(<b>)?[−+-]?\d[\d\s.,  ]*(\s?([A-Z]{3}|lei|%))?(<\/b>)?$/.test(c.trim()) ? ' class="num"' : ''}>${c}</td>`;
-      out += `<div class="coach-table"><table><thead><tr>${head.map((c) => `<th>${c}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map(td).join('')}</tr>`).join('')}</tbody></table></div>`;
+      // A column goes right only when all of it is numbers, so "Field / Value" tables stay in one line.
+      const isNum = (c) => /^(<b>)?[−+-]?\d[\d\s.,  ]*(\s?([A-Z]{3}|lei|%))?(<\/b>)?$/.test(c);
+      const isGap = (c) => /^(<b>)?[–—-]?(<\/b>)?$/.test(c);
+      const numCol = head.map((_, k) => rows.some((r) => isNum(r[k] || '')) && rows.every((r) => isNum(r[k] || '') || isGap(r[k] || '')));
+      const cls = (k) => (numCol[k] ? ' class="num"' : '');
+      out += `<div class="coach-table"><table><thead><tr>${head.map((c, k) => `<th${cls(k)}>${c}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c, k) => `<td${cls(k)}>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
       continue;
     }
     const m = l.match(/^(\s*)([-*•]|\d+[.)])\s+(.*)$/);
@@ -1542,7 +1546,7 @@ function otherTabHTML(p) {
   const saved = savedHere('other') ? `<p class="small">🔒 Saved ${where()}: <b>${esc(host || 'your address')}</b> · <button type="button" class="linkish" data-act="coach-forget-other">Remove</button></p>` : '';
   const where_ = isDesktop() || signedIn()
     ? `${saved}<label class="field"><span>Address (the service's API, ending in /v1)</span><input type="url" id="coach-other-url" placeholder="https://api.groq.com/openai/v1  ·  http://localhost:11434/v1 for Ollama" spellcheck="false" data-testid="coach-other-url"></label>
-       <label class="field"><span>API key${isDesktop() ? ' (leave empty for a model on this PC)' : ''}</span><input type="password" id="coach-other-key" autocomplete="off" placeholder="sk-…" data-testid="coach-other-key"></label>
+       <label class="field"><span>API key${isDesktop() ? ' (leave empty for a model on this PC)' : ''}</span><input type="password" id="coach-other-key" autocomplete="off" ${NOT_A_LOGIN} placeholder="sk-…" data-testid="coach-other-key"></label>
        <div class="btns"><button type="button" class="btn sm" data-act="coach-save-other" data-testid="coach-save-other">Save address and key</button></div>`
     : '<p class="muted small">Sign in to your server first (Settings → Data & backups), then type the address and key here. A model on your PC can\'t be reached from the web.</p>';
   return `<p class="small" style="margin-top:4px">Any service that speaks OpenAI's chat format: <b>Groq</b>, <b>Mistral</b>, <b>DeepSeek</b>, <b>xAI</b>, <b>Together</b>… or a model running on this computer with <b>Ollama</b> or <b>LM Studio</b> (free, private, nothing leaves the PC). The model must be able to use tools (function calling), or the coach can't look at your records.</p>
@@ -1574,6 +1578,8 @@ function spendTable() {
   return `<table class="coach-spend"><thead><tr><th>This month on this device</th><th>Questions</th><th>Cost</th><th>Each</th></tr></thead><tbody>${rows}<tr><td><b>Total</b></td><td><b>${m.n}</b></td><td><b>${esc(AI.usd(m.usd))}</b></td><td></td></tr></tbody></table>`;
 }
 
+// Password managers (Bitwarden, 1Password, LastPass, Dashlane) cover the box with their own menu otherwise.
+const NOT_A_LOGIN = 'data-bwignore="true" data-1p-ignore data-lpignore="true" data-form-type="other"';
 const KEY_LOOKS = { claude: 'sk-ant-…', openai: 'sk-proj-…', gemini: 'AIza…', openrouter: 'sk-or-…' };
 const canKeep = () => isDesktop() || signedIn(); // somewhere safe to keep a key
 
@@ -1609,7 +1615,7 @@ function aiBodyHTML(id, x, { has, inUse, p }) {
     return `<div class="ai-row-b">${model}<p class="small">${has ? `Address saved: <b>${esc(host || '')}</b>` : 'Any service that speaks OpenAI\'s chat format, or a model running on your own computer (Ollama, LM Studio).'}</p>
       <div class="btns"><button type="button" class="btn sm" data-act="coach-prov" data-prov="other" data-testid="ai-set-other">${has ? 'Change address, key or model…' : 'Set it up…'}</button>${testBtn}</div>${said}</div>`;
   }
-  const key = canKeep() ? `<div class="coach-keyrow"><input type="password" id="coach-key-${id}" autocomplete="off" placeholder="${savedHere(id) ? 'Paste a new key to replace the saved one' : KEY_LOOKS[id]}" aria-label="${esc(x.label)} API key" data-testid="ai-key-${id}"><button type="button" class="btn sm${has ? '' : ' primary'}" data-act="coach-save-key" data-prov="${id}" data-testid="ai-save-${id}">Save key</button></div>` : '';
+  const key = canKeep() ? `<div class="coach-keyrow"><input type="password" id="coach-key-${id}" autocomplete="off" ${NOT_A_LOGIN} placeholder="${savedHere(id) ? 'Paste a new key to replace the saved one' : KEY_LOOKS[id]}" aria-label="${esc(x.label)} API key" data-testid="ai-key-${id}"><button type="button" class="btn sm${has ? '' : ' primary'}" data-act="coach-save-key" data-prov="${id}" data-testid="ai-save-${id}">Save key</button></div>` : '';
   const btns = `${use}${testBtn}${savedHere(id) ? `<button type="button" class="btn sm" data-act="coach-forget-key" data-prov="${id}" data-testid="ai-forget-${id}">Remove key</button>` : ''}`;
   return `<div class="ai-row-b">${model}${key}
     <p class="muted small">Get a key: ${esc(x.keyHint)}.${fromVercel ? ' A key in your Vercel settings is used first.' : ''}</p>
@@ -1621,22 +1627,37 @@ function paintAIs() {
   for (const el of document.querySelectorAll('[data-ais]')) el.outerHTML = aisHTML();
 }
 
+/** What the coach does without being asked: help on every page, weekly questions, reviews. */
+function selfHTML() {
+  const p = prefs();
+  const prov = AI.PROVIDERS[p.provider];
+  const facts = AI.coachNotes(ctx.state).length;
+  return `<section class="card" data-coach-self data-testid="coach-setup"><h2>What it does by itself</h2>
+    <p class="muted small" style="margin-top:0">It can <b>look</b> at everything but <b>changes nothing</b> by itself: every change it suggests waits for your Accept. Your questions and the records it needs are sent to ${esc(prov.label)}.</p>
+    <label class="motion-setting"><span><b>Help around the app</b><small>A ✦ on every page to ask about it, and a weekly round of questions about your records. The chat works without this. Set on each device.</small></span><input type="checkbox" data-coach="on" ${p.on ? 'checked' : ''} aria-label="Help around the app" data-testid="coach-on"></label>
+    <label class="motion-setting${p.on ? '' : ' off'}"><span><b>Reviews by itself</b><small>A weekly review, a month review in the first week and a warning near your spending limit, written with the cheapest model into a chat of its own and sent to Telegram if your bot is linked.${p.on ? '' : ' <b data-testid="coach-auto-needs">Paused: turn on “Help around the app” first.</b>'}</small></span><input type="checkbox" data-coach="auto" ${p.auto !== false && p.on ? 'checked' : ''} ${p.on ? '' : 'disabled'} aria-label="Reviews by itself" data-testid="coach-auto"></label>
+    <div class="coach-now"><span>What it remembers about you: <b>${facts} fact${facts === 1 ? '' : 's'}</b></span><button type="button" class="btn sm" data-act="coach-memory" data-testid="coach-memory-btn">See and edit…</button></div>
+    <div class="coach-now"><span>Coach look</span><span class="coach-seg">${[['same', 'Like the app'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<button type="button" data-act="coach-look" data-v="${v}" class="${(p.look || 'same') === v ? 'on' : ''}" data-testid="coach-look-${v}">${l}</button>`).join('')}</span></div>
+  </section>`;
+}
+
+/** Draws that card again where it is (a sheet isn't redrawn with the page), keeping the cursor on the switch. */
+function paintSelf(key) {
+  for (const el of document.querySelectorAll('.sheet [data-coach-self]')) {
+    const box = el.parentElement;
+    el.outerHTML = selfHTML();
+    box.querySelector(`[data-coach="${key}"]`)?.focus();
+  }
+}
+
 export function setupCard(opt = {}) {
   const p = prefs();
   if (opt.first) return connectCard(p);
-  const prov = AI.PROVIDERS[p.provider];
-  const facts = AI.coachNotes(ctx.state).length;
   const spend = spendTable();
-  return `<section class="card" data-testid="coach-setup"><h2>AI coach</h2>
-    <p class="muted small" style="margin-top:0">It can <b>look</b> at everything but <b>changes nothing</b> by itself: every change it suggests waits for your Accept. Your questions and the records it needs are sent to ${esc(prov.label)}.</p>
-    <label class="motion-setting"><span><b>Turn the coach on</b><small>Adds "AI coach" to the sidebar and a weekly round of questions about your records.</small></span><input type="checkbox" data-coach="on" ${p.on ? 'checked' : ''} aria-label="Turn the AI coach on" data-testid="coach-on"></label>
-    <label class="motion-setting"><span><b>Reviews by itself</b><small>A weekly review, a month review in the first week and a warning near your spending limit, written with the cheapest model into a chat of its own and sent to Telegram if your bot is linked.</small></span><input type="checkbox" data-coach="auto" ${p.auto !== false ? 'checked' : ''} aria-label="Reviews by itself" data-testid="coach-auto"></label>
-    <div class="coach-now"><span>What it remembers about you: <b>${facts} fact${facts === 1 ? '' : 's'}</b></span><button type="button" class="btn sm" data-act="coach-memory" data-testid="coach-memory-btn">See and edit…</button></div>
-    <div class="coach-now"><span>Coach look</span><span class="coach-seg">${[['same', 'Like the app'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<button type="button" data-act="coach-look" data-v="${v}" class="${(p.look || 'same') === v ? 'on' : ''}" data-testid="coach-look-${v}">${l}</button>`).join('')}</span></div>
-  </section>
-  ${aisHTML()}
+  return `${aisHTML()}
+  ${selfHTML()}
   <section class="card" data-testid="coach-money"><h2>Budget and spending</h2>
-    <label class="field coach-budget"><span>Monthly AI budget in US$ (empty = no budget)</span><input type="number" min="0" step="0.5" inputmode="decimal" data-coach="budget" value="${p.budget || ''}" placeholder="e.g. 3" aria-label="Monthly AI budget in US dollars" data-testid="coach-budget"></label>
+    <label class="field coach-budget"><span>Monthly AI budget in US$, for this device (empty = no budget)</span><input type="number" min="0" step="0.5" inputmode="decimal" data-coach="budget" value="${p.budget || ''}" placeholder="e.g. 3" aria-label="Monthly AI budget in US dollars" data-testid="coach-budget"></label>
     <p class="muted small">At 80% Auto switches to the cheapest model; past it, the coach asks before each question and stops reviewing by itself.${p.budget ? ` This month: <b>${esc(AI.usd(AI.spendIn(ctx.state, today().slice(0, 7)).usd))}</b> of ${esc(AI.usd(p.budget))}.` : ''}</p>
     ${spend || '<p class="muted small">Nothing spent this month on this device.</p>'}
   </section>
@@ -1663,7 +1684,7 @@ function connectCard(p) {
         'Paste it below and tap <b>Save key</b>. It is kept sealed on your own server (for this app on all your devices) and never shown again.',
       ];
   const keyField = (isDesktop() || signedIn) && p.provider !== 'other'
-    ? `<div class="coach-keyrow"><input type="password" id="coach-key" autocomplete="off" placeholder="${KEY_LOOKS[p.provider]}" aria-label="${esc(prov.label)} API key" data-testid="coach-key"><button type="button" class="btn primary" data-act="coach-save-key" data-testid="coach-save-key">Save key</button></div>`
+    ? `<div class="coach-keyrow"><input type="password" id="coach-key" autocomplete="off" ${NOT_A_LOGIN} placeholder="${KEY_LOOKS[p.provider]}" aria-label="${esc(prov.label)} API key" data-testid="coach-key"><button type="button" class="btn primary" data-act="coach-save-key" data-testid="coach-save-key">Save key</button></div>`
     : '';
   return `<section class="card coach-connect" data-testid="coach-setup">
     <p class="coach-eyebrow">One-time setup</p>
@@ -1727,11 +1748,12 @@ function pulseHTML() {
   let v = null, sf = null, m = null;
   try { v = verdict(ctx.state, t); } catch { v = null; }
   try { sf = safeToSpend(ctx.state, t); } catch { sf = null; }
-  try { m = M.monthSummary(ctx.state, t.slice(0, 7)); } catch { m = null; }
+  // The same figures as Home and the sidebar: your own money, work income and costs apart.
+  try { m = M.personalMonth(ctx.state, t.slice(0, 7)); } catch { m = null; }
   const tile = (lbl, val, cls = '') => `<div class="coach-pulse-t"><span>${lbl}</span><b class="${cls}">${val}</b></div>`;
   const big = (v, k) => `<i class="coach-num" data-count="${Math.round(v)}" data-ck="pulse:${k}:${v}">${esc(fm(v))}</i>`;
   return `<p class="coach-verdict tone-${esc(v?.tone || 'calm')}">${esc(v?.title || '')}${v?.sub ? ` <span>· ${esc(v.sub)}</span>` : ''}</p>
-    <div class="coach-pulse">${sf ? tile('Safe to spend today', big(Math.max(0, sf.leftToday ?? sf.perDay ?? 0), 'safe')) : ''}${m ? tile('Spent this month', big(m.expense, 'spent')) : ''}${m ? tile('Savings rate', m.savingsRate == null ? '—' : `${Math.round(m.savingsRate * 100)}%`, m.savingsRate > 0.2 ? 'income' : '') : ''}</div>`;
+    <div class="coach-pulse">${sf ? tile('Safe to spend today', big(Math.max(0, sf.leftToday ?? sf.perDay ?? 0), 'safe')) : ''}${m ? tile('You spent this month', big(m.personalSpent, 'spent')) : ''}${m ? tile('Savings rate', m.rate == null ? '—' : `${Math.max(0, Math.round(m.rate * 100))}%`, m.rate > 0.2 ? 'income' : '') : ''}</div>`;
 }
 
 // "Needs attention": the app's own "Do this next" steps, each one a chat with the coach.
@@ -1928,6 +1950,7 @@ function chatListHTML() {
   const order = byTopic ? ['Pinned', ...TOPICS.map((x) => x[0])] : ['Pinned', 'Today', 'Yesterday', 'Earlier'];
   const items = order.filter((g) => groups[g]).map((g) => `<p class="coach-group">${byTopic && g !== 'Pinned' ? `${TOPICS.find((x) => x[0] === g)?.[1] || ''} ` : ''}${g}<small> · ${groups[g].length}</small></p>${groups[g].map((c) => chatItem(c, snip.get(c.id))).join('')}`).join('');
   const m = AI.spendIn(ctx.state, today().slice(0, 7));
+  const all = P.chatsCost(C.chats, today().slice(0, 7));
   const empty = q ? '<p class="muted small coach-noresult">No chat matches.</p>' : C.active || C.messages.length ? '' : '<p class="coach-group">Today</p><div class="coach-item on"><span class="coach-item-ic" aria-hidden="true">💬</span><span class="coach-item-b"><span class="coach-item-top"><b>New chat</b></span><span class="coach-item-sub">Ask anything</span></span></div>';
   return `<aside class="coach-chats${C.showList ? ' open' : ''}" aria-label="Your chats">
     <div class="coach-chats-top"><button type="button" class="btn primary coach-new" data-act="coach-new" data-testid="coach-new">＋ New chat</button><button type="button" class="icon-btn coach-fold" data-act="coach-fold" aria-label="Hide the chat list" title="Hide the list">«</button></div>
@@ -1935,7 +1958,7 @@ function chatListHTML() {
     ${C.chats.length > 1 ? `<div class="coach-seg coach-groupby" role="group" aria-label="Group chats by"><button type="button" data-act="coach-group-by" data-v="date" class="${byTopic ? '' : 'on'}">By date</button><button type="button" data-act="coach-group-by" data-v="topic" class="${byTopic ? 'on' : ''}" data-testid="coach-by-topic">By topic</button></div>` : ''}
     <div class="coach-items">${items || empty}</div>
     <div class="coach-spendbox"><p class="coach-group" style="margin:0 0 4px">${esc(AI.PROVIDERS[prefs().provider].label)}</p>
-      <p class="small" style="margin:0">This month: <b>${esc(AI.usd(m.usd))}</b> · ${m.n} question${m.n === 1 ? '' : 's'}</p></div>
+      <p class="small" style="margin:0">This month: <b>${esc(AI.usd(m.usd))}</b> · ${m.n} question${m.n === 1 ? '' : 's'}</p>${all > m.usd + 0.005 ? `<p class="muted small" style="margin:2px 0 0" title="These figures count this device. The chats listed here come from all your devices." data-testid="coach-spend-all">On this device. Chats from all devices: ≈${esc(AI.usd(all))}</p>` : ''}</div>
     <div class="coach-side-btns"><button type="button" class="btn sm" data-act="coach-memory" data-testid="coach-memory">🧠 Memory${AI.coachNotes(ctx.state).length ? ` · ${AI.coachNotes(ctx.state).length}` : ''}</button><button type="button" class="btn sm coach-settings-btn" data-act="coach-settings" data-testid="coach-settings">⚙ Settings</button></div>
   </aside>
   <div class="coach-rail" aria-label="Chats"><button type="button" class="icon-btn" data-act="coach-fold" aria-label="Show the chat list" title="Show the list">»</button><button type="button" class="icon-btn" data-act="coach-new" aria-label="New chat" title="New chat">＋</button></div>`;
@@ -2089,6 +2112,7 @@ function openSetup() {
   const ready = ctx.DEMO || !!route(prefs().provider);
   ctx.openSheet(`<h3>AI coach <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></h3>
     ${ready ? setupCard() : setupCard({ first: true })}`, (sheet) => {
+    (sheet.closest('.sheet') || sheet).classList.add('coach-set-sheet');
     sheet.addEventListener('click', (e) => {
       const el = e.target.closest('[data-act]');
       if (el && el.dataset.act.startsWith('coach-')) { e.stopPropagation(); onClick(el.dataset.act, el); }
@@ -2519,8 +2543,9 @@ export function onChange(el) {
   if (!k) return false;
   if (k === 'budget') { const v = Math.max(0, Math.round((Number(String(el.value).replace(',', '.')) || 0) * 100) / 100); setPrefs({ budget: v }); ctx.toast(v ? `AI budget: ${AI.usd(v)} a month` : 'No AI budget'); return true; }
   if (k === 'auto') { setPrefs({ auto: el.checked }); ctx.toast(el.checked ? 'The coach will write your reviews by itself' : 'Reviews only when you ask'); ctx.render(); return true; }
-  if (k === 'on') { setPrefs({ on: el.checked }); paintNav(); ctx.toast(el.checked ? 'AI coach is on: find it in the sidebar' : 'AI coach is off'); }
+  if (k === 'on') { setPrefs({ on: el.checked }); paintNav(); ctx.toast(el.checked ? 'The coach now helps on every page' : 'The coach stays in its own chat'); }
   ctx.render();
+  paintSelf(k);
   return true;
 }
 

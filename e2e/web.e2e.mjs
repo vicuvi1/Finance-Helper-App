@@ -1144,11 +1144,31 @@ test('AI coach: off until turned on; asks, proposes a change that waits for Acce
   await page.evaluate(() => { location.hash = '#settings'; });
   await page.click('[data-sec="coach"]');
   await page.waitForSelector('[data-testid="coach-setup"]');
+  // Reviews need "Help around the app": while that is off the switch says so instead of looking on.
+  assert.ok(await page.isDisabled('[data-testid="coach-auto"]'));
+  assert.match(await page.textContent('[data-testid="coach-auto-needs"]'), /Paused/);
   await page.check('[data-testid="coach-on"]');
+  await page.waitForSelector('[data-testid="coach-auto"]:enabled');
+  assert.ok(await page.isChecked('[data-testid="coach-auto"]'));
   await page.waitForSelector('[data-testid="nav-coach"]:not([hidden])');
   await page.click('[data-testid="nav-coach"]');
   await page.waitForSelector('[data-testid="coach-chat"]');
   assert.match(await page.textContent('[data-testid="coach-questions"]'), /logged twice/);
+  // The coach's savings rate is the sidebar's, and its sheet redraws the switches.
+  const rates = await page.evaluate(() => [
+    [...document.querySelectorAll('.coach-pulse-t')].find((x) => /Savings rate/.test(x.textContent)).querySelector('b').textContent,
+    [...document.querySelectorAll('.sc-stat-label')].find((x) => /Savings rate/.test(x.textContent)).nextElementSibling.textContent]);
+  assert.equal(rates[0], rates[1]);
+  await page.click('[data-testid="coach-settings"]');
+  await page.uncheck('.sheet [data-testid="coach-on"]');
+  await page.waitForSelector('.sheet [data-testid="coach-auto-needs"]');
+  await page.check('.sheet [data-testid="coach-on"]');
+  await page.waitForSelector('.sheet [data-testid="coach-auto"]:enabled');
+  await page.click('.sheet [data-close]');
+  // Tables: a column of numbers goes right, a mixed "Value" column stays left.
+  const md = await page.evaluate(async () => (await import('./js/screens/coach.js')).mdLite('| Field | Value |\n|---|---|\n| Name | Shop |\n| Amount | 120 MDL |\n\n| What | Sum |\n|---|---|\n| Food | 90 MDL |\n| Rent | – |'));
+  assert.match(md, /<td>120 MDL<\/td>/);
+  assert.match(md, /<th class="num">Sum<\/th>[\s\S]*<td class="num">90 MDL<\/td>/);
   await page.fill('[data-testid="coach-input"]', 'Check my records');
   await page.keyboard.press('Enter');
   await page.waitForSelector('[data-testid="coach-proposal"]');
