@@ -310,7 +310,8 @@ export function tableHTML(state, list, { sort, draft, fmt: fmtExact, selected = 
       else d.loanOut = (d.loanOut || 0) + B(t);
       continue;
     }
-    if (t.type === 'income') d.in += B(t); else d.out += B(t);
+    // A refund is money back on what you spent: it lowers the day's spending (never "earned").
+    if (isRefund(t)) d.out -= B(t); else if (t.type === 'income') d.in += B(t); else d.out += B(t);
   }
   // A month by date: every day up to today gets its header (with ＋), even the ones with nothing logged.
   const emptyHead = (date) => dayRow(date, null, today, fmt, years, span);
@@ -444,6 +445,7 @@ export function calendarHTML(state, key) {
     if (!t.date.startsWith(key) || t.type === 'transfer') continue;
     const d = (per[t.date] ||= { in: 0, out: 0, n: 0, categories: [], topNote: '', maxSingleOut: 0 });
     if (t.loan || isNotCounted(t)) continue;
+    if (isRefund(t)) { d.out -= B(t); totalMonthOut -= B(t); continue; } // money back lowers spending
     if (t.type === 'income') {
       const bAmt = B(t);
       d.in += bAmt;

@@ -36,3 +36,23 @@ test('categories and accounts: only records that can take it', () => {
   assert.equal(r.changed + r.skipped, 4);
   assert.equal(s.tx.find((t) => t.id === 'm').from, a1, 'a move is not touched');
 });
+
+test('export and import keep an exchange and a refund; totals count a refund as less spending', async () => {
+  const I = await import('../js/importer.js');
+  const S = await import('../js/search.js');
+  const M = await import('../js/model.js');
+  const mkS = () => { const s = M.defaultState(); s.settings.accounts = [{ id: 'card', name: 'Card', kind: 'card', currency: 'MDL', start: 0 }, { id: 'usd', name: 'Dollars', kind: 'card', currency: 'USD', start: 0 }]; return s; };
+  const s = mkS();
+  s.tx = [
+    { id: 'a', type: 'expense', amount: 20000, currency: 'MDL', rate: 1, base: 20000, account: 'card', category: 'food', date: '2026-11-05', note: 'shop' },
+    { id: 'r', type: 'income', refund: true, amount: 5000, currency: 'MDL', rate: 1, base: 5000, account: 'card', category: 'food', date: '2026-11-06', note: 'refund' },
+    { id: 'm', type: 'transfer', amount: 175000, currency: 'MDL', rate: 1, base: 175000, toAmount: 10000, from: 'card', to: 'usd', date: '2026-11-07', note: 'buy usd' },
+  ];
+  const s2 = mkS();
+  s2.tx = I.importRows(I.exportRows(s), s2).tx;
+  assert.deepEqual(M.accountBalances(s2), M.accountBalances(s), 'the dollars that arrived are the same after a round trip');
+  assert.equal(s2.tx.find((t) => t.note === 'refund').refund, true);
+  assert.equal(s2.tx.find((t) => t.note === 'refund').category, 'food');
+  assert.equal(I.overviewSheet(s, 2026).rows[11][2].v, 150, 'Excel: 200 spent, 50 back');
+  assert.deepEqual((({ spent, earned }) => ({ spent, earned }))(S.searchSummary(s.tx, M.B)), { spent: 15000, earned: 0 });
+});

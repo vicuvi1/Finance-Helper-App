@@ -6,7 +6,7 @@ import { parseLooseDate } from './dates.js';
 import { suggestCategory, uid, ensurePerson, B } from './model.js';
 import { rateOnDay } from './fx.js';
 import { subsOf, subOf, suggestSub, isOther } from './cattree.js';
-import { countsAsSpending, countsAsIncome } from './catshare.js';
+import { countsAsSpending, countsAsIncome, signed, isRefund } from './catshare.js';
 
 const norm = (s) => String(s || '').trim().toLowerCase()
   .normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -104,9 +104,12 @@ export function importRows(rows, state, { account } = {}) {
         const from = findAcc(cell(row, c.from ?? -1));
         const to = findAcc(cell(row, c.to ?? -1));
         if (!from || !to || from === to) { skipped++; continue; }
-        add({ type, amount, date, from, to, note, ...(currency ? { currency } : {}) });
+        const arrives = Math.abs(parseAmount(cell(row, c.arrives ?? -1)) || 0);
+        add({ type, amount, date, from, to, note, ...(currency ? { currency } : {}), ...(arrives && accCur(from) !== accCur(to) ? { toAmount: arrives } : {}) });
       } else {
-        const cat = findCat(cell(row, c.category ?? -1), type)
+        // Money back on something you bought: an Earned row marked Refund, in the category it was spent in.
+        const refund = type === 'income' && /^(yes|da|true|1|refund)$/i.test(String(cell(row, c.refund ?? -1)).trim());
+        const cat = (refund && findCat(cell(row, c.category ?? -1), 'expense')) || findCat(cell(row, c.category ?? -1), type)
           || suggestCategory(state, note, type) || (type === 'income' ? 'other-in' : 'other');
         // The subcategory column (this app's own export), else a guess from the note.
         const subText = norm(cell(row, c.subcategory ?? -1));
@@ -116,7 +119,7 @@ export function importRows(rows, state, { account } = {}) {
         const who = String(cell(row, c.person ?? -1)).trim();
         const personId = who ? ensurePerson(state, who) : null;
         const loan = /^(yes|da|true|1|loan)$/i.test(String(cell(row, c.loan ?? -1)).trim());
-        add({ type, amount, date, category: cat, ...(sub ? { sub } : {}), account: acc, note, ...(currency ? { currency } : {}), ...(personId ? { person: personId } : {}), ...(personId && loan ? { loan: true } : {}) });
+        add({ type, amount, date, category: cat, ...(sub ? { sub } : {}), account: acc, note, ...(currency ? { currency } : {}), ...(personId ? { person: personId } : {}), ...(personId && loan ? { loan: true } : {}), ...(refund ? { refund: true } : {}) });
       }
       continue;
     }
@@ -252,7 +255,9 @@ export function importWorkbook(sheets, state, opts = {}) {
   return { sheets: out };
 }
 
-export const EXPORT_HEADER = ['Date', 'Type', 'Amount', 'Currency', 'Category', 'Account', 'From', 'To', 'Note', 'Person', 'Loan', 'Subcategory'];
+// 'Arrives' (what a move into another currency puts in the other account) and 'Refund' came later. Columns are read by
+// their names, so older files still read; Subcategory stays last.
+export const EXPORT_HEADER = ['Date', 'Type', 'Amount', 'Currency', 'Category', 'Account', 'From', 'To', 'Note', 'Person', 'Loan', 'Arrives', 'Refund', 'Subcategory'];
 
 // Rows as people read them (names, not ids), oldest first. Used for the CSV
 // export and for "Copy table", and the importer reads them back.
@@ -264,7 +269,8 @@ export function exportRows(state, list = state.tx) {
   for (const t of sorted) {
     rows.push([t.date, TYPE_LABEL[t.type], centsToPlain(t.amount), t.currency || state.settings.currency, catName(t.category),
       accName(t.account), accName(t.from), accName(t.to), t.note || '',
-      state.people.find((p) => p.id === t.person)?.name || '', t.loan ? 'yes' : '', subOf(state, t)?.name || '']);
+      state.people.find((p) => p.id === t.person)?.name || '', t.loan ? 'yes' : '',
+      t.type === 'transfer' && Number.isInteger(t.toAmount) ? centsToPlain(t.toAmount) : '', isRefund(t) ? 'yes' : '', subOf(state, t)?.name || '']);
   }
   return rows;
 }
@@ -284,16 +290,17 @@ export function monthSheet(state, key, list = state.tx.filter((t) => t.date.star
   const sorted = [...list].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.createdAt || 0) - (b.createdAt || 0)));
   // Loans get their own type so the Earned/Spent totals leave them out.
   // So do points buys and reconciliation adjustments (not real income or spending).
-  const typeOf = (t) => (t.loan ? (t.type === 'expense' ? 'Lent' : 'Borrowed') : t.reconcile ? 'Adjustment'
+  // A refund is a "Spent" row with a minus amount: the Spent total goes down, Earned is untouched (as in the app).
+  const typeOf = (t) => (t.loan ? (t.type === 'expense' ? 'Lent' : 'Borrowed') : t.reconcile ? 'Adjustment' : isRefund(t) ? 'Spent'
     : t.type === 'transfer' || countsAsSpending(t) || countsAsIncome(t) ? TYPE_LABEL[t.type] : 'Points buy');
   const rows = [['Date', 'Type', 'Category', 'Subcategory', 'Note', 'Who', 'Account', 'Amount', 'Currency', `In ${baseCur}`]];
   for (const t of sorted) {
     rows.push([{ v: t.date, t: 'date' }, typeOf(t), t.type === 'transfer' ? '' : catName(t.category), t.type === 'transfer' ? '' : subOf(state, t)?.name || '', t.note || '', who(t.person),
       t.type === 'transfer' ? `${accName(t.from)} → ${accName(t.to)}` : accName(t.account),
-      { v: t.amount / 100, t: 'money' }, t.currency || baseCur, { v: B(t) / 100, t: 'money' }]);
+      { v: signed(t, t.amount) / 100, t: 'money' }, t.currency || baseCur, { v: signed(t, B(t)) / 100, t: 'money' }]);
   }
   const n = sorted.length;
-  const sum = (type) => sorted.filter((t) => t.type === type && (countsAsSpending(t) || countsAsIncome(t))).reduce((a, t) => a + B(t), 0) / 100;
+  const sum = (type) => sorted.filter((t) => (type === 'expense' ? countsAsSpending(t) : countsAsIncome(t))).reduce((a, t) => a + signed(t, B(t)), 0) / 100;
   const range = (col) => `${col}2:${col}${n + 1}`;
   const earnedRow = n + 3;
   const label = (v) => ['', '', '', '', '', '', '', '', { v, bold: true }];
@@ -312,7 +319,7 @@ export function overviewSheet(state, year) {
     const key = `${year}-${String(i + 1).padStart(2, '0')}`;
     const list = state.tx.filter((t) => t.date.startsWith(key));
     const inc = list.filter((t) => countsAsIncome(t)).reduce((a, t) => a + B(t), 0);
-    const exp = list.filter((t) => countsAsSpending(t)).reduce((a, t) => a + B(t), 0);
+    const exp = list.filter((t) => countsAsSpending(t)).reduce((a, t) => a + signed(t, B(t)), 0); // a refund lowers spending
     const r = i + 2;
     rows.push([m, { v: inc / 100, t: 'money' }, { v: exp / 100, t: 'money' }, { f: `B${r}-C${r}`, v: (inc - exp) / 100, t: 'money' },
       inc ? `${Math.round(((inc - exp) / inc) * 100)}%` : '']);

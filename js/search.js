@@ -16,6 +16,7 @@
 //   over 500  under 100  from 1 oct to 15 oct   the same, in words
 // Pure; app.js shows the results and the summary.
 
+import { countsAsSpending, countsAsIncome, signed } from './catshare.js';
 import { addDays, addMonths } from './dates.js';
 import { splitLines } from './splits.js';
 import { fieldFilters, matchesFilters } from './fields.js';
@@ -238,9 +239,9 @@ export function searchTx(state, query, today, { lines = false } = {}) {
 // Totals for the result line: how many, spent / earned, first and last date,
 // in how many months.
 export function searchSummary(list, base = (t) => t.base ?? t.amount) {
-  const real = list.filter((t) => !t.loan && !(t.notIncome || t.notSpending));
-  const spent = real.filter((t) => t.type === 'expense').reduce((a, t) => a + base(t), 0);
-  const earned = real.filter((t) => t.type === 'income').reduce((a, t) => a + base(t), 0);
+  // The same rule as every total in the app: a refund lowers "spent" and is never "earned".
+  const spent = list.filter((t) => countsAsSpending(t)).reduce((a, t) => a + signed(t, base(t)), 0);
+  const earned = list.filter((t) => countsAsIncome(t)).reduce((a, t) => a + base(t), 0);
   const dates = list.map((t) => t.date).sort();
   return {
     count: list.length,
