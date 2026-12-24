@@ -806,3 +806,54 @@ test('What was on the receipt: items kept with a record, and their prices over t
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('Log table fixes: a USD account converts the amount, a "loan" note stays a note, one typed digit is saved, hidden amounts edit the real number', async () => {
+  const { page, errors, context } = await tableWith();
+  const rec = (note) => page.evaluate(async (note) => { const t = (await import('./js/ctx.js')).ctx.state.tx.find((x) => x.note === note); return t && { id: t.id, amount: t.amount, currency: t.currency, orig: t.orig, loan: !!t.loan, account: t.account }; }, note);
+  // A dollar account, and a rate.
+  await page.evaluate(async () => {
+    const { ctx } = await import('./js/ctx.js');
+    ctx.state.rates = { ...(ctx.state.rates || {}), usd: { USD: 1, MDL: 17.5, EUR: 0.9 } };
+    ctx.state.settings.accounts.push({ id: 'e2e-usd', name: 'e2e dollars', kind: 'card', currency: 'USD', start: 0, holdings: [] });
+    ctx.commit();
+  });
+  const coffee = await rec('e2e coffee');
+  const acc = page.locator(`#tx-table tr[data-id="${coffee.id}"] select[data-col="account"]`);
+  await acc.focus();
+  await acc.selectOption('e2e-usd');
+  await page.waitForFunction(async (id) => (await import('./js/ctx.js')).ctx.state.tx.find((x) => x.id === id).account === 'e2e-usd', coffee.id);
+  const moved = await rec('e2e coffee');
+  assert.equal(moved.currency, 'USD');
+  assert.equal(moved.amount, 200, '35 MDL at 17.5 is 2 USD, not 35 USD');
+  assert.deepEqual({ amount: moved.orig.amount, currency: moved.orig.currency }, { amount: 3500, currency: 'MDL' });
+
+  // A note that starts with "loan" stays a note.
+  const taxi = await rec('e2e taxi');
+  const note = page.locator(`#tx-table tr[data-id="${taxi.id}"] [data-col="note"]`);
+  await note.fill('loan payment e2e');
+  await note.press('Tab');
+  await page.waitForFunction(async (id) => (await import('./js/ctx.js')).ctx.state.tx.find((x) => x.id === id).note === 'loan payment e2e', taxi.id);
+  assert.equal((await rec('loan payment e2e')).loan, false);
+
+  // One digit typed over a selected amount cell is saved.
+  const amt = page.locator(`#tx-table tr[data-id="${taxi.id}"] [data-col="amount"]`);
+  await amt.click();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('7');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(async (id) => (await import('./js/ctx.js')).ctx.state.tx.find((x) => x.id === id).amount === 700, taxi.id);
+
+  // Amounts hidden: stepping into the box shows the real number; adding a digit edits it.
+  await page.locator('h1').first().click();
+  await page.keyboard.press('h');
+  await page.waitForFunction((id) => /•/.test(document.querySelector(`#tx-table tr[data-id="${id}"] [data-col="amount"]`)?.value || ''), taxi.id);
+  const hidden = page.locator(`#tx-table tr[data-id="${taxi.id}"] [data-col="amount"]`);
+  await hidden.focus();
+  assert.equal(await hidden.inputValue(), '7');
+  await page.keyboard.press('End');
+  await page.keyboard.type('5');
+  await page.keyboard.press('Tab');
+  await page.waitForFunction(async (id) => (await import('./js/ctx.js')).ctx.state.tx.find((x) => x.id === id).amount === 7500, taxi.id);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

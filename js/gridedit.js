@@ -149,6 +149,16 @@ function startEdit(m, r, c, char) {
   if (char !== undefined && ctl.type !== 'date') {
     ctl.value = char;
     ctl.dispatchEvent(new Event('input', { bubbles: true }));
+    // A value put in by the grid is not "typed" for the browser: with nothing more typed, leaving
+    // the box fires no change and the one character was shown but never saved. Save it then.
+    const orig = st.orig;
+    let saved = false;
+    const onChange = () => { saved = true; };
+    ctl.addEventListener('change', onChange);
+    ctl.addEventListener('blur', () => {
+      ctl.removeEventListener('change', onChange);
+      setTimeout(() => { if (!saved && ctl.isConnected && ctl.value !== orig) ctl.dispatchEvent(new Event('change', { bubbles: true })); }, 0);
+    }, { once: true });
   }
   try { if (ctl.type === 'text') { const n = ctl.value.length; ctl.setSelectionRange(n, n); } } catch { /* date boxes have no caret */ }
 }

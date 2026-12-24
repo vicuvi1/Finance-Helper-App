@@ -2023,17 +2023,6 @@ function onSelectAll(el) {
   refreshSelection();
 }
 
-// Moving a record to another account: in that account's currency, at
-// today's rate (or the last one used).
-function setTxAccount(t, id) {
-  t.account = id;
-  const cur = M.account(state, id)?.currency || state.settings.currency;
-  if (cur !== t.currency) {
-    t.currency = cur;
-    t.rate = suggestedRate(cur) || t.rate || 1;
-    t.base = Math.round(t.amount * t.rate);
-  }
-}
 
 // Each bulk change asks first ("Set the category of 3 records to Food?"),
 // applies to all of them, and is one Undo step.
@@ -4015,6 +4004,27 @@ const copyTable = () => copyTableRows(logRecords());
 
 // ---------- Table editing ----------
 
+// Amounts hidden: an amount box shows "••••". Stepping into it shows the real number to edit
+// (typing after the dots used to save only the new digits); leaving it unchanged hides it again.
+document.addEventListener('focusin', (e) => {
+  const el = e.target;
+  if (!el.matches?.('#tx-table tr[data-id] input[data-col="amount"]') || !/•/.test(el.value)) return;
+  const t = state.tx.find((x) => x.id === el.closest('tr').dataset.id);
+  if (!t) return;
+  el.dataset.masked = el.value;
+  el.value = formatMoney(t.amount, '', { reveal: true });
+  el.dataset.shown = el.value;
+  el.select?.();
+});
+document.addEventListener('focusout', (e) => {
+  const el = e.target;
+  if (!el.dataset?.masked) return;
+  if (el.value === el.dataset.shown) el.value = el.dataset.masked;
+  delete el.dataset.masked;
+  delete el.dataset.shown;
+});
+
+
 // A closed month asks first: a change in it is not made until you say so, once per month while the
 // app is open. Returns true when the change must wait (`redo` runs it after "Change it anyway").
 const closedOk = new Set();
@@ -4137,6 +4147,9 @@ function onCellChange(el) {
     const d = ui.draft;
     if (SmartRow.active()) return; // the line fills the boxes; nothing is kept until Enter
     if (col === 'type') {
+      // What is already typed in the row stays when its type changes.
+      d.amountText = row.querySelector('[data-col="amount"]')?.value ?? d.amountText;
+      d.note = row.querySelector('[data-col="note"]')?.value ?? d.note;
       if (v === 'loan-lent') {
         d.type = 'expense';
         d.loan = true;
@@ -4153,9 +4166,6 @@ function onCellChange(el) {
       renderKeepFocus();
     } else if (col === 'note') {
       d.note = v;
-      if (!d.loan && /^(loan|lent|borrowed|debt)\b/i.test(v.trim())) {
-        d.loan = true;
-      }
       // The account you pay this shop with, unless you picked one for this row yourself.
       const ua = !d.accountPicked && d.type !== 'transfer' ? usualAccount(state, v, d.type) : null;
       if (ua && ua !== d.account) {
@@ -4246,23 +4256,38 @@ function onCellChange(el) {
   } else if (col === 'from' || col === 'to') {
     const other = col === 'from' ? t.to : t.from;
     if (v === other) { toast('Pick two different accounts'); el.value = t[col]; return; }
+    // Another currency on that side: the same money in the new currency (what leaves, or what arrives).
+    const curOf = (id) => M.account(state, id)?.currency || state.settings.currency;
+    const was = curOf(t[col]);
+    const now = curOf(v);
+    const fromCur = col === 'from' ? now : curOf(t.from);
+    const toCur = col === 'to' ? now : curOf(t.to);
+    let amount = t.amount;
+    if (col === 'from' && was !== now) {
+      amount = convert(t.amount, was, now, state.rates);
+      if (amount == null) { toast(`No exchange rate for ${now} yet (Accounts → Rates).`); el.value = t[col]; return; }
+    }
+    let arrives = null;
+    if (fromCur !== toCur) {
+      arrives = col === 'from' && Number.isInteger(t.toAmount) ? t.toAmount : convert(amount, fromCur, toCur, state.rates);
+      if (arrives == null) { toast(`No exchange rate for ${toCur} yet (Accounts → Rates).`); el.value = t[col]; return; }
+    }
     t[col] = v;
+    if (amount !== t.amount) { t.amount = amount; t.currency = fromCur; t.rate = suggestedRate(fromCur) || t.rate || 1; t.base = Math.round(amount * t.rate); }
+    if (arrives == null) delete t.toAmount; else t.toAmount = arrives;
   } else if (col === 'account') {
-    setTxAccount(t, v);
+    // An account in another currency: the amount is converted and the original kept (js/bulk.js).
+    if (!Bulk.moveToAccount(state, t, v, { rateFor: (cur) => suggestedRate(cur) })) { toast('No exchange rate for that account\'s currency yet (Accounts → Rates).'); el.value = t.account; return; }
   } else if (col === 'person') {
     const id = M.ensurePerson(state, v);
     if (id) {
       t.person = id;
     } else {
+      // Clearing who it was with leaves a loan a loan (the Type box is where a loan is made or unmade).
       delete t.person;
-      delete t.loan;
-      delete t.debt;
     }
   } else if (['category', 'note'].includes(col)) {
-    t[col] = col === 'note' ? v.trim() : v;
-    if (col === 'note' && !t.loan && /^(loan|lent|borrowed|debt)\b/i.test(t.note)) {
-      t.loan = true;
-    }
+    t[col] = col === 'note' ? v.trim() : v; // a note is only a note: "loan payment" does not make the record a loan
   } else return;
   M.touch(t);
   persist();
@@ -4349,7 +4374,7 @@ function addDraftRow() {
   const rate = suggestedRate(cur);
   if (!rate) { toast(`No rate for ${cur} yet. Use + New record to enter it.`); return; }
   
-  const isLoan = Boolean(d.loan || d.type === 'loan-lent' || d.type === 'loan-borrowed' || /^(loan|lent|borrowed|debt)\b/i.test(d.note || ''));
+  const isLoan = Boolean(d.loan || d.type === 'loan-lent' || d.type === 'loan-borrowed');
   const actualType = d.type === 'loan-borrowed' ? 'income' : (d.type === 'loan-lent' ? 'expense' : d.type);
   
   const base = { id: M.uid(), createdAt: now, updatedAt: now, type: actualType, amount, currency: cur, rate, base: Math.round(amount * rate), date: d.date, note: (d.note || '').trim() };
