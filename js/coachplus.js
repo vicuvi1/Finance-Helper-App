@@ -316,7 +316,8 @@ export function changeOf(before, state) {
         changed: clone([...was.values()].filter((x) => now.has(x.id) && JSON.stringify(now.get(x.id)) !== JSON.stringify(x))),
         removed: clone([...was.values()].filter((x) => !now.has(x.id))),
       };
-    } else out.settings[key] = clone(before.settings[key]);
+    } else if (before.settings[key] === undefined) (out.gone ||= []).push(key); // a setting made for the first time: undoing removes it ("undefined" does not survive being stored)
+    else out.settings[key] = clone(before.settings[key]);
   }
   return out;
 }
@@ -340,6 +341,7 @@ export function revertChange(state, ch, now = Date.now()) {
       if (state.deleted?.[old.id]) { const d = { ...state.deleted }; delete d[old.id]; state.deleted = d; }
     }
   }
+  for (const key of ch.gone || []) delete state.settings[key];
   const keys = Object.keys(ch.settings || {});
   for (const key of keys) {
     if (ch.settings[key] === undefined) delete state.settings[key];

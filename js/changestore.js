@@ -9,7 +9,7 @@
 // stops a save.
 
 import { createTracker, mergeLogs, prune } from './changelog.js';
-import { isEncrypted, sealForExport, openImported, isSealed, deviceStorage, STORAGE_KEYS } from './store.js';
+import { isEncrypted, hasSession, beforeLock, sealForExport, openImported, isSealed, deviceStorage, STORAGE_KEYS } from './store.js';
 
 const DB = 'finance-helper-changes';
 const STORE = 'kv';
@@ -104,6 +104,9 @@ async function writeNow() {
   if (!b || disabled) return;
   await ensureLoaded();
   if (!loaded) return; // could not read the stored copy: never write over it
+  // Encryption on but locked (no key): never write the history as readable text. It stays in
+  // memory and is written sealed after the next unlock.
+  if (isEncrypted() && !hasSession()) return;
   try {
     memory = mergeLogs(memory, await readStored().catch(() => []));
     const text = JSON.stringify(memory);
@@ -119,6 +122,7 @@ function writeSoon() {
 
 /** Writes now (tests, leaving the page). */
 export const flushChanges = () => { if (timer) { clearTimeout(timer); return writeNow(); } return Promise.resolve(); };
+beforeLock.add(() => flushChanges()); // locking: what is waiting is written sealed first
 
 // Told after the current save is done (never in the middle of one).
 let notifyQueued = false;

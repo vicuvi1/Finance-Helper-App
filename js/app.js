@@ -5758,6 +5758,10 @@ Object.assign(ctx, {
   },
   // Lock screen "Reset this device": wipe local data and start fresh.
   resetDevice: () => {
+    // A forgotten PIN: this device also leaves sync, or it would download everything again without a PIN.
+    try { Standalone.cloudEngine()?.signOut(); } catch { /* not set up */ }
+    try { if (Sync.driveIfConnected()) Sync.onClick('sync-off'); } catch { /* not connected */ }
+    try { for (const k of ['finance-helper.cloud', 'fh-ai-chat', 'fh-ai-changes']) localStorage.removeItem(k); } catch { /* private mode */ }
     wipeStore();
     Usage.forget();
     location.reload();

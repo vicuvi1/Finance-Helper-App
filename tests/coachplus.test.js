@@ -292,3 +292,30 @@ test('what the month\'s chats cost adds up chats from every device, this month o
   assert.ok(Math.abs(P.chatsCost(chats, '2026-03') - 0.25) < 1e-9);
   assert.equal(P.chatsCost(undefined, '2026-03'), 0);
 });
+
+test('coach fixes: Undo removes a setting the coach made for the first time; a synced chat keeps what a tool call needs', async () => {
+  const P2 = await import('../js/coachplus.js');
+  const { slimChat } = await import('../js/coachsync.js');
+  const { defaultState, normalizeState } = await import('../js/model.js');
+  const s = normalizeState(defaultState());
+  const before = P2.snapshotOf(s);
+  s.settings.limit = { on: true, amount: 800000 };
+  const ch = JSON.parse(JSON.stringify(P2.changeOf(before, s))); // as it is after a reload
+  assert.deepEqual(ch.gone, ['limit']);
+  P2.revertChange(s, ch);
+  assert.equal(s.settings.limit, undefined, 'the limit is gone again');
+  const chat = slimChat({ id: 'c1', messages: [{ who: 'you', text: 'q' }, { who: 'coach', text: 'a' }], history: [
+    { role: 'tool', tool_call_id: 'x0', content: 'an answer cut off from its question' },
+    { role: 'user', content: 'How was my month?' },
+    { role: 'assistant', content: null, tool_calls: [{ id: 'x1', type: 'function', function: { name: 'month_summary', arguments: '{}' } }] },
+    { role: 'tool', tool_call_id: 'x1', content: '{"spent":1}' },
+    { role: 'assistant', items: [{ type: 'function_call', call_id: 'y1', name: 'f', arguments: '{}' }] },
+    { role: 'tool', call_id: 'y1', output: '{"ok":true}' },
+    { role: 'model', parts: [{ functionCall: { name: 'f', args: {} } }] },
+  ] }, 5);
+  assert.equal(chat.history[0].content, 'How was my month?', 'starts with your question');
+  assert.equal(chat.history[1].tool_calls[0].id, 'x1');
+  assert.equal(chat.history[2].tool_call_id, 'x1');
+  assert.equal(chat.history[4].output, '{"ok":true}');
+  assert.ok(chat.history[5].parts[0].functionCall);
+});

@@ -91,7 +91,7 @@ export function lock() {
     const f = root.querySelector('#lock-form');
     f.querySelector('#lock-forgot').remove();
     f.insertAdjacentHTML('beforeend', `<div class="lock-reset">
-      <p>The PIN can't be recovered.${isEncrypted() ? ' Your data is encrypted with it, so it can\'t be opened without it.' : ''} You can reset this device: everything stored <b>on this device</b> is erased, then restore a backup file or sync from Google Drive${isEncrypted() ? ' (encrypted copies need the same PIN)' : ''}.</p>
+      <p>The PIN can't be recovered.${isEncrypted() ? ' Your data is encrypted with it, so it can\'t be opened without it.' : ''} You can reset this device: everything stored <b>on this device</b> is erased and it is signed out of sync. Then restore a backup file, or sign in to sync again${isEncrypted() ? ' (encrypted copies need the same PIN)' : ''}.</p>
       <input id="lock-erase" type="text" placeholder="Type ERASE to confirm" aria-label="Type ERASE to confirm">
       <button class="btn danger block" type="button" id="lock-reset">Reset this device</button></div>`);
     f.querySelector('#lock-reset').addEventListener('click', () => {

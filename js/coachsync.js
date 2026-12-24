@@ -28,8 +28,14 @@ function slimMessage(m) {
   return out;
 }
 
+// What GPT, Gemini and OpenRouter keep beside `content` (tool calls and their answers): without
+// these a chat that used a tool cannot be continued on another device.
+const EXTRA = ['parts', 'items', 'tool_calls', 'tool_call_id', 'call_id', 'output', 'name'];
 function slimHistoryEntry(h) {
   if (!h || typeof h !== 'object') return null;
+  const extra = {};
+  for (const k of EXTRA) if (h[k] !== undefined) extra[k] = h[k];
+  if (Object.keys(extra).length) return { role: h.role, ...(h.content !== undefined ? { content: typeof h.content === 'string' ? clip(h.content, 6000) : h.content } : {}), ...extra };
   if (typeof h.content === 'string') return { role: h.role, content: clip(h.content, 6000) };
   if (Array.isArray(h.content)) {
     const parts = h.content
@@ -46,7 +52,15 @@ export function slimChat(c, now = Date.now()) {
   const messages = (Array.isArray(c.messages) ? c.messages : []).slice(-MAX_SYNC_MSGS).map(slimMessage).filter(Boolean);
   const proposals = (Array.isArray(c.proposals) ? c.proposals : []).slice(-30);
   if (!messages.length && !proposals.length) return null;
-  const history = (Array.isArray(c.history) ? c.history : []).slice(-MAX_SYNC_HISTORY).map(slimHistoryEntry).filter(Boolean);
+  let history = (Array.isArray(c.history) ? c.history : []).slice(-MAX_SYNC_HISTORY).map(slimHistoryEntry).filter(Boolean);
+  // The kept part must start with a question of yours, never in the middle of a tool exchange
+  // (an AI refuses a history that opens with a tool's answer).
+  const plainUser = (h) => h.role === 'user' && !h.call_id && !h.tool_call_id && (typeof h.content === 'string' ? true
+    : Array.isArray(h.content) ? !h.content.some((p) => p?.type === 'tool_result') : Array.isArray(h.parts) ? !h.parts.some((p) => p?.functionResponse) : false);
+  const first = history.findIndex(plainUser);
+  history = first < 0 ? [] : history.slice(first);
+  // Too big to keep whole (a long tool answer): no history is better than a broken one.
+  if (JSON.stringify(history).length > 120000) history = [];
   return {
     id: String(c.id),
     title: clip(c.title || messages.find((m) => m.who === 'you')?.text || 'Chat', 80),

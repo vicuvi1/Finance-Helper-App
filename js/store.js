@@ -288,8 +288,10 @@ export async function reopen(storage = deviceStorage()) {
 }
 
 // On lock: forget the key and PIN (the data stays sealed on disk).
+export const beforeLock = new Set(); // what must be written sealed while the key is still here (the change history)
 export async function lockStore() {
   await flush();
+  for (const fn of beforeLock) { try { await fn(); } catch { /* it stays in memory */ } }
   session = null;
   keyCache.clear();
 }
