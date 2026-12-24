@@ -26,7 +26,7 @@ import * as Security from './screens/security.js';
 import * as Updates from './screens/updates.js';
 import * as DataHealth from './screens/datahealth.js'; // Settings → Data & health
 import * as DataCheck from './screens/datacheck.js'; // Settings → Data & health → Data check
-import { parseQuick, readAmount } from './quickadd.js';
+import { parseQuick, readAmount, readDay } from './quickadd.js';
 import * as CloseMonth from './screens/closemonth.js';
 import * as Wrapped from './screens/wrapped.js';
 import { isClosed as monthClosed } from './closemonth.js';
@@ -87,7 +87,7 @@ import * as GridEdit from './gridedit.js';
 import * as ChangesScreen from './screens/changes.js';
 import * as TxSide from './screens/txside.js';
 import * as SmartRow from './screens/smartrow.js';
-import { likelyNow, usualAccount, addShortcut, removeShortcut, shortcuts as rowShortcuts, cleanKey } from './logsmart.js'; // Log table: a record's details beside the table
+import { topCategories, likelyNow, usualAccount, addShortcut, removeShortcut, shortcuts as rowShortcuts, cleanKey } from './logsmart.js'; // Log table: a record's details beside the table
 import * as RecordX from './screens/recordx.js'; // your own fields, split records, colour tags
 import { ACCENTS, accentVars, isHex } from './accent.js';
 import { inLifeNow, themeChoice, themePicker, applyWallpaper, applyTheme, applyAccent, setAccent, accentPicker, openThemeDrawer, initTheming } from './screens/theming.js';
@@ -5052,6 +5052,18 @@ document.addEventListener('keydown', (e) => {
   if (ui.tab === 'log' && (e.key === 'f' || e.key === 'F')) { e.preventDefault(); toggleLogFull(); return; }
   if (ui.tab === 'log' && ui.logFull && e.key === 'Escape' && !document.querySelector('#tx-table .gx-active, #sheet-grid .gx-active')) { toggleLogFull(); return; }
   if (ui.tab === 'log' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); goToMonth(addMonths(ui.month, e.key === 'ArrowLeft' ? -1 : 1)); return; }
+  // Rows ticked in the Log: 1 to 9 give them one of your nine most used categories.
+  if (ui.tab === 'log' && ui.selected.size && /^[1-9]$/.test(e.key)) {
+    e.preventDefault();
+    const ids = [...ui.selected];
+    const first = state.tx.find((t) => t.id === ids[0]);
+    const id = first && first.type !== 'transfer' ? topCategories(state, first.type, { today: todayISO() })[Number(e.key) - 1] : null;
+    if (!id) { toast('No category for that number yet.'); return; }
+    const { changed, skipped } = Bulk.applyBulk(state, ids, 'category', id, { rateFor: (cur) => suggestedRate(cur) });
+    if (changed) commit();
+    toast(`${M.category(state, id)?.name || 'Category'}: ${changed} record${changed === 1 ? '' : 's'}${skipped ? `, ${skipped} left as they were` : ''}`, changed ? 'Undo' : undefined, changed ? () => undoRedo(-1) : undefined);
+    return;
+  }
   const tabs = { 1: 'home', 2: 'log', 3: 'accounts', 4: 'goals', 5: 'plan', 6: 'people', 7: 'reports', 8: 'telegram', 0: 'settings' };
   if (e.key === 'n' || e.key === 'N') { e.preventDefault(); openTxSheet(); }
   else if (e.key === 'e' || e.key === 'E') {
@@ -5197,6 +5209,14 @@ async function updateRates({ force = false, announce = false } = {}) {
 Object.defineProperty(ctx, 'state', { get: () => state });
 Object.assign(ctx, {
   ui,
+  // The Log table's cells (js/gridedit.js): your most used categories for this row's type, and a typed day.
+  topCats: (sel) => {
+    const tr = sel?.closest?.('tr');
+    const t = tr?.hasAttribute('data-draft') ? ui.draft : state.tx.find((x) => x.id === tr?.dataset.id);
+    return t && t.type !== 'transfer' ? topCategories(state, t.type, { today: todayISO() }) : [];
+  },
+  readDay: (text, base) => readDay(text, { today: todayISO(), base: /^\d{4}-\d{2}-\d{2}$/.test(base || '') ? base : todayISO() }),
+  dayWords: (iso) => dayLabel(iso),
   fillLazy: (sel) => { if (sel?.hasAttribute?.('data-lazy')) fillRow(sel.closest('tr')); },
   fxHint,
   fxLine,

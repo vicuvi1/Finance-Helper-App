@@ -118,7 +118,13 @@ function startEdit(m, r, c, char) {
   const td = tdAt(m, r, c);
   const ctl = ctlOf(td, m);
   if (!ctl || ctl.type === 'checkbox') return;
+  if (ctl.tagName === 'SELECT' && ctl.dataset.col === 'category' && /^[1-9]$/.test(char || '')) {
+    // 1 to 9: your nine most used categories, without opening the list.
+    const id = ctx.topCats?.(ctl)?.[Number(char) - 1];
+    if (id) { setSelect(ctl, id); return; }
+  }
   if (ctl.tagName === 'SELECT') { openPop(m, td, ctl, char || ''); return; }
+  if (ctl.type === 'date' && char !== undefined && ctx.readDay) { openDayPop(m, td, ctl, char); return; }
   st.mode = 'edit';
   st.orig = ctl.value;
   ctl.focus();
@@ -272,6 +278,47 @@ function fillDown(m) {
 
 // ---------- The dropdown ----------
 
+function setSelect(sel, value) {
+  ctx.fillLazy?.(sel);
+  if (sel.value === value || ![...sel.options].some((o) => o.value === value)) return;
+  sel.value = value;
+  sel.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+// A date cell you type into: "12", "mon", "yesterday", "12.3". Enter sets the day.
+function openDayPop(m, td, ctl, q0) {
+  closePop(false);
+  const el = document.createElement('div');
+  el.className = 'gx-pop gx-day';
+  el.dataset.testid = 'gx-day';
+  el.innerHTML = '<input type="text" class="gx-pop-q" aria-label="Type a day" placeholder="12, mon, yesterday" autocomplete="off"><p class="gx-day-out" aria-live="polite"></p>';
+  document.body.append(el);
+  const b = td.getBoundingClientRect();
+  el.style.left = `${Math.max(8, Math.min(b.left, window.innerWidth - 230))}px`;
+  el.style.top = `${b.bottom + 90 > window.innerHeight ? Math.max(8, b.top - 92) : b.bottom + 2}px`;
+  el.style.minWidth = '190px';
+  pop = { el, sel: ctl, td, options: [], q: q0, hi: 0, list: [] };
+  st.mode = 'pick';
+  const input = el.querySelector('input');
+  const out = el.querySelector('.gx-day-out');
+  const read = () => ctx.readDay(input.value, ctl.value);
+  const show = () => { const d = read(); out.textContent = d ? `${ctx.dayWords?.(d) || d} · Enter` : input.value.trim() ? 'Not a day yet' : 'A day number, a weekday or "yesterday"'; };
+  input.value = q0;
+  show();
+  input.focus();
+  input.addEventListener('input', show);
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === 'Tab') {
+      e.preventDefault();
+      const d = read();
+      if (!d) { out.textContent = 'Not a day: try 12, mon or yesterday'; return; }
+      closePop();
+      if (ctl.isConnected && ctl.value !== d) { ctl.value = d; ctl.dispatchEvent(new Event('change', { bubbles: true })); }
+    } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePop(); }
+  });
+  input.addEventListener('blur', () => setTimeout(() => { if (pop && pop.el === el) closePop(false); }, 0));
+}
+
 function closePop(refocus = true) {
   if (!pop) return;
   const { el } = pop;
@@ -289,7 +336,11 @@ function drawPop() {
   ul.innerHTML = list.length
     ? list.map((o, i) => `<li role="option" data-i="${i}" class="${i === pop.hi ? 'on' : ''}${o.value === pop.sel.value ? ' cur' : ''}" aria-selected="${i === pop.hi}"></li>`).join('')
     : '<li class="none">No match</li>';
-  [...ul.querySelectorAll('li[data-i]')].forEach((li, i) => { li.textContent = list[i].label; });
+  [...ul.querySelectorAll('li[data-i]')].forEach((li, i) => {
+    li.textContent = list[i].label;
+    // Your most used come first; with nothing typed, 1 to 9 pick them.
+    if (!pop.q && pop.top && i < pop.top) { const k = document.createElement('kbd'); k.textContent = String(i + 1); li.append(k); }
+  });
   ul.querySelector('li.on')?.scrollIntoView({ block: 'nearest' });
 }
 
@@ -306,7 +357,10 @@ function pick(o) {
 function openPop(m, td, sel, q0) {
   closePop(false);
   ctx.fillLazy?.(sel);
-  const options = [...sel.options].filter((o) => o.value !== '').map((o) => ({ value: o.value, label: o.textContent.trim() }));
+  let options = [...sel.options].filter((o) => o.value !== '').map((o) => ({ value: o.value, label: o.textContent.trim() }));
+  // A category: your most used first (js/logsmart.js topCategories), the rest as they were.
+  const top = sel.dataset.col === 'category' ? (ctx.topCats?.(sel) || []).filter((id) => options.some((o) => o.value === id)) : [];
+  if (top.length) options = [...top.map((id) => options.find((o) => o.value === id)), ...options.filter((o) => !top.includes(o.value))];
   const el = document.createElement('div');
   el.className = 'gx-pop';
   el.dataset.testid = 'gx-pop';
@@ -317,7 +371,7 @@ function openPop(m, td, sel, q0) {
   el.style.left = `${Math.max(8, Math.min(b.left, window.innerWidth - 230))}px`;
   el.style.top = `${b.bottom + h > window.innerHeight ? Math.max(8, b.top - h - 2) : b.bottom + 2}px`;
   el.style.minWidth = `${Math.max(180, b.width)}px`;
-  pop = { el, sel, td, options, q: q0, hi: Math.max(0, options.findIndex((o) => o.value === sel.value)), list: options };
+  pop = { el, sel, td, options, q: q0, hi: Math.max(0, options.findIndex((o) => o.value === sel.value)), list: options, top: Math.min(9, top.length) };
   if (q0) pop.hi = 0;
   st.mode = 'pick';
   const input = el.querySelector('input');
@@ -329,6 +383,7 @@ function openPop(m, td, sel, q0) {
     if (e.key === 'ArrowDown') { e.preventDefault(); pop.hi = Math.min(pop.hi + 1, pop.list.length - 1); drawPop(); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); pop.hi = Math.max(pop.hi - 1, 0); drawPop(); }
     else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); pick(pop.list[pop.hi]); }
+    else if (!input.value && pop.top && /^[1-9]$/.test(e.key) && Number(e.key) <= pop.top) { e.preventDefault(); pick(pop.list[Number(e.key) - 1]); }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePop(); }
   });
   el.addEventListener('mousedown', (e) => { e.preventDefault(); const li = e.target.closest('li[data-i]'); if (li) pick(pop.list[Number(li.dataset.i)]); });
@@ -459,6 +514,9 @@ function onMouseDown(e) {
   const c = m.cols.indexOf(td.cellIndex);
   if (r < 0 || c < 0) return;
   if (e.shiftKey && st.key) { e.preventDefault(); activate(m, r, c, { extend: true }); return; }
+  // A category cell clicked with the mouse: the small search (most used first) instead of the long list.
+  const cat = e.button === 0 && !e.ctrlKey && !e.metaKey && e.target.closest?.('select[data-col="category"]');
+  if (cat && m.g.id === 'table' && window.innerWidth > 720) { e.preventDefault(); activate(m, r, c); openPop(m, td, cat, ''); return; }
   if (e.target.closest('button, a, input, select, textarea, summary')) return; // the box takes the focus (see onFocusIn)
   if (e.target.closest('.drag-h')) return; // the ⠿ handle starts a drag onto another day (js/app.js)
   e.preventDefault();

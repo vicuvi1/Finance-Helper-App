@@ -170,3 +170,15 @@ export function addShortcut(state, key, t, now = Date.now()) {
 export function removeShortcut(state, id) {
   state.settings.rowShortcuts = shortcuts(state).filter((x) => x.id !== id);
 }
+
+/** Your most used categories of a type in the last `days` (most used first), ids only. */
+export function topCategories(state, type = 'expense', { today, n = 9, days = 90 } = {}) {
+  const since = today ? addDays(today, -days) : '';
+  const count = new Map();
+  for (const t of state.tx || []) {
+    if (t.type !== type || !t.category || t.deleted || t.date < since) continue;
+    count.set(t.category, (count.get(t.category) || 0) + 1);
+  }
+  const live = new Set((state.settings?.categories || []).filter((c) => c.type === type && !c.archived).map((c) => c.id));
+  return [...count.entries()].filter(([id]) => live.has(id)).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, n).map(([id]) => id);
+}

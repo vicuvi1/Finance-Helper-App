@@ -121,3 +121,30 @@ test('your own shortcuts: a word of yours stands for a whole record', () => {
   removeShortcut(s, shortcuts(s).find((x) => x.key === 'k').id);
   assert.equal(shortcutFor(s, 'k'), null);
 });
+
+import { topCategories } from '../js/logsmart.js';
+import { readDay } from '../js/quickadd.js';
+
+test('topCategories: the most used of a type, live ones only', () => {
+  const s = { settings: { categories: [{ id: 'food', type: 'expense' }, { id: 'bus', type: 'expense' }, { id: 'old', type: 'expense', archived: true }, { id: 'work', type: 'income' }] }, tx: [
+    tx('a', '2026-05-01', 'x', 1, { category: 'bus' }), tx('b', '2026-05-02', 'x', 1, { category: 'bus' }), tx('c', '2026-05-02', 'x', 1),
+    tx('d', '2026-05-03', 'x', 1, { category: 'old' }), tx('e', '2026-05-03', 'x', 1, { category: 'old' }), tx('f', '2026-05-03', 'x', 1, { category: 'old' }),
+    tx('g', '2026-05-03', 'x', 1, { type: 'income', category: 'work' }), tx('h', '2025-01-03', 'x', 1), tx('i', '2025-01-03', 'x', 1),
+  ] };
+  assert.deepEqual(topCategories(s, 'expense', { today: '2026-05-25' }), ['bus', 'food']);
+  assert.deepEqual(topCategories(s, 'income', { today: '2026-05-25' }), ['work']);
+});
+
+test('readDay: a date box in plain words', () => {
+  const o = { today: '2026-05-25', base: '2026-05-10' }; // today is a Monday
+  assert.equal(readDay('12', o), '2026-05-12');
+  assert.equal(readDay('31', { ...o, base: '2026-04-10' }), null, 'April has 30 days');
+  assert.equal(readDay('3.4', o), '2026-04-03');
+  assert.equal(readDay('2026-01-07', o), '2026-01-07');
+  assert.equal(readDay('7/1/2026', o), '2026-01-07');
+  assert.equal(readDay('yesterday', o), '2026-05-24');
+  assert.equal(readDay('today', o), '2026-05-25');
+  assert.equal(readDay('fri', o), '2026-05-22');
+  assert.equal(readDay('coffee', o), null);
+  assert.equal(readDay('', o), null);
+});

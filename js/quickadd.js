@@ -232,3 +232,26 @@ export function readAmount(text) {
   const amount = evalAmount(s.trim());
   return amount > 0 ? { amount, currency } : null;
 }
+
+/**
+ * A date box read as plain words: "12" (that day of `base`'s month), "12.3" or "12/3" (day and
+ * month of `base`'s year), a whole date, or "mon", "yesterday", "2 days ago", "12 nov".
+ * Returns 'YYYY-MM-DD' or null.
+ */
+export function readDay(text, { today, base = today } = {}) {
+  const t = String(text ?? '').trim().toLowerCase();
+  if (!t || !base) return null;
+  const ok = (y, m, d) => {
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d ? `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` : null;
+  };
+  const [by, bm] = base.split('-').map(Number);
+  let m;
+  if ((m = t.match(/^(\d{1,2})$/))) return ok(by, bm, Number(m[1]));
+  if ((m = t.match(/^(\d{1,2})[./-](\d{1,2})$/))) return ok(by, Number(m[2]), Number(m[1]));
+  if ((m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))) return ok(Number(m[1]), Number(m[2]), Number(m[3]));
+  if ((m = t.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/))) return ok(Number(m[3]), Number(m[2]), Number(m[1]));
+  if (t === 'today' || t === 'azi') return today;
+  const r = takeDate(t, today);
+  return r.date && !r.text.trim() ? r.date : null;
+}

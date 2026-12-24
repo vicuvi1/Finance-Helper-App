@@ -270,3 +270,38 @@ test('Log table: your own shortcut logs a whole record from one word', async () 
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('Log table: category search with the mouse, number keys, and a day typed in words', async () => {
+  const { page, errors, context } = await tableWith();
+  const row = page.locator('#tx-table tr[data-id]', { has: page.locator('[data-col="note"][value="e2e taxi"]') });
+  const id = await row.getAttribute('data-id');
+  const rec = () => page.evaluate(async (id) => { const t = (await import('./js/ctx.js')).ctx.state.tx.find((x) => x.id === id); return { category: t.category, date: t.date }; }, id);
+  const cat = page.locator(`#tx-table tr[data-id="${id}"] select[data-col="category"]`);
+  const was = (await rec()).category;
+
+  // A click opens the small search, not the long list; two letters and Enter pick.
+  await cat.click();
+  await page.waitForSelector('[data-testid="gx-pop"]');
+  await page.keyboard.type('tr');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(async ([id, was]) => (await import('./js/ctx.js')).ctx.state.tx.find((x) => x.id === id).category !== was, [id, was]);
+  const picked = (await rec()).category;
+  assert.match(await cat.locator('option:checked').textContent(), /tr/i);
+
+  // The cell is still the active one: 1 sets your most used category at once.
+  const top = await page.evaluate(async () => (await import('./js/logsmart.js')).topCategories((await import('./js/ctx.js')).ctx.state, 'expense', { today: '2999-01-01', days: 999999 })[0]);
+  await page.keyboard.press('1');
+  await page.waitForFunction(async ([id, top]) => (await import('./js/ctx.js')).ctx.state.tx.find((x) => x.id === id).category === top, [id, top]);
+  assert.ok(top && picked);
+
+  // The date cell: move there with the arrow keys and type a day.
+  const today = (await rec()).date;
+  const cols = await page.locator(`#tx-table tr[data-id="${id}"] td`).evaluateAll((tds) => tds.filter((td) => td.querySelector('[data-col]') && td.offsetWidth).map((td) => td.querySelector('[data-col]').dataset.col));
+  for (let i = cols.indexOf('category'); i > cols.indexOf('date'); i--) await page.keyboard.press('ArrowLeft');
+  await page.keyboard.type('yesterday');
+  await page.waitForSelector('[data-testid="gx-day"]');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(async ([id, today]) => (await import('./js/ctx.js')).ctx.state.tx.find((x) => x.id === id).date < today, [id, today]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
