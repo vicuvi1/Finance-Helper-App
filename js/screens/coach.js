@@ -36,7 +36,7 @@ import { chatTopic, searchChats, TOPICS } from '../coachtopics.js';
 import { slimChatsForSync, mergeCoachChats, pinnedCardsOf, MAX_PINNED_CARDS } from '../coachsync.js';
 
 const KEEP = 'fh-ai-chat';
-const C = { editErr: {}, editOpen: new Set(), history: [], messages: [], proposals: [], asked: [], busy: false, error: '', draft: '', keys: null, server: null, loaded: false, provider: '',
+const C = { aiOpen: '', aiTest: {}, editErr: {}, editOpen: new Set(), history: [], messages: [], proposals: [], asked: [], busy: false, error: '', draft: '', keys: null, server: null, loaded: false, provider: '',
   chats: [], active: '', title: '', cost: 0, showQs: false, showList: false, allQs: false, cardOpt: {}, focus: false, off: new Set(), qSkip: new Set(), qList: false };
 const FIELDS = ['history', 'messages', 'proposals', 'provider', 'title', 'cost'];
 const blank = () => ({ history: [], messages: [], proposals: [], provider: '', title: '', cost: 0 });
@@ -279,9 +279,27 @@ async function send(provider, model, body, opt = {}) {
   return r.json;
 }
 
+/** "Test" next to a key: one tiny question to that AI's cheapest model, and what came back. */
+async function testAI(id) {
+  const model = id === 'other' ? prefs().model : AI.cheapModel(id);
+  if (C.aiTest[id]?.busy) return;
+  C.aiTest[id] = { busy: true };
+  paintAIs();
+  const t0 = Date.now();
+  try {
+    await send(id, model, AI.pingBody(id, model));
+    C.aiTest[id] = { ok: true, text: `It works: ${AI.modelName(model)} answered in ${((Date.now() - t0) / 1000).toFixed(1)} s.` };
+  } catch (e) {
+    C.aiTest[id] = { ok: false, text: cleanErr(e).slice(0, 240) };
+  }
+  paintAIs();
+}
+
 // The preview (no key, no network): a scripted answer that shows the screen working.
 let demoStep = 0;
 function demoReply(body) {
+  // GPT's flat list, as messages.
+  if (body.input) body = { ...body, messages: body.input.map((x) => (x.type === 'function_call_output' ? { role: 'tool' } : x.type === 'function_call' ? { role: 'assistant' } : x)) };
   const last = (body.messages || []).at(-1);
   const afterTool = last?.role === 'tool' || last?.content?.some?.((b) => b.type === 'tool_result') || last?.parts?.some?.((x) => x.functionResponse);
   const usage = { input_tokens: 1200, cache_read_input_tokens: 18400, output_tokens: 300 + demoStep * 40 };
@@ -384,6 +402,10 @@ function demoAs(provider, j) {
   const text = j.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
   const uses = j.content.filter((b) => b.type === 'tool_use');
   const u = j.usage;
+  if (provider === 'openai') {
+    return { model: j.model, status: 'completed', usage: { input_tokens: u.input_tokens + u.cache_read_input_tokens, output_tokens: u.output_tokens, input_tokens_details: { cached_tokens: u.cache_read_input_tokens } },
+      output: [...(text ? [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text }] }] : []), ...uses.map((b) => ({ type: 'function_call', call_id: b.id, name: b.name, arguments: JSON.stringify(b.input) }))] };
+  }
   if (AI.openaiLike(provider)) {
     return { model: j.model, usage: { prompt_tokens: u.input_tokens + u.cache_read_input_tokens, completion_tokens: u.output_tokens, prompt_tokens_details: { cached_tokens: u.cache_read_input_tokens }, ...(provider === 'openrouter' ? { cost: 0.0042 } : {}) },
       choices: [{ finish_reason: uses.length ? 'tool_calls' : 'stop', message: { role: 'assistant', content: text, ...(uses.length ? { tool_calls: uses.map((b) => ({ id: b.id, type: 'function', function: { name: b.name, arguments: JSON.stringify(b.input) } })) } : {}) } }] };
@@ -1482,13 +1504,16 @@ function modelSheetHTML(tab) {
   const big = list.slice().sort((a, b) => b.tier - a.tier);
   const autoText = tab === 'claude'
     ? 'Chooses the right model for each message: <b>Fable 5.2</b> for a big plan or a deep review, <b>Opus 5.5</b> for reviews, leaks and mistakes, <b>Sonnet 5.5</b> for quick questions, <b>Haiku 5.5</b> for small changes. It also sets how hard it thinks. Under each answer you see which one it used.'
+    : tab === 'openai'
+      ? 'Chooses for each message: <b>Astra</b> for a big plan or a deep review, <b>Sol</b> for reviews and mistakes, <b>Terra</b> for quick questions, <b>Luna</b> for small changes. Under each answer you see which one it used.'
     : tab === 'openrouter'
-      ? 'Chooses for each message: <b>GPT-5</b> for plans and reviews, <b>GPT-5 mini</b> for quick questions, <b>DeepSeek V3.1</b> for small changes. Under each answer you see which one it used and the exact cost OpenRouter charged.'
+      ? 'Chooses for each message: <b>GPT-6.2 Sol</b> for plans and reviews, <b>GPT-6 Luna</b> for quick questions, <b>DeepSeek V4 Flash</b> for small changes. Under each answer you see which one it used and the exact cost OpenRouter charged.'
       : big.length ? `Chooses for each message: <b>${esc(big[0].name)}</b> for plans and reviews, <b>${esc(big.at(-1).name)}</b> for quick questions and small changes.` : '';
-  const typed = tab === 'gemini' || tab === 'openrouter';
+  const typed = tab !== 'claude';
   const custom = typed && p.provider === tab && !list.some((m) => m.id === p.model) && p.model !== AI.AUTO ? p.model : '';
   const which = tab === 'openrouter'
     ? 'OpenRouter is one key for many AI companies (OpenAI, xAI, DeepSeek, Google, Mistral, Anthropic and more). Start with <b>Auto</b>, or type any model from openrouter.ai/models that can use tools. The cost under each answer is exact: OpenRouter sends it with the answer. The prices on these cards are approximate. For Claude models, the Claude tab (your own Anthropic key) is cheaper than going through OpenRouter.'
+    : tab !== 'claude' ? 'Start with <b>Auto</b>. Pick a model yourself when you want the biggest one for a full plan, or the smallest one to fix records. Prices are what the AI company charges your key; the app adds nothing.'
     : 'Start with <b>Auto</b>. Pick a model yourself when you want to: <b>Fable</b> once a quarter for a full plan, <b>Opus</b> for your weekly and monthly review, <b>Sonnet</b> for everyday questions, <b>Haiku</b> to fix records. Prices are what the AI company charges your key; the app adds nothing.';
   const head = `<h3>Which AI answers <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></h3>
     <p class="muted small" style="margin-top:0">You can switch any time, even in the middle of a chat. A bigger model plans better but is slower and costs more.</p>
@@ -1504,7 +1529,7 @@ function modelSheetHTML(tab) {
       </button>
       ${list.map((m) => modelCard(m, cur, spend[m.id])).join('')}
     </div>
-    ${typed ? `<label class="field" style="margin-top:10px"><span>Another ${tab === 'gemini' ? 'Gemini' : 'OpenRouter'} model (type its name)</span><input type="text" id="coach-custom-model" value="${esc(custom)}" placeholder="${tab === 'gemini' ? 'e.g. gemini-3-pro' : 'e.g. mistralai/mistral-large'}" spellcheck="false" data-testid="coach-custom-model"></label><div class="btns"><button type="button" class="btn sm" data-act="coach-pick-custom" data-testid="coach-pick-custom">Use this model</button></div>` : ''}
+    ${typed ? `<label class="field" style="margin-top:10px"><span>Another ${esc(AI.PROVIDERS[tab].label)} model (type its name)</span><input type="text" id="coach-custom-model" value="${esc(custom)}" placeholder="${{ gemini: 'e.g. gemini-3.1-pro-preview', openai: 'e.g. gpt-6.2-astra' }[tab] || 'e.g. mistralai/mistral-large'}" spellcheck="false" data-testid="coach-custom-model"></label><div class="btns"><button type="button" class="btn sm" data-act="coach-pick-custom" data-testid="coach-pick-custom">Use this model</button></div>` : ''}
     <details class="coach-which"><summary>Which one for what?</summary>
       <p class="small">${which}</p></details>`;
 }
@@ -1516,13 +1541,13 @@ function otherTabHTML(p) {
   const host = isDesktop() ? C.keys?.otherHost : C.server?.otherHost;
   const saved = savedHere('other') ? `<p class="small">🔒 Saved ${where()}: <b>${esc(host || 'your address')}</b> · <button type="button" class="linkish" data-act="coach-forget-other">Remove</button></p>` : '';
   const where_ = isDesktop() || signedIn()
-    ? `${saved}<label class="field"><span>Address (the service's API, ending in /v1)</span><input type="url" id="coach-other-url" placeholder="https://api.openai.com/v1  ·  http://localhost:11434/v1 for Ollama" spellcheck="false" data-testid="coach-other-url"></label>
+    ? `${saved}<label class="field"><span>Address (the service's API, ending in /v1)</span><input type="url" id="coach-other-url" placeholder="https://api.groq.com/openai/v1  ·  http://localhost:11434/v1 for Ollama" spellcheck="false" data-testid="coach-other-url"></label>
        <label class="field"><span>API key${isDesktop() ? ' (leave empty for a model on this PC)' : ''}</span><input type="password" id="coach-other-key" autocomplete="off" placeholder="sk-…" data-testid="coach-other-key"></label>
        <div class="btns"><button type="button" class="btn sm" data-act="coach-save-other" data-testid="coach-save-other">Save address and key</button></div>`
     : '<p class="muted small">Sign in to your server first (Settings → Data & backups), then type the address and key here. A model on your PC can\'t be reached from the web.</p>';
-  return `<p class="small" style="margin-top:4px">Any service that speaks OpenAI's chat format: <b>OpenAI</b> itself, <b>Groq</b>, <b>Mistral</b>, <b>DeepSeek</b>, <b>xAI</b>, <b>Together</b>… or a model running on this computer with <b>Ollama</b> or <b>LM Studio</b> (free, private, nothing leaves the PC). The model must be able to use tools (function calling), or the coach can't look at your records.</p>
+  return `<p class="small" style="margin-top:4px">Any service that speaks OpenAI's chat format: <b>Groq</b>, <b>Mistral</b>, <b>DeepSeek</b>, <b>xAI</b>, <b>Together</b>… or a model running on this computer with <b>Ollama</b> or <b>LM Studio</b> (free, private, nothing leaves the PC). The model must be able to use tools (function calling), or the coach can't look at your records.</p>
     ${where_}
-    <label class="field" style="margin-top:10px"><span>Model name (as the service writes it)</span><input type="text" id="coach-custom-model" value="${esc(model)}" placeholder="e.g. gpt-5, llama-3.3-70b-versatile, qwen3:14b" spellcheck="false" data-testid="coach-custom-model"></label>
+    <label class="field" style="margin-top:10px"><span>Model name (as the service writes it)</span><input type="text" id="coach-custom-model" value="${esc(model)}" placeholder="e.g. llama-3.3-70b-versatile, qwen3:14b" spellcheck="false" data-testid="coach-custom-model"></label>
     <div class="coach-prices"><label class="field"><span>Price in, $ per million tokens</span><input type="number" min="0" step="any" id="coach-price-in" value="${esc(pr.in ?? '')}" placeholder="optional" data-testid="coach-price-in"></label>
       <label class="field"><span>Price out, $ per million tokens</span><input type="number" min="0" step="any" id="coach-price-out" value="${esc(pr.out ?? '')}" placeholder="optional" data-testid="coach-price-out"></label></div>
     <p class="muted small" style="margin-top:0">The prices are on the service's pricing page; put 0 for a model on your PC. With them, each answer shows its cost; without them it says "price unknown".</p>
@@ -1549,35 +1574,75 @@ function spendTable() {
   return `<table class="coach-spend"><thead><tr><th>This month on this device</th><th>Questions</th><th>Cost</th><th>Each</th></tr></thead><tbody>${rows}<tr><td><b>Total</b></td><td><b>${m.n}</b></td><td><b>${esc(AI.usd(m.usd))}</b></td><td></td></tr></tbody></table>`;
 }
 
+const KEY_LOOKS = { claude: 'sk-ant-…', openai: 'sk-proj-…', gemini: 'AIza…', openrouter: 'sk-or-…' };
+const canKeep = () => isDesktop() || signedIn(); // somewhere safe to keep a key
+
+/** Every AI you can use, each with its own key: Settings → AI coach → Your AIs. */
+function aisHTML() {
+  const p = prefs();
+  const row = ([id, x]) => {
+    const has = !!route(id);
+    const inUse = p.provider === id;
+    const open = C.aiOpen === id;
+    const badge = inUse ? (has || ctx.DEMO ? '<span class="set-badge gold">In use</span>' : '<span class="set-badge expense">In use, no key</span>') : has ? '<span class="set-badge income">Ready</span>' : '<span class="set-badge">No key</span>';
+    const models = AI.modelsOf(id).map((m) => m.name.replace(/^Claude |^Gemini | \(.*$/g, '')).join(', ') || 'Groq, Mistral, Ollama on your PC…';
+    return `<li class="ai-row${open ? ' open' : ''}${inUse ? ' on' : ''}" data-testid="ai-row-${id}">
+      <button type="button" class="ai-row-h" data-act="coach-ai-open" data-prov="${id}" aria-expanded="${open}">
+        <span class="ai-row-t"><b>${esc(x.label)}</b> <span class="muted">${esc(x.by)}</span><small>${esc(models)}</small></span>${badge}<span class="ai-row-c" aria-hidden="true">›</span></button>
+      ${open ? aiBodyHTML(id, x, { has, inUse, p }) : ''}
+    </li>`;
+  };
+  return `<section class="card" data-ais data-testid="coach-ais"><h2>Your AIs</h2>
+    <p class="muted small" style="margin-top:0">Add a key for each AI you want, then switch between them any time. ${ctx.DEMO ? 'This preview gives example answers and needs no key.' : isDesktop() ? 'Keys are encrypted on this computer.' : signedIn() ? 'Keys are kept sealed on your own server, for this app on all your devices, and are never shown again.' : '<b>To add a key here, sign in to your server first</b> (Settings → Data &amp; backups).'}</p>
+    <ul class="ai-rows">${Object.entries(AI.PROVIDERS).map(row).join('')}</ul></section>`;
+}
+
+function aiBodyHTML(id, x, { has, inUse, p }) {
+  const test = C.aiTest[id];
+  const fromVercel = !isDesktop() && C.server?.vercel?.[id];
+  const model = inUse ? `<div class="coach-now"><span>Model: <b>${esc(AI.modelName(p.model))}</b></span><button type="button" class="btn sm" data-act="coach-models" data-testid="coach-models">Choose model…</button></div>` : '';
+  const use = !inUse && (has || ctx.DEMO) && id !== 'other' ? `<button type="button" class="btn primary sm" data-act="coach-ai-use" data-prov="${id}" data-testid="ai-use-${id}">Use ${esc(x.label)}</button>` : '';
+  const testBtn = has && !ctx.DEMO && (id !== 'other' || inUse) ? `<button type="button" class="btn sm" data-act="coach-ai-test" data-prov="${id}" data-testid="ai-test-${id}" ${test?.busy ? 'disabled' : ''}>${test?.busy ? 'Testing…' : 'Test'}</button>` : '';
+  const said = test && !test.busy ? `<p class="small ai-test ${test.ok ? 'ok' : 'bad'}" role="status" data-testid="ai-said-${id}">${test.ok ? '✓' : '✕'} ${esc(test.text)}</p>` : '';
+  if (id === 'other') {
+    const host = isDesktop() ? C.keys?.otherHost : C.server?.otherHost;
+    return `<div class="ai-row-b">${model}<p class="small">${has ? `Address saved: <b>${esc(host || '')}</b>` : 'Any service that speaks OpenAI\'s chat format, or a model running on your own computer (Ollama, LM Studio).'}</p>
+      <div class="btns"><button type="button" class="btn sm" data-act="coach-prov" data-prov="other" data-testid="ai-set-other">${has ? 'Change address, key or model…' : 'Set it up…'}</button>${testBtn}</div>${said}</div>`;
+  }
+  const key = canKeep() ? `<div class="coach-keyrow"><input type="password" id="coach-key-${id}" autocomplete="off" placeholder="${savedHere(id) ? 'Paste a new key to replace the saved one' : KEY_LOOKS[id]}" aria-label="${esc(x.label)} API key" data-testid="ai-key-${id}"><button type="button" class="btn sm${has ? '' : ' primary'}" data-act="coach-save-key" data-prov="${id}" data-testid="ai-save-${id}">Save key</button></div>` : '';
+  const btns = `${use}${testBtn}${savedHere(id) ? `<button type="button" class="btn sm" data-act="coach-forget-key" data-prov="${id}" data-testid="ai-forget-${id}">Remove key</button>` : ''}`;
+  return `<div class="ai-row-b">${model}${key}
+    <p class="muted small">Get a key: ${esc(x.keyHint)}.${fromVercel ? ' A key in your Vercel settings is used first.' : ''}</p>
+    ${btns ? `<div class="btns">${btns}</div>` : ''}${said}</div>`;
+}
+
+/** Draws "Your AIs" again where it is (the page or a sheet), leaving everything around it alone. */
+function paintAIs() {
+  for (const el of document.querySelectorAll('[data-ais]')) el.outerHTML = aisHTML();
+}
+
 export function setupCard(opt = {}) {
   const p = prefs();
   if (opt.first) return connectCard(p);
   const prov = AI.PROVIDERS[p.provider];
-  const r = route(p.provider);
-  const where = ctx.DEMO ? '👀 Preview: example answers, no key needed' : r === 'desktop' ? '🔒 Key saved on this computer (encrypted)' : r === 'server' ? '☁️ Key saved on your server' : '⚠️ No key yet';
-  const fromVercel = !isDesktop() && C.server?.vercel?.[p.provider];
-  const keyRow = p.provider === 'other'
-    ? `<p class="muted small">${savedHere('other') ? `🔒 Address saved ${where()}: <b>${esc((isDesktop() ? C.keys?.otherHost : C.server?.otherHost) || '')}</b>. ` : ''}Set the address, key and model in <b>Choose model… → Other</b>.</p>`
-    : !isDesktop() && !signedIn()
-    ? '<p class="muted small">Sign in to your server first (Settings → Data & backups); then paste your key here.</p>'
-    : `<label class="field"><span>${esc(prov.label)} (${esc(prov.by)}) API key ${savedHere(p.provider) ? '(saved: type a new one to replace it)' : ''}</span><input type="password" id="coach-key" autocomplete="off" placeholder="${{ claude: 'sk-ant-…', gemini: 'AIza…', openrouter: 'sk-or-…' }[p.provider]}" data-testid="coach-key"></label>
-       <div class="btns"><button type="button" class="btn primary sm" data-act="coach-save-key" data-testid="coach-save-key">Save key</button>${savedHere(p.provider) ? '<button type="button" class="btn sm" data-act="coach-forget-key">Remove key</button>' : ''}</div>
-       <p class="muted small">${isDesktop() ? 'Encrypted on this computer.' : 'Kept sealed on your own server, for this app on every device. It is never shown again or sent to the page.'}${fromVercel ? ' A key in your Vercel settings is used first.' : ''}</p>`;
+  const facts = AI.coachNotes(ctx.state).length;
+  const spend = spendTable();
   return `<section class="card" data-testid="coach-setup"><h2>AI coach</h2>
-    <p class="muted small" style="margin-top:0">A strict personal-finance tutor that sees your records and pushes you to grow rich. It can <b>look</b> at everything but <b>changes nothing</b> by itself: every change it suggests waits for your Accept. Your questions and the records it needs are sent to ${esc(prov.label)}; the key never is in the page.</p>
+    <p class="muted small" style="margin-top:0">It can <b>look</b> at everything but <b>changes nothing</b> by itself: every change it suggests waits for your Accept. Your questions and the records it needs are sent to ${esc(prov.label)}.</p>
     <label class="motion-setting"><span><b>Turn the coach on</b><small>Adds "AI coach" to the sidebar and a weekly round of questions about your records.</small></span><input type="checkbox" data-coach="on" ${p.on ? 'checked' : ''} aria-label="Turn the AI coach on" data-testid="coach-on"></label>
-    <div class="coach-now"><span>AI: <b>${esc(prov.label)} · ${esc(AI.modelName(p.model).replace(/^Claude /, ''))}</b></span><button type="button" class="btn sm" data-act="coach-models" data-testid="coach-models">Choose model…</button></div>
-    <p class="small" data-testid="coach-where">${where}</p>
-    ${keyRow}
-    <p class="muted small">Get a key: ${esc(prov.keyHint)}.</p>
-    <label class="motion-setting"><span><b>Reviews by itself</b><small>A weekly review, a month review in the first week and a warning near your spending limit, written with the cheapest model (about $0.01 each) into a chat of its own${'' } and sent to Telegram if your bot is linked.</small></span><input type="checkbox" data-coach="auto" ${p.auto !== false ? 'checked' : ''} aria-label="Reviews by itself" data-testid="coach-auto"></label>
+    <label class="motion-setting"><span><b>Reviews by itself</b><small>A weekly review, a month review in the first week and a warning near your spending limit, written with the cheapest model into a chat of its own and sent to Telegram if your bot is linked.</small></span><input type="checkbox" data-coach="auto" ${p.auto !== false ? 'checked' : ''} aria-label="Reviews by itself" data-testid="coach-auto"></label>
+    <div class="coach-now"><span>What it remembers about you: <b>${facts} fact${facts === 1 ? '' : 's'}</b></span><button type="button" class="btn sm" data-act="coach-memory" data-testid="coach-memory-btn">See and edit…</button></div>
+    <div class="coach-now"><span>Coach look</span><span class="coach-seg">${[['same', 'Like the app'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<button type="button" data-act="coach-look" data-v="${v}" class="${(p.look || 'same') === v ? 'on' : ''}" data-testid="coach-look-${v}">${l}</button>`).join('')}</span></div>
+  </section>
+  ${aisHTML()}
+  <section class="card" data-testid="coach-money"><h2>Budget and spending</h2>
     <label class="field coach-budget"><span>Monthly AI budget in US$ (empty = no budget)</span><input type="number" min="0" step="0.5" inputmode="decimal" data-coach="budget" value="${p.budget || ''}" placeholder="e.g. 3" aria-label="Monthly AI budget in US dollars" data-testid="coach-budget"></label>
     <p class="muted small">At 80% Auto switches to the cheapest model; past it, the coach asks before each question and stops reviewing by itself.${p.budget ? ` This month: <b>${esc(AI.usd(AI.spendIn(ctx.state, today().slice(0, 7)).usd))}</b> of ${esc(AI.usd(p.budget))}.` : ''}</p>
-    <div class="coach-now"><span>Memory: <b>${AI.coachNotes(ctx.state).length} fact${AI.coachNotes(ctx.state).length === 1 ? '' : 's'}</b></span><button type="button" class="btn sm" data-act="coach-memory" data-testid="coach-memory-btn">See and edit…</button></div>
-    <div class="coach-now"><span>Coach look</span><span class="coach-seg">${[['same', 'Like the app'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<button type="button" data-act="coach-look" data-v="${v}" class="${(prefs().look || 'same') === v ? 'on' : ''}" data-testid="coach-look-${v}">${l}</button>`).join('')}</span></div>
-    <div class="coach-trustset" data-testid="coach-trust"><b>Trusted fixes</b><p class="muted small">These kinds of fix are done without asking (you can always Undo). Deleting, adding and moving money always ask.</p>
-      ${P.TRUST_KINDS.map((k) => `<label class="coach-trust-row"><input type="checkbox" data-act="coach-untrust" data-kind="${k.id}" ${(prefs().trust || {})[k.id] ? 'checked' : ''}><span><b>${esc(k.label)}</b><small>${esc(k.sub)}</small></span></label>`).join('')}</div>
-    ${spendTable()}
+    ${spend || '<p class="muted small">Nothing spent this month on this device.</p>'}
+  </section>
+  <section class="card" data-testid="coach-trust"><h2>Trusted fixes</h2>
+    <p class="muted small" style="margin-top:0">These kinds of fix are done without asking (you can always Undo). Deleting, adding and moving money always ask.</p>
+    ${P.TRUST_KINDS.map((k) => `<label class="coach-trust-row"><input type="checkbox" data-act="coach-untrust" data-kind="${k.id}" ${(p.trust || {})[k.id] ? 'checked' : ''}><span><b>${esc(k.label)}</b><small>${esc(k.sub)}</small></span></label>`).join('')}
     ${C.messages.length || C.chats.length ? '<div class="btns"><button type="button" class="btn sm" data-act="coach-clear">Delete all chats on this device</button></div>' : ''}
   </section>`;
 }
@@ -1598,13 +1663,13 @@ function connectCard(p) {
         'Paste it below and tap <b>Save key</b>. It is kept sealed on your own server (for this app on all your devices) and never shown again.',
       ];
   const keyField = (isDesktop() || signedIn) && p.provider !== 'other'
-    ? `<div class="coach-keyrow"><input type="password" id="coach-key" autocomplete="off" placeholder="${{ claude: 'sk-ant-…', gemini: 'AIza…', openrouter: 'sk-or-…' }[p.provider]}" aria-label="${esc(prov.label)} API key" data-testid="coach-key"><button type="button" class="btn primary" data-act="coach-save-key" data-testid="coach-save-key">Save key</button></div>`
+    ? `<div class="coach-keyrow"><input type="password" id="coach-key" autocomplete="off" placeholder="${KEY_LOOKS[p.provider]}" aria-label="${esc(prov.label)} API key" data-testid="coach-key"><button type="button" class="btn primary" data-act="coach-save-key" data-testid="coach-save-key">Save key</button></div>`
     : '';
   return `<section class="card coach-connect" data-testid="coach-setup">
     <p class="coach-eyebrow">One-time setup</p>
     <h2>Connect your AI coach</h2>
     <p class="muted">A strict money tutor that reads your records and tells you the truth about your money. It can look at everything but changes nothing by itself: every fix waits for your Accept.</p>
-    <div class="coach-now"><span>AI: <b>${esc(prov.label)}</b> <span class="muted">(${esc(prov.by)})</span></span><button type="button" class="btn sm" data-act="coach-models" data-testid="coach-models">Choose AI…</button></div>
+    <div class="coach-now"><span class="coach-seg" role="group" aria-label="Which AI">${Object.entries(AI.PROVIDERS).filter(([id]) => id !== 'other').map(([id, x]) => `<button type="button" data-act="coach-ai-use" data-prov="${id}" class="${id === p.provider ? 'on' : ''}" aria-pressed="${id === p.provider}" data-testid="first-ai-${id}">${esc(x.label)}</button>`).join('')}</span><button type="button" class="btn sm" data-act="coach-models" data-testid="coach-models">Choose AI…</button></div>
     <ol class="coach-steps">${steps.map((x) => `<li>${x}</li>`).join('')}</ol>
     ${keyField}
     ${p.on ? '' : `<label class="motion-setting"><span><b>Weekly questions about your records</b><small>A badge in the sidebar when the coach has new questions.</small></span><input type="checkbox" data-coach="on" aria-label="Turn the AI coach on" data-testid="coach-on"></label>`}
@@ -2281,7 +2346,7 @@ export function onClick(act, el) {
     const typed = (document.getElementById('coach-custom-model')?.value || '').trim();
     // Model names on other services can have capitals (Qwen/Qwen2.5-72B-Instruct).
     const model = act === 'coach-pick' ? el.dataset.model : provider === 'other' ? typed : typed.toLowerCase();
-    if (act === 'coach-pick-custom' && !AI.customOk(provider, model)) { ctx.toast({ gemini: 'A Gemini model name looks like gemini-2.5-pro', openrouter: 'An OpenRouter model looks like company/model, e.g. openai/gpt-5' }[provider] || 'Type the model name as the service writes it, e.g. gpt-5'); return true; }
+    if (act === 'coach-pick-custom' && !AI.customOk(provider, model)) { ctx.toast({ openai: 'A GPT model name looks like gpt-6.2-sol', gemini: 'A Gemini model name looks like gemini-3.8-flash', openrouter: 'An OpenRouter model looks like company/model, e.g. openai/gpt-6.2-sol' }[provider] || 'Type the model name as the service writes it, e.g. qwen3:14b'); return true; }
     const changed = provider !== prefs().provider;
     const patch = { provider, model };
     if (provider === 'other') {
@@ -2401,10 +2466,29 @@ export function onClick(act, el) {
   if (act === 'coach-all-qs') { C.allQs = !C.allQs; ctx.render(); return true; }
   if (act === 'coach-round-done') { setPrefs({ lastRoundAt: today() }); ctx.render(); ctx.toast('See you next week'); return true; }
   if (act === 'coach-clear') { if (waitForAnswer()) return true; clearChat(); ctx.render(); return true; }
+  if (act === 'coach-ai-open') { C.aiOpen = C.aiOpen === el.dataset.prov ? '' : el.dataset.prov; paintAIs(); return true; }
+  if (act === 'coach-ai-use') {
+    const provider = el.dataset.prov;
+    if (provider !== prefs().provider) { setPrefs({ provider, model: AI.AUTO }); ctx.render(); ctx.toast(`Now using ${AI.PROVIDERS[provider].label} · Auto`); }
+    if (el.closest('.coach-connect')) openSetup(); else paintAIs();
+    return true;
+  }
+  if (act === 'coach-ai-test') { testAI(el.dataset.prov); return true; }
   if (act === 'coach-save-key') {
-    const v = (document.getElementById('coach-key')?.value || '').trim();
+    // From "Your AIs" (each AI has its own box) or the first-run card (the AI in use).
+    const id = el.dataset.prov || prefs().provider;
+    const v = (document.getElementById(el.dataset.prov ? `coach-key-${id}` : 'coach-key')?.value || '').trim();
     if (!v) { ctx.toast('Paste your key first'); return true; }
-    storeKey(prefs().provider, v).then(() => { ctx.toast(`Key saved ${where()}`); if (el.closest('.sheet')) ctx.closeSheet(); ctx.render(); }).catch((e) => ctx.toast(cleanErr(e)));
+    storeKey(id, v).then(() => {
+      delete C.aiTest[id];
+      // The AI in use has no key, this one does now: use this one.
+      const swap = !route(prefs().provider) && !!route(id);
+      if (swap) setPrefs({ provider: id, model: AI.AUTO });
+      ctx.toast(`${AI.PROVIDERS[id].label} key saved ${where()}${swap ? '. The coach uses it now' : ''}`);
+      if (!el.dataset.prov && el.closest('.sheet')) ctx.closeSheet();
+      ctx.render();
+      paintAIs();
+    }).catch((e) => ctx.toast(cleanErr(e)));
     return true;
   }
   if (act === 'coach-save-other') {
@@ -2414,7 +2498,7 @@ export function onClick(act, el) {
     return true;
   }
   if (act === 'coach-forget-other') { storeKey('other', '', '').then(() => { ctx.toast(`Removed ${where()}`); openModels('other'); ctx.render(); }).catch((e) => ctx.toast(cleanErr(e))); return true; }
-  if (act === 'coach-forget-key') { storeKey(prefs().provider, '').then(() => { ctx.toast(`Key removed ${where()}`); if (el.closest('.sheet')) ctx.closeSheet(); ctx.render(); }).catch((e) => ctx.toast(cleanErr(e))); return true; }
+  if (act === 'coach-forget-key') { const id = el.dataset.prov; storeKey(id, '').then(() => { delete C.aiTest[id]; ctx.toast(`${AI.PROVIDERS[id].label} key removed ${where()}`); ctx.render(); paintAIs(); }).catch((e) => ctx.toast(cleanErr(e))); return true; }
   return false;
 }
 

@@ -253,6 +253,11 @@ Rules that keep three agents from tripping over each other:
   Its address is never taken from the page: desktop keeps `{url, key}` in safeStorage (`setOther`),
   the server reads OTHER_AI_URL; `otherUrl` allows https, or http only on localhost (Ollama, LM Studio).
   Cost from your prices (`meta.ai.otherPrice`, `otherPrice()`), else "price unknown".
+  GPT (provider `openai`): the owner's own OpenAI key through the Responses API (`/v1/responses`, `store: false`), because
+  OpenAI's newest models take tools only there. An answer is kept as one message `{role:'assistant', items}`, a tool result as
+  `{role:'tool', call_id, output}`; `openaiInput` makes the flat list to send. Env key OPENAI_API_KEY.
+  Settings → AI coach → "Your AIs" (`aisHTML` in coach.js): one row and one key per provider, Test (`pingBody`), Use.
+  A model its company switches off goes into `RETIRED` (ai.js) with its replacement, so saved choices move by themselves.
   Models and prices: `MODELS` in js/ai.js (update prices there); "Auto" = `pickAuto` (Fable for big
   plans, Opus for reviews, Sonnet for questions, Haiku for small edits). Each answer shows time,
   tokens, cost and model (`usedLine`); spending per month/model in `meta.ai.spend` (device-only).

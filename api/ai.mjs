@@ -1,10 +1,10 @@
 // POST /api/ai (Bearer session): the AI coach for the web app and the phone.
-//   {op:'status'}                         → {claude, gemini, openrouter, other, saved:{…}, otherHost}
+//   {op:'status'}                         → {claude, openai, gemini, openrouter, other, saved:{…}, otherHost}
 //   {op:'setKey', provider, key, url?}    → same as status. Typed in the app; '' removes it.
 //   {op:'call', provider, model, body}    → the provider's JSON answer
 //   {op:'stream', provider:'claude', …}   → Claude's server-sent events as they come (an error: JSON)
 // Keys: typed in the app (kept sealed in sys_ai_keys, never sent back: see api/_ai.mjs), or in
-// Vercel's settings (they win): ANTHROPIC_API_KEY, GEMINI_API_KEY, OPENROUTER_API_KEY, and for
+// Vercel's settings (they win): ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY, OPENROUTER_API_KEY, and for
 // any other OpenAI-style service OTHER_AI_URL with OTHER_AI_KEY. The coach never changes data
 // here: it only answers; every change it proposes waits for your tap in the app.
 import { bearer, config, readBody, requireSession, run, send } from './_lib.mjs'
@@ -34,11 +34,12 @@ export function statusOf(saved, env = process.env) {
   try { otherHost = otherAddr ? new URL(otherAddr).host : '' } catch { /* none */ }
   return {
     claude: !!(keyFor('claude', env) || saved.claude),
+    openai: !!(keyFor('openai', env) || saved.openai),
     gemini: !!(keyFor('gemini', env) || saved.gemini),
     openrouter: !!(keyFor('openrouter', env) || saved.openrouter),
     other: !!otherUrl(otherAddr, opts),
     saved: Object.fromEntries(AI_PROVIDERS.map((p) => [p, !!saved[p]])),
-    vercel: { claude: !!keyFor('claude', env), gemini: !!keyFor('gemini', env), openrouter: !!keyFor('openrouter', env), other: !!otherUrl(env.OTHER_AI_URL, opts) },
+    vercel: { claude: !!keyFor('claude', env), openai: !!keyFor('openai', env), gemini: !!keyFor('gemini', env), openrouter: !!keyFor('openrouter', env), other: !!otherUrl(env.OTHER_AI_URL, opts) },
     otherHost
   }
 }

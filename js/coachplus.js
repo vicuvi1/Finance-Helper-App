@@ -407,9 +407,9 @@ export function tgAnswer(head, text, proposals = []) {
 export function proposalButtons(proposals) {
   return proposals.slice(0, 6).map((p) => [{ text: `✓ ${String(p.title || 'Accept').slice(0, 40)}`, callback_data: `aiy:${p.id}` }, { text: '✕', callback_data: `ain:${p.id}` }]);
 }
-/** The AI the bot uses: the first with a key (Claude, OpenRouter, Gemini) and an everyday model. */
+/** The AI the bot uses: the first with a key (Claude, OpenRouter, Gemini, GPT) and an everyday model. */
 export function botModel(keys) {
-  const provider = ['claude', 'openrouter', 'gemini'].find((p) => keys[p]);
+  const provider = ['claude', 'openrouter', 'gemini', 'openai'].find((p) => keys[p]);
   if (!provider) return null;
   const list = modelsOf(provider).slice().sort((a, b) => b.tier - a.tier);
   const m = list.find((x) => x.tier <= 2) || list.at(-1);

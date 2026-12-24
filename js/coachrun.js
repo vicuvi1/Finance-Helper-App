@@ -238,6 +238,7 @@ export function reviewBody(provider, model, { brief = '', question = '', answer 
   const props = proposals.length ? `\n\nProposed changes:\n${proposals.map((p) => `- ${clip(p.title, 120)}`).join('\n')}` : '';
   const user = `The owner's data:\n${String(brief).slice(0, 12000)}\n\nTheir question:\n${clip(question, 1500)}\n\nThe coach's answer:\n${String(answer).slice(0, 4000)}${props}`;
   if (provider === 'gemini') return { systemInstruction: { parts: [{ text: REVIEW_SYSTEM }] }, contents: [{ role: 'user', parts: [{ text: user }] }] };
+  if (provider === 'openai') return { model, instructions: REVIEW_SYSTEM, input: user, max_output_tokens: 3000, store: false };
   if (openaiLike(provider)) return { model, messages: [{ role: 'system', content: REVIEW_SYSTEM }, { role: 'user', content: user }], ...(provider === 'openrouter' ? { max_tokens: 800, usage: { include: true } } : {}) };
   return { model, max_tokens: 800, system: REVIEW_SYSTEM, messages: [{ role: 'user', content: [{ type: 'text', text: user }] }] };
 }

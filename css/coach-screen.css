@@ -29,7 +29,7 @@
 .coach-used b { color: var(--text); font-weight: 600; }
 .coach-model-btn { white-space: nowrap; }
 .coach-now { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 12px 0 4px; flex-wrap: wrap; }
-.coach-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
+.coach-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
 .coach-tab { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; min-width: 0; border-radius: 12px; border: 1px solid var(--line-strong); background: var(--surface-2); color: var(--text); cursor: pointer; text-align: left; font: inherit; }
 .coach-tab span { font-size: 12px; color: var(--muted); }
 .coach-tab.on { border-color: var(--gold); background: var(--gold-soft); }
@@ -40,6 +40,21 @@
 .coach-model-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .coach-model-t { font-size: 14px; }
 .coach-model-f { font-size: 12px; color: var(--muted); }
+.ai-rows { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ai-row { border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface-2); }
+.ai-row.on { border-color: var(--gold); }
+.ai-row-h { width: 100%; display: flex; align-items: center; gap: 10px; padding: 12px 14px; min-height: 56px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.ai-row-t { flex: 1; min-width: 0; }
+.ai-row-t small { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); }
+.ai-row .set-badge { white-space: nowrap; }
+.ai-row-c { color: var(--muted); transition: transform .15s; }
+.ai-row.open .ai-row-c { transform: rotate(90deg); }
+.ai-row-b { padding: 4px 14px 14px; }
+.ai-row-b .coach-keyrow { margin-top: 8px; }
+.ai-row-b .btns { flex-wrap: wrap; }
+.ai-test { margin: 10px 0 0; overflow-wrap: anywhere; }
+.ai-test.ok { color: var(--income); }
+.ai-test.bad { color: var(--expense); }
 .coach-tag { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--gold); color: var(--btn-ink); }
 .coach-check { color: var(--income); font-weight: 700; }
 .coach-which { margin-top: 10px; }

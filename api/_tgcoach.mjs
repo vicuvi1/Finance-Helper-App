@@ -2,7 +2,7 @@
 // Same brain as the app (js/ai.js): it reads your synced copy, answers, and every change it
 // suggests comes as Accept / Reject buttons. Nothing changes until you tap Accept; then the
 // change goes into the synced copy like an edit in the app (pushCopy).
-// Keys: Vercel's (ANTHROPIC_API_KEY, OPENROUTER_API_KEY, GEMINI_API_KEY) or the ones typed in the app.
+// Keys: Vercel's (ANTHROPIC_API_KEY, OPENROUTER_API_KEY, GEMINI_API_KEY, OPENAI_API_KEY) or the ones typed in the app.
 import * as AI from '../js/ai.js'
 import { tgHTML, proposalButtons, botModel } from '../js/coachplus.js'
 import { callProvider, keyFor } from './_ai.mjs'
@@ -15,7 +15,7 @@ export const T_AI = 'CREATE TABLE IF NOT EXISTS sys_bot_ai (id TEXT PRIMARY KEY,
 /** Which AI the bot can use: {provider, model, effort, key} or null. */
 export async function botAI(cfg, fetchImpl = fetch, env = process.env) {
   const saved = await savedKeys(cfg, fetchImpl).catch(() => ({}))
-  const keys = Object.fromEntries(['claude', 'openrouter', 'gemini'].map((p) => [p, keyFor(p, env) || saved[p] || '']))
+  const keys = Object.fromEntries(['claude', 'openrouter', 'gemini', 'openai'].map((p) => [p, keyFor(p, env) || saved[p] || '']))
   const m = botModel(keys)
   return m ? { ...m, key: keys[m.provider] } : null
 }

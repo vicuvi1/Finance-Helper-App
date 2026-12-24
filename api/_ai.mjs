@@ -1,6 +1,6 @@
 // Where the coach's requests go, for the server (api/ai.mjs). The desktop app has
 // the same rules in electron/ai.cjs. The page builds the request body (js/ai.js);
-// only these three hosts, or the one Other address set in the server's settings, are ever called, with the key added here, never in the page.
+// only these four hosts, or the one Other address set in the server's settings, are ever called, with the key added here, never in the page.
 
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto'
 
@@ -55,6 +55,12 @@ export function target(provider, model, key, url = '', opts = {}) {
       headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2026-10-21', 'anthropic-beta': 'server-side-fallback-2026-07-01' }
     }
   }
+  if (provider === 'openai') {
+    return {
+      url: 'https://api.openai.com/v1/responses',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }
+    }
+  }
   if (provider === 'gemini') {
     return {
       url: `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
@@ -65,7 +71,7 @@ export function target(provider, model, key, url = '', opts = {}) {
 }
 
 export const keyFor = (provider, env = process.env) =>
-  (provider === 'claude' ? env.ANTHROPIC_API_KEY : provider === 'gemini' ? env.GEMINI_API_KEY || env.GOOGLE_API_KEY : provider === 'openrouter' ? env.OPENROUTER_API_KEY : provider === 'other' ? env.OTHER_AI_KEY : '')?.trim() || ''
+  (provider === 'claude' ? env.ANTHROPIC_API_KEY : provider === 'openai' ? env.OPENAI_API_KEY : provider === 'gemini' ? env.GEMINI_API_KEY || env.GOOGLE_API_KEY : provider === 'openrouter' ? env.OPENROUTER_API_KEY : provider === 'other' ? env.OTHER_AI_KEY : '')?.trim() || ''
 
 /** Makes the call; { status, json }. The model in the body must be the one asked for. */
 export async function callProvider(provider, model, body, key, fetchImpl = fetch, url = '', opts = {}) {
@@ -118,7 +124,7 @@ export async function streamProvider(provider, model, body, key, write, fetchImp
 // in sys_ai_keys (a sys_ table: /api/db never serves it) and never sends it back.
 // The sealing key comes from SESSION_SECRET (or the database token), so a copy of
 // the database alone doesn't reveal it. Keys in Vercel's settings still win.
-export const AI_PROVIDERS = ['claude', 'gemini', 'openrouter', 'other']
+export const AI_PROVIDERS = ['claude', 'openai', 'gemini', 'openrouter', 'other']
 const sealer = (secret) => createHash('sha256').update('fh-ai-keys:' + secret).digest()
 export function sealKey(secret, plain) {
   const iv = randomBytes(12)

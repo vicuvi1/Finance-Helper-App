@@ -54,7 +54,7 @@ test('routeModel: Haiku for look-ups and small edits, Sonnet for normal, Opus/Fa
   assert.equal(r('Make me a plan to save for an apartment in 5 years').up, null, 'already the top');
   assert.equal(r('why?', { history: [{ role: 'user', content: 'x' }] }).model, 'claude-sonnet-5-5', 'a follow-up never drops to Haiku');
   assert.equal(r('what did I spend today?').up, 'claude-sonnet-5-5');
-  assert.equal(R.routeModel('gemini', 'what did I spend today?').model, 'gemini-2.5-flash');
+  assert.equal(R.routeModel('gemini', 'what did I spend today?').model, 'gemini-3.5-flash-lite');
   assert.equal(R.routeModel('other', 'hi').model, '');
   // Deterministic: the same question gives the same route.
   assert.deepEqual(r('Can I afford a laptop for 15000?'), big);
@@ -163,7 +163,8 @@ test('second opinion: on with Auto, off near the budget, another tier or provide
   assert.equal(b.model, 'claude-sonnet-5-5');
   assert.equal('tools' in b, false);
   assert.match(b.messages[0].content[0].text, /Move 500/);
-  assert.equal(R.reviewBody('gemini', 'gemini-2.5-pro', {}).contents[0].role, 'user');
+  assert.equal(R.reviewBody('gemini', 'gemini-3.8-flash', {}).contents[0].role, 'user');
+  assert.equal(R.reviewBody('openai', 'gpt-6.2-sol', { question: 'buy a car?' }).input.includes('buy a car?'), true);
   assert.equal(R.reviewBody('openrouter', 'openai/gpt-5', {}).messages[0].role, 'system');
   assert.deepEqual(R.readReview('VERDICT: OK\nThe numbers hold.'), { ok: true, note: 'The numbers hold.' });
   assert.deepEqual(R.readReview('**VERDICT: WARN** — it spends the safety money.'), { ok: false, note: 'it spends the safety money.' });

@@ -26,7 +26,7 @@ const EXTRA_KEYWORDS = {
   sources: 'job client income stream freelance',
   data: 'cloud sync backup restore export excel csv json archive history life import',
   connect: 'telegram bot webhook binance crypto phone capture shortcuts',
-  coach: 'claude gemini openrouter ollama ai key model stream',
+  coach: 'claude gpt openai chatgpt gemini openrouter ollama ai api key provider model budget memory',
   buddy: 'bit robot mascot',
   security: 'pin lock password encryption privacy hide amounts passkey fingerprint',
   about: 'version update whats new self check reset erase wipe',

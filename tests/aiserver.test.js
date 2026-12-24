@@ -5,11 +5,15 @@ import { createRequire } from 'node:module';
 
 const { target: desktopTarget } = createRequire(import.meta.url)('../electron/ai.cjs');
 
-test('only Claude and Gemini hosts, a sane model name, and a key are allowed', () => {
+test('only known hosts, a sane model name, and a key are allowed', () => {
   assert.equal(target('claude', 'claude-opus-5-5', 'k').url, 'https://api.anthropic.com/v1/messages');
   assert.equal(target('claude', 'claude-opus-5-5', 'k').headers['anthropic-version'], '2026-10-21');
   assert.match(target('gemini', 'gemini-2.5-pro', 'k').url, /^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-2\.5-pro:generateContent$/);
-  assert.equal(target('openai', 'gpt', 'k'), null);
+  assert.equal(target('openai', 'gpt-6.2-sol', 'sk-x').url, 'https://api.openai.com/v1/responses');
+  assert.equal(target('openai', 'gpt-6.2-sol', 'sk-x').headers.authorization, 'Bearer sk-x');
+  assert.equal(target('openai', 'gpt-6.2-sol', ''), null);
+  assert.deepEqual(desktopTarget('openai', 'gpt-6.2-sol', 'k'), target('openai', 'gpt-6.2-sol', 'k'));
+  assert.equal(target('nobody', 'gpt', 'k'), null);
   assert.equal(target('claude', '../../evil', 'k'), null);
   assert.equal(target('gemini', 'x/../y', 'k'), null);
   assert.equal(target('claude', 'claude-opus-5-5', ''), null);
@@ -21,6 +25,7 @@ test('only Claude and Gemini hosts, a sane model name, and a key are allowed', (
 test('keys come only from the server settings', () => {
   assert.equal(keyFor('claude', { ANTHROPIC_API_KEY: ' a ' }), 'a');
   assert.equal(keyFor('gemini', { GOOGLE_API_KEY: 'g' }), 'g');
+  assert.equal(keyFor('openai', { OPENAI_API_KEY: 'o' }), 'o');
   assert.equal(keyFor('other', { ANTHROPIC_API_KEY: 'a' }), '');
 });
 
@@ -98,7 +103,7 @@ test('status says which keys work without ever returning one; Vercel keys win', 
   const { statusOf, setKey } = await import('../api/ai.mjs');
   const st = statusOf({ claude: 'sk-ant-made-up-1', other: { url: 'https://api.example-ai.test/v1', key: 'k-made-up-1' } }, { GEMINI_API_KEY: 'AIza-made-up' });
   assert.deepEqual([st.claude, st.gemini, st.openrouter, st.other], [true, true, false, true]);
-  assert.deepEqual(st.saved, { claude: true, gemini: false, openrouter: false, other: true });
+  assert.deepEqual(st.saved, { claude: true, openai: false, gemini: false, openrouter: false, other: true });
   assert.equal(st.vercel.gemini, true);
   assert.equal(st.otherHost, 'api.example-ai.test');
   assert.ok(!JSON.stringify(st).includes('made-up'), 'no key in the answer');

@@ -238,8 +238,8 @@ test('Auto picks the right model for each message', () => {
   assert.equal(pick('add lunch 120 yesterday'), 'claude-haiku-5-5');
   assert.equal(AI.pickAuto('claude', 'add lunch 120').effort, 'low');
   // Gemini has two models: the big plan goes to Pro, the small change to Flash.
-  assert.equal(AI.pickAuto('gemini', 'Make me a 12-month plan to grow my savings').model, 'gemini-2.5-pro');
-  assert.equal(AI.pickAuto('gemini', 'add lunch 120').model, 'gemini-2.5-flash');
+  assert.equal(AI.pickAuto('gemini', 'Make me a 12-month plan to grow my savings').model, 'gemini-3.8-flash');
+  assert.equal(AI.pickAuto('gemini', 'add lunch 120').model, 'gemini-3.5-flash-lite');
   assert.equal(AI.aiPrefs({ meta: { ai: { model: 'auto' } } }).model, 'auto');
   assert.equal(AI.aiPrefs({ meta: { ai: { model: 'claude-fable-5-2' } } }).model, 'claude-fable-5-2');
   assert.equal(AI.aiPrefs({ meta: { ai: { model: 'gpt-9' } } }).model, 'auto');
@@ -293,13 +293,13 @@ test('OpenRouter: one key for many companies, OpenAI-style messages, exact cost 
   // Model names: company/model; any listed or typed one is kept.
   assert.equal(AI.aiPrefs({ meta: { ai: { provider: 'openrouter', model: 'mistralai/mistral-large' } } }).model, 'mistralai/mistral-large');
   assert.equal(AI.aiPrefs({ meta: { ai: { provider: 'openrouter', model: 'no slash' } } }).model, 'auto');
-  assert.equal(AI.customOk('openrouter', 'openai/gpt-5'), true);
+  assert.equal(AI.customOk('openrouter', 'openai/gpt-6.2-sol'), true);
   assert.equal(AI.customOk('openrouter', '../x'), false);
-  assert.equal(AI.pickAuto('openrouter', 'Make me a 5 year plan to buy an apartment').model, 'openai/gpt-5');
-  assert.equal(AI.pickAuto('openrouter', 'add 50 coffee').model, 'deepseek/deepseek-chat-v3.1');
-  assert.equal(AI.pickAuto('openrouter', 'what did I spend on food today?').model, 'openai/gpt-5-mini');
+  assert.equal(AI.pickAuto('openrouter', 'Make me a 5 year plan to buy an apartment').model, 'openai/gpt-6.2-sol');
+  assert.equal(AI.pickAuto('openrouter', 'add 50 coffee').model, 'deepseek/deepseek-v4-flash');
+  assert.equal(AI.pickAuto('openrouter', 'what did I spend on food today?').model, 'openai/gpt-6-luna');
 
-  const body = AI.requestBody('openrouter', { model: 'openai/gpt-5', system: 'S', context: 'C', history: [AI.userMessage('openrouter', 'hi')], effort: 'medium' });
+  const body = AI.requestBody('openrouter', { model: 'openai/gpt-6.2-sol', system: 'S', context: 'C', history: [AI.userMessage('openrouter', 'hi')], effort: 'medium' });
   assert.equal(body.messages[0].role, 'system');
   assert.match(body.messages[0].content, /^S\n\nC$/);
   assert.deepEqual(body.messages[1], { role: 'user', content: 'hi' });
@@ -311,15 +311,15 @@ test('OpenRouter: one key for many companies, OpenAI-style messages, exact cost 
   const s = sample();
   const before = JSON.stringify(s);
   const replies = [
-    { model: 'openai/gpt-5', usage: { prompt_tokens: 5000, completion_tokens: 200, prompt_tokens_details: { cached_tokens: 3000 }, cost: 0.0031 },
+    { model: 'openai/gpt-6.2-sol', usage: { prompt_tokens: 5000, completion_tokens: 200, prompt_tokens_details: { cached_tokens: 3000 }, cost: 0.0031 },
       choices: [{ finish_reason: 'tool_calls', message: { role: 'assistant', content: '', tool_calls: [
         { id: 'c1', type: 'function', function: { name: 'month_summary', arguments: '{"month":"2026-11"}' } },
         { id: 'c2', type: 'function', function: { name: 'propose_edit_record', arguments: JSON.stringify({ id: 'nonote', note: 'lunch', reason: 'no note' }) } },
       ] } }] },
-    { model: 'openai/gpt-5', usage: { prompt_tokens: 6000, completion_tokens: 300, cost: 0.0049 }, choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: 'Done. Accept the note fix.' } }] },
+    { model: 'openai/gpt-6.2-sol', usage: { prompt_tokens: 6000, completion_tokens: 300, cost: 0.0049 }, choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: 'Done. Accept the note fix.' } }] },
   ];
   const sent = [];
-  const r = await AI.runTurn({ state: s, today: TODAY, provider: 'openrouter', model: 'openai/gpt-5', text: 'check November', send: async (b) => { sent.push(structuredClone(b)); return replies.shift(); } });
+  const r = await AI.runTurn({ state: s, today: TODAY, provider: 'openrouter', model: 'openai/gpt-6.2-sol', text: 'check November', send: async (b) => { sent.push(structuredClone(b)); return replies.shift(); } });
   assert.equal(r.text, 'Done. Accept the note fix.');
   assert.equal(r.proposals.length, 1);
   assert.equal(JSON.stringify(s), before, 'nothing changed');
@@ -334,9 +334,9 @@ test('OpenRouter: one key for many companies, OpenAI-style messages, exact cost 
   assert.equal(r.history.at(-1).role, 'assistant');
 
   // Without a cost from OpenRouter, the price list is used and it isn't exact.
-  const r2 = await AI.runTurn({ state: s, today: TODAY, provider: 'openrouter', model: 'openai/gpt-5', text: 'hi', send: async () => ({ usage: { prompt_tokens: 1000000, completion_tokens: 0 }, choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: 'ok' } }] }) });
+  const r2 = await AI.runTurn({ state: s, today: TODAY, provider: 'openrouter', model: 'openai/gpt-6.2-sol', text: 'hi', send: async () => ({ usage: { prompt_tokens: 1000000, completion_tokens: 0 }, choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: 'ok' } }] }) });
   assert.equal(r2.exact, false);
-  assert.equal(r2.cost, 1.25);
+  assert.equal(r2.cost, 2);
   // Broken arguments from a model don't crash the turn.
   assert.deepEqual(AI.readResponse('openrouter', { choices: [{ message: { tool_calls: [{ id: 'x', function: { name: 'month_summary', arguments: '{bad' } }] } }] }).calls[0].input, {});
   assert.equal(AI.readResponse('openrouter', { choices: [{ finish_reason: 'content_filter', message: { content: '' } }] }).stop, 'refusal');
@@ -530,6 +530,12 @@ function conversationProblems(provider, messages) {
       if (m.role !== 'model') return;
       if (!m.parts.some((p) => p.functionCall || (typeof p.text === 'string' && p.text.trim()))) bad.push(`empty answer at ${i}`);
       if (m.parts.some((p) => p.functionCall) && !next?.parts?.some((p) => p.functionResponse)) bad.push(`tool call without result at ${i}`);
+    } else if (provider === 'openai') {
+      // The kept form ({items}) or the flat list that is sent.
+      const calls = m.type === 'function_call' ? [m] : (m.items || []).filter((x) => x.type === 'function_call');
+      if (m.role === 'assistant' && !calls.length && !(m.items ? m.items.some((x) => x.type === 'message' && x.content.some((c) => c.text?.trim())) : String(m.content || '').trim())) bad.push(`empty answer at ${i}`);
+      for (const c of calls) if (!messages.slice(i + 1).some((x) => x.output != null && x.call_id === c.call_id)) bad.push(`tool call without result at ${i}`);
+      if (m.type === 'function_call_output' && !messages.slice(0, i).some((x) => x.type === 'function_call' && x.call_id === m.call_id)) bad.push(`result without its call at ${i}`);
     } else if (AI.openaiLike(provider)) {
       if (m.role !== 'assistant') return;
       if (!m.tool_calls?.length && !String(m.content || '').trim()) bad.push(`empty answer at ${i}`);
@@ -542,15 +548,16 @@ function conversationProblems(provider, messages) {
   });
   return bad;
 }
-const messagesOf = (provider, body) => (provider === 'gemini' ? body.contents : provider === 'claude' ? body.messages : body.messages.slice(1));
+const messagesOf = (provider, body) => (provider === 'gemini' ? body.contents : provider === 'openai' ? body.input : provider === 'claude' ? body.messages : body.messages.slice(1));
 // One made-up answer in each service's shape: words and/or one tool call.
 function fakeAnswer(provider, { text = '', tool = null } = {}) {
   if (provider === 'gemini') return { candidates: [{ finishReason: 'STOP', content: { role: 'model', parts: [...(text ? [{ text }] : []), ...(tool ? [{ functionCall: { name: tool, args: {} } }] : [])] } }] };
+  if (provider === 'openai') return { status: 'completed', output: [{ type: 'reasoning', id: 'rs1', summary: [], encrypted_content: 'sealed' }, ...(text ? [{ type: 'message', id: 'm1', role: 'assistant', content: [{ type: 'output_text', text }] }] : []), ...(tool ? [{ type: 'function_call', id: 'f1', call_id: 'c1', name: tool, arguments: '{}' }] : [])] };
   if (AI.openaiLike(provider)) return { choices: [{ finish_reason: tool ? 'tool_calls' : 'stop', message: { role: 'assistant', content: text, ...(tool ? { tool_calls: [{ id: 'c1', type: 'function', function: { name: tool, arguments: '{}' } }] } : {}) } }] };
   return { stop_reason: tool ? 'tool_use' : 'end_turn', content: [...(text ? [{ type: 'text', text }] : []), ...(tool ? [{ type: 'tool_use', id: 'c1', name: tool, input: {} }] : [])] };
 }
 
-for (const provider of ['claude', 'gemini', 'openrouter']) {
+for (const provider of ['claude', 'openai', 'gemini', 'openrouter']) {
   test(`${provider}: after "too many steps" the next question is still accepted (no tool call left without its result)`, async () => {
     const s = sample();
     const first = await AI.runTurn({ state: s, today: TODAY, provider, model: 'm', text: 'hi', send: async () => fakeAnswer(provider, { tool: 'wealth_snapshot' }), maxSteps: 2 });
@@ -574,7 +581,7 @@ for (const provider of ['claude', 'gemini', 'openrouter']) {
   });
 }
 
-for (const provider of ['claude', 'gemini', 'openrouter']) {
+for (const provider of ['claude', 'openai', 'gemini', 'openrouter']) {
   test(`${provider}: a long chat is kept from one of your questions on, never from the middle of a tool round`, async () => {
     const s = sample();
     let history = [];
@@ -754,4 +761,59 @@ test('the coach can propose a currency exchange and the whole event at once', ()
   assert.match(sys, /Reply in the language of the owner's last message/);
   assert.doesNotMatch(sys, /Reply in English/);
   assert.match(sys, /exchange or ATM slip/);
+});
+
+test('GPT: your own OpenAI key, the Responses API, tools and reasoning kept between steps, cost from the price list', async () => {
+  assert.equal(AI.pickAuto('openai', 'Make me a 12-month plan to grow my savings').model, 'gpt-6.3-astra');
+  assert.equal(AI.pickAuto('openai', 'what did I spend on food today?').model, 'gpt-6.1-terra');
+  assert.equal(AI.pickAuto('openai', 'add 50 coffee').model, 'gpt-6-luna');
+  assert.equal(AI.aiPrefs({ meta: { ai: { provider: 'openai', model: 'gpt-6.2-astra' } } }).model, 'gpt-6.2-astra', 'a typed one is kept');
+  assert.equal(AI.aiPrefs({ meta: { ai: { provider: 'openai', model: 'claude-opus-5-5' } } }).model, 'auto');
+  const sent = [];
+  const answers = [
+    { status: 'completed', model: 'gpt-6.2-sol', usage: { input_tokens: 5000, input_tokens_details: { cached_tokens: 3000, cache_write_tokens: 1000 }, output_tokens: 200 },
+      output: [{ type: 'reasoning', id: 'rs1', summary: [], encrypted_content: 'sealed' }, { type: 'function_call', id: 'f1', call_id: 'c1', name: 'month_summary', arguments: '{"month":"2026-11"}' }] },
+    { status: 'completed', model: 'gpt-6.2-sol', usage: { input_tokens: 0, output_tokens: 0 }, output: [{ type: 'message', id: 'm1', role: 'assistant', phase: 'final_answer', content: [{ type: 'output_text', text: 'All good.' }] }] },
+  ];
+  const s = sample();
+  const r = await AI.runTurn({ state: s, today: TODAY, provider: 'openai', model: 'gpt-6.2-sol', text: 'check November', send: async (b) => { sent.push(structuredClone(b)); return answers.shift(); } });
+  assert.equal(r.text, 'All good.');
+  assert.ok(Math.abs(r.cost - (1000 * 2 + 3000 * 0.1 + 1000 * 2.5 + 200 * 10) / 1e6) < 1e-12);
+  const [first, second] = sent;
+  assert.equal(first.store, false, 'nothing kept at OpenAI');
+  assert.ok(first.instructions.length > 100);
+  assert.equal(first.messages, undefined);
+  assert.ok(first.tools.every((t) => t.type === 'function' && t.name && t.parameters && t.strict === false));
+  // The tool round goes back whole: its reasoning, the call (no id: nothing is stored) and the result.
+  assert.deepEqual(second.input.slice(1, 3), [{ type: 'reasoning', id: 'rs1', summary: [], encrypted_content: 'sealed' }, { type: 'function_call', call_id: 'c1', name: 'month_summary', arguments: '{"month":"2026-11"}' }]);
+  assert.equal(second.input[3].type, 'function_call_output');
+  assert.equal(second.input[3].call_id, 'c1');
+  // The next question can go to another model: old reasoning stays home, the words go along.
+  const next = AI.openaiInput([...r.history, AI.userMessage('openai', 'and now?')]);
+  assert.equal(next.some((x) => x.type === 'reasoning'), false);
+  assert.deepEqual(next.at(-2), { role: 'assistant', content: 'All good.', phase: 'final_answer' });
+  // Refused, cut off, failed.
+  assert.equal(AI.readResponse('openai', { status: 'completed', output: [{ type: 'message', content: [{ type: 'refusal', refusal: 'No.' }] }] }).stop, 'refusal');
+  assert.equal(AI.readResponse('openai', { status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' }, output: [] }).stop, 'max');
+  assert.throws(() => AI.readResponse('openai', { status: 'failed', error: { message: 'server trouble' } }), /server trouble/);
+  // A photo, and dropping it from the kept chat.
+  const photo = AI.userMessage('openai', 'read this', { mime: 'image/png', data: 'AAAA' });
+  assert.equal(photo.content[0].image_url, 'data:image/png;base64,AAAA');
+  assert.equal(JSON.stringify(AI.dropImages([photo])).includes('AAAA'), false);
+});
+
+test('models their companies switched off move to the new ones by themselves', () => {
+  for (const [old, now] of Object.entries(AI.RETIRED)) {
+    const { provider } = AI.modelInfo(now);
+    assert.equal(AI.modelInfo(old), null);
+    assert.equal(AI.aiPrefs({ meta: { ai: { provider, model: old } } }).model, now);
+  }
+});
+
+test('Gemini 3: the id of each tool call goes back with its result', () => {
+  const r = AI.readResponse('gemini', { candidates: [{ content: { parts: [{ functionCall: { id: 'abc', name: 'x', args: {} }, thoughtSignature: 'sig' }, { functionCall: { name: 'y' } }] } }] });
+  assert.equal(r.message.parts[0].thoughtSignature, 'sig');
+  const back = AI.toolResults('gemini', r.calls.map((c) => ({ ...c, output: 1 }))).parts.map((p) => p.functionResponse);
+  assert.equal(back[0].id, 'abc');
+  assert.equal('id' in back[1], false);
 });

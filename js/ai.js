@@ -46,7 +46,7 @@ import { subscriptionTable } from './subtable.js';
 
 // The models you can pick, with what each is good at for money work and its price per
 // million tokens in US dollars (input / output / cache read / cache write). Claude prices
-// are Anthropic's list prices; Gemini's and OpenRouter's are approximate (they change often).
+// and GPT prices are the companies' list prices; Gemini's and OpenRouter's are approximate (they change often).
 // OpenRouter tells the exact cost of each answer itself, so its answers show that.
 export const MODELS = [
   { id: 'claude-fable-5-2', provider: 'claude', name: 'Claude Fable 5.2', tag: 'Smartest', tier: 4, effort: 'high',
@@ -61,27 +61,43 @@ export const MODELS = [
   { id: 'claude-haiku-5-5', provider: 'claude', name: 'Claude Haiku 5.5', tag: 'Fastest, almost free', tier: 1, effort: 'low',
     use: 'Tiny jobs: add a record, fix a category or note, "what did I spend today?".',
     not: 'Planning, reviews, advice. It makes more mistakes.', speed: 'Fastest', price: { in: 0.1, out: 0.5, cacheRead: 0.01, cacheWrite: 0.125 } },
-  { id: 'gemini-2.5-pro', provider: 'gemini', name: 'Gemini 2.5 Pro', tag: 'Smartest Gemini', tier: 3, effort: 'high',
-    use: 'Reviews, plans and checking records for mistakes.', not: 'Tiny jobs: slower and costlier than Flash.', speed: 'Quick', approx: true, price: { in: 1.25, out: 10, cacheRead: 0.31, cacheWrite: 1.25 } },
-  { id: 'gemini-2.5-flash', provider: 'gemini', name: 'Gemini 2.5 Flash', tag: 'Fast and cheap', tier: 1, effort: 'low',
-    use: 'Quick questions and small fixes.', not: 'Long plans and deep reviews.', speed: 'Fastest', approx: true, price: { in: 0.3, out: 2.5, cacheRead: 0.075, cacheWrite: 0.3 } },
+  // OpenAI directly, with your own OpenAI key (list prices per million tokens, December 2026).
+  { id: 'gpt-6.3-astra', provider: 'openai', name: 'GPT-6.3 Astra', tag: 'Smartest GPT', tier: 4, effort: 'high',
+    use: 'A big plan from zero, a deep honest review of your money.', not: 'Small questions: it is slow and costly for them.', speed: 'Slowest', price: { in: 8, out: 40, cacheRead: 0.4, cacheWrite: 10 } },
+  { id: 'gpt-6.2-sol', provider: 'openai', name: 'GPT-6.2 Sol', tag: 'Recommended', tier: 3, effort: 'high',
+    use: 'Monthly and weekly reviews, where money leaks, checking records for mistakes.', not: '', speed: 'Quick', price: { in: 2, out: 10, cacheRead: 0.1, cacheWrite: 2.5 } },
+  { id: 'gpt-6.1-terra', provider: 'openai', name: 'GPT-6.1 Terra', tag: 'Good and cheaper', tier: 2, effort: 'medium',
+    use: 'Questions about one month or category, "can I afford this?".', not: 'A whole new long-term plan.', speed: 'Quick', price: { in: 1, out: 5, cacheRead: 0.05, cacheWrite: 1.25 } },
+  { id: 'gpt-6-luna', provider: 'openai', name: 'GPT-6 Luna', tag: 'Fastest, almost free', tier: 1, effort: 'low',
+    use: 'Tiny jobs: add a record, fix a category or note.', not: 'Planning, reviews, advice. It makes more mistakes.', speed: 'Fastest', price: { in: 0.1, out: 0.5, cacheRead: 0.01, cacheWrite: 0.125 } },
+  // 3.8 Flash: Google's price from 1 January 2027 (half of it before that).
+  { id: 'gemini-3.8-flash', provider: 'gemini', name: 'Gemini 3.8 Flash', tag: 'Smartest here', tier: 3, effort: 'high',
+    use: 'Reviews, plans and checking records for mistakes.', not: 'Tiny jobs: Flash-Lite does them for less.', speed: 'Quick', approx: true, price: { in: 1.5, out: 7.5, cacheRead: 0.15, cacheWrite: 1.5 } },
+  { id: 'gemini-3.5-flash-lite', provider: 'gemini', name: 'Gemini 3.5 Flash-Lite', tag: 'Fast and cheap', tier: 1, effort: 'low',
+    use: 'Quick questions and small fixes.', not: 'Long plans and deep reviews.', speed: 'Fastest', approx: true, price: { in: 0.3, out: 2.5, cacheRead: 0.03, cacheWrite: 0.3 } },
   // OpenRouter: one key for many AI companies. Any other model it has can be typed in the sheet.
-  { id: 'openai/gpt-5', provider: 'openrouter', name: 'GPT-5 (OpenAI)', tag: 'Smartest here', tier: 3, effort: 'high',
-    use: 'Plans, reviews and checking records for mistakes, if you want a second opinion next to Claude.', not: 'Tiny jobs: slower and costlier than the small ones.', speed: 'Quick', approx: true, price: { in: 1.25, out: 10, cacheRead: 0.125, cacheWrite: 1.25 } },
-  { id: 'x-ai/grok-4', provider: 'openrouter', name: 'Grok 4 (xAI)', tag: 'Another strong one', tier: 3, effort: 'high',
-    use: 'Reviews and advice from a different company\'s model.', not: 'Small questions: it costs more than GPT-5 mini.', speed: 'Slow', approx: true, price: { in: 3, out: 15, cacheRead: 0.75, cacheWrite: 3 } },
-  { id: 'openai/gpt-5-mini', provider: 'openrouter', name: 'GPT-5 mini (OpenAI)', tag: 'Good and cheap', tier: 2, effort: 'medium',
-    use: 'Everyday questions about one month or category, "can I afford this?".', not: 'A whole long-term plan.', speed: 'Quick', approx: true, price: { in: 0.25, out: 2, cacheRead: 0.025, cacheWrite: 0.25 } },
-  { id: 'deepseek/deepseek-chat-v3.1', provider: 'openrouter', name: 'DeepSeek V3.1', tag: 'Cheapest', tier: 1, effort: 'low',
-    use: 'Small fixes and quick look-ups for almost nothing.', not: 'Planning and advice: it makes more mistakes.', speed: 'Quick', approx: true, price: { in: 0.2, out: 0.8, cacheRead: 0.02, cacheWrite: 0.2 } },
+  { id: 'openai/gpt-6.2-sol', provider: 'openrouter', name: 'GPT-6.2 Sol (OpenAI)', tag: 'Smartest here', tier: 3, effort: 'high',
+    use: 'Plans, reviews and checking records for mistakes, if you want a second opinion next to Claude.', not: 'Tiny jobs: slower and costlier than the small ones.', speed: 'Quick', approx: true, price: { in: 2, out: 10, cacheRead: 0.1, cacheWrite: 2.5 } },
+  { id: 'x-ai/grok-4.6', provider: 'openrouter', name: 'Grok 4.6 (xAI)', tag: 'Another strong one', tier: 3, effort: 'high',
+    use: 'Reviews and advice from a different company\'s model.', not: 'Small questions: it costs more than GPT-6 Luna.', speed: 'Slow', approx: true, price: { in: 2, out: 6, cacheRead: 2, cacheWrite: 2 } },
+  { id: 'openai/gpt-6-luna', provider: 'openrouter', name: 'GPT-6 Luna (OpenAI)', tag: 'Good and cheap', tier: 2, effort: 'medium',
+    use: 'Everyday questions about one month or category, "can I afford this?".', not: 'A whole long-term plan.', speed: 'Quick', approx: true, price: { in: 0.1, out: 0.5, cacheRead: 0.01, cacheWrite: 0.125 } },
+  { id: 'deepseek/deepseek-v4-flash', provider: 'openrouter', name: 'DeepSeek V4 Flash', tag: 'Cheapest', tier: 1, effort: 'low',
+    use: 'Small fixes and quick look-ups for almost nothing.', not: 'Planning and advice: it makes more mistakes.', speed: 'Quick', approx: true, price: { in: 0.09, out: 0.18, cacheRead: 0.018, cacheWrite: 0.09 } },
 ];
-/** An OpenRouter model id: company/model, e.g. openai/gpt-5 or anthropic/claude-sonnet-4.5. */
+/** An OpenRouter model id: company/model, e.g. openai/gpt-6.2-sol or anthropic/claude-sonnet-4.5. */
 export const OR_MODEL_RE = /^[a-z0-9][a-z0-9._-]{0,40}\/[a-z0-9][a-z0-9._:-]{0,80}$/;
 export const GEMINI_MODEL_RE = /^gemini[a-z0-9.-]{1,60}$/;
-/** A model name on another service: gpt-5, llama3.1:8b, Qwen/Qwen2.5-72B-Instruct… */
+/** A model name on another service: mistral-large, llama3.1:8b, Qwen/Qwen2.5-72B-Instruct… */
 export const OTHER_MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,120}$/;
 /** Services that speak OpenAI's chat format (OpenRouter and Other). */
 export const openaiLike = (provider) => provider === 'openrouter' || provider === 'other';
+export const OPENAI_MODEL_RE = /^(gpt-|o\d)[a-z0-9.-]{0,60}$/;
+/** Models their companies switched off (Gemini 2.5 on 2026-12-01, GPT-5 on 2026-12-11) → what to use now. */
+export const RETIRED = {
+  'gemini-2.5-pro': 'gemini-3.8-flash', 'gemini-2.5-flash': 'gemini-3.5-flash-lite',
+  'openai/gpt-5': 'openai/gpt-6.2-sol', 'openai/gpt-5-mini': 'openai/gpt-6-luna',
+};
 export const AUTO = 'auto';
 export const modelInfo = (id) => MODELS.find((m) => m.id === id) || null;
 export const modelsOf = (provider) => MODELS.filter((m) => m.provider === provider);
@@ -89,14 +105,15 @@ export const modelName = (id) => (id === AUTO ? 'Auto' : modelInfo(id)?.name || 
 
 export const PROVIDERS = {
   claude: { label: 'Claude', by: 'Anthropic', default: 'claude-opus-5-5', keyHint: 'console.anthropic.com → API keys (the Max plan does not include API use: the API has its own credits)' },
-  gemini: { label: 'Gemini', by: 'Google', default: 'gemini-2.5-pro', keyHint: 'aistudio.google.com → Get API key' },
-  openrouter: { label: 'OpenRouter', by: 'Many companies', default: 'openai/gpt-5', keyHint: 'openrouter.ai → Keys (you pay OpenRouter; it shows the exact cost of each answer)' },
-  other: { label: 'Other', by: 'Any OpenAI-style', default: '', keyHint: 'the service\'s own site (OpenAI, Groq, Mistral…); a model on your own PC (Ollama, LM Studio) needs no key' },
+  openai: { label: 'GPT', by: 'OpenAI', default: 'gpt-6.2-sol', keyHint: 'platform.openai.com → API keys (a ChatGPT subscription does not include API use: the API has its own credits)' },
+  gemini: { label: 'Gemini', by: 'Google', default: 'gemini-3.8-flash', keyHint: 'aistudio.google.com → Get API key' },
+  openrouter: { label: 'OpenRouter', by: 'Many companies', default: 'openai/gpt-6.2-sol', keyHint: 'openrouter.ai → Keys (you pay OpenRouter; it shows the exact cost of each answer)' },
+  other: { label: 'Other', by: 'Any OpenAI-style', default: '', keyHint: 'the service\'s own site (Groq, Mistral, xAI…); a model on your own PC (Ollama, LM Studio) needs no key' },
 };
 /** The server's setting (Vercel environment variable) that holds each provider's key. */
-export const KEY_ENV = { claude: 'ANTHROPIC_API_KEY', gemini: 'GEMINI_API_KEY', openrouter: 'OPENROUTER_API_KEY', other: 'OTHER_AI_KEY' };
+export const KEY_ENV = { claude: 'ANTHROPIC_API_KEY', openai: 'OPENAI_API_KEY', gemini: 'GEMINI_API_KEY', openrouter: 'OPENROUTER_API_KEY', other: 'OTHER_AI_KEY' };
 /** Whether this provider takes a model typed by name (not only the listed ones). */
-export const customOk = (provider, model) => (provider === 'gemini' ? GEMINI_MODEL_RE.test(model || '') : provider === 'openrouter' ? OR_MODEL_RE.test(model || '') : provider === 'other' ? model !== AUTO && OTHER_MODEL_RE.test(model || '') : false);
+export const customOk = (provider, model) => (provider === 'openai' ? OPENAI_MODEL_RE.test(model || '') : provider === 'gemini' ? GEMINI_MODEL_RE.test(model || '') : provider === 'openrouter' ? OR_MODEL_RE.test(model || '') : provider === 'other' ? model !== AUTO && OTHER_MODEL_RE.test(model || '') : false);
 
 /** Your prices for the Other service, US dollars per million tokens ({in, out}), or null. */
 export function otherPrice(state) {
@@ -111,6 +128,7 @@ export const MAX_STEPS = 8; // model calls per question (each tool round is one)
 export function aiPrefs(state) {
   const p = { on: false, provider: 'claude', model: '', lastRoundAt: '', ...(state?.meta?.ai || {}) };
   if (!PROVIDERS[p.provider]) p.provider = 'claude';
+  if (modelInfo(RETIRED[p.model])?.provider === p.provider) p.model = RETIRED[p.model];
   const known = (p.model === AUTO && modelsOf(p.provider).length > 0) || modelsOf(p.provider).some((m) => m.id === p.model) || customOk(p.provider, p.model);
   if (!known) p.model = modelsOf(p.provider).length ? AUTO : PROVIDERS[p.provider].default;
   return p;
@@ -149,6 +167,12 @@ export function usageOf(provider, json) {
     const u = json?.usage || {};
     const cached = u.prompt_tokens_details?.cached_tokens || 0;
     return { input: Math.max(0, (u.prompt_tokens || 0) - cached), cacheRead: cached, cacheWrite: 0, output: u.completion_tokens || 0 };
+  }
+  if (provider === 'openai') {
+    const u = json?.usage || {};
+    const cached = u.input_tokens_details?.cached_tokens || 0;
+    const wrote = u.input_tokens_details?.cache_write_tokens || 0;
+    return { input: Math.max(0, (u.input_tokens || 0) - cached - wrote), cacheRead: cached, cacheWrite: wrote, output: u.output_tokens || 0 };
   }
   if (provider === 'gemini') {
     const u = json?.usageMetadata || {};
@@ -500,6 +524,8 @@ const TOOL = Object.fromEntries(TOOLS.map((t) => [t.name, t]));
 export function toolDefs(provider) {
   // Gemini refuses an object with no properties: those tools simply take no parameters.
   if (openaiLike(provider)) return TOOLS.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.schema } }));
+  // strict off: our tools have optional fields, which OpenAI's strict mode does not allow.
+  if (provider === 'openai') return TOOLS.map((t) => ({ type: 'function', name: t.name, description: t.description, parameters: t.schema, strict: false }));
   if (provider === 'gemini') return [{ functionDeclarations: TOOLS.map((t) => ({ name: t.name, description: t.description, ...(Object.keys(t.schema.properties).length ? { parameters: t.schema } : {}) })) }];
   return TOOLS.map((t) => ({ name: t.name, description: t.description, input_schema: t.schema }));
 }
@@ -1793,6 +1819,20 @@ export function requestBody(provider, { model, system, context, history, effort 
     // Only the standard fields, so any OpenAI-style service (or a model on your PC) takes it.
     return { model, messages: [{ role: 'system', content: context ? `${system}\n\n${context}` : system }, ...history], tools: toolDefs('other') };
   }
+  if (provider === 'openai') {
+    // The Responses API: OpenAI's newest models can use tools only there (not in chat/completions).
+    // Nothing is stored at OpenAI, so the model's sealed reasoning comes back to us to send along.
+    return {
+      model,
+      max_output_tokens: 16000,
+      instructions: context ? `${system}\n\n${context}` : system,
+      input: openaiInput(history),
+      tools: toolDefs('openai'),
+      reasoning: { effort },
+      store: false,
+      include: ['reasoning.encrypted_content'],
+    };
+  }
   if (provider === 'gemini') {
     return { systemInstruction: { parts: [{ text: system }, ...(context ? [{ text: context }] : [])] }, contents: [...history], tools: toolDefs('gemini') };
   }
@@ -1808,6 +1848,36 @@ export function requestBody(provider, { model, system, context, history, effort 
     // A declined answer is retried on another Claude model (Haiku has no server-side fallback).
     ...(/^claude-haiku/.test(model || '') ? {} : { fallbacks: 'default' }),
   };
+}
+
+/**
+ * The conversation as OpenAI's Responses API takes it: a flat list. We keep each answer as one
+ * message ({role: 'assistant', items}) and each tool result as one ({role: 'tool', call_id, output}).
+ * Only the current question's reasoning goes back: between questions the model can change (Auto).
+ * Ids are left out: nothing is stored at OpenAI, so there is nothing for them to point at.
+ */
+export function openaiInput(history) {
+  const start = history.findLastIndex((m) => m.role === 'user');
+  return history.flatMap((m, i) => {
+    if (m.role === 'tool') return [{ type: 'function_call_output', call_id: m.call_id, output: m.output }];
+    if (!m.items) return [{ role: m.role, content: m.content }];
+    return m.items.flatMap((it) => {
+      if (it.type === 'reasoning') return i > start && it.encrypted_content ? [it] : [];
+      if (it.type === 'function_call') return [{ type: 'function_call', call_id: it.call_id, name: it.name, arguments: it.arguments }];
+      if (it.type !== 'message') return [];
+      const text = openaiText(it);
+      return text ? [{ role: 'assistant', content: text, ...(it.phase ? { phase: it.phase } : {}) }] : [];
+    });
+  });
+}
+const openaiText = (item) => (item.content || []).map((c) => (c.type === 'output_text' ? c.text : c.type === 'refusal' ? c.refusal : '')).join('');
+
+/** The smallest question there is, to see that a key works (costs a fraction of a cent). */
+export function pingBody(provider, model) {
+  const text = 'Reply with OK.';
+  if (provider === 'openai') return { model, input: text, max_output_tokens: 16, store: false };
+  if (provider === 'gemini') return { contents: [{ role: 'user', parts: [{ text }] }] };
+  return { model, max_tokens: 16, messages: [{ role: 'user', content: text }] };
 }
 
 /**
@@ -1841,19 +1911,20 @@ export function cacheTail(history) {
 }
 
 export const userMessage = (provider, text, image = null) => {
-  if (!image?.data) return provider === 'gemini' ? { role: 'user', parts: [{ text }] } : openaiLike(provider) ? { role: 'user', content: text } : { role: 'user', content: [{ type: 'text', text }] };
+  if (!image?.data) return provider === 'gemini' ? { role: 'user', parts: [{ text }] } : openaiLike(provider) || provider === 'openai' ? { role: 'user', content: text } : { role: 'user', content: [{ type: 'text', text }] };
   const mime = /^image\/(png|jpeg|webp|gif)$/.test(image.mime) ? image.mime : 'image/jpeg';
   if (provider === 'gemini') return { role: 'user', parts: [{ inline_data: { mime_type: mime, data: image.data } }, { text }] };
+  if (provider === 'openai') return { role: 'user', content: [{ type: 'input_image', detail: 'auto', image_url: `data:${mime};base64,${image.data}` }, { type: 'input_text', text }] };
   if (openaiLike(provider)) return { role: 'user', content: [{ type: 'image_url', image_url: { url: `data:${mime};base64,${image.data}` } }, { type: 'text', text }] };
   return { role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: mime, data: image.data } }, { type: 'text', text }] };
 };
 /** The photo is sent once; the kept chat says "(photo)" instead, so it stays small. */
 export function dropImages(history) {
-  const isImg = (b) => b && (b.type === 'image' || b.type === 'image_url' || b.inline_data);
+  const isImg = (b) => b && (b.type === 'image' || b.type === 'image_url' || b.type === 'input_image' || b.inline_data);
   return history.map((m) => {
     const list = Array.isArray(m.content) ? m.content : Array.isArray(m.parts) ? m.parts : null;
     if (!list || !list.some(isImg)) return m;
-    const kept = list.map((b) => (isImg(b) ? (m.parts ? { text: '(a photo was attached)' } : { type: 'text', text: '(a photo was attached)' }) : b));
+    const kept = list.map((b) => (isImg(b) ? (m.parts ? { text: '(a photo was attached)' } : { type: b.type === 'input_image' ? 'input_text' : 'text', text: '(a photo was attached)' }) : b));
     return m.parts ? { ...m, parts: kept } : { ...m, content: kept };
   });
 }
@@ -1889,10 +1960,20 @@ export function readResponse(provider, json) {
     const cost = Number(json?.usage?.cost);
     return { text, calls, message: { ...msg, role: 'assistant', content: msg.content ?? '' }, stop, usage: usageOf(provider, json), served: json?.model || '', ...(Number.isFinite(cost) ? { cost } : {}) };
   }
+  if (provider === 'openai') {
+    if (json?.status === 'failed') throw new Error(json.error?.message || 'OpenAI could not finish the answer.');
+    const items = Array.isArray(json?.output) ? json.output : [];
+    const calls = items.filter((x) => x.type === 'function_call').map((x) => ({ id: x.call_id, name: x.name, input: parseArgs(x.arguments) }));
+    const text = items.filter((x) => x.type === 'message').map(openaiText).filter(Boolean).join('\n\n').trim();
+    const cut = json?.status === 'incomplete' ? json.incomplete_details?.reason : '';
+    const refused = cut === 'content_filter' || items.some((x) => x.type === 'message' && (x.content || []).some((c) => c.type === 'refusal'));
+    const stop = refused ? 'refusal' : calls.length ? 'tool' : cut === 'max_output_tokens' ? 'max' : 'end';
+    return { text, calls, message: { role: 'assistant', items }, stop, usage: usageOf('openai', json), served: json?.model || '' };
+  }
   if (provider === 'gemini') {
     const cand = json?.candidates?.[0];
     const parts = cand?.content?.parts || [];
-    const calls = parts.filter((p) => p.functionCall).map((p, i) => ({ id: `g${i}`, name: p.functionCall.name, input: p.functionCall.args || {} }));
+    const calls = parts.filter((p) => p.functionCall).map((p, i) => ({ id: p.functionCall.id || `g${i}`, name: p.functionCall.name, input: p.functionCall.args || {} }));
     const text = parts.filter((p) => typeof p.text === 'string' && !p.thought).map((p) => p.text).join('').trim();
     const blocked = cand?.finishReason === 'SAFETY' || json?.promptFeedback?.blockReason;
     return { text, calls, message: { role: 'model', parts: parts.length ? parts : [{ text: text || '' }] }, stop: blocked ? 'refusal' : calls.length ? 'tool' : cand?.finishReason === 'MAX_TOKENS' ? 'max' : 'end', usage: usageOf('gemini', json), served: json?.modelVersion || '' };
@@ -1907,18 +1988,21 @@ export function readResponse(provider, json) {
 /** The tool answers to send back: one message (Claude, Gemini) or a list of them (OpenRouter). */
 export function toolResults(provider, results) {
   if (openaiLike(provider)) return results.map((r) => ({ role: 'tool', tool_call_id: r.id, content: JSON.stringify(r.output) }));
-  if (provider === 'gemini') return { role: 'user', parts: results.map((r) => ({ functionResponse: { name: r.name, response: { result: r.output } } })) };
+  if (provider === 'openai') return results.map((r) => ({ role: 'tool', call_id: r.id, output: JSON.stringify(r.output) }));
+  // Gemini 3 gives each call an id and wants it back (g0, g1… are ours, for models that give none).
+  if (provider === 'gemini') return { role: 'user', parts: results.map((r) => ({ functionResponse: { ...(/^g\d+$/.test(r.id) ? {} : { id: r.id }), name: r.name, response: { result: r.output } } })) };
   return { role: 'user', content: results.map((r) => ({ type: 'tool_result', tool_use_id: r.id, content: JSON.stringify(r.output), ...(r.error ? { is_error: true } : {}) })) };
 }
 
 /** The model's turn as plain words, in each provider's shape. */
-const wordsMessage = (provider, text) => (provider === 'gemini' ? { role: 'model', parts: [{ text }] } : openaiLike(provider) ? { role: 'assistant', content: text } : { role: 'assistant', content: [{ type: 'text', text }] });
+const wordsMessage = (provider, text) => (provider === 'gemini' ? { role: 'model', parts: [{ text }] } : openaiLike(provider) || provider === 'openai' ? { role: 'assistant', content: text } : { role: 'assistant', content: [{ type: 'text', text }] });
 /** Sent when the AI stopped without writing anything: the owner would see only a card. */
 export const NUDGE = '(The app: you have not written an answer yet; I see nothing but cards and buttons. Answer my question now in words, the most important thing first. Call suggest_replies again if you like.)';
 /** Adds the app's words to the owner's side of the conversation (after tool results if they are last). */
 function addWords(provider, h, text) {
   const last = h.at(-1);
-  if (openaiLike(provider) || !last || last.role !== 'user') { h.push(provider === 'gemini' ? { role: 'user', parts: [{ text }] } : { role: 'user', content: openaiLike(provider) ? text : [{ type: 'text', text }] }); return; }
+  const plain = openaiLike(provider) || provider === 'openai';
+  if (plain || !last || last.role !== 'user') { h.push(provider === 'gemini' ? { role: 'user', parts: [{ text }] } : { role: 'user', content: plain ? text : [{ type: 'text', text }] }); return; }
   if (provider === 'gemini') h[h.length - 1] = { ...last, parts: [...(last.parts || []), { text }] };
   else h[h.length - 1] = { ...last, content: [...(typeof last.content === 'string' ? [{ type: 'text', text: last.content }] : last.content || []), { type: 'text', text }] };
 }
@@ -1926,6 +2010,7 @@ function addWords(provider, h, text) {
 function emptyAnswer(provider, m) {
   if (!m) return false;
   if (provider === 'gemini') return m.role === 'model' && !(m.parts || []).some((p) => p.functionCall || (typeof p.text === 'string' && !p.thought && p.text.trim()));
+  if (provider === 'openai') return m.role === 'assistant' && !!m.items && !m.items.some((x) => x.type === 'function_call' || (x.type === 'message' && openaiText(x).trim()));
   if (openaiLike(provider)) return m.role === 'assistant' && !m.tool_calls?.length && !(typeof m.content === 'string' ? m.content.trim() : m.content?.length);
   return m.role === 'assistant' && Array.isArray(m.content) && !m.content.some((b) => b.type === 'tool_use' || (b.type === 'text' && String(b.text || '').trim()));
 }

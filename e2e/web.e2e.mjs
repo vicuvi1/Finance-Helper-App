@@ -1120,10 +1120,14 @@ test('AI coach: off until turned on; asks, proposes a change that waits for Acce
     let n = 0;
     globalThis.__aiCalls = [];
     window.desktop = { ai: {
-      status: async () => ({ claude: true, gemini: false, openrouter: true, other: !!globalThis.__other, otherHost: globalThis.__other ? new URL(globalThis.__other).host : '' }),
+      status: async () => ({ claude: true, openai: !!globalThis.__gptKey, gemini: false, openrouter: true, other: !!globalThis.__other, otherHost: globalThis.__other ? new URL(globalThis.__other).host : '' }),
+      setKey: async (provider, key) => { globalThis.__gptKey = key; return { claude: true, openai: true, openrouter: true }; },
+      forget: async () => { globalThis.__gptKey = ''; return { claude: true, openai: false, openrouter: true }; },
       setOther: async (url, key) => { globalThis.__other = url; globalThis.__otherKey = key; return { claude: true, openrouter: true, other: true, otherHost: new URL(url).host }; },
       call: async (provider, model, body) => {
+        if (body.input === 'Reply with OK.') return globalThis.__gptKey === 'sk-made-up-good-key-1' ? { status: 200, json: { status: 'completed', output: [] } } : { status: 401, json: { error: { message: 'Incorrect API key provided' } } };
         globalThis.__aiCalls.push({ provider, model, body });
+        if (provider === 'openai') return { status: 200, json: { status: 'completed', model, usage: { input_tokens: 9000, output_tokens: 120 }, output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'GPT here: keep going.' }] }] } };
         if (provider === 'other') return { status: 200, json: { usage: { prompt_tokens: 500000, completion_tokens: 0 }, choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: 'Other service here.' } }] } };
         if (provider === 'openrouter') return { status: 200, json: { model, usage: { prompt_tokens: 9000, completion_tokens: 120, cost: 0.0042 }, choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: 'OpenRouter here: keep going.' } }] } };
         const id = JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).tx.find((t) => t.note === 'e2e made-up shop').id;
@@ -1182,7 +1186,7 @@ test('AI coach: off until turned on; asks, proposes a change that waits for Acce
   // OpenRouter tab: type any company/model; the cost under the answer is OpenRouter's own.
   await page.click('[data-testid="coach-model-btn"]');
   await page.click('.sheet [data-act="coach-prov"][data-prov="openrouter"]');
-  await page.waitForSelector('[data-testid="coach-model-openai/gpt-5-mini"]');
+  await page.waitForSelector('[data-testid="coach-model-openai/gpt-6-luna"]');
   await page.fill('[data-testid="coach-custom-model"]', 'mistralai/mistral-large');
   await page.click('[data-testid="coach-pick-custom"]');
   await page.waitForFunction(() => /OpenRouter · mistralai\/mistral-large/.test(document.querySelector('[data-testid="coach-model-btn"]').textContent));
@@ -1195,6 +1199,31 @@ test('AI coach: off until turned on; asks, proposes a change that waits for Acce
   const orCall = (await page.evaluate(() => globalThis.__aiCalls)).at(-1);
   assert.equal(orCall.provider, 'openrouter');
   assert.equal(orCall.body.messages[0].role, 'system');
+  // GPT: its own key in Settings → AI coach → Your AIs. A wrong key says so, a good one works, then use it.
+  await page.evaluate(() => { location.hash = '#settings'; });
+  await page.click('[data-sec="coach"]');
+  await page.click('[data-testid="ai-row-openai"] .ai-row-h');
+  assert.match(await page.textContent('[data-testid="ai-row-openai"]'), /No key/);
+  await page.fill('[data-testid="ai-key-openai"]', 'sk-made-up-wrong-key-1');
+  await page.click('[data-testid="ai-save-openai"]');
+  await page.waitForFunction(() => /Ready/.test(document.querySelector('[data-testid="ai-row-openai"]').textContent));
+  await page.click('[data-testid="ai-test-openai"]');
+  await page.waitForFunction(() => /Incorrect API key/.test(document.querySelector('[data-testid="ai-said-openai"]')?.textContent || ''));
+  await page.fill('[data-testid="ai-key-openai"]', 'sk-made-up-good-key-1');
+  await page.click('[data-testid="ai-save-openai"]');
+  await page.waitForFunction(() => !document.querySelector('[data-testid="ai-said-openai"]'));
+  await page.click('[data-testid="ai-test-openai"]');
+  await page.waitForFunction(() => /It works/.test(document.querySelector('[data-testid="ai-said-openai"]')?.textContent || ''));
+  await page.click('[data-testid="ai-use-openai"]');
+  await page.waitForFunction(() => /In use/.test(document.querySelector('[data-testid="ai-row-openai"]').textContent));
+  assert.ok(!(await page.evaluate(() => globalThis.__fhStore.getItem('finance-helper.state'))).includes('sk-made-up'), 'a key is never in the data');
+  await page.click('[data-testid="nav-coach"]');
+  await page.fill('[data-testid="coach-input"]', 'How am I doing?');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => /GPT here/.test(document.querySelector('[data-testid="coach-chat"]').textContent));
+  const gptCall = (await page.evaluate(() => globalThis.__aiCalls)).at(-1);
+  assert.equal(gptCall.provider, 'openai');
+  assert.equal(gptCall.body.store, false);
   // Other: save the address (and key) on this computer, type the model and your prices.
   await page.click('[data-testid="coach-model-btn"]');
   await page.click('.sheet [data-testid="coach-tab-other"]');

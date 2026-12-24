@@ -1,8 +1,8 @@
-// The AI coach for the desktop app. Your Claude / Gemini / OpenRouter API keys are encrypted with
+// The AI coach for the desktop app. Your Claude / GPT / Gemini / OpenRouter API keys are encrypted with
 // the operating system's key store (Electron safeStorage) in this device's app data
 // folder: never sent to the page, never synced, never written in plain text. The page
 // builds the request body (js/ai.js); this file adds the key and calls only
-// api.anthropic.com, generativelanguage.googleapis.com, openrouter.ai or the one Other address
+// api.anthropic.com, api.openai.com, generativelanguage.googleapis.com, openrouter.ai or the one Other address
 // you saved here (https, or http on this computer). Same rules as api/_ai.mjs.
 
 const fs = require('node:fs');
@@ -11,7 +11,7 @@ const path = require('node:path');
 const MODEL_RE = /^[a-z0-9][a-z0-9.\-]{1,60}$/;
 const OR_MODEL_RE = /^[a-z0-9][a-z0-9._-]{0,40}\/[a-z0-9][a-z0-9._:-]{0,80}$/; // company/model
 const MAX_BODY = 1_500_000;
-const PROVIDERS = ['claude', 'gemini', 'openrouter'];
+const PROVIDERS = ['claude', 'openai', 'gemini', 'openrouter'];
 const OTHER_MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,120}$/;
 
 /**
@@ -45,6 +45,9 @@ function target(provider, model, key, url = '') {
   if (provider === 'claude') {
     return { url: 'https://api.anthropic.com/v1/messages', headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2026-10-21', 'anthropic-beta': 'server-side-fallback-2026-07-01' } };
   }
+  if (provider === 'openai') {
+    return { url: 'https://api.openai.com/v1/responses', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` } };
+  }
   if (provider === 'gemini') {
     return { url: `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, headers: { 'content-type': 'application/json', 'x-goog-api-key': key } };
   }
@@ -66,7 +69,7 @@ function createAI({ app, net, safeStorage }) {
       const k = read();
       let otherHost = '';
       try { otherHost = k.other?.url ? new URL(k.other.url).host : ''; } catch { /* bad */ }
-      return { claude: !!k.claude, gemini: !!k.gemini, openrouter: !!k.openrouter, other: !!k.other?.url, otherHost };
+      return { claude: !!k.claude, openai: !!k.openai, gemini: !!k.gemini, openrouter: !!k.openrouter, other: !!k.other?.url, otherHost };
     },
     setKey(provider, key) {
       if (!PROVIDERS.includes(provider)) throw new Error('Unknown AI provider');
