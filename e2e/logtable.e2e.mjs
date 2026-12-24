@@ -365,3 +365,19 @@ test('Log table: changing one category offers the same for the others with that 
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('Log: find and replace shows what would change, then changes it', async () => {
+  const { page, errors, context } = await tableWith();
+  await page.click('[data-testid="log-more"] summary');
+  await page.click('[data-testid="find-replace"]');
+  await page.fill('[data-testid="fr-find"]', 'e2e');
+  await page.fill('[data-testid="fr-to"]', 'made-up');
+  await page.waitForFunction(() => /Replace in 2 records/.test(document.querySelector('[data-testid="fr-go"]')?.textContent || ''));
+  assert.match(await page.textContent('[data-testid="fr-out"]'), /made-up coffee/);
+  assert.equal(await page.locator('#tx-table [data-col="note"][value="e2e coffee"]').count(), 1, 'nothing changed yet');
+  await page.click('[data-testid="fr-go"]');
+  await page.waitForSelector('#tx-table [data-col="note"][value="made-up coffee"]');
+  await page.waitForSelector('#tx-table [data-col="note"][value="made-up taxi"]');
+  assert.deepEqual(errors, []);
+  await context.close();
+});

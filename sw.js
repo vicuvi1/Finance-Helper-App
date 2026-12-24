@@ -91,6 +91,8 @@ const SHELL = [
   './js/logextras.js',
   './js/logsmart.js',
   './js/rowwarn.js',
+  './js/findreplace.js',
+  './js/screens/findreplace.js',
   './js/closemonth.js',
   './js/streaks.js',
   './js/screens/wrapped.js',

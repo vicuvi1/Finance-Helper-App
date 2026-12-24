@@ -87,6 +87,7 @@ import * as GridEdit from './gridedit.js';
 import * as ChangesScreen from './screens/changes.js';
 import * as TxSide from './screens/txside.js';
 import * as SmartRow from './screens/smartrow.js';
+import * as FindReplace from './screens/findreplace.js';
 import { addRule2 } from './learn.js';
 import { rowWarnings, acceptWarning } from './rowwarn.js';
 import { similarOthers, sameForOthers, topCategories, likelyNow, usualAccount, addShortcut, removeShortcut, shortcuts as rowShortcuts, cleanKey } from './logsmart.js'; // Log table: a record's details beside the table
@@ -2140,6 +2141,7 @@ function viewLog() {
         <div class="log-more-menu">
           <button type="button" class="btn" data-act="recent-actions" data-testid="recent-open-log" title="Recent actions (U)">🕘 Recent actions</button>
           ${Tidy.logButtons()}
+          <button type="button" class="btn" data-act="find-replace" data-testid="find-replace" title="Change a word in notes, a category or an account in many records at once">Find and replace</button>
           <button type="button" class="btn" data-act="copy-table" title="Copy this month as a table to paste into Excel or Google Sheets">Copy table</button>
           <button type="button" class="btn" data-act="export-month" title="Download this month as a file Excel opens">Export month</button>
           ${closed ? closeBtn : ''}
@@ -4806,6 +4808,7 @@ document.addEventListener('click', (e) => {
   else if (act === 'log-full') toggleLogFull();
   else if (act === 'row-shortcut') openShortcutSheet(el.dataset.id);
   else if (act === 'row-warn') openRowWarn(el);
+  else if (act === 'find-replace') { el.closest('details')?.removeAttribute('open'); FindReplace.open(); }
   else if (act === 'log-more-months') moreMonths();
   else if (act === 'likely-add') addLikely(Number(el.dataset.i));
   else if (act === 'row-sub') openSubPickerSheet(el.dataset.id);
