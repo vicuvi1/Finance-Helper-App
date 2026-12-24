@@ -734,3 +734,33 @@ test('AI coach: when the AI you use has no credit, the next one with a key answe
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('AI coach: /two asks two AIs and shows both answers and where they differ', async () => {
+  const { page, errors, context } = await openPage(browser, server.url, { width: 1440, height: 900 });
+  await page.goto(`${server.url}#home`);
+  await page.waitForSelector('#app header.top');
+  await page.evaluate(async () => {
+    window.desktop = { ai: {
+      status: async () => ({ claude: true, openai: false, gemini: false, openrouter: true, other: false }),
+      call: async (provider, model, body) => {
+        if (provider === 'openrouter') return { status: 200, json: { model, usage: { prompt_tokens: 900, completion_tokens: 20, cost: 0.001 }, choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: 'Made-up second opinion: save first.' } }] } };
+        const compare = JSON.stringify(body).includes('Two AIs answered the same question');
+        return { status: 200, json: { stop_reason: 'end_turn', model, usage: { input_tokens: 900, output_tokens: 30 }, content: [{ type: 'text', text: compare ? 'They disagree on what comes first. Check: the loan rate.' : 'Made-up first opinion: pay the loan first.' }] } };
+      },
+    } };
+    const { ctx } = await import('./js/ctx.js');
+    ctx.state.meta.ai = { ...(ctx.state.meta.ai || {}), on: true, provider: 'claude', model: 'auto', stream: false };
+    ctx.persist({ quiet: true });
+    location.hash = '#coach';
+  });
+  await page.waitForSelector('#coach-input', { timeout: 15000 });
+  await page.fill('#coach-input', '/two Pay the loan or save?');
+  await page.press('#coach-input', 'Enter');
+  await page.waitForSelector('[data-testid="coach-duo"]', { timeout: 20000 });
+  const duo = await page.textContent('[data-testid="coach-duo"]');
+  assert.match(duo, /Claude[\s\S]*pay the loan first/);
+  assert.match(duo, /OpenRouter[\s\S]*save first/);
+  await page.waitForFunction(() => /They disagree on what comes first/.test(document.getElementById('app').textContent));
+  assert.deepEqual(errors, []);
+  await context.close();
+});

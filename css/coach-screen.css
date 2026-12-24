@@ -818,3 +818,11 @@ input.coach-pf-in[inputmode="decimal"] { width: 110px; }
 /* Slim scrollbars in the theme's own colours (Windows draws wide grey ones with arrows). */
 /* :where keeps this below the lists that hide theirs on purpose. */
 :where(.sheet, .coach-app, .coach-app *) { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+
+/* Ask two AIs at once: the two answers side by side, then where they differ. */
+.coach-duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; width: 100%; }
+.coach-duo-side { padding: 12px 14px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); min-width: 0; }
+.coach-duo-side h4 { margin: 0 0 8px; font-size: 14px; } .coach-duo-side h4 span { font-weight: 400; font-size: 12px; }
+.coach-duo-side.failed { opacity: .8; }
+.coach-duo-h { margin: 4px 0 0; font-size: 13px; color: var(--muted); font-weight: 600; }
+@media (max-width: 900px) { .coach-duo { grid-template-columns: 1fr; } }

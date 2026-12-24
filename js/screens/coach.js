@@ -530,6 +530,8 @@ async function ask(text, label = '', opt = {}) {
   // "cafea 35, taxi 60": the app reads it itself, instantly and for free; the AI only for real questions.
   if (q && !image && !C.busy && !ctx.state._sealed && !opt.noQuick && quickLog(q)) return;
   if (q && !ctx.DEMO && !route(prefs().provider) && !C.busy) { C.draft = label ? '' : q; openSetup(); return; }
+  // "/two …": the same question to two AIs, side by side, and where they differ.
+  if (/^\/two\b/i.test(q)) { if (!C.busy && !ctx.state._sealed) askTwo(q.replace(/^\/two\s*/i, '')); return; }
   // What you decided since the last answer (accepted, rejected, answered) goes along, so the coach knows.
   const note = C.pendingNote ? `${C.pendingNote}\n\n` : '';
   if (!q || C.busy || ctx.state._sealed) return;
@@ -620,6 +622,67 @@ async function ask(text, label = '', opt = {}) {
   ctx.render();
   scrollChat();
   setTimeout(() => { for (const m of C.messages) delete m.fresh; }, 1500);
+}
+
+// ---------- Ask two AIs at once ----------
+// Both get the question fresh (your data, no chat history) and can look things up; neither can
+// change anything here. Then the one you use says where the two answers agree and differ.
+async function askTwo(q) {
+  if (!q) { ctx.toast('Type your question after /two'); C.draft = '/two '; ctx.render(); return; }
+  const p = prefs();
+  const has = (id) => (ctx.DEMO ? ['claude', 'openai'].includes(id) : !!route(id));
+  const b = nextProvider(p.provider, has, { second: p.second || '' });
+  if (!b) { ctx.toast('Add a key for a second AI first: ⚙ Settings → Your AIs.'); C.draft = `/two ${q}`; ctx.render(); return; }
+  const sides = [p.provider, b].map((id) => ({ id, name: AI.PROVIDERS[id]?.label || id, pick: id === p.provider && p.model !== AI.AUTO ? { model: p.model, effort: AI.modelInfo(p.model)?.effort } : AI.pickAuto(id, q) }));
+  C.messages.push({ who: 'you', text: `⇄ ${q}`, sent: q, h0: C.history.length, at: Date.now() });
+  if (!C.title) C.title = q.slice(0, 60);
+  C.busy = true;
+  C.live = { steps: [`Asking ${sides[0].name} and ${sides[1].name}`], text: '', t0: Date.now() };
+  clearInterval(C.tick);
+  C.tick = setInterval(tickLive, 1000);
+  C.error = '';
+  C.draft = '';
+  ctx.render();
+  scrollChat();
+  const rateOf = (cur) => ctx.suggestedRate?.(cur) || null;
+  const one = (x) => AI.runTurn({ state: ctx.state, today: today(), provider: x.id, model: x.pick.model, effort: x.pick.effort, history: [], text: `(Another AI is asked the same question; answer on your own, in under 250 words, with the numbers that matter. Do not propose changes.)\n\n${q}`, send: (body, o) => send(x.id, o?.model || x.pick.model, body), rateOf, price: x.id === 'other' ? AI.otherPrice(ctx.state) : null });
+  const out = await Promise.allSettled(sides.map(one));
+  const duo = sides.map((x, k) => (out[k].status === 'fulfilled'
+    ? { name: x.name, model: out[k].value.model, text: out[k].value.text || 'No answer this time.', cost: out[k].value.cost || 0, ms: out[k].value.ms }
+    : { name: x.name, model: x.pick.model, text: '', error: cleanErr(out[k].reason).slice(0, 200), cost: 0 }));
+  for (const d of duo) if (d.cost) AI.recordSpend(ctx.state.meta, today().slice(0, 7), d.model, d.cost);
+  let text = '';
+  let cmp = null;
+  const good = duo.filter((d) => !d.error);
+  if (good.length === 2) {
+    C.live.steps.push('Comparing the two answers');
+    paintLive();
+    const judge = sides[0];
+    const m = AI.cheapModel(judge.id, judge.pick.model) || judge.pick.model;
+    try {
+      cmp = await AI.runTurn({ state: ctx.state, today: today(), provider: judge.id, model: m, effort: 'low', history: [], send: (body) => send(judge.id, m, body), rateOf, price: judge.id === 'other' ? AI.otherPrice(ctx.state) : null,
+        text: `Two AIs answered the same question from the owner. Do not call tools. In at most 5 short bullets say where the two answers agree and where they disagree (numbers, advice), then one line starting with "Check:" naming what the owner should double-check before acting.\n\nQuestion: ${q}\n\nAnswer from ${duo[0].name}:\n${duo[0].text.slice(0, 4000)}\n\nAnswer from ${duo[1].name}:\n${duo[1].text.slice(0, 4000)}` });
+      text = cmp.text || '';
+      if (cmp.cost) AI.recordSpend(ctx.state.meta, today().slice(0, 7), cmp.model, cmp.cost);
+    } catch (e) { text = `The two answers are above. Comparing them failed: ${cleanErr(e).slice(0, 160)}`; }
+  } else if (good.length === 1) text = `Only ${good[0].name} answered.`;
+  else text = 'Neither AI answered. Check their keys with Test in ⚙ Settings → Your AIs.';
+  const cost = duo.reduce((a, d) => a + d.cost, 0) + (cmp?.cost || 0);
+  C.messages.push({ who: 'coach', text, duo, at: Date.now(), fresh: true, replies: good.length ? [`Go with ${good[0].name}'s answer: what do I do first?`] : [], used: { ms: Date.now() - C.live.t0, usage: cmp?.usage || {}, cost, exact: false, priced: true, model: cmp?.model || duo[0].model, auto: 'two AIs and a comparison' } });
+  // The next question in this chat knows what the two said.
+  if (good.length) C.pendingNote = [C.pendingNote, `(The owner asked two AIs "${q.slice(0, 200)}". ${good.map((d) => `${d.name} said: ${d.text.slice(0, 700)}`).join(' | ')})`].filter(Boolean).join(' ');
+  C.cost = (C.cost || 0) + cost;
+  ctx.persist({ quiet: true });
+  C.busy = false;
+  C.live = null;
+  clearInterval(C.tick);
+  keep();
+  ctx.render();
+  scrollChat();
+}
+function duoHTML(m) {
+  if (!m.duo) return '';
+  return `<div class="coach-duo" data-testid="coach-duo">${m.duo.map((d) => `<section class="coach-duo-side${d.error ? ' failed' : ''}"><h4>${esc(d.name)} <span class="muted">${esc(AI.modelName(d.model).replace(/^Claude /, ''))}${d.cost ? ` · ${esc(AI.usd(d.cost))}` : ''}</span></h4>${d.error ? `<p class="bad small">Could not answer: ${esc(d.error)}</p>` : `<div class="coach-body">${linkNumbers(mdLite(d.text))}</div>`}</section>`).join('')}</div><h4 class="coach-duo-h">Where they agree and differ</h4>`;
 }
 
 /** About how big a question is (for the cost before a big job). */
@@ -1253,7 +1316,7 @@ function messageHTML(m, i, last) {
   const did = (m.steps || []).filter((x) => x !== 'Writing reply buttons' && x !== 'Drawing a card');
   const steps = did.length ? `<details class="coach-did"><summary>${did.length} step${did.length === 1 ? '' : 's'}: ${esc(did.slice(0, 3).join(' · '))}${did.length > 3 ? '…' : ''}</summary><ul>${did.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>` : '';
   return `<div class="coach-row" id="coach-m-${i}"><span class="coach-ava${m.mood ? ` mood-${m.mood}` : ''}" aria-hidden="true" title="${{ good: 'Good news', warn: 'Worth a look', bad: 'Over your limit' }[m.mood] || ''}">✦</span><div class="coach-turn${m.fresh ? ' fresh' : ''}"${m.at ? ` data-at="${m.at}"` : ''}>${steps}
-    <div class="coach-msg coach${long ? ' long' : ''}">${fold || (nums ? withNumbers(m.text, nums) : linkNumbers(mdLite(m.text)))}${long ? `<button type="button" class="coach-more" data-act="coach-open-msg" data-i="${i}">Show all</button>` : ''}</div>
+    ${duoHTML(m)}<div class="coach-msg coach${long ? ' long' : ''}">${fold || (nums ? withNumbers(m.text, nums) : linkNumbers(mdLite(m.text)))}${long ? `<button type="button" class="coach-more" data-act="coach-open-msg" data-i="${i}">Show all</button>` : ''}</div>
     ${checkHTML(m, i)}${confHTML(m.confidence)}${warn}${autoHTML(m.auto)}${cards ? `<div class="coach-cards">${cards}</div>` : ''}
     ${props.length ? proposalsBlock(props, i) : ''}
     ${links}${why}${acts}${last && !C.busy ? rewriteHTML(m) : ''}${replies}</div></div>`;
@@ -2004,6 +2067,7 @@ const COMMANDS = [
   { c: '/limit', d: 'My spending limit', prompt: 'How am I doing against my spending limit, and what should my limit be?' },
   { c: '/goal', d: 'Check my goals', prompt: 'Look at my goals: which is on track, which isn\'t, and what to change.' },
   { c: '/recap', d: 'Last month in a few lines', prompt: 'Give me last month\'s recap in a few lines, with a card.' },
+  { c: '/two', d: 'Ask two AIs at once: both answers, and where they differ', fill: '/two ' },
   { c: '/new', d: 'Start a new chat', run: 'new' },
   { c: '/memory', d: 'What the coach remembers', run: 'memory' },
   { c: '/focus', d: 'Focus mode (F)', run: 'focus' },
