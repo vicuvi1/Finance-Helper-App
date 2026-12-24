@@ -2503,7 +2503,7 @@ function viewSettings() {
   </section>
 `,
     basics: `<section class="card"><h2>Basics</h2>
-    <label class="field"><span>Currency</span><input type="text" data-set="currency" value="${esc(st.currency)}" maxlength="5"></label>
+    <label class="motion-setting set-cur"><span><b>Currency</b><small>Your main currency: totals and reports are shown in it.</small></span><input type="text" data-set="currency" value="${esc(st.currency)}" maxlength="5" aria-label="Currency"></label>
     ${Tips.settingsRow()}
   </section>`,
     extras: `<section class="card look-card"><h2>Extras</h2>

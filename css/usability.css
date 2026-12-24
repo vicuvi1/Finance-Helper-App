@@ -177,3 +177,4 @@ body.gx-filling, body.gx-filling * { cursor: crosshair !important; user-select: 
   .set-layout.set-is-page .set-back { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 10px; padding: 8px 12px 8px 8px; min-height: 40px; border: 0; border-radius: 10px; background: var(--surface-2); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
   .set-layout.set-is-page .set-back span { font-size: 20px; line-height: 1; }
 }
+.set-cur input[type="text"] { width: 96px; flex: none; text-align: center; font-weight: 600; }
