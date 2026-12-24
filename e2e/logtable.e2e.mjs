@@ -228,3 +228,26 @@ test('Log table: a whole day in one line, added together and undone together', a
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('Log table: another currency typed in the amount box is converted and the original kept', async () => {
+  const { page, errors, context } = await tableWith();
+  await page.evaluate(async () => { const { ctx } = await import('./js/ctx.js'); ctx.state.rates = { ...(ctx.state.rates || {}), usd: { USD: 1, MDL: 17.5, EUR: 0.9 } }; });
+  const id = await page.locator('#tx-table tr[data-id]').first().getAttribute('data-id');
+  const amount = page.locator(`#tx-table tr[data-id="${id}"] [data-col="amount"]`);
+  await amount.fill('20 usd');
+  await amount.press('Tab');
+  const rec = async () => page.evaluate(async (id) => { const { ctx } = await import('./js/ctx.js'); const t = ctx.state.tx.find((x) => x.id === id); return { amount: t.amount, currency: t.currency, orig: t.orig }; }, id);
+  await page.waitForFunction(async (id) => !!(await import('./js/ctx.js')).ctx.state.tx.find((x) => x.id === id)?.orig, id);
+  const r = await rec();
+  assert.equal(r.amount, 35000, '20 USD at 17.5');
+  assert.equal(r.currency, 'MDL');
+  assert.deepEqual({ amount: r.orig.amount, currency: r.orig.currency }, { amount: 2000, currency: 'USD' });
+
+  // The new row takes it too.
+  await page.fill('#tx-table tr[data-draft] [data-col="amount"]', '10€');
+  await page.fill('#tx-table tr[data-draft] [data-col="note"]', 'e2e euro snack');
+  await page.press('#tx-table tr[data-draft] [data-col="note"]', 'Enter');
+  await page.waitForFunction(async () => (await import('./js/ctx.js')).ctx.state.tx.some((x) => x.note === 'e2e euro snack' && x.orig?.currency === 'EUR' && x.currency === 'MDL' && x.amount > 15000));
+  assert.deepEqual(errors, []);
+  await context.close();
+});

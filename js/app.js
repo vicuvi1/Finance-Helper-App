@@ -9,7 +9,7 @@ import { formatMoney, evalAmount, centsToPlain } from './money.js';
 import * as Privacy from './privacy.js';
 import * as Usage from './screens/usage.js';
 import { todayISO, monthKey, monthLabel, addMonths, daysInMonth, dayLabel, dowIndex, DOW_LONG, DOW_SHORT, MONTHS, addDays } from './dates.js';
-import { convert, pairRate, formatRate, rateToBase } from './fx.js';
+import { convert, pairRate, formatRate, rateToBase, rateOnDay } from './fx.js';
 import * as FxGap from './fxgap.js';
 import { parseCSV, toCSV } from './csv.js';
 import { importRows, importWorkbook, importCheck, exportRows, toTSV, monthSheet, overviewSheet, detectColumns, fillRate, fillKnownRates, skipNoRate, previewTotal } from './importer.js';
@@ -26,7 +26,7 @@ import * as Security from './screens/security.js';
 import * as Updates from './screens/updates.js';
 import * as DataHealth from './screens/datahealth.js'; // Settings → Data & health
 import * as DataCheck from './screens/datacheck.js'; // Settings → Data & health → Data check
-import { parseQuick } from './quickadd.js';
+import { parseQuick, readAmount } from './quickadd.js';
 import * as CloseMonth from './screens/closemonth.js';
 import * as Wrapped from './screens/wrapped.js';
 import { isClosed as monthClosed } from './closemonth.js';
@@ -3614,6 +3614,20 @@ const copyTable = () => copyTableRows(logRecords());
 
 // ---------- Table editing ----------
 
+// An amount box that names another currency ("20 usd" on an MDL card): what it is in the account's
+// currency at that day's rate, with what you typed kept as the original. Null: not an amount.
+function cellAmount(text, accCur, date) {
+  const r = readAmount(text);
+  if (!r) return null;
+  if (!r.currency || r.currency === accCur) return { amount: r.amount };
+  const a = rateOnDay(state, r.currency, date);
+  const b = rateOnDay(state, accCur, date);
+  if (!(a > 0) || !(b > 0)) return { error: `No exchange rate for ${r.currency} yet (Accounts → Rates).` };
+  const rate = a / b;
+  return { amount: Math.max(1, Math.round(r.amount * rate)), orig: { amount: r.amount, currency: r.currency, rate } };
+}
+
+
 // Typing in a table's date box (not picking from the calendar): keys mark it, leaving it saves it.
 const isTableDate = (el) => el?.type === 'date' && !!el.closest?.('#tx-table');
 function dateTyped(el) {
@@ -3750,8 +3764,11 @@ function onCellChange(el) {
   const prevLoan = !!t.loan;
   const prevSub = t.sub;
   if (col === 'amount') {
-    const c = evalAmount(v);
+    const ca = cellAmount(v, t.currency || state.settings.currency, t.date);
+    if (ca?.error) { toast(ca.error); el.value = formatMoney(t.amount, '', { reveal: true }); return; }
+    const c = ca?.amount;
     if (!c || c <= 0) { toast('Amount must be a number bigger than 0'); el.value = formatMoney(t.amount, '', { reveal: true }); return; }
+    if (ca.orig && t.type !== 'transfer') { t.orig = ca.orig; toast(`${formatMoney(ca.orig.amount, ca.orig.currency)} is ${formatMoney(c, t.currency)} at that day's rate. The original is kept.`); }
     // A move into another currency: what arrives changes with it (same rate), or the other account keeps the old sum.
     if (t.type === 'transfer' && Number.isInteger(t.toAmount) && t.amount > 0) t.toAmount = Math.max(1, Math.round((t.toAmount * c) / t.amount));
     t.amount = c;
@@ -3877,7 +3894,11 @@ function addDraftRow() {
     else if (el.dataset.col === 'person') d.personName = el.value;
     else d[el.dataset.col] = el.value;
   }
-  const amount = evalAmount(d.amountText);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date || '')) d.date = todayISO();
+  const dcur = M.account(state, d.type === 'transfer' ? d.from : d.account)?.currency || state.settings.currency;
+  const typed = cellAmount(d.amountText, dcur, d.date);
+  if (typed?.error) { toast(typed.error); return; }
+  const amount = typed?.amount;
   if (!amount || amount <= 0) {
     toast('Type an amount in the new row first');
     row?.querySelector('[data-col="amount"]')?.focus();
@@ -3895,6 +3916,7 @@ function addDraftRow() {
   const actualType = d.type === 'loan-borrowed' ? 'income' : (d.type === 'loan-lent' ? 'expense' : d.type);
   
   const base = { id: M.uid(), createdAt: now, updatedAt: now, type: actualType, amount, currency: cur, rate, base: Math.round(amount * rate), date: d.date, note: (d.note || '').trim() };
+  if (typed.orig && d.type !== 'transfer') base.orig = typed.orig;
   if (isLoan) base.loan = true;
   if (d.type === 'transfer' && cur !== (M.account(state, d.to)?.currency || cur)) {
     const toAmount = convert(amount, cur, M.account(state, d.to).currency, state.rates);

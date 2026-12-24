@@ -215,3 +215,20 @@ export function parseQuick(state, text, { catOverride = null, today, accountId =
   };
   return { ok: true, missing: null, kind, amount, currency: want, category: finalCat, level, account: acc.id, note, date: day.date || today, otherDay: !!day.date && day.date !== today, source: sourceId, sourceName: sourceId ? sourceName(state, sourceId) : '', tx };
 }
+
+/**
+ * An amount box that may name a currency: "20 usd", "15€", "$45", "120+45" →
+ * { amount (bani), currency | null }. `null` when it is not an amount.
+ */
+export function readAmount(text) {
+  let s = String(text ?? '').trim();
+  if (!s) return null;
+  let currency = null;
+  let m;
+  if ((m = s.match(/^([$€£])\s*(.+)$/))) { currency = SYMBOLS[m[1]]; s = m[2]; }
+  else if ((m = s.match(/^(.+?)\s*([$€£])$/))) { currency = SYMBOLS[m[2]]; s = m[1]; }
+  else if ((m = s.match(/^(.+?)\s*([a-z]{3,7})$/i)) && CUR_WORDS[m[2].toLowerCase()]) { currency = CUR_WORDS[m[2].toLowerCase()]; s = m[1]; }
+  else if ((m = s.match(/^([a-z]{3,7})\s*(.+)$/i)) && CUR_WORDS[m[1].toLowerCase()]) { currency = CUR_WORDS[m[1].toLowerCase()]; s = m[2]; }
+  const amount = evalAmount(s.trim());
+  return amount > 0 ? { amount, currency } : null;
+}

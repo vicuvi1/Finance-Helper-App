@@ -85,3 +85,16 @@ test('splitMany: several records in one line or several lines', () => {
   assert.deepEqual(splitMany('1,5 tea'), ['1,5 tea'], 'a decimal comma');
   assert.deepEqual(splitMany('45 coffee'), ['45 coffee']);
 });
+
+import { readAmount } from '../js/quickadd.js';
+
+test('readAmount: an amount box that may name a currency', () => {
+  assert.deepEqual(readAmount('20 usd'), { amount: 2000, currency: 'USD' });
+  assert.deepEqual(readAmount('15€'), { amount: 1500, currency: 'EUR' });
+  assert.deepEqual(readAmount('$45.50'), { amount: 4550, currency: 'USD' });
+  assert.deepEqual(readAmount('eur 12'), { amount: 1200, currency: 'EUR' });
+  assert.deepEqual(readAmount('120+45'), { amount: 16500, currency: null });
+  assert.deepEqual(readAmount('300 lei'), { amount: 30000, currency: 'MDL' });
+  assert.equal(readAmount('abc'), null);
+  assert.equal(readAmount(''), null);
+});
