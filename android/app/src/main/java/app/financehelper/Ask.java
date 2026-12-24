@@ -18,16 +18,170 @@ final class Ask {
 
   static int notifId(String id) { return ("ask" + id).hashCode(); }
 
-  /** Remembers the payment and shows the question. `preview`: the server's answer, or null when offline. */
-  static void show(Context ctx, String id, String text, long at, JSONObject preview) {
-    try {
-      Store s = new Store(ctx);
-      JSONObject pend = s.pending();
-      pend.put(id, new JSONObject().put("text", text).put("at", at).put("preview", preview == null ? JSONObject.NULL : preview));
-      // Keep at most 30 waiting answers.
-      while (pend.length() > 30) pend.remove(pend.keys().next());
-      s.savePending(pend);
+  /** A payment from a bank app you ticked: asked about first, or saved by itself. Kept on the phone before anything else. */
+  static void take(Context ctx, String pkg, String text, long at) {
+    if (!new Store(ctx).askFirst()) {
+      Capture.keepMessage(ctx, text, at);
+      bg(() -> Capture.send(ctx));
+      return;
+    }
+    String id = Long.toString(at, 36) + Integer.toString(Math.abs(text.hashCode()), 36);
+    if (!hold(ctx, id, pkg, text, at)) return;
+    bg(() -> { if (!check(ctx, id)) SendJob.plan(ctx); });
+  }
 
+  static void bg(Runnable r) {
+    new Thread(() -> { try { r.run(); } catch (Throwable ignored) { /* it is kept: tried again later */ } }).start();
+  }
+
+  /** Keeps the payment until you answer. False when it is already waiting. */
+  private static boolean hold(Context ctx, String id, String pkg, String text, long at) {
+    synchronized (Store.LOCK) {
+      try {
+        Store s = new Store(ctx);
+        JSONObject pend = s.pending();
+        if (pend.has(id)) return false;
+        pend.put(id, new JSONObject().put("text", text).put("at", at).put("pkg", pkg == null ? "" : pkg).put("preview", JSONObject.NULL));
+        while (pend.length() > 100) pend.remove(pend.keys().next());
+        s.savePending(pend);
+        return true;
+      } catch (Exception e) {
+        return false;
+      }
+    }
+  }
+
+  private static void change(Context ctx, String id, String key, Object value) {
+    synchronized (Store.LOCK) {
+      try {
+        Store s = new Store(ctx);
+        JSONObject pend = s.pending();
+        JSONObject p = pend.optJSONObject(id);
+        if (p == null) return; // answered meanwhile
+        p.put(key, value);
+        s.savePending(pend);
+      } catch (Exception ignored) { /* the payment itself is kept */ }
+    }
+  }
+
+  /**
+   * Asks the server what this payment would be saved as, and shows the question. Not a payment after
+   * all (an advert, a code): the question goes, the reason is kept. False when the server couldn't be reached.
+   */
+  static boolean check(Context ctx, String id) {
+    JSONObject p = new Store(ctx).pending().optJSONObject(id);
+    if (p == null) return true;
+    String text = p.optString("text");
+    long at = p.optLong("at");
+    JSONObject pv = Capture.preview(ctx, text, at);
+    if (new Store(ctx).pending().optJSONObject(id) == null) return true; // answered while asking
+    if (pv == null) { show(ctx, id, false); return false; }
+    if (!pv.optBoolean("payment", false)) {
+      new Store(ctx).addSkipped(text, at, pv.optString("text"));
+      done(ctx, id);
+      return true;
+    }
+    // In one go: when both answers come at the same moment, one of the two questions always stays.
+    synchronized (Store.LOCK) {
+      change(ctx, id, "preview", pv);
+      String same = twin(ctx, id);
+      if (same != null) {
+        // The wallet and the bank both told about one payment: one question, the one that knows the shop.
+        JSONObject other = new Store(ctx).pending().optJSONObject(same);
+        JSONObject opv = other == null ? null : other.optJSONObject("preview");
+        boolean keepThis = opv != null && noShop(opv.optString("note")) && !noShop(pv.optString("note"));
+        done(ctx, keepThis ? same : id);
+        if (!keepThis) return true;
+      }
+    }
+    show(ctx, id, false);
+    return true;
+  }
+
+  private static boolean noShop(String note) { return note.isEmpty() || note.equals("Card payment") || note.equals("Money in"); }
+
+  /** Another waiting question about the same payment: another app, the same amount within 3 minutes, no other shop. */
+  private static String twin(Context ctx, String id) {
+    synchronized (Store.LOCK) {
+      JSONObject pend = new Store(ctx).pending();
+      JSONObject p = pend.optJSONObject(id);
+      JSONObject pv = p == null ? null : p.optJSONObject("preview");
+      if (pv == null) return null;
+      for (java.util.Iterator<String> it = pend.keys(); it.hasNext();) {
+        String k = it.next();
+        JSONObject o = pend.optJSONObject(k);
+        JSONObject opv = o == null || k.equals(id) ? null : o.optJSONObject("preview");
+        if (opv == null || o.optString("pkg").isEmpty() || o.optString("pkg").equals(p.optString("pkg"))) continue;
+        if (Math.abs(o.optLong("at") - p.optLong("at")) > 180000) continue;
+        if (opv.optLong("amount") != pv.optLong("amount") || !opv.optString("currency").equals(pv.optString("currency")) || !opv.optString("kind").equals(pv.optString("kind"))) continue;
+        String a = opv.optString("note").toLowerCase(java.util.Locale.ROOT);
+        String b = pv.optString("note").toLowerCase(java.util.Locale.ROOT);
+        if (noShop(opv.optString("note")) || noShop(pv.optString("note")) || a.startsWith(b) || b.startsWith(a)) return k;
+      }
+      return null;
+    }
+  }
+
+  /** Back online: the questions asked without the server's answer get the shop, the category and the card. */
+  static boolean refresh(Context ctx) {
+    if (new Store(ctx).capture().isEmpty()) return true;
+    java.util.List<String> ids = new java.util.ArrayList<>();
+    JSONObject pend = new Store(ctx).pending();
+    for (java.util.Iterator<String> it = pend.keys(); it.hasNext();) {
+      String k = it.next();
+      JSONObject p = pend.optJSONObject(k);
+      if (p != null && p.optJSONObject("preview") == null) ids.add(k);
+    }
+    for (String id : ids) if (!check(ctx, id)) return false;
+    return true;
+  }
+
+  /** After a restart or an update of the app (Android drops its notifications): the questions come back, without a sound. */
+  static void showAgain(Context ctx) {
+    JSONObject pend = new Store(ctx).pending();
+    for (java.util.Iterator<String> it = pend.keys(); it.hasNext();) {
+      String k = it.next();
+      JSONObject p = pend.optJSONObject(k);
+      if (p != null && p.optLong("later") == 0) show(ctx, k, true);
+    }
+  }
+
+  /** You swiped the question away: it waits in the app (To check). */
+  static void later(Context ctx, String id) { change(ctx, id, "later", System.currentTimeMillis()); }
+
+  /** Once a day, between 9 and 21: "3 payments wait for your answer", for the ones swiped away 3 hours ago or more. */
+  static void remind(Context ctx, long now, int hour) {
+    Store s = new Store(ctx);
+    if (hour < 9 || hour >= 21 || now - s.lastReminder() < 20 * 3600 * 1000L) return;
+    JSONObject pend = s.pending();
+    int n = 0;
+    for (java.util.Iterator<String> it = pend.keys(); it.hasNext();) {
+      JSONObject p = pend.optJSONObject(it.next());
+      if (p != null && p.optLong("later") > 0 && now - p.optLong("later") >= 3 * 3600 * 1000L) n++;
+    }
+    NotificationManager nm = ctx.getSystemService(NotificationManager.class);
+    if (n == 0 || nm == null) return;
+    s.setLastReminder(now);
+    nm.createNotificationChannel(new NotificationChannel("fh", "Finance Helper", NotificationManager.IMPORTANCE_DEFAULT));
+    Intent open = new Intent(ctx, MainActivity.class).setAction(Intent.ACTION_VIEW).setData(android.net.Uri.parse("fh://open/tocheck"));
+    nm.notify(REMINDER, new Notification.Builder(ctx, "fh")
+      .setSmallIcon(android.R.drawable.ic_menu_save)
+      .setContentTitle(n == 1 ? "1 payment waits for your answer" : n + " payments wait for your answer")
+      .setContentText("They aren't in your records yet. Tap to save or ignore them.")
+      .setContentIntent(PendingIntent.getActivity(ctx, 40, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT))
+      .setAutoCancel(true)
+      .build());
+  }
+  static final int REMINDER = 4404;
+
+  /** Shows the question for a waiting payment. `quiet`: no sound (it was asked before). */
+  static void show(Context ctx, String id, boolean quiet) {
+    try {
+      JSONObject p = new Store(ctx).pending().optJSONObject(id);
+      if (p == null) return;
+      String text = p.optString("text");
+      long at = p.optLong("at");
+      JSONObject preview = p.optJSONObject("preview");
       NotificationManager nm = ctx.getSystemService(NotificationManager.class);
       if (nm == null) return;
       nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Payments to save", NotificationManager.IMPORTANCE_HIGH));
@@ -49,9 +203,14 @@ final class Ask {
         .setAutoCancel(false)
         .setOngoing(false)
         .setContentIntent(change(ctx, id))
+        .setDeleteIntent(receiver(ctx, id, AskReceiver.LATER))
+        .setWhen(at)
+        .setShowWhen(true)
+        .setOnlyAlertOnce(true)
         .addAction(new Notification.Action.Builder(null, "Save", receiver(ctx, id, AskReceiver.SAVE)).build());
       if (preview != null) b.addAction(new Notification.Action.Builder(null, "Change", change(ctx, id)).build());
       b.addAction(new Notification.Action.Builder(null, "Ignore", receiver(ctx, id, AskReceiver.IGNORE)).build());
+      if (quiet) b.setGroup("waiting" + id).setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY);
       liveUpdate(b, preview == null ? "💳" : money(preview.optLong("amount"), ""));
       nm.notify(notifId(id), b.build());
     } catch (Exception ignored) {
@@ -78,10 +237,12 @@ final class Ask {
   }
 
   static void done(Context ctx, String id) {
-    Store s = new Store(ctx);
-    JSONObject pend = s.pending();
-    pend.remove(id);
-    s.savePending(pend);
+    synchronized (Store.LOCK) {
+      Store s = new Store(ctx);
+      JSONObject pend = s.pending();
+      pend.remove(id);
+      s.savePending(pend);
+    }
     NotificationManager nm = ctx.getSystemService(NotificationManager.class);
     if (nm != null) nm.cancel(notifId(id));
   }

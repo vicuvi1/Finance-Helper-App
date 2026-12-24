@@ -8,6 +8,8 @@ import org.json.JSONObject;
 /** What the app keeps on this phone: the server, the private capture link, the bank apps you picked, the widget's line. */
 final class Store {
   static final String DEFAULT_SERVER = "https://mega-system-ten.vercel.app";
+  /** Held while something here is read, changed and written back: two payments at once never lose one. */
+  static final Object LOCK = new Object();
   private final SharedPreferences p;
 
   Store(Context c) { p = c.getSharedPreferences("fh", Context.MODE_PRIVATE); }
@@ -20,7 +22,10 @@ final class Store {
   long linkGoneAt() { return p.getLong("link_gone", 0); }
   void setLinkGoneAt(long t) { p.edit().putLong("link_gone", t).apply(); }
 
-  /** Apps that showed a notification that looks like a payment: {pkg: {label, example, on, seen}}. */
+  /**
+   * Apps that showed a notification that looks like a payment: {pkg: {label, example, on, seen, no, held}}.
+   * `no`: you said no. `held`: payments that came before you answered ([{text, at}], only on this phone).
+   */
   JSONObject apps() {
     try { return new JSONObject(p.getString("apps", "{}")); } catch (Exception e) { return new JSONObject(); }
   }
@@ -31,7 +36,8 @@ final class Store {
   JSONArray queue() {
     try { return new JSONArray(p.getString("queue", "[]")); } catch (Exception e) { return new JSONArray(); }
   }
-  void saveQueue(JSONArray q) { p.edit().putString("queue", q.toString()).apply(); }
+  // commit(), not apply(): a payment is on the phone's storage before anything else happens.
+  void saveQueue(JSONArray q) { p.edit().putString("queue", q.toString()).commit(); }
 
   String widgetAmount() { return p.getString("w_amount", ""); }
   String widgetNote() { return p.getString("w_note", ""); }
@@ -43,11 +49,30 @@ final class Store {
   /** Ask before saving a payment (a notification with Save / Change / Ignore); off = save by itself. */
   boolean askFirst() { return p.getBoolean("ask_first", true); }
   void setAskFirst(boolean on) { p.edit().putBoolean("ask_first", on).apply(); }
-  /** Payments waiting for your answer: {id: {text, at, preview}}. */
+  /** Payments waiting for your answer: {id: {text, at, pkg, preview, later}} (`later`: when you swiped the question away). */
   JSONObject pending() {
     try { return new JSONObject(p.getString("pending", "{}")); } catch (Exception e) { return new JSONObject(); }
   }
-  void savePending(JSONObject o) { p.edit().putString("pending", o.toString()).apply(); }
+  void savePending(JSONObject o) { p.edit().putString("pending", o.toString()).commit(); }
+  long lastReminder() { return p.getLong("wait_reminder", 0); }
+  void setLastReminder(long t) { p.edit().putLong("wait_reminder", t).apply(); }
+
+  /** Messages that were not saved, with the reason (the last 20): [{text, at, why}]. Only on this phone. */
+  JSONArray skipped() {
+    try { return new JSONArray(p.getString("skipped", "[]")); } catch (Exception e) { return new JSONArray(); }
+  }
+  void addSkipped(String text, long at, String why) {
+    if (text == null || text.isEmpty() || why == null || why.startsWith("Already")) return;
+    synchronized (LOCK) {
+      try {
+        JSONArray a = skipped();
+        a.put(new JSONObject().put("text", text.length() > 160 ? text.substring(0, 160) + "…" : text).put("at", at).put("why", why));
+        while (a.length() > 20) a.remove(0);
+        p.edit().putString("skipped", a.toString()).apply();
+      } catch (Exception ignored) { /* only a note */ }
+    }
+  }
+
   long lastUpdateCheck() { return p.getLong("update_check", 0); }
   void setLastUpdateCheck(long t) { p.edit().putLong("update_check", t).apply(); }
   String latestVersion() { return p.getString("latest_version", ""); }
@@ -61,7 +86,26 @@ final class Store {
   }
   void saveSeenAlerts(JSONArray a) { while (a.length() > 200) a.remove(0); p.edit().putString("seen_alerts", a.toString()).apply(); }
 
-  String lastText() { return p.getString("last_text", ""); }
-  long lastAt() { return p.getLong("last_at", 0); }
-  void setLast(String t, long at) { p.edit().putString("last_text", t).putLong("last_at", at).apply(); }
+  /**
+   * Remembers a bank message; false when it was already handled: the very same notification, or the
+   * same words within 2 minutes (updated, posted again). The last 60 are kept.
+   */
+  boolean firstTime(String pkg, String text, long at) {
+    synchronized (LOCK) {
+      JSONArray a;
+      try { a = new JSONArray(p.getString("heard", "[]")); } catch (Exception e) { a = new JSONArray(); }
+      String key = Integer.toString((pkg + "|" + text).hashCode(), 36);
+      for (int i = 0; i < a.length(); i++) {
+        String[] x = a.optString(i).split("@");
+        if (x.length == 2 && x[0].equals(key) && Math.abs(Long.parseLong(x[1]) - at) < 120000) return false;
+      }
+      a.put(key + "@" + at);
+      while (a.length() > 60) a.remove(0);
+      p.edit().putString("heard", a.toString()).commit();
+      return true;
+    }
+  }
+  /** Has this version already looked at the notifications that were there before it? */
+  boolean caughtUp() { return p.getBoolean("caught_up", false); }
+  void setCaughtUp() { p.edit().putBoolean("caught_up", true).apply(); }
 }

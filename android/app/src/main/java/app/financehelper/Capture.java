@@ -53,24 +53,24 @@ final class Capture {
     }
   }
 
-  private static final Object QUEUE_LOCK = new Object();
+  private static boolean sending = false;
+  /** Items being sent right now by the screen that made them (so the queue doesn't send them too). */
+  private static final java.util.Set<String> IN_FLIGHT = new java.util.HashSet<>();
 
-  /** Appends one item to the offline queue atomically. */
+  /** Adds one item to the stored queue. It leaves the queue only when the server has answered for it. */
   private static void enqueue(Context ctx, String item) {
-    synchronized (QUEUE_LOCK) {
+    synchronized (Store.LOCK) {
       Store s = new Store(ctx);
       JSONArray q = s.queue();
       q.put(item);
-      trim(q);
+      while (q.length() > 300) q.remove(0);
       s.saveQueue(q);
     }
   }
 
-  private static boolean sending = false;
-
   /** Takes the first copy of an item out of the stored queue (it was handled). */
   private static void dequeue(Context ctx, String item) {
-    synchronized (QUEUE_LOCK) {
+    synchronized (Store.LOCK) {
       Store s = new Store(ctx);
       JSONArray q = s.queue();
       JSONArray rest = new JSONArray();
@@ -84,62 +84,95 @@ final class Capture {
     }
   }
 
+  /** Keeps a bank message on the phone with the time it came: it is recorded on the day you paid. */
+  static void keepMessage(Context ctx, String text, long at) {
+    try { enqueue(ctx, new JSONObject().put("text", text).put("at", at).toString()); } catch (Exception e) { enqueue(ctx, text); }
+  }
+
+  /** Sends everything waiting. What can't be sent now goes by itself once there's internet (SendJob). */
+  static void send(Context ctx) { if (!drain(ctx)) SendJob.plan(ctx); }
+
   /**
-   * Sends one message (and any waiting ones). Every message stays in the stored queue until the
-   * server has answered for it, so nothing is lost when the phone is offline or the app is closed
-   * in the middle of sending.
+   * Works through the stored queue, also through what arrives while it is sending. Returns false when
+   * something still waits for internet. Stops after 3 misses in a row (offline), and when the server
+   * no longer knows this phone's link (everything waits for the new link).
    */
-  static void send(Context ctx, String text) {
-    String url;
-    JSONArray batch;
-    synchronized (QUEUE_LOCK) {
-      Store s = new Store(ctx);
-      url = s.capture();
-      JSONArray q = s.queue();
-      if (text != null) {
-        // A bank message is kept with the time it came, so one that waits (offline overnight) is
-        // still recorded on the day you paid, not the day it was sent.
-        String item = text;
-        if (!text.startsWith("{")) {
-          try { item = new JSONObject().put("text", text).put("at", System.currentTimeMillis()).toString(); } catch (Exception e) { item = text; }
-        }
-        q.put(item);
-      }
-      trim(q);
-      s.saveQueue(q);
-      // No link yet, or another send is already working through the queue (it will take this one too).
-      if (url.isEmpty() || sending) return;
+  static boolean drain(Context ctx) {
+    synchronized (Store.LOCK) {
+      if (new Store(ctx).capture().isEmpty()) return true; // no link yet: sent when there is one
+      if (sending) return true; // the one already sending takes the new items too
       sending = true;
-      batch = q;
     }
+    java.util.Set<String> tried = new java.util.HashSet<>();
+    boolean mine = true;
+    int misses = 0;
+    boolean missed = false;
     try {
-      for (int i = 0; i < batch.length(); i++) {
-        String t = batch.optString(i);
-        // Quick adds wait as JSON ({"quick": "120 lunch", "at": …}); bank messages as plain text.
+      while (true) {
+        String t = null;
+        String url;
+        synchronized (Store.LOCK) {
+          Store s = new Store(ctx);
+          url = s.capture();
+          JSONArray q = s.queue();
+          for (int i = 0; i < q.length() && t == null; i++) {
+            String x = q.optString(i);
+            if (!tried.contains(x) && !IN_FLIGHT.contains(x)) t = x;
+          }
+          if (t == null || misses >= 3) { sending = false; mine = false; return !missed; }
+          tried.add(t);
+        }
+        // Old versions kept bank messages as plain text.
         JSONObject r = post(url, t, t.startsWith("{") ? "application/json" : "text/plain; charset=utf-8");
-        if (r == null) continue; // offline: it stays in the queue
-        if (gone(ctx, r)) break; // the link changed: nothing was saved, everything waits for the new link
+        if (r == null) { misses++; missed = true; continue; } // it stays in the queue
+        misses = 0;
+        if (gone(ctx, r)) return true;
         dequeue(ctx, t);
-        if (r.optBoolean("saved")) Widget.fromLine(ctx, r.optString("text"));
+        answered(ctx, t, r);
       }
     } finally {
-      synchronized (QUEUE_LOCK) { sending = false; }
+      if (mine) synchronized (Store.LOCK) { sending = false; }
     }
+  }
+
+  /** The server's answer: the widget's line, or the reason it was not saved (kept to show you). */
+  private static void answered(Context ctx, String item, JSONObject r) {
+    if (r.optBoolean("saved")) { Widget.fromLine(ctx, r.optString("text")); return; }
+    try {
+      JSONObject o = item.startsWith("{") ? new JSONObject(item) : new JSONObject().put("text", item);
+      if (o.has("text")) new Store(ctx).addSkipped(o.optString("text"), o.optLong("at", System.currentTimeMillis()), r.optString("text"));
+    } catch (Exception ignored) { /* only a note */ }
+  }
+
+  /** Keeps something you just saved on the phone's storage. Then sendKept() sends it. */
+  static void keep(Context ctx, String json) {
+    synchronized (Store.LOCK) { IN_FLIGHT.add(json); }
+    enqueue(ctx, json);
+  }
+
+  /** Sends what keep() kept. Returns the server's line, or null when it waits for internet. */
+  static String sendKept(Context ctx, String json) {
+    JSONObject r = null;
+    boolean gone = false;
+    try {
+      String url = new Store(ctx).capture();
+      r = url.isEmpty() ? null : post(url, json, "application/json");
+      gone = gone(ctx, r);
+      if (r != null && !gone) { dequeue(ctx, json); answered(ctx, json, r); }
+    } finally {
+      synchronized (Store.LOCK) { IN_FLIGHT.remove(json); }
+    }
+    if (gone) return LINK_CHANGED;
+    if (r == null) { SendJob.plan(ctx); return null; }
+    return r.optString("text", "Saved");
   }
 
   /** The quick-add tile: "120 lunch", sent now or as soon as there's internet. Returns the server's line or null (queued). */
   static String quick(Context ctx, String text) {
     try {
       String body = new JSONObject().put("quick", text).put("at", System.currentTimeMillis()).toString();
-      String url = new Store(ctx).capture();
-      JSONObject r = url.isEmpty() ? null : post(url, body, "application/json");
-      boolean gone = gone(ctx, r);
-      if (r == null || gone) {
-        enqueue(ctx, body);
-        return gone ? LINK_CHANGED : null;
-      }
-      if (r.optBoolean("saved")) Widget.fromLine(ctx, r.optString("text"));
-      return r.optString("text", "Saved");
+      keep(ctx, body);
+      return sendKept(ctx, body);
     } catch (Exception e) {
       return null;
     }
@@ -156,20 +189,6 @@ final class Capture {
     } catch (Exception e) {
       return null;
     }
-  }
-
-  /** Saves a payment you confirmed (with any changes); kept and sent later when offline. Returns the server's line or null. */
-  static String confirm(Context ctx, JSONObject body) {
-    String url = new Store(ctx).capture();
-    String json = body.toString();
-    JSONObject r = url.isEmpty() ? null : post(url, json, "application/json");
-    boolean gone = gone(ctx, r);
-    if (r == null || gone) {
-      enqueue(ctx, json);
-      return gone ? LINK_CHANGED : null;
-    }
-    if (r.optBoolean("saved")) Widget.fromLine(ctx, r.optString("text"));
-    return r.optString("text", "Saved");
   }
 
   /** The phone notifications your server has for you (bills due, budgets, money low). */
@@ -206,8 +225,6 @@ final class Capture {
     }
     return true;
   }
-
-  private static void trim(JSONArray q) { while (q.length() > 50) q.remove(0); }
 
   /** Today's Safe to spend line from the server (for the widget), then "🎯 Next: …" when there is one. */
   static String safeLine(Context ctx) {

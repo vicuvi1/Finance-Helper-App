@@ -61,10 +61,11 @@ public class ConfirmActivity extends Activity {
 
     TextView catLabel = text("Category", 12, "#8B93A3");
     catLabel.setPadding(0, dp(10), 0, dp(4));
-    box.addView(catLabel);
+    JSONArray cats = pv.optJSONArray("categories");
+    boolean move = cats == null || cats.length() == 0; // cash from an ATM: no category
+    if (!move) box.addView(catLabel);
     GridLayout grid = new GridLayout(this);
     grid.setColumnCount(2);
-    JSONArray cats = pv.optJSONArray("categories");
     for (int i = 0; cats != null && i < cats.length(); i++) {
       JSONObject c = cats.optJSONObject(i);
       Button b = new Button(this);
@@ -81,7 +82,7 @@ public class ConfirmActivity extends Activity {
     box.addView(grid);
     paintCats();
 
-    TextView accLabel = text("Card", 12, "#8B93A3");
+    TextView accLabel = text(move ? "From" : "Card", 12, "#8B93A3");
     accLabel.setPadding(0, dp(10), 0, dp(4));
     box.addView(accLabel);
     Spinner acc = new Spinner(this);
@@ -125,8 +126,10 @@ public class ConfirmActivity extends Activity {
         long bani = parseBani(amount.getText().toString());
         if (bani > 0 && bani != pv.optLong("amount")) body.put("amount_set", bani);
         new Thread(() -> {
-          String r = Capture.confirm(this, body);
+          String json = body.toString();
+          Capture.keep(this, json);
           Ask.done(this, id);
+          String r = Capture.sendKept(this, json);
           runOnUiThread(() -> { Toast.makeText(this, r == null ? "Saved on the phone: sent as soon as there's internet" : r.split("\n")[0], Toast.LENGTH_SHORT).show(); finish(); });
         }).start();
       } catch (Exception e) {

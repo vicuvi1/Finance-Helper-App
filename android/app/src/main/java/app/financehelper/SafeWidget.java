@@ -20,7 +20,7 @@ public class SafeWidget extends AppWidgetProvider {
       try {
         String line = Capture.safeLine(ctx);
         if (line != null) Widget.fromLine(ctx, line);
-        Capture.send(ctx, null); // anything waiting from when the phone was offline
+        Capture.send(ctx); // anything waiting from when the phone was offline
       } catch (Throwable ignored) {
         // Next update.
       } finally {

@@ -39,7 +39,9 @@ public class AlertJob extends JobService {
   public boolean onStartJob(JobParameters params) {
     new Thread(() -> {
       try {
-        Capture.send(this, null);
+        BankListener.wake(this);
+        if (!SendJob.work(this)) SendJob.plan(this);
+        Ask.remind(this, System.currentTimeMillis(), java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY));
         UpdateCheck.run(this, false);
         String line = Capture.safeLine(this);
         if (line != null) Widget.fromLine(this, line);

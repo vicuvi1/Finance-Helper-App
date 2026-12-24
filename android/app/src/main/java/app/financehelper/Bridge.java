@@ -30,7 +30,7 @@ final class Bridge {
 
   @JavascriptInterface public String version() { return BuildConfigHolder.VERSION; }
 
-  /** {listener, capture, queued, apps: [{pkg, label, example, on}]} */
+  /** {listener, capture, queued, waiting, skipped: [{text, at, why}], apps: [{pkg, label, example, on, held}]} */
   @JavascriptInterface public String status() {
     if (!mine()) return "{}";
     try {
@@ -43,12 +43,13 @@ final class Bridge {
       out.put("version", BuildConfigHolder.VERSION);
       out.put("latest", s.latestVersion());
       out.put("waiting", s.pending().length());
+      out.put("skipped", s.skipped());
       org.json.JSONArray list = new org.json.JSONArray();
       JSONObject apps = s.apps();
       for (Iterator<String> it = apps.keys(); it.hasNext();) {
         String pkg = it.next();
         JSONObject x = apps.getJSONObject(pkg);
-        list.put(new JSONObject().put("pkg", pkg).put("label", x.optString("label", pkg)).put("example", x.optString("example")).put("on", x.optBoolean("on")).put("seen", x.optLong("seen")));
+        list.put(new JSONObject().put("pkg", pkg).put("label", x.optString("label", pkg)).put("example", x.optString("example")).put("on", x.optBoolean("on")).put("seen", x.optLong("seen")).put("held", x.optJSONArray("held") == null ? 0 : x.optJSONArray("held").length()));
       }
       out.put("apps", list);
       return out.toString();
@@ -60,19 +61,35 @@ final class Bridge {
   @JavascriptInterface public void setCapture(String url) {
     if (!mine() || url == null || !url.startsWith("https://")) return;
     s.setCapture(url);
-    bg(() -> Capture.send(a, null));
+    bg(() -> { if (!SendJob.work(a)) SendJob.plan(a); });
+  }
+
+  /** The payments waiting for your answer, oldest first: [{id, text, at}] (To check shows them). */
+  @JavascriptInterface public String waiting() {
+    if (!mine()) return "[]";
+    try {
+      org.json.JSONArray out = new org.json.JSONArray();
+      JSONObject pend = s.pending();
+      for (Iterator<String> it = pend.keys(); it.hasNext();) {
+        String id = it.next();
+        JSONObject p = pend.getJSONObject(id);
+        out.put(new JSONObject().put("id", id).put("text", p.optString("text")).put("at", p.optLong("at")));
+      }
+      return out.toString();
+    } catch (Throwable e) {
+      return "[]";
+    }
+  }
+
+  /** Answered in the app (saved or ignored there): the question and its notification go. */
+  @JavascriptInterface public void waitingDone(String id) {
+    if (!mine() || id == null) return;
+    try { Ask.done(a, id); } catch (Throwable ignored) { /* still there: answer again */ }
   }
 
   @JavascriptInterface public void setApp(String pkg, boolean on) {
     if (!mine()) return;
-    try {
-      JSONObject apps = s.apps();
-      JSONObject x = apps.optJSONObject(pkg);
-      if (x == null) return;
-      x.put("on", on);
-      apps.put(pkg, x);
-      s.saveApps(apps);
-    } catch (Exception ignored) { /* nothing to change */ }
+    BankApps.set(a, pkg, on);
   }
 
   /**

@@ -46,7 +46,7 @@ public class MainActivity extends Activity {
       }
     } catch (Throwable ignored) { /* asked again later */ }
     try { AlertJob.schedule(this); } catch (Throwable e) { App.keep(this, e, "planning alerts (ignored)"); clearCrash(); }
-    background(() -> Capture.send(this, null)); // anything waiting from when the phone was offline
+    background(() -> { BankListener.wake(this); if (!SendJob.work(this)) SendJob.plan(this); }); // anything waiting from when the phone was offline
     background(() -> UpdateCheck.run(this, false));
   }
 
