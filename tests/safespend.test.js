@@ -110,3 +110,25 @@ test('income kept in a business account is already set aside: moving part to the
   assert.equal(r.savingsLeft, 0);
   assert.ok(r.perDay > 0, 'the 6 000 on the card can be spent');
 });
+
+test('a bill paid from a business account takes nothing from your spending money', () => {
+  const s = defaultState();
+  s.settings.accounts.push({ id: 'biz', name: 'Biz', kind: 'business', currency: 'MDL', start: 5000000, holdings: [] });
+  s.settings.accounts.find((a) => a.id === 'card').start = 300000;
+  s.settings.jars.forEach((j) => { if (j.savings) j.pct = 0; });
+  s.recurring = [{ id: 'tax', type: 'expense', amount: 250000, currency: 'MDL', account: 'biz', category: 'other', note: 'work tax', every: 'month', start: '2026-10-20' }];
+  const r = safeToSpend(s, '2026-10-10');
+  assert.equal(r.billsTotal, 0);
+  s.recurring[0].account = 'card';
+  assert.equal(safeToSpend(s, '2026-10-10').billsTotal, 250000);
+});
+
+test('with no income rule, the last days of the month are not offered everything', () => {
+  const s = defaultState();
+  s.settings.accounts.find((a) => a.id === 'card').start = 900000;
+  s.settings.jars.forEach((j) => { if (j.savings) j.pct = 0; });
+  const r = safeToSpend(s, '2026-10-30');
+  assert.equal(r.payday, '2026-12-01', 'two days before the 1st: the stretch runs to the one after');
+  assert.ok(r.days >= 7 && r.perDay < 900000 / 7 + 100);
+  assert.equal(safeToSpend(s, '2026-10-10').payday, '2026-11-01');
+});

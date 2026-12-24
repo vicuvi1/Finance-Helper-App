@@ -181,7 +181,12 @@ export function timeline(state, today, { days = 365, months = null, scenario = n
     const amount = income ? v : -v;
     // Pay yourself: an income paid into the buffer (any account that isn't spending money) waits there.
     const buffered = income && pay && rule.account && !spend.has(rule.account);
-    add({ date: day < today ? today : day, amount: buffered ? 0 : amount, all: rule.type === 'transfer' ? 0 : amount, label: rule.note || 'Recurring', kind: 'recurring', every: rule.every, late: day < today, rule: rule.id, slot: date, ...(income ? { income: true } : {}), ...orig(income ? (amt ?? rule.amount) : -(amt ?? rule.amount), rule.currency) });
+    // What it does to your SPENDING money: a bill or an income of an account outside it (business,
+    // savings) does nothing there; a move counts only when it crosses in or out.
+    const outside = rule.type === 'transfer'
+      ? (spend.has(rule.from) === spend.has(rule.to) ? 0 : spend.has(rule.to) ? v : -v)
+      : rule.account && !spend.has(rule.account) ? 0 : amount;
+    add({ date: day < today ? today : day, amount: buffered ? 0 : outside, all: rule.type === 'transfer' ? 0 : amount, label: rule.note || 'Recurring', kind: 'recurring', every: rule.every, late: day < today, rule: rule.id, slot: date, ...(income ? { income: true } : {}), ...orig(income ? (amt ?? rule.amount) : -(amt ?? rule.amount), rule.currency) });
   }
   for (const inv of state.invoices || []) {
     const st = invoiceStatus(inv, today);

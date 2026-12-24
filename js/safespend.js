@@ -10,7 +10,7 @@ import { accountBalances, personalMonth, savingsJar, isBillCategory, isWorkCost,
 import { plannedHeld } from './planned.js';
 import { payStatus } from './payyourself.js';
 import { dueItems, upcomingItems } from './recurring.js';
-import { spendingIds } from './forecast.js';
+import { spendingIds, usualIncome } from './forecast.js';
 import { daysBetween, monthKey, addMonths, addDays, daysInMonth } from './dates.js';
 import { ruleValue } from './fees.js';
 import { convert } from './fx.js';
@@ -87,12 +87,25 @@ export function safeToSpend(state, today) {
   const top = Math.max(0, ...incomes.map(worth));
   const paydays = marked.length ? marked : incomes.filter((x) => worth(x) * 3 >= top);
   const inc = pay ? null : paydays[0];
-  const payday = pay ? pay.next : inc ? (inc.on || inc.date) : `${addMonths(monthKey(today), 1)}-01`;
+  // No income rule: the day your income usually comes (forecast.js usualIncome), else the 1st.
+  // Never a stretch of a few days only: in the last week before that day the stretch runs to the
+  // one after, or the last days of a month would be offered almost everything.
+  const guessed = () => {
+    const u = usualIncome(state, today);
+    const dom = (k, d) => `${k}-${String(Math.min(d, daysInMonth(k))).padStart(2, '0')}`;
+    const days = u ? (u.days?.length ? u.days : [u.day]) : [1];
+    const cands = [0, 1, 2].flatMap((n) => days.map((d) => dom(addMonths(monthKey(today), n), d))).filter((d) => d > today).sort();
+    return cands.find((d) => daysBetween(today, d) >= 7) || cands[0];
+  };
+  const payday = pay ? pay.next : inc ? (inc.on || inc.date) : guessed();
   const days = Math.max(1, daysBetween(today, payday));
 
   // Bills still to pay before then (late ones too).
+  // Only what leaves your spending money: a bill paid from a business or savings account, or a
+  // move between two accounts of the same kind, takes nothing from it.
+  const leaves = (r) => (r.type === 'transfer' ? liquidIds.has(r.from) && !liquidIds.has(r.to) : !r.account || liquidIds.has(r.account));
   const bills = [...dueItems(state, today), ...ahead.filter((x) => (x.on || x.date) < payday)]
-    .filter((x) => x.rule.type !== 'income')
+    .filter((x) => x.rule.type !== 'income' && leaves(x.rule))
     .map((x) => ({ label: x.rule.note || 'Bill', date: x.on || x.date, amount: ruleValue(state, x.rule, x.amount ?? x.rule.amount, rates) || 0 }));
   const billsTotal = bills.reduce((a, b) => a + b.amount, 0);
 

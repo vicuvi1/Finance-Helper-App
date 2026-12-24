@@ -69,7 +69,7 @@ export function dailySpend(state, today, window = 90) {
 // → { amount, day, days?, months, gotThisMonth } | null
 export function usualIncome(state, today) {
   if (state.settings?.incomeManual) return null; // "Only count income I enter" (Plan → Your pay)
-  if ((state.recurring || []).some((r) => r.type === 'income' && !r.paused && r.every !== 'once')) return null;
+  if ((state.recurring || []).some((r) => r.type === 'income' && !r.paused && r.every !== 'once' && !(r.end && r.end < today))) return null; // an ended rule is not a regular income
   if (payOn(state)) return null;
   const key = monthKey(today);
   const months = [];

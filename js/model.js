@@ -596,7 +596,8 @@ export function expectedIncome(state, key) {
   if (payOn(state)) return state.settings.pay.amount;
   const base = state.settings.currency;
   const rates = knownRates(state);
-  const regular = (state.recurring || []).filter((r) => r.type === 'income' && !r.paused)
+  // A rule that ended before this month (an old job) is no longer your income.
+  const regular = (state.recurring || []).filter((r) => r.type === 'income' && !r.paused && !(r.end && r.end < `${key}-01`))
     .reduce((a, r) => a + ((r.currency || base) === base ? perMonth(r) : convert(perMonth(r), r.currency, base, rates) || 0), 0);
   const past = [1, 2, 3].map((n) => personalMonth(state, addMonths(key, -n)).personalIncome).filter((x) => x > 0);
   const average = past.length ? Math.round(past.reduce((a, x) => a + x, 0) / past.length) : 0;
