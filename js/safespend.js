@@ -79,7 +79,14 @@ export function safeToSpend(state, today) {
   // Next income: your next salary, or the next recurring income after today,
   // else the 1st of next month.
   const ahead = upcomingItems(state, today, 45);
-  const inc = pay ? null : ahead.find((x) => x.rule.type === 'income');
+  // A payday is a real income: one you marked as your pay, else one at least a third of the
+  // biggest income coming. Bank interest or a small refund never ends the stretch you budget for.
+  const incomes = ahead.filter((x) => x.rule.type === 'income');
+  const worth = (x) => ruleValue(state, x.rule, x.amount ?? x.rule.amount, rates) || 0;
+  const marked = incomes.filter((x) => x.rule.pay);
+  const top = Math.max(0, ...incomes.map(worth));
+  const paydays = marked.length ? marked : incomes.filter((x) => worth(x) * 3 >= top);
+  const inc = pay ? null : paydays[0];
   const payday = pay ? pay.next : inc ? (inc.on || inc.date) : `${addMonths(monthKey(today), 1)}-01`;
   const days = Math.max(1, daysBetween(today, payday));
 
@@ -100,6 +107,12 @@ export function safeToSpend(state, today) {
     const v = B(t);
     if (liquidIds.has(t.from) && !liquidIds.has(t.to)) moved += v;
     else if (!liquidIds.has(t.from) && liquidIds.has(t.to)) moved -= v;
+  }
+  // Income that landed outside your spending money (a business or savings account) is set aside
+  // already: only what you then move to your card comes back out of it.
+  for (const t of state.tx) {
+    if (t.type !== 'income' || t.loan || t.notIncome || monthKey(t.date) !== key || t.date > today) continue;
+    if (t.account && !liquidIds.has(t.account)) moved += B(t);
   }
   // With a salary, saving happens in the buffer (what stays after the salary),
   // so the salary itself is money to live on.

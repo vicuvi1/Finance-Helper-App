@@ -82,3 +82,31 @@ test('the bot adds it to expense replies and /today', async () => {
   assert.doesNotMatch(loggedText(s, t), /Safe to spend/); // without today (old callers): unchanged
   assert.match(todayText(s, '2026-10-12'), /Safe to spend today/);
 });
+
+test('a small repeating income (interest) is not payday: the stretch runs to the real salary', () => {
+  const s = defaultState();
+  s.settings.accounts.find((a) => a.id === 'card').start = 1200000;
+  s.settings.jars.forEach((j) => { if (j.savings) j.pct = 0; });
+  s.recurring = [
+    { id: 'sal', type: 'income', amount: 2000000, currency: 'MDL', account: 'card', category: 'work', note: 'salary', every: 'month', start: '2026-11-05' },
+    { id: 'int', type: 'income', amount: 5000, currency: 'MDL', account: 'card', category: 'other-in', note: 'interest', every: 'month', start: '2026-10-11' },
+  ];
+  const r = safeToSpend(s, '2026-10-10');
+  assert.equal(r.payday, '2026-11-05');
+  assert.equal(r.days, 26);
+  assert.ok(r.perDay < 50000, `a day's share, not everything: ${r.perDay}`);
+  // An income you marked as your pay is a payday whatever its size.
+  s.recurring[1].pay = true;
+  assert.equal(safeToSpend(s, '2026-10-10').payday, '2026-10-11');
+});
+
+test('income kept in a business account is already set aside: moving part to the card leaves it spendable', () => {
+  const s = defaultState();
+  s.settings.accounts.push({ id: 'biz', name: 'Biz', kind: 'business', currency: 'MDL', start: 0, holdings: [] });
+  const t = (o) => ({ currency: 'MDL', rate: 1, base: o.amount, note: '', ...o });
+  s.tx.push(t({ id: 'i1', type: 'income', amount: 2000000, date: '2026-10-02', account: 'biz', category: 'work' }));
+  s.tx.push(t({ id: 'm1', type: 'transfer', amount: 600000, date: '2026-10-03', from: 'biz', to: 'card' }));
+  const r = safeToSpend(s, '2026-10-10');
+  assert.equal(r.savingsLeft, 0);
+  assert.ok(r.perDay > 0, 'the 6 000 on the card can be spent');
+});

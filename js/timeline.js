@@ -364,7 +364,10 @@ export function cycles(t, { max = 4, floor = 0 } = {}) {
   if (!t?.points?.length) return [];
   const today = t.points[0].date;
   const last = t.points.at(-1).date;
-  const paydays = [...new Set(t.events.filter((e) => isPayday(e) && e.date > today && e.date <= last).map((e) => e.date))].sort();
+  // A small income (interest, a refund) is not a payday: only one at least a third of the biggest.
+  const pays = t.events.filter((e) => isPayday(e) && e.date > today && e.date <= last);
+  const top = Math.max(0, ...pays.map((e) => e.amount));
+  const paydays = [...new Set(pays.filter((e) => e.kind === 'salary' || e.amount * 3 >= top).map((e) => e.date))].sort();
   const froms = [today, ...paydays].slice(0, Math.max(1, max));
   return froms.map((from, i) => {
     const toEx = paydays[i] || addDays(last, 1);
