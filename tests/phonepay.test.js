@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseAmount, readPayment, paymentRecord, accountFor } from '../js/phonepay.js';
-import { defaultState } from '../js/model.js';
+import { defaultState, normalizeState } from '../js/model.js';
 
 test('amounts in any local format', () => {
   assert.equal(parseAmount('120,50'), 12050);
@@ -148,4 +148,23 @@ test("a shop's name is only a name: never a second amount, a day, a currency, in
     assert.deepEqual([r.tx.type, r.tx.amount, r.tx.currency, r.tx.date, r.tx.account, r.tx.note], ['expense', amount, 'MDL', '2026-11-18', 'visa', note], text);
     assert.equal(r.tx.orig, undefined);
   });
+});
+
+test('two equal payments made hours apart and confirmed one after the other are both kept', () => {
+  const s = normalizeState(defaultState());
+  const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
+  const now = Date.parse('2026-12-20T18:00:00Z');
+  const msg = 'Plata 6,00 MDL la RTEC CHISINAU, card *4821';
+  const a = paymentRecord(s, { text: msg, at: Date.parse('2026-12-20T09:00:00Z'), confirm: true }, { now, today: '2026-12-20', dayOf });
+  assert.equal(a.ok, true);
+  s.tx.push(a.tx);
+  const b = paymentRecord(s, { text: msg, at: Date.parse('2026-12-20T17:30:00Z'), confirm: true }, { now: now + 60000, today: '2026-12-20', dayOf });
+  assert.equal(b.ok, true, 'the second ride is a payment of its own');
+  assert.notEqual(b.tx.id, a.tx.id);
+  assert.equal(normalizeState({ ...s, tx: [a.tx] }).tx[0].paidAt, a.tx.paidAt, 'the time it was paid is kept');
+  // The bank's SMS and its notification for ONE payment (seconds apart, not confirmed) are still one record.
+  s.tx.push(b.tx);
+  const c = paymentRecord(s, { text: msg, at: Date.parse('2026-12-20T17:33:00Z') }, { now: now + 120000, today: '2026-12-20', dayOf });
+  assert.equal(c.ok, false);
+  assert.match(c.why, /moment ago/);
 });

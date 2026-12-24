@@ -157,9 +157,13 @@ export function paymentRecord(state, input, { now = Date.now(), today, dayOf }) 
   // The payment's own day; a time that can't be right (ahead of now, or over 60 days old) is ignored.
   const day = dayOf && at !== now && at <= now + 10 * 60000 && at > now - 60 * 86400000 ? dayOf(at) : today;
   const shop = (p.merchant || '').toLowerCase();
-  const recent = (state.tx || []).find((t) => t.type === p.kind && (t.date === day || t.date === today) && Math.abs((t.createdAt || 0) - now) < 10 * 60000 && (t.amount === p.amount || t.original?.amount === p.amount)
+  // "A moment ago" is about when the payments were MADE (paidAt), not when they were saved: two
+  // bus fares paid hours apart and confirmed one after the other are two payments.
+  const near = (t) => Math.abs((t.paidAt || t.createdAt || 0) - at) < 10 * 60000;
+  const recent = (state.tx || []).find((t) => t.type === p.kind && (t.date === day || t.date === today) && near(t) && (t.amount === p.amount || t.original?.amount === p.amount)
     && !(shop && t.source === 'phone' && t.shop && t.shop !== shop));
-  if (recent) return { ok: false, skip: true, why: 'Already recorded a moment ago.', p, existing: recent.id };
+  // One you confirmed yourself is never dropped: it is kept and To check asks "logged twice?".
+  if (recent && !confirmed) return { ok: false, skip: true, why: 'Already recorded a moment ago.', p, existing: recent.id };
   const what = confirmed && String(input.note || '').trim() ? String(input.note).trim().slice(0, 80) : p.merchant ? canonicalFor(state, p.merchant) : p.kind === 'income' ? 'Money in' : 'Card payment';
   // Only the amount and currency are read as typed text; the shop's name goes in as the note, as it is
   // ("Linella 23" is not a second amount, "Mon Cafe" is not last Monday, "Card payment" is not the account "Card").
@@ -169,10 +173,10 @@ export function paymentRecord(state, input, { now = Date.now(), today, dayOf }) 
   const r = parseQuick(state, text, { today: day, accountId, note: what, ...(catOk ? { catOverride: input.category } : {}) });
   if (!r.ok) return { ok: false, why: r.missing || 'Could not read it.', p };
   // Confirmed on the phone: no "to check" needed.
-  const tx = { id, createdAt: now, updatedAt: now, ...r.tx, note: what, source: 'phone', ...(shop ? { shop } : {}), ...(confirmed ? { confirmedAt: now } : { review: true }) };
+  const tx = { id, createdAt: now, updatedAt: now, ...r.tx, note: what, source: 'phone', ...(at !== now ? { paidAt: at } : {}), ...(shop ? { shop } : {}), ...(confirmed ? { confirmedAt: now } : { review: true }) };
   // Already logged by you or the bank in the last 3 days (the one duplicate rule, js/dupes.js)?
   // Kept, never dropped: flagged so To check asks "logged twice?".
-  const twin = twinOf(state, tx);
+  const twin = twinOf(state, tx) || (recent && confirmed ? recent : null);
   if (twin) tx.maybeDupe = twin.id;
   return { ok: true, p, tx };
 }
