@@ -1451,7 +1451,7 @@ function safeCard(today, { limit = false } = {}) {
   const hint = incomeHint(state, sf);
   return `<section class="card safe-hero sh-${tone}" aria-label="Safe to spend today">
     <div class="sh-main">
-      <div class="sh-k">Safe to spend today <span class="sh-chip">${statusLabel}</span><button type="button" class="why-btn" data-act="safe-how" title="How this number is worked out" data-testid="safe-how">How?</button>${whyBtn('safe')}</div>
+      <div class="sh-k"><span class="sh-kt">Safe to spend today</span> <span class="sh-chip">${statusLabel}</span><span class="sh-helps"><button type="button" class="why-btn" data-act="safe-how" title="How this number is worked out" data-testid="safe-how">How?</button>${whyBtn('safe')}</span></div>
       <b class="sh-fig">${formatMoney(fig, '')}<small>${esc(cur)}</small></b>
       <div class="sh-meter" role="img" aria-label="${Math.round(used)}% of today's share spent"><i style="width:${used.toFixed(1)}%"></i></div>
       <p class="sh-sub">${sub}</p>

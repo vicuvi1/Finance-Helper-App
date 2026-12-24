@@ -8522,3 +8522,10 @@ html[data-theme="light"] #tx-table tr.rr-blue :is(input[data-col="note"], select
 .pt-hint { margin: 10px 4px 0; }
 @media (max-width: 720px) { .month-strip { overflow: hidden; } .group-by { display: none; } }
 @media (max-width: 720px) { .tbl-order-btn { display: none; } }
+
+/* Home: one clear number. The label and its status never break in two; the number has the room. */
+.safe-hero .sh-k { display: flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; }
+.safe-hero .sh-kt, .safe-hero .sh-chip, .safe-hero .sh-fig { white-space: nowrap; }
+@media (min-width: 1280px) { .safe-hero:has(.sh-wallet) { grid-template-columns: minmax(340px, 1.15fr) minmax(230px, 0.85fr) 236px; } }
+@media (min-width: 721px) { .safe-hero .sh-fig { font-size: clamp(64px, 6.2vw, 92px); line-height: 0.95; } }
+.safe-hero .sh-helps { display: inline-flex; gap: 6px; white-space: nowrap; }
