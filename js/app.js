@@ -2772,7 +2772,9 @@ function render({ enter = false } = {}) {
   }
   // One dismissible tip under the title (js/tips.js; off with Settings -> Tips).
   const tip = ui.tab === 'home' || ui.tab === 'plan' ? '' : Tips.tipHTML(ui.tab); // Home folds its tip into one line (viewHome)
-  if (tip) (app.querySelector('.page-nav') || app.querySelector('header.top'))?.insertAdjacentHTML('afterend', tip);
+  // Fewer hints at once: the tip waits at the end of the page (never above your records), and
+  // not at all while the page already shows a banner that needs you.
+  if (tip && !app.querySelector('.banner')) app.insertAdjacentHTML('beforeend', tip);
   if (enter) {
     shownCounts.clear();
     playEnter();

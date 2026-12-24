@@ -8587,3 +8587,4 @@ tr.day-row.is-today .dow-pill, tr.is-today .dow-tag, .cal .today .dow-tag { --dc
   .app > header.top:not(.home-top) + .page-nav { min-height: 46px; align-items: center; margin-bottom: 10px; }
   .app > header.top:not(.home-top) + :not(.page-nav), .app > header.top:not(.home-top) + .page-nav + * { clear: both; }
 }
+.app > .tip-card:last-child, .app > .tip-card { margin-top: 14px; }
