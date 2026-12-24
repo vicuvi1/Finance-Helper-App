@@ -94,6 +94,8 @@ const SHELL = [
   './js/colfilter.js',
   './js/lineicons.js',
   './js/setsearch.js',
+  './js/items.js',
+  './js/screens/items.js',
   './js/webpush.js',
   './js/meeting.js',
   './js/screens/meeting.js',

@@ -783,3 +783,26 @@ test('The 5-minute money meeting walks through five steps and is marked done for
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('What was on the receipt: items kept with a record, and their prices over time', async () => {
+  const { page, errors, context } = await tableWith();
+  const row = page.locator('#tx-table tr[data-id]', { has: page.locator('[data-col="note"][value="e2e taxi"]') });
+  const id = await row.getAttribute('data-id');
+  await row.hover();
+  await row.locator('[data-testid="row-side"]').click();
+  await page.click('[data-testid="row-items"]');
+  await page.fill('[data-testid="it-text"]', 'e2e milk 22.50\n2 x e2e bread 12\nno price here');
+  await page.waitForFunction(() => /2 items/.test(document.querySelector('[data-testid="it-sum"]')?.textContent || ''));
+  assert.match(await page.textContent('[data-testid="it-sum"]'), /No price in: no price here/);
+  await page.click('[data-testid="it-save"]');
+  await page.waitForFunction(async (id) => (await import('./js/ctx.js')).ctx.state.tx.find((t) => t.id === id)?.items?.length === 2, id);
+  assert.match(await page.textContent('[data-testid="txs-items"]'), /e2e milk[\s\S]*e2e bread/);
+  await page.click('[data-act="txs-close"]');
+  await page.click('[data-testid="log-more"] summary');
+  await page.click('[data-testid="item-prices"]');
+  const bread = page.locator('[data-testid="ip-list"] .ip-row', { hasText: 'e2e bread' });
+  await bread.waitFor();
+  assert.match((await bread.textContent()).replace(/\s+/g, ' '), /e2e bread\s*1×\s*6/, '12 for two is 6 each');
+  assert.deepEqual(errors, []);
+  await context.close();
+});

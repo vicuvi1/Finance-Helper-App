@@ -9,6 +9,7 @@ import { recordTags } from '../tags.js';
 import { validLines } from '../splits.js';
 import { recordHistory } from './changes.js';
 import * as Store from '../changestore.js';
+import { panelHTML as itemsHTML } from './items.js';
 
 const MIN_WIDTH = 1280;
 let openId = null;
@@ -46,6 +47,7 @@ function bodyHTML(t) {
     : row('Category', lines ? '' : esc(`${cat?.emoji ? `${cat.emoji} ` : ''}${cat?.name || 'Other'}${sub ? ` › ${sub.name}` : ''}`)) + row('Account', esc(named('accounts', t.account)?.name))}
     ${row('Who', esc(person?.name))}${row('Paid in', t.orig ? esc(formatMoney(t.orig.amount, t.orig.currency)) : '')}${row('Came from', src)}
     ${lines ? `<div class="txs-sec"><h4>Split</h4>${lines.map((l) => `<div class="txs-row"><span>${esc(named('categories', l.category)?.name || 'Other')}</span><b>${esc(ctx.money(l.amount).replace(main, cur))}</b></div>`).join('')}</div>` : ''}
+    ${itemsHTML(t)}
     ${tags.length ? `<div class="txs-tags">${tags.map((g) => `<span class="chip">#${esc(g)}</span>`).join('')}</div>` : ''}
     <div class="txs-btns"><button type="button" class="btn primary" data-act="edit" data-id="${esc(t.id)}">Open full record</button>
       <button type="button" class="btn" data-act="edit" data-id="${esc(t.id)}">${nRc ? `${nRc} receipt${nRc === 1 ? '' : 's'}` : 'Add a receipt'}</button>

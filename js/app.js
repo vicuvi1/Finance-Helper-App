@@ -91,6 +91,7 @@ import * as FindReplace from './screens/findreplace.js';
 import * as SplitRow from './screens/splitrow.js';
 import * as MovePairs from './movepairs.js';
 import * as SetSearch from './setsearch.js';
+import * as Items from './screens/items.js';
 import * as WebPush from './webpush.js';
 import * as Meeting from './screens/meeting.js';
 import { changedSettings, resetSetting } from './changedsettings.js';
@@ -2384,6 +2385,7 @@ function viewLog() {
           ${Tidy.logButtons()}
           <button type="button" class="btn" data-act="bank-match" data-testid="bank-match" title="Compare an account with your bank: type its balance, tick rows as you find them">Match with the bank</button>
           <button type="button" class="btn" data-act="row-rules" data-testid="row-rules" title="Your own looks for rows: amounts over 1 000 in bold, cash in green">Colour rules</button>
+          <button type="button" class="btn" data-act="item-prices" data-testid="item-prices" title="What milk, fuel and the rest cost each time, from the items kept with your records">Item prices</button>
           <button type="button" class="btn" data-act="find-replace" data-testid="find-replace" title="Change a word in notes, a category or an account in many records at once">Find and replace</button>
           <button type="button" class="btn" data-act="copy-table" title="Copy this month as a table to paste into Excel or Google Sheets">Copy table</button>
           <button type="button" class="btn" data-act="export-month" title="Download this month as a file Excel opens">Export month</button>
@@ -5122,6 +5124,8 @@ document.addEventListener('click', (e) => {
   else if (act === 'bulk-join') joinSelected();
   else if (act === 'set-jump') setJump(el.dataset.sec, el.dataset.text);
   else if (act === 'money-meeting') Meeting.open();
+  else if (act === 'row-items') Items.openEdit(el.dataset.id);
+  else if (act === 'item-prices') { el.closest('details')?.removeAttribute('open'); Items.openPrices(); }
   else if (act === 'push-on' || act === 'push-off' || act === 'push-test') WebPush.onClick(act);
   else if (act === 'setting-reset') {
     const where = resetSetting(state, el.dataset.id);
