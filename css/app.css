@@ -6739,6 +6739,7 @@ tr.week-row b.bad { color: var(--expense); } tr.week-row b.good { color: var(--i
 .ph-ring.warn .ph-ring-fg { stroke: var(--expense); }
 
 /* Phone setup check (js/phonesetup.js) */
+.ppay-app > input[type="checkbox"] { flex: none; width: 18px; height: 18px; min-height: 0; }
 .ppay-quiet { display: flex; gap: 12px; padding: 0 0 8px 30px; }
 .ppay-quiet label { display: flex; align-items: center; gap: 8px; }
 .ppay-quiet select { width: auto; min-height: 40px; }
