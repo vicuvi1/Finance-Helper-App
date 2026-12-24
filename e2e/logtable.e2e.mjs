@@ -602,3 +602,20 @@ test('Log table: the month as a strip of bars; a bar jumps to its day', async ()
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('Log table: selecting several cells shows their sum and average', async () => {
+  const { page, errors, context } = await tableWith();
+  const first = page.locator('#tx-table tr[data-id]').nth(0);
+  await first.locator('[data-col="note"]').click();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Shift+ArrowDown');
+  const sum = page.locator('[data-testid="gx-sum"]');
+  await sum.waitFor();
+  assert.match(await sum.textContent(), /2 selected/);
+  const text = (await page.locator('[data-testid="gx-sum"]').textContent()).replace(/\s/g, '');
+  assert.ok(/95/.test(text) || /••/.test(text), `35 + 60 = 95: ${text}`);
+  await page.keyboard.press('ArrowUp');
+  assert.equal(await page.$('[data-testid="gx-sum"]'), null, 'one cell: no sum');
+  assert.deepEqual(errors, []);
+  await context.close();
+});

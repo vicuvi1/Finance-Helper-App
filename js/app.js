@@ -5494,6 +5494,15 @@ Object.assign(ctx, {
   },
   readDay: (text, base) => readDay(text, { today: todayISO(), base: /^\d{4}-\d{2}-\d{2}$/.test(base || '') ? base : todayISO() }),
   dayWords: (iso) => dayLabel(iso),
+  // Cells selected in the Log table: what their rows add up to (spent is minus, earned plus, moves apart).
+  rangeSum: (ids) => {
+    const list = ids.map((id) => state.tx.find((t) => t.id === id)).filter(Boolean);
+    const money2 = list.filter((t) => t.type !== 'transfer');
+    if (!money2.length) return '';
+    const sum = money2.reduce((a, t) => a + (t.type === 'income' ? M.B(t) : -M.B(t)), 0);
+    const avg = Math.round(Math.abs(sum) / money2.length);
+    return `<span>${list.length} selected</span><span>average ${esc(money(avg))}</span><b class="${sum > 0 ? 'income' : ''}">${sum > 0 ? '+' : sum < 0 ? '−' : ''}${esc(money(Math.abs(sum)))}</b>`;
+  },
   fillLazy: (sel) => { if (sel?.hasAttribute?.('data-lazy')) fillRow(sel.closest('tr')); },
   fxHint,
   fxLine,

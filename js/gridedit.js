@@ -53,6 +53,7 @@ const textOf = (ctl) => (!ctl ? '' : ctl.tagName === 'SELECT' ? (ctl.selectedOpt
 function paint(m) {
   for (const root of document.querySelectorAll('.gx-active, .gx-sel')) root.classList.remove('gx-active', 'gx-sel');
   document.querySelector('.gx-fill')?.remove();
+  document.querySelector('.gx-sum')?.remove();
   if (!m || !st.key) return;
   const rc = rect(m);
   const p = posOf(m);
@@ -65,6 +66,13 @@ function paint(m) {
   }
   const a = tdAt(m, p.r, p.c);
   a?.classList.add('gx-active');
+  // Several cells selected: their rows' count, sum and average at the bottom, as in Excel.
+  if (multi && m.g.id === 'table' && ctx.rangeSum) {
+    const ids = [];
+    for (let r = rc.r1; r <= rc.r2; r++) if (m.rows[r].dataset.id) ids.push(m.rows[r].dataset.id);
+    const html = ids.length > 1 ? ctx.rangeSum(ids) : '';
+    if (html) { const el = document.createElement('div'); el.className = 'gx-sum'; el.dataset.testid = 'gx-sum'; el.setAttribute('role', 'status'); el.innerHTML = html; document.body.append(el); }
+  }
   // The small square in the corner: pull it down to copy the cell to the rows below (as in Excel).
   const corner = m.g.id === 'table' && window.innerWidth > 720 ? tdAt(m, rc.r2, rc.c2) : null;
   if (corner && !m.rows[rc.r1].hasAttribute('data-draft')) {

@@ -124,3 +124,7 @@ td.gx-active:focus { outline: 2px solid var(--gold); }
 #tx-table td.gx-active, #tx-table td.gx-sel { position: relative; }
 .gx-fill { position: absolute; right: -3px; bottom: -3px; width: 8px; height: 8px; background: var(--gold); border: 1px solid var(--surface); border-radius: 2px; cursor: crosshair; z-index: 5; }
 body.gx-filling, body.gx-filling * { cursor: crosshair !important; user-select: none; }
+
+/* Sum of the selected cells (Log table). */
+.gx-sum { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 40; display: flex; gap: 16px; align-items: baseline; padding: 9px 16px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line-strong, var(--line)); box-shadow: 0 10px 28px rgb(0 0 0 / .3); font-size: 13.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.gx-sum b { color: var(--text); } .gx-sum b.income { color: var(--income); }
