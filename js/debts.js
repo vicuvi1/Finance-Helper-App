@@ -67,7 +67,13 @@ export function debtStatus(state, d, today) {
   if (`${first}-${dd}` <= lastDone) first = addMonths(first, 1);
   if (first < monthKey(today)) first = monthKey(today); // overdue: you pay it now
   const payoff = Number.isFinite(months) ? addMonths(first, Math.max(0, months - 1)) : null;
-  const interestLeft = Number.isFinite(months) && !done ? Math.max(0, d.payment * months - left) : null;
+  // Interest still to pay, month by month (the last payment is only what is left, so
+  // "payment × months − balance" said too much, and something for a 0% loan).
+  let interestLeft = null;
+  if (Number.isFinite(months) && !done) {
+    interestLeft = 0;
+    for (let b = left, k = 0; b > 0 && k < 1200; k++) { const i = Math.round(b * r); interestLeft += i; b = b + i - Math.min(d.payment, b + i); }
+  }
   const interestMonth = Math.round(left * r);
   const cycle = creditCycle(d, left, today);
   return { ...d, paid, left, months, payoff, interestLeft, interestMonth, done, never: !done && !Number.isFinite(months), cycle, isInstallment: d.kind === 'installment' };

@@ -58,7 +58,9 @@ test('fxWalletSummary computes realized FX gain and bank spread on USD → MDL e
   assert.equal(w.realized, 25000);
   assert.equal(w.spread, 15000);
   assert.equal(w.unrealized, 50000);
-  assert.equal(res.totals.netImpact, 50000 + 25000 - 15000);
+  // The realized +250 is already what the bank really gave (8,750), so the 150 spread is inside it:
+  // the net effect is 500 + 250, not 500 + 250 − 150 (that took the spread off twice).
+  assert.equal(res.totals.netImpact, 50000 + 25000);
 });
 
 test('fxWalletSummary returns empty cleanly when all accounts are in the main currency', () => {
@@ -66,4 +68,15 @@ test('fxWalletSummary returns empty cleanly when all accounts are in the main cu
   const res = fxWalletSummary(s, '2026-12-18');
   assert.equal(res.wallets.length, 0);
   assert.equal(res.totals.netImpact, 0);
+});
+
+test('buying dollars above the fair rate: the net effect is the spread once, not twice', async () => {
+  const M = await import('../js/model.js');
+  const s = M.defaultState();
+  s.settings.accounts.push({ id: 'usdx', name: 'USD', kind: 'card', currency: 'USD', start: 0, holdings: [] });
+  s.settings.accounts.find((a) => a.id === 'card').start = 1000000;
+  s.rates = { usd: { MDL: 17.5 }, crypto: {}, history: { '2026-03-01': { MDL: 17.5 } }, fetchedAt: Date.now() };
+  // 100 USD bought for 1,800 MDL when the fair price was 1,750: you are 50 MDL down, not 100.
+  s.tx.push({ id: 'b1', type: 'transfer', amount: 180000, currency: 'MDL', rate: 1, base: 180000, date: '2026-03-01', from: 'card', to: 'usdx', toAmount: 10000, createdAt: 1, updatedAt: 1 });
+  assert.equal(fxWalletSummary(s, '2026-03-10').totals.netImpact, -5000);
 });

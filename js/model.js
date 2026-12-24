@@ -514,6 +514,7 @@ export function rebuiltTotal(state, date) {
   const rates = knownRates(state);
   let total = 0;
   for (const a of state.settings.accounts) {
+    if (a.archived) continue; // as in today's total (totalBalance): or an archived account shows as a drop this month
     const v = convert(bal[a.id] || 0, a.currency, baseCur, rates);
     if (v != null) total += v;
   }

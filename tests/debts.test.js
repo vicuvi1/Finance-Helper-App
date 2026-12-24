@@ -56,3 +56,12 @@ test('paid off: the month of the last payment, counted from the next payment day
   const d2 = addDebt(s2, { name: 'Made-up card', balance: 1000000, rate: 0, payment: 500000, day: 25 }, { id: 'd2', ruleId: 'r2', now: 1, today: '2026-11-22' });
   assert.equal(debtStatus(s2, d2, '2026-11-22').payoff, '2026-12');
 });
+
+test('interest still to pay: nothing on a 0% loan, and the true sum month by month', async () => {
+  const D = await import('../js/debts.js');
+  const M = await import('../js/model.js');
+  const s = M.defaultState();
+  const d = { id: 'd', name: 'Phone', kind: 'loan', balance: 1000000, asOf: '2026-12-01', rate: 0, payment: 300000, currency: 'MDL', day: 5 };
+  assert.equal(D.debtStatus(s, d, '2026-12-02').interestLeft, 0);
+  assert.equal(D.debtStatus(s, { ...d, rate: 12 }, '2026-12-02').interestLeft, 22484);
+});

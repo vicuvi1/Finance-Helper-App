@@ -191,7 +191,9 @@ export function fxWalletSummary(state, today = '', { scope = 'year' } = {}) {
     a.spread += w.spread;
     return a;
   }, { costBasis: 0, marketValue: 0, unrealized: 0, realized: 0, spread: 0 });
-  totals.netImpact = totals.unrealized + totals.realized - totals.spread;
+  // What you paid above the fair rate (the spread) is already inside the gains and losses (they
+  // start from what you really paid): taking it off again counted it twice.
+  totals.netImpact = totals.unrealized + totals.realized;
 
   return { base, year, scope, wallets, byCurrency, totals };
 }
