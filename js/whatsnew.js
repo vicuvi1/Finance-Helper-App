@@ -6,6 +6,10 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.219.2', items: [
+    'Android: a bank message that waits while the phone is offline is recorded on the day you paid, not the day it was sent (install the new app file from this release on your phone).',
+    'Past & future: a milestone badge no longer covers the figure at the end of the line.',
+  ] },
   { v: '1.219.1', items: [
     'Fixed in the Log table: changing the Account (or a move\'s From/To) to another currency converts the amount; a note that starts with "loan" stays a note; one digit typed over a selected cell is saved; with amounts hidden, an amount box shows the real number to edit.',
     'Fixed numbers: a bill paid from a business or savings account no longer counts against Safe to spend; an income rule that ended is no longer counted; month-end is no longer offered almost everything; "kept %" is one figure everywhere; refunds lower "spent" in every view and in Excel; past month totals agree between Home and You over time; "Net FX impact" and loan interest were overstated.',
