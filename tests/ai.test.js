@@ -844,3 +844,21 @@ test('one AI budget for all devices: each device shares its month total, sync ke
   a.settings.aiBudget = 5; a.meta.ai.budget = 2;
   assert.equal(aiPrefs(a).budget, 5);
 });
+
+test('the coach answers in the language you chose, and its own buttons follow', async () => {
+  const { systemPrompt, coachWord } = await import('../js/ai.js');
+  const { defaultState, normalizeState } = await import('../js/model.js');
+  const s = normalizeState(defaultState());
+  assert.match(systemPrompt(s, '2026-12-24'), /Reply in the language of the owner's last message/);
+  s.meta.ai = { lang: 'ro' };
+  const p = systemPrompt(s, '2026-12-24');
+  assert.match(p, /Always reply in Romanian, whatever language the owner writes in/);
+  assert.match(p, /called "Acceptă" and "Respinge"/);
+  assert.equal(coachWord(s, 'Accept'), 'Acceptă');
+  assert.equal(coachWord(s, 'Something else'), 'Something else');
+  s.meta.ai.lang = 'ru';
+  assert.match(systemPrompt(s, '2026-12-24'), /Always reply in Russian/);
+  assert.equal(coachWord(s, 'Reject'), 'Отклонить');
+  s.meta.ai.lang = 'xx';
+  assert.match(systemPrompt(s, '2026-12-24'), /Reply in the language of the owner's last message/);
+});

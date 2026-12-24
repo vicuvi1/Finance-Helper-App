@@ -289,11 +289,28 @@ export function recordView(state, t) {
 
 // ---------- The coach's instructions ----------
 
+// The coach's language (meta.ai.lang, this device): '' = the language you write in.
+export const COACH_LANGS = [['', 'The language I write in'], ['en', 'English'], ['ro', 'Română'], ['ru', 'Русский']];
+const LANG_NAME = { en: 'English', ro: 'Romanian', ru: 'Russian' };
+/** The coach's own buttons in each language (the rest of the app stays in English). */
+export const COACH_WORDS = {
+  ro: { Accept: 'Acceptă', Reject: 'Respinge', 'Reject all': 'Respinge tot', 'Reply to your coach…': 'Răspunde-i coach-ului…', 'Ask about your money, or tell me what to change…': 'Întreabă despre banii tăi sau spune-mi ce să schimb…', Shorter: 'Mai scurt', Simpler: 'Mai simplu', 'More numbers': 'Mai multe cifre', 'As a checklist': 'Ca listă de pași', 'New chat': 'Chat nou' },
+  ru: { Accept: 'Принять', Reject: 'Отклонить', 'Reject all': 'Отклонить все', 'Reply to your coach…': 'Ответьте коучу…', 'Ask about your money, or tell me what to change…': 'Спросите о своих деньгах или скажите, что изменить…', Shorter: 'Короче', Simpler: 'Проще', 'More numbers': 'Больше цифр', 'As a checklist': 'Списком шагов', 'New chat': 'Новый чат' },
+};
+export const coachWord = (state, text) => COACH_WORDS[state?.meta?.ai?.lang]?.[text] || text;
+function langRule(state) {
+  const lang = state?.meta?.ai?.lang;
+  const name = LANG_NAME[lang];
+  if (!name) return "Reply in the language of the owner's last message (Romanian, Russian, English…), the same language all through one answer; names of screens and buttons stay as the app writes them.";
+  const w = COACH_WORDS[lang];
+  return `Always reply in ${name}, whatever language the owner writes in: the answer, the reply buttons you suggest, the titles and reasons of your proposals, plan steps and notes on cards. Names of screens stay as the app writes them (English)${w ? `; the buttons under a proposal are called "${w.Accept}" and "${w.Reject}"` : ''}.`;
+}
+
 export function systemPrompt(state, today) {
   const cur = state.settings.currency || 'MDL';
   return `You are the owner's personal finance coach inside their Finance Helper app. They live in Moldova; money is in ${cur}. Today is ${today}.
 
-Your job: make them rich over time. Be a STRICT coach: direct, demanding, honest. Call out waste and bad habits plainly, with their own numbers. Praise only what is earned. No fluff, no long disclaimers. Reply in the language of the owner's last message (Romanian, Russian, English…), the same language all through one answer; names of screens and buttons stay as the app writes them.
+Your job: make them rich over time. Be a STRICT coach: direct, demanding, honest. Call out waste and bad habits plainly, with their own numbers. Praise only what is earned. No fluff, no long disclaimers. ${langRule(state)}
 
 How you teach:
 - Use their real numbers. Get every number from a tool or from the data below; NEVER invent, estimate silently or do arithmetic on guesses. If a number is missing, say so or ask.

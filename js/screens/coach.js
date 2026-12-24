@@ -43,6 +43,7 @@ const blank = () => ({ history: [], messages: [], proposals: [], provider: '', t
 
 const isDesktop = () => typeof window !== 'undefined' && !!window.desktop?.ai;
 const prefs = () => AI.aiPrefs(ctx.state);
+const W = (text) => AI.coachWord(ctx.state, text); // the coach's own buttons in its language
 const today = () => todayISO();
 
 // Several chats, like a messenger: the open one lives in C's fields, the rest in C.chats.
@@ -1325,7 +1326,7 @@ function messageHTML(m, i, last) {
 // Under the newest answer: ask for it again another way (a normal question about the last answer).
 function rewriteHTML(m) {
   if (String(m.text || '').length < 200) return '';
-  return `<div class="coach-rewrite" data-testid="coach-rewrite" aria-label="Say it another way">${REWRITES.map((r) => `<button type="button" class="coach-rw" data-act="coach-rewrite" data-id="${r.id}">${esc(r.label)}</button>`).join('')}</div>`;
+  return `<div class="coach-rewrite" data-testid="coach-rewrite" aria-label="Say it another way">${REWRITES.map((r) => `<button type="button" class="coach-rw" data-act="coach-rewrite" data-id="${r.id}">${esc(W(r.label))}</button>`).join('')}</div>`;
 }
 // A short answer with number tiles: the first paragraph, the tiles, then the rest.
 function withNumbers(text, nums) {
@@ -1385,7 +1386,7 @@ function proposalsBlock(props, turn) {
     <div class="coach-bundle-h"><b>${props.length} fixes</b><span class="muted small">Untick any you don't want</span></div>
     <ul class="coach-list">${props.map((p) => proposalHTML(p, true)).join('')}</ul>
     ${balancesHTML(props)}
-    <div class="btns"><button type="button" class="btn primary" data-act="coach-accept-all"${t} data-testid="coach-accept-all" ${on.length ? '' : 'disabled'}>Accept ${on.length === props.length ? `all ${on.length}` : on.length}</button><button type="button" class="btn" data-act="coach-reject-all"${t}>Reject all</button></div>
+    <div class="btns"><button type="button" class="btn primary" data-act="coach-accept-all"${t} data-testid="coach-accept-all" ${on.length ? '' : 'disabled'}>${esc(W('Accept'))} ${on.length === props.length ? `all ${on.length}` : on.length}</button><button type="button" class="btn" data-act="coach-reject-all"${t}>${esc(W('Reject all'))}</button></div>
   </div>`;
 }
 function trustLink(p) {
@@ -1456,7 +1457,7 @@ function proposalHTML(p, tick = false) {
   }
   return `<li class="coach-p" data-testid="coach-proposal" data-pid="${esc(p.id)}">
     ${body}
-    <div class="btns"><button type="button" class="btn sm primary" data-act="coach-accept" data-id="${esc(p.id)}" data-testid="coach-accept" ${err ? 'disabled' : ''}>Accept${p.edited ? ' changed' : ''}</button><button type="button" class="btn sm" data-act="coach-reject" data-id="${esc(p.id)}">Reject</button>${trustLink(p)}</div>
+    <div class="btns"><button type="button" class="btn sm primary" data-act="coach-accept" data-id="${esc(p.id)}" data-testid="coach-accept" ${err ? 'disabled' : ''}>${esc(W('Accept'))}${p.edited ? ' changed' : ''}</button><button type="button" class="btn sm" data-act="coach-reject" data-id="${esc(p.id)}">${esc(W('Reject'))}</button>${trustLink(p)}</div>
   </li>`;
 }
 
@@ -1730,6 +1731,8 @@ export function setupCard(opt = {}) {
   return `${aisHTML()}
   ${selfHTML()}
   <section class="card" data-testid="coach-money"><h2>Budget and spending</h2>
+    <label class="field"><span>The coach answers in</span><select data-coach="lang" data-testid="coach-lang">${AI.COACH_LANGS.map(([v, l]) => `<option value="${v}"${(p.lang || '') === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+    <p class="muted small">On this device. The coach's own buttons (Accept, Reject, the box you type in) follow; the rest of the app stays in English.</p>
     <label class="field coach-budget"><span>Monthly AI budget in US$, for all your devices together (empty = no budget)</span><input type="number" min="0" step="0.5" inputmode="decimal" data-coach="budget" value="${p.budget || ''}" placeholder="e.g. 3" aria-label="Monthly AI budget in US dollars" data-testid="coach-budget"></label>
     <p class="muted small">At 80% Auto switches to the cheapest model; past it, the coach asks before each question and stops reviewing by itself.${p.budget ? ((sp) => ` This month: <b>${esc(AI.usd(sp.usd))}</b> of ${esc(AI.usd(p.budget))}${sp.devices > 1 ? ` (${esc(AI.usd(sp.here))} on this device, ${sp.devices} devices)` : ''}.`)(AI.spendAll(ctx.state, today().slice(0, 7))) : ''} Each device adds its part when it syncs.</p>
     ${spend || '<p class="muted small">Nothing spent this month on this device.</p>'}
@@ -2131,7 +2134,7 @@ function view() {
         <div class="coach-slash" id="coach-slash" role="listbox" aria-label="Commands" hidden></div>
         ${chooseHTML()}${imgChipHTML()}
         <form class="coach-form coach-box" data-coach-form>
-          <textarea id="coach-input" rows="1" placeholder="${inChat ? 'Reply to your coach…' : 'Ask about your money, or tell me what to change…'}" data-testid="coach-input" ${C.busy ? 'disabled' : ''}>${esc(C.draft)}</textarea>
+          <textarea id="coach-input" rows="1" placeholder="${esc(W(inChat ? 'Reply to your coach…' : 'Ask about your money, or tell me what to change…'))}" data-testid="coach-input" ${C.busy ? 'disabled' : ''}>${esc(C.draft)}</textarea>
           ${toolsHTML(qsBtn)}
         </form>
         <p class="coach-foot">${ctx.DEMO ? 'Preview: example answers · ' : ''}${budgetFoot()}Nothing changes until you tap Accept · Enter sends · Shift+Enter new line · / for commands</p>
@@ -2615,6 +2618,7 @@ export function onChange(el) {
   }
   const k = el?.dataset?.coach;
   if (!k) return false;
+  if (k === 'lang') { setPrefs({ lang: AI.COACH_LANGS.some(([v]) => v === el.value) ? el.value : '' }); ctx.render(); ctx.toast(el.value ? `The coach answers in ${el.selectedOptions[0].textContent}` : 'The coach answers in the language you write in'); return; }
   if (k === 'budget') { const v = Math.max(0, Math.round((Number(String(el.value).replace(',', '.')) || 0) * 100) / 100); setPrefs({ budget: v }); ctx.state.settings.aiBudget = v; ctx.state.settings.updatedAt = Date.now(); AI.shareSpend(ctx.state, today().slice(0, 7)); ctx.commit?.({ quiet: true }); ctx.toast(v ? `AI budget: ${AI.usd(v)} a month` : 'No AI budget'); return true; }
   if (k === 'auto') { setPrefs({ auto: el.checked }); ctx.toast(el.checked ? 'The coach will write your reviews by itself' : 'Reviews only when you ask'); ctx.render(); return true; }
   if (k === 'on') { setPrefs({ on: el.checked }); paintNav(); ctx.toast(el.checked ? 'The coach now helps on every page' : 'The coach stays in its own chat'); }
