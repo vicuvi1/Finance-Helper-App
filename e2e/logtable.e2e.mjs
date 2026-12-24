@@ -566,3 +566,25 @@ test('Log table: filter from the column title', async () => {
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('Log table: group by shop folds the rows under each note with its total', async () => {
+  const { page, errors, context } = await tableWith();
+  await page.fill('#tx-table tr[data-draft] [data-col="amount"]', '40');
+  await page.fill('#tx-table tr[data-draft] [data-col="note"]', 'e2e coffee');
+  await page.press('#tx-table tr[data-draft] [data-col="note"]', 'Enter');
+  await page.waitForFunction(() => document.querySelectorAll('#tx-table tr[data-id]').length === 3);
+  await page.selectOption('[data-testid="log-group"]', 'note');
+  await page.waitForSelector('[data-testid="group-row"]');
+  assert.equal(await page.locator('[data-testid="group-row"]').count(), 2);
+  assert.equal(await page.locator('#tx-table tr[data-id]').count(), 0, 'folded');
+  const coffee = page.locator('[data-testid="group-row"]', { hasText: 'e2e coffee' });
+  assert.match((await coffee.textContent()).replace(/\s+/g, ' '), /e2e coffee\s*2/);
+  assert.doesNotMatch(await coffee.textContent(), /NaN/);
+  assert.match(await coffee.locator('.gr-total').textContent(), /^−/, 'spending shows as a minus total');
+  await coffee.locator('button').click();
+  await page.waitForFunction(() => document.querySelectorAll('#tx-table tr[data-id]').length === 2);
+  await page.selectOption('[data-testid="log-group"]', '');
+  await page.waitForFunction(() => !document.querySelector('[data-testid="group-row"]') && document.querySelectorAll('#tx-table tr[data-id]').length === 3);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

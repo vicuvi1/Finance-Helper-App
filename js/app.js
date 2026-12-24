@@ -1060,6 +1060,7 @@ function bankTick(id) {
   M.touch(t);
   commit();
 }
+document.addEventListener('change', (e) => { if (e.target.id === 'log-group') { e.stopPropagation(); ui.groupBy = e.target.value; ui.groupOpen = new Set(); render(); } }, true);
 document.addEventListener('change', (e) => {
   if (!ui.bankMatch) return;
   if (e.target.id === 'bm-bank') { ui.bankMatch.bank = e.target.value.trim(); render(); }
@@ -1070,7 +1071,7 @@ document.addEventListener('keydown', (e) => { if (e.target.id === 'bm-bank' && e
 // Log table: filter from the column title (js/colfilter.js). The menu lists what the rows hold, with counts.
 function openColFilter(col) {
   document.querySelector('.cf-pop')?.remove();
-  const btn = document.querySelector(`#tx-table [data-act="col-filter"][data-col="${col}"]`);
+  const btn = document.querySelector(`#tx-table [data-act="col-filter"][data-fcol="${col}"]`);
   if (!btn) return;
   const f = ui.colFilter || {};
   // What this column could show: the rows with every other filter on, this one off.
@@ -2222,7 +2223,7 @@ function viewLog() {
     for (const id of ui.selected) if (!shown.has(id)) ui.selected.delete(id);
     const running = ui.accountFilter ? accountRunningBalances(state, ui.accountFilter) : null;
     content = `<div id="bulk-slot">${bulkBar()}</div>${ui.bankMatch ? bankBarHTML(list) : ''}${view === 'table' && !q && !ui.bankMatch ? likelyHTML() : ''}`
-      + tableHTML(state, list, { sort: ui.sort, draft: q || starOnly ? null : draftRow(), fmt: (c) => money(c), selected: ui.selected, years: !!q || starOnly, extra: RecordX.tableCols(), month: q || starOnly ? null : ui.month, amountFirst, running, lazy: true, older: older.list, more: older.more, ghosts: view === 'table' && !q ? dueGhosts() : [], colFilter: ui.colFilter, bank: !!ui.bankMatch, warn: (rowWarn = state._sealed ? new Map() : rowWarnings(state, [...list, ...older.list.flatMap((o) => o.list)])) })
+      + tableHTML(state, list, { sort: ui.sort, draft: q || starOnly ? null : draftRow(), fmt: (c) => money(c), selected: ui.selected, years: !!q || starOnly, extra: RecordX.tableCols(), month: q || starOnly ? null : ui.month, amountFirst, running, lazy: true, older: older.list, more: older.more, ghosts: view === 'table' && !q ? dueGhosts() : [], group: view === 'table' && ui.groupBy ? { by: ui.groupBy, open: ui.groupOpen || (ui.groupOpen = new Set()) } : null, colFilter: ui.colFilter, bank: !!ui.bankMatch, warn: (rowWarn = state._sealed ? new Map() : rowWarnings(state, [...list, ...older.list.flatMap((o) => o.list)])) })
       + `<datalist id="people-list">${state.people.map((p) => `<option value="${esc(p.name)}">`).join('')}</datalist>`
       + `<datalist id="table-note-list">${tableNoteSuggestions(state).map((n) => `<option value="${esc(n)}">`).join('')}</datalist>`;
   } else {
@@ -2302,6 +2303,7 @@ function viewLog() {
       ${ui.filter !== 'all' ? '<button type="button" class="lq-chip lq-clear" data-act="filter" data-filter="all">✕ Show all</button>' : ''}
       ${ColFilter.isOn(ui.colFilter) ? '<button type="button" class="lq-chip lq-clear" data-act="col-filter-clear" data-testid="col-filter-clear">✕ Column filters</button>' : ''}
       ${activeAccObj ? `<button type="button" class="lq-chip lq-clear" data-act="filter-acc" data-acc="" data-testid="clear-acc-filter">✕ ${esc(activeAccObj.name)}</button>` : ''}
+      ${view === 'table' ? `<label class="group-by"><span class="muted small">Group by</span><select id="log-group" data-testid="log-group" aria-label="Group the rows"><option value="">Days</option>${[['note', 'Shop (note)'], ['category', 'Category'], ['account', 'Account']].map(([v, l]) => `<option value="${v}"${ui.groupBy === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
       ${tableOn ? `<button type="button" class="chip tbl-order-btn" data-act="table-order" data-testid="table-order" aria-pressed="${amountFirst}" title="${amountFirst ? 'Switch back to Category & Note on the left, Amount on the right' : 'Put Amount on the left, Category & Note on the right'}">⇄ ${amountFirst ? 'Amount left' : 'Amount right'}</button>` : ''}
     </div>
     ${filterPanel(quick)}
@@ -4970,7 +4972,8 @@ document.addEventListener('click', (e) => {
   else if (act === 'row-warn') openRowWarn(el);
   else if (act === 'row-split') SplitRow.open(el.dataset.id);
   else if (act === 'bulk-join') joinSelected();
-  else if (act === 'col-filter') openColFilter(el.dataset.col);
+  else if (act === 'group-toggle') { const k = el.dataset.key; const o = ui.groupOpen || (ui.groupOpen = new Set()); if (o.has(k)) o.delete(k); else o.add(k); render(); }
+  else if (act === 'col-filter') openColFilter(el.dataset.fcol);
   else if (act === 'col-filter-clear') { ui.colFilter = null; render(); }
   else if (act === 'row-star') {
     const t = state.tx.find((x) => x.id === el.dataset.id);

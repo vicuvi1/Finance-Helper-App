@@ -283,7 +283,7 @@ export function tableFooterBarHTML(list, selected, fmtExact) {
       </div>`;
 }
 
-export function tableHTML(state, list, { sort, draft, fmt: fmtExact, selected = new Set(), years = false, extra = [], month = null, amountFirst = false, running = null, lazy = false, older = [], more = null, ghosts = [], warn = null, bank = false, colFilter = null }) {
+export function tableHTML(state, list, { sort, draft, fmt: fmtExact, selected = new Set(), years = false, extra = [], month = null, amountFirst = false, running = null, lazy = false, older = [], more = null, ghosts = [], warn = null, bank = false, colFilter = null, group = null }) {
   const fmt = (c) => fmtExact(Math.round(c / 100) * 100); // totals in whole lei
   const rows = sortRows(state, older.length ? [...list, ...older.flatMap((o) => o.list)] : list, sort);
   const today = todayISO();
@@ -338,7 +338,22 @@ export function tableHTML(state, list, { sort, draft, fmt: fmtExact, selected = 
     return `<tr class="week-row" data-week="${w.from}"><td colspan="${span}"><span>Week ${Number(w.from.slice(8))} ${MONTHS[Number(w.from.slice(5, 7)) - 1].slice(0, 3)} – ${Number(w.to.slice(8))} ${MONTHS[Number(w.to.slice(5, 7)) - 1].slice(0, 3)}</span><span>spent <b>${fmt(w.spent)}</b>${part}${vs}</span></td></tr>`;
   };
   let body;
-  if (byDate && month) {
+  if (group?.by) {
+    // Grouped: rows fold under each shop, category or account with its count and total (biggest first).
+    const keyOf = (t) => (group.by === 'note' ? String(t.note || '').trim().toLowerCase() || '~none'
+      : group.by === 'category' ? (t.type === 'transfer' ? '~move' : t.category || '~none')
+      : (t.type === 'transfer' ? t.from : t.account) || '~none');
+    const nameOf = (k, t) => (k === '~none' ? (group.by === 'note' ? 'No note' : 'None') : k === '~move' ? 'Moves'
+      : group.by === 'note' ? String(t.note).trim()
+      : group.by === 'category' ? `${category(state, k)?.emoji ? `${category(state, k).emoji} ` : ''}${category(state, k)?.name || k}`
+      : state.settings.accounts.find((a) => a.id === k)?.name || k);
+    const groups = new Map();
+    for (const t of rows) { const k = keyOf(t); if (!groups.has(k)) groups.set(k, { key: k, name: nameOf(k, t), list: [], total: 0 }); const g = groups.get(k); g.list.push(t); const v = B(t); g.total += t.type === 'income' ? v : t.type === 'expense' ? -signed(t, v) : 0; g.moved = (g.moved || 0) + (t.type === 'transfer' ? v : 0); }
+    body = [...groups.values()].sort((a, b) => Math.abs(b.total || b.moved || 0) - Math.abs(a.total || a.moved || 0) || a.name.localeCompare(b.name)).map((g) => {
+      const open = group.open?.has(g.key);
+      return `<tr class="group-row${open ? ' open' : ''}" data-group="${esc(g.key)}" data-testid="group-row"><td colspan="${span}"><button type="button" class="gr-btn" data-act="group-toggle" data-key="${esc(g.key)}" aria-expanded="${!!open}"><span class="gr-arrow">${open ? '▾' : '▸'}</span><b>${esc(g.name)}</b><span class="muted">${g.list.length}</span><span class="gr-total ${g.total > 0 ? 'income' : ''}">${g.total > 0 ? '+' : g.total < 0 ? '−' : ''}${esc(fmt(Math.abs(g.total || g.moved || 0)))}</span></button></td></tr>${open ? g.list.map((t) => rowHTML(t, true)).join('') : ''}`;
+    }).join('');
+  } else if (byDate && month) {
     const desc = sort.dir < 0;
     const byDay = new Map();
     for (const t of rows) { if (!byDay.has(t.date)) byDay.set(t.date, []); byDay.get(t.date).push(t); }
@@ -399,7 +414,7 @@ export function tableHTML(state, list, { sort, draft, fmt: fmtExact, selected = 
       ${hasBal ? '<col class="col-bal">' : ''}
       <col class="col-del">
     </colgroup>
-    <thead><tr><th class="selc"><input type="checkbox" class="sel" data-act="sel-all" ${list.length && list.every((t) => selected.has(t.id)) ? 'checked' : ''} aria-label="Select all shown"></th>${cols.map((c) => `<th class="th-${c.id}${c.num ? ' num c-amt-h' : ''}"><button type="button" data-act="sort" data-col="${c.id}" aria-label="Sort by ${c.label}">${c.label}${arrow(c.id)}</button>${['category', 'account', 'person', 'amount'].includes(c.id) ? `<button type="button" class="th-filter${(c.id === 'amount' ? Number.isFinite(colFilter?.min) || Number.isFinite(colFilter?.max) : colFilter?.[c.id]?.length) ? ' on' : ''}" data-act="col-filter" data-col="${c.id}" data-testid="col-filter-${c.id}" aria-label="Filter by ${c.label}" title="Filter by ${c.label}">▾</button>` : ''}</th>`).join('')}${extra.map((c) => `<th class="c-extra">${esc(c.label)}</th>`).join('')}${hasBal ? '<th class="num c-bal-h"><span>Balance</span></th>' : ''}<th></th></tr></thead>
+    <thead><tr><th class="selc"><input type="checkbox" class="sel" data-act="sel-all" ${list.length && list.every((t) => selected.has(t.id)) ? 'checked' : ''} aria-label="Select all shown"></th>${cols.map((c) => `<th class="th-${c.id}${c.num ? ' num c-amt-h' : ''}"><button type="button" data-act="sort" data-col="${c.id}" aria-label="Sort by ${c.label}">${c.label}${arrow(c.id)}</button>${['category', 'account', 'person', 'amount'].includes(c.id) ? `<button type="button" class="th-filter${(c.id === 'amount' ? Number.isFinite(colFilter?.min) || Number.isFinite(colFilter?.max) : colFilter?.[c.id]?.length) ? ' on' : ''}" data-act="col-filter" data-fcol="${c.id}" data-testid="col-filter-${c.id}" aria-label="Filter by ${c.label}" title="Filter by ${c.label}">▾</button>` : ''}</th>`).join('')}${extra.map((c) => `<th class="c-extra">${esc(c.label)}</th>`).join('')}${hasBal ? '<th class="num c-bal-h"><span>Balance</span></th>' : ''}<th></th></tr></thead>
     <tbody>${draftFirst ? draftHTML : ''}${body}
       ${draftFirst ? '' : draftHTML}
     </tbody>

@@ -8457,3 +8457,15 @@ body.has-tx-side #tx-table .row-star:not(.on) { display: none; }
 .cf-pop > label { display: grid; gap: 3px; font-size: 12px; color: var(--muted); }
 .cf-pop .btns { display: flex; gap: 8px; justify-content: flex-end; margin: 0; } .cf-pop p { margin: 0; }
 @media (max-width: 720px) { #tx-table .th-filter { display: none; } }
+
+/* Log table: group by shop, category or account. */
+.group-by { display: inline-flex; align-items: center; gap: 6px; margin-right: 8px; }
+.group-by select { padding: 5px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); font-size: 13px; }
+#tx-table tr.group-row > td { padding: 0; border-bottom: 1px solid var(--line); }
+#tx-table .gr-btn { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto 150px; gap: 10px; align-items: center; width: 100%; padding: 10px 12px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+#tx-table .gr-btn:hover { background: var(--surface-2); }
+#tx-table .gr-arrow { color: var(--muted); }
+#tx-table .gr-total { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+#tx-table .gr-total.income { color: var(--income); }
+#tx-table tr.group-row.open > td { background: var(--surface-2) !important; }
+@media (max-width: 720px) { #tx-table tr.group-row, #tx-table tr.group-row > td { display: block; } #tx-table .gr-btn { grid-template-columns: 18px minmax(0, 1fr) auto auto; } }
