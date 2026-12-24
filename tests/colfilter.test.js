@@ -25,3 +25,22 @@ test('toggle and apply: ticked values of a column, columns together, amounts', (
   assert.deepEqual(apply(list, { min: 2000 }).map((x) => x.id), ['b', 'm']);
   assert.equal(passes(list[1], { max: 40000 }), false);
 });
+
+import { snapshotView, resolveView, sameView } from '../js/savedviews.js';
+
+test('a saved view keeps the table look: sorting, grouping and column filters', () => {
+  const cur = { search: '', filter: 'all', month: '2026-05', view: 'table', sort: { col: 'amount', dir: -1 }, group: 'category', cols: { category: ['food'], min: 5000, junk: 1 } };
+  const v = snapshotView('Big food', cur, '2026-05-25');
+  assert.deepEqual(v.sort, { col: 'amount', dir: -1 });
+  assert.equal(v.group, 'category');
+  assert.deepEqual(v.cols, { category: ['food'], min: 5000 });
+  const r = resolveView(v, '2026-06-02');
+  assert.equal(r.month, '2026-06', '"this month" moves with the calendar');
+  assert.deepEqual([r.sort, r.group, r.cols], [{ col: 'amount', dir: -1 }, 'category', { category: ['food'], min: 5000 }]);
+  // An older view (no look saved) sets the usual table: newest first, days, no column filters.
+  const old = resolveView({ id: 'x', name: 'Old', q: 'coffee', filter: 'all', month: 'now', view: '' }, '2026-06-02');
+  assert.deepEqual([old.sort, old.group, old.cols], [{ col: 'date', dir: -1 }, '', null]);
+  const plain = snapshotView('Plain', { ...cur, sort: { col: 'date', dir: -1 }, group: '', cols: null }, '2026-05-25');
+  assert.equal('sort' in plain || 'group' in plain || 'cols' in plain, false, 'the default look is not stored');
+  assert.equal(sameView(v, plain), false);
+});

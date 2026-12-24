@@ -13,7 +13,24 @@ import { relRange } from './search.js';
 
 export const MAX_PINNED = 8;
 export const MAX_VIEWS = 40;
-const FILTERS = ['all', 'expense', 'income', 'transfer', 'loan'];
+const FILTERS = ['all', 'expense', 'income', 'transfer', 'loan', 'star'];
+const SORTS = ['date', 'amount', 'type', 'account', 'person', 'category', 'note'];
+const GROUPS = ['note', 'category', 'account'];
+
+/** The table's look a view keeps: sorting, grouping and the column filters (only what is not the default). */
+export function tableLook(cur) {
+  const out = {};
+  if (cur?.sort && SORTS.includes(cur.sort.col) && !(cur.sort.col === 'date' && cur.sort.dir < 0)) out.sort = { col: cur.sort.col, dir: cur.sort.dir > 0 ? 1 : -1 };
+  if (GROUPS.includes(cur?.group)) out.group = cur.group;
+  const f = cur?.cols;
+  if (f && typeof f === 'object') {
+    const c = {};
+    for (const k of ['category', 'account', 'person']) if (Array.isArray(f[k]) && f[k].length) c[k] = f[k].filter((x) => typeof x === 'string').slice(0, 60);
+    for (const k of ['min', 'max']) if (Number.isFinite(f[k])) c[k] = f[k];
+    if (Object.keys(c).length) out.cols = c;
+  }
+  return out;
+}
 const VIEWS = ['sheet', 'table', 'list', 'calendar'];
 const REL_TEXT = { month: 'this month', lastmonth: 'last month', year: 'this year', lastyear: 'last year', week: 'this week' };
 const DATE = '\\d{4}-\\d{2}-\\d{2}';
@@ -50,6 +67,7 @@ export function snapshotView(name, cur, today, id) {
     filter: FILTERS.includes(cur.filter) ? cur.filter : 'all',
     month,
     view: VIEWS.includes(cur.view) ? cur.view : '',
+    ...tableLook(cur),
     pinned: true,
   };
 }
@@ -58,7 +76,8 @@ export function snapshotView(name, cur, today, id) {
 export function resolveView(v, today) {
   const now = today.slice(0, 7);
   const month = !v.month || v.month === 'now' ? now : v.month === 'prev' ? addMonths(now, -1) : v.month;
-  return { search: v.q || '', filter: FILTERS.includes(v.filter) ? v.filter : 'all', month, view: VIEWS.includes(v.view) ? v.view : '' };
+  const look = tableLook(v);
+  return { search: v.q || '', filter: FILTERS.includes(v.filter) ? v.filter : 'all', month, view: VIEWS.includes(v.view) ? v.view : '', sort: look.sort || { col: 'date', dir: -1 }, group: look.group || '', cols: look.cols || null };
 }
 
 /** A name for a search: "food over 200 this month" -> "Food over 200 this month". */
@@ -92,7 +111,7 @@ function write(state, list) {
 }
 
 /** Same search, filter and month already saved? */
-export const sameView = (a, b) => a.q === b.q && a.filter === b.filter && a.month === b.month && a.view === b.view;
+export const sameView = (a, b) => a.q === b.q && a.filter === b.filter && a.month === b.month && a.view === b.view && JSON.stringify(tableLook(a)) === JSON.stringify(tableLook(b));
 
 /** Adds a view (pinned while there is room), or replaces the one with the same name. */
 export function addView(state, v) {

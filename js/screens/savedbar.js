@@ -4,22 +4,23 @@
 
 import { ctx, esc } from '../ctx.js';
 import { todayISO } from '../dates.js';
-import { MAX_PINNED, viewsOf, pinnedViews, snapshotView, resolveView, suggestName, addView, renameView, removeView, moveView, setPinned } from '../savedviews.js';
+import { tableLook, MAX_PINNED, viewsOf, pinnedViews, snapshotView, resolveView, suggestName, addView, renameView, removeView, moveView, setPinned } from '../savedviews.js';
 
 function current() {
-  return { search: ctx.ui.search.trim(), filter: ctx.ui.filter, month: ctx.ui.month, view: ctx.state.settings.logView || '' };
+  return { search: ctx.ui.search.trim(), filter: ctx.ui.filter, month: ctx.ui.month, view: ctx.state.settings.logView || '', sort: ctx.ui.sort, group: ctx.ui.groupBy || '', cols: ctx.ui.colFilter || null };
 }
 
 const isOn = (v) => {
   const r = resolveView(v, todayISO());
-  return r.search === ctx.ui.search.trim() && r.filter === ctx.ui.filter && (!ctx.ui.search.trim() ? r.month === ctx.ui.month : true);
+  return r.search === ctx.ui.search.trim() && r.filter === ctx.ui.filter && (!ctx.ui.search.trim() ? r.month === ctx.ui.month : true)
+    && r.group === (ctx.ui.groupBy || '') && r.sort.col === ctx.ui.sort.col && r.sort.dir === ctx.ui.sort.dir && JSON.stringify(r.cols || {}) === JSON.stringify(tableLook({ cols: ctx.ui.colFilter }).cols || {});
 };
 
 /** The bar for the Log (above the quick chips). */
 export function barHTML(state, ui) {
   const list = pinnedViews(state);
   const total = viewsOf(state).length;
-  const canSave = !!ui.search.trim() || ui.filter !== 'all';
+  const canSave = !!ui.search.trim() || ui.filter !== 'all' || Object.keys(tableLook(current())).length > 0;
   const chips = list.map((v) => `<button type="button" class="sv-chip${isOn(v) ? ' on' : ''}" data-sv="apply" data-id="${esc(v.id)}" aria-pressed="${isOn(v)}" title="${esc(v.q || 'Everything')}${v.filter !== 'all' ? ` · ${esc(v.filter)}` : ''}" data-testid="sv-chip">★ ${esc(v.name)}</button>`).join('');
   return `<div class="sv-bar" data-testid="saved-views">${chips}
     ${canSave ? '<button type="button" class="sv-chip sv-add" data-sv="save" data-testid="sv-save">☆ Save this view</button>' : ''}
@@ -32,6 +33,11 @@ function apply(v) {
   ui.search = r.search;
   ui.filter = r.filter;
   ui.month = r.month;
+  // The table's look comes with the view: sorting, grouping and column filters.
+  ui.sort = { ...r.sort };
+  ui.groupBy = r.group;
+  ui.groupOpen = new Set();
+  ui.colFilter = r.cols ? { ...r.cols } : null;
   ui.selected?.clear();
   const viewChanged = r.view && ctx.state.settings.logView !== r.view;
   if (viewChanged) { ctx.state.settings.logView = r.view; ctx.persist({ quiet: true }); }
