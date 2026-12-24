@@ -8438,3 +8438,8 @@ body.has-tx-side #tx-table .row-split { display: none; }
 .bank-bar b.good { color: var(--income); } .bank-bar b.bad { color: var(--expense); }
 .bank-tick { flex: none; width: 18px; height: 18px; margin-right: 8px; padding: 0; border-radius: 50%; border: 1.5px solid var(--line-strong, var(--line)); background: none; color: var(--surface); font-size: 11px; line-height: 1; cursor: pointer; }
 .bank-tick.on { background: var(--income); border-color: var(--income); }
+
+/* Log table: a starred row keeps its star in view. */
+#tx-table col.col-del { width: 146px; }
+#tx-table .row-star.on { opacity: 1 !important; visibility: visible !important; color: var(--gold); }
+body.has-tx-side #tx-table .row-star:not(.on) { display: none; }

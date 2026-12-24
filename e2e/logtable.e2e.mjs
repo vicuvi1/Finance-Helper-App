@@ -476,3 +476,45 @@ test('Log table: match with the bank shows what is still to find and remembers t
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('Log table: star a row and see all stars with one tap', async () => {
+  const { page, errors, context } = await tableWith();
+  const row = page.locator('#tx-table tr[data-id]', { has: page.locator('[data-col="note"][value="e2e taxi"]') });
+  await row.hover();
+  await row.locator('[data-testid="row-star"]').click();
+  await page.waitForFunction(async () => (await import('./js/ctx.js')).ctx.state.tx.filter((t) => t.star).length === 1);
+  await page.click('[data-act="filter"][data-filter="star"]');
+  await page.waitForFunction(() => document.querySelectorAll('#tx-table tr[data-id]').length === 1);
+  assert.equal(await page.inputValue('#tx-table tr[data-id] [data-col="note"]'), 'e2e taxi');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('Log table: a closed month asks before a change', async () => {
+  const { page, errors, context } = await tableWith();
+  const id = await page.locator('#tx-table tr[data-id]').first().getAttribute('data-id');
+  const month = await page.evaluate(async (id) => {
+    const { ctx } = await import('./js/ctx.js');
+    const t = ctx.state.tx.find((x) => x.id === id);
+    ctx.state.settings.closedMonths = { ...(ctx.state.settings.closedMonths || {}), [t.date.slice(0, 7)]: Date.now() };
+    ctx.commit();
+    return t.date.slice(0, 7);
+  }, id);
+  assert.ok(month);
+  const note = page.locator(`#tx-table tr[data-id="${id}"] [data-col="note"]`);
+  const was = await note.inputValue();
+  await note.fill('e2e changed in a closed month');
+  await note.press('Tab');
+  const btn = page.locator('#toast button', { hasText: 'Change it anyway' });
+  await btn.waitFor();
+  assert.equal(await page.evaluate(async (id) => (await import('./js/ctx.js')).ctx.state.tx.find((x) => x.id === id).note, id), was, 'nothing changed yet');
+  await btn.click();
+  await page.waitForFunction(async (id) => (await import('./js/ctx.js')).ctx.state.tx.find((x) => x.id === id).note === 'e2e changed in a closed month', id);
+  // Asked once: the next change in that month goes through.
+  const again = page.locator(`#tx-table tr[data-id="${id}"] [data-col="note"]`);
+  await again.fill('e2e second change');
+  await again.press('Tab');
+  await page.waitForFunction(async (id) => (await import('./js/ctx.js')).ctx.state.tx.find((x) => x.id === id).note === 'e2e second change', id);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

@@ -1622,6 +1622,8 @@ function tableAmountFirst() {
 
 function logRecords() {
   const q = ui.search.trim();
+  // Starred: every row you marked to come back to, from any month.
+  if (ui.filter === 'star' && !q) return state.tx.filter((t) => t.star);
   // "Include archived years" (js/archive.js) lets the search read them too.
   let list = q ? searchTx(ui.archived ? withArchive(state) : state, q, todayISO()) : M.txInMonth(state, ui.month);
   if (ui.filter === 'loan') list = list.filter((t) => t.loan);
@@ -1638,6 +1640,7 @@ function logRecords() {
 // Each gets a line with its name and totals; `more` is the next one to bring in, if any.
 function monthRecords(k) {
   let list = M.txInMonth(state, k);
+  if (ui.filter === 'star') return [];
   if (ui.filter === 'loan') list = list.filter((t) => t.loan);
   else if (ui.filter === 'check') list = toCheckIn(state, list, todayISO());
   else if (ui.filter !== 'all') list = list.filter((t) => t.type === ui.filter);
@@ -2159,12 +2162,13 @@ function viewLog() {
   } else if (view === 'calendar') {
     content = `<section class="card">${calendarHTML(state, ui.month)}</section>`;
   } else if (tableOn) {
-    const older = olderMonths(view === 'table' && !q && ui.sort.col === 'date' && ui.sort.dir < 0);
+    const starOnly = ui.filter === 'star' && !q;
+    const older = olderMonths(view === 'table' && !q && !starOnly && ui.sort.col === 'date' && ui.sort.dir < 0);
     const shown = new Set([...list, ...older.list.flatMap((o) => o.list)].map((t) => t.id));
     for (const id of ui.selected) if (!shown.has(id)) ui.selected.delete(id);
     const running = ui.accountFilter ? accountRunningBalances(state, ui.accountFilter) : null;
     content = `<div id="bulk-slot">${bulkBar()}</div>${ui.bankMatch ? bankBarHTML(list) : ''}${view === 'table' && !q && !ui.bankMatch ? likelyHTML() : ''}`
-      + tableHTML(state, list, { sort: ui.sort, draft: q ? null : draftRow(), fmt: (c) => money(c), selected: ui.selected, years: !!q, extra: RecordX.tableCols(), month: q ? null : ui.month, amountFirst, running, lazy: true, older: older.list, more: older.more, ghosts: view === 'table' && !q ? dueGhosts() : [], bank: !!ui.bankMatch, warn: (rowWarn = state._sealed ? new Map() : rowWarnings(state, [...list, ...older.list.flatMap((o) => o.list)])) })
+      + tableHTML(state, list, { sort: ui.sort, draft: q || starOnly ? null : draftRow(), fmt: (c) => money(c), selected: ui.selected, years: !!q || starOnly, extra: RecordX.tableCols(), month: q || starOnly ? null : ui.month, amountFirst, running, lazy: true, older: older.list, more: older.more, ghosts: view === 'table' && !q ? dueGhosts() : [], bank: !!ui.bankMatch, warn: (rowWarn = state._sealed ? new Map() : rowWarnings(state, [...list, ...older.list.flatMap((o) => o.list)])) })
       + `<datalist id="people-list">${state.people.map((p) => `<option value="${esc(p.name)}">`).join('')}</datalist>`
       + `<datalist id="table-note-list">${tableNoteSuggestions(state).map((n) => `<option value="${esc(n)}">`).join('')}</datalist>`;
   } else {
@@ -2237,6 +2241,7 @@ function viewLog() {
         ${chip('expense', '🔴 Spent')}
         ${chip('income', '🟢 Earned')}
         ${chip('transfer', '🔄 Moves')}
+        ${ui.filter === 'star' || state.tx.some((t) => t.star) ? chip('star', `★ Starred <span class="muted">${state.tx.filter((t) => t.star).length}</span>`) : ''}
       </div>
       ${SavedBar.barHTML(state, ui)}
       ${q ? '<button type="button" class="lq-chip lq-clear" data-act="log-clear-search">✕ Clear search</button>' : ''}
@@ -3249,6 +3254,7 @@ function openTxSheet(existing = null, preset = {}) {
     sheet.querySelector('#tx-form').addEventListener('submit', (e) => {
       e.preventDefault();
       readInputs(sheet);
+      if (closedAsk([existing?.date, sheet.querySelector('#tx-date')?.value], () => sheet.isConnected && sheet.querySelector('#tx-form').requestSubmit())) return;
       saveDraft(sheet);
     });
     if (addingCat) sheet.querySelector('#new-cat')?.focus();
@@ -3766,6 +3772,7 @@ function openTransferSheet(fromId) {
 }
 
 function deleteTx(id) {
+  if (closedAsk(state.tx.find((x) => x.id === id)?.date, () => deleteTx(id))) return;
   const removed = M.removeTx(state, id);
   if (!removed) return;
   commit();
@@ -3800,6 +3807,17 @@ const exportMonthExcel = () => exportMonthXlsx(logRecords());
 const copyTable = () => copyTableRows(logRecords());
 
 // ---------- Table editing ----------
+
+// A closed month asks first: a change in it is not made until you say so, once per month while the
+// app is open. Returns true when the change must wait (`redo` runs it after "Change it anyway").
+const closedOk = new Set();
+function closedAsk(dates, redo) {
+  const mk = [dates].flat().filter(Boolean).map((d) => String(d).slice(0, 7)).find((m) => !closedOk.has(m) && monthClosed(state, m));
+  if (!mk) return false;
+  toast(`${monthLabel(mk)} is closed, so nothing was changed.`, 'Change it anyway', () => { closedOk.add(mk); redo(); }, 15000);
+  return true;
+}
+
 
 // An amount box that names another currency ("20 usd" on an MDL card): what it is in the account's
 // currency at that day's rate, with what you typed kept as the original. Null: not an amount.
@@ -3950,6 +3968,10 @@ function onCellChange(el) {
   }
   const t = state.tx.find((x) => x.id === row.dataset.id);
   if (!t) return;
+  if (closedAsk([t.date, col === 'date' ? v : null], () => {
+    const again = document.querySelector(`#tx-table tr[data-id="${CSS.escape(t.id)}"] [data-col="${col}"]`);
+    if (again) { fillRow(again.closest('tr')); again.value = v; onCellChange(again); }
+  })) { render(); return; }
   const prevCur = t.currency;
   const prevLoan = !!t.loan;
   const prevSub = t.sub;
@@ -4102,6 +4124,7 @@ function addDraftRow() {
     else d[el.dataset.col] = el.value;
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date || '')) d.date = todayISO();
+  if (closedAsk(d.date, () => addDraftRow())) return;
   const dcur = M.account(state, d.type === 'transfer' ? d.from : d.account)?.currency || state.settings.currency;
   const typed = cellAmount(d.amountText, dcur, d.date);
   if (typed?.error) { toast(typed.error); return; }
@@ -4891,6 +4914,10 @@ document.addEventListener('click', (e) => {
   else if (act === 'row-warn') openRowWarn(el);
   else if (act === 'row-split') SplitRow.open(el.dataset.id);
   else if (act === 'bulk-join') joinSelected();
+  else if (act === 'row-star') {
+    const t = state.tx.find((x) => x.id === el.dataset.id);
+    if (t) { if (t.star) delete t.star; else t.star = true; M.touch(t); commit(); if (t.star) toast('Starred. "★ Starred" above the table shows them all.'); }
+  }
   else if (act === 'bank-match') { el.closest('details')?.removeAttribute('open'); startBankMatch(); }
   else if (act === 'bank-tick') bankTick(el.dataset.id);
   else if (act === 'bank-tick-all') { let n = 0; for (const t of logRecords()) if (!t.bankOk) { t.bankOk = true; M.touch(t); n++; } if (n) commit(); }
