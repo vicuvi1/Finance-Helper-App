@@ -6,6 +6,15 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.218.0', items: [
+    'AI coach: use GPT, Gemini or OpenRouter as well as Claude. Settings → AI coach → "Your AIs" has one row and one key per company, with Test and Use. Models their companies switched off move to the replacement by themselves.',
+    'Fixed: Safe to spend could be far too high when a small repeating income (bank interest) was due, and could drop to 0 when income stayed in a business or savings account.',
+    'Fixed: "Erase all data" now erases only this device (a device that syncs is disconnected first). Sync no longer lets an older change win over a newer one, or bring back something you deleted.',
+    'Fixed: two equal phone payments made hours apart are both saved. A date typed in the Log table is saved once, when you leave the box, not at the first digit.',
+    'Log → Table, the new row: type everything in the note box ("45 coffee cash yesterday") and Enter saves it; several at once ("coffee 35, taxi 60") are added together. Start a note you log often and Tab finishes it. "Likely now" chips offer what you usually log on this weekday.',
+    'Log → Table: a calmer row, details beside the table (the ◨ button on a row), full screen with F, earlier months follow as you scroll, the account you pay a shop with fills itself, and "20 usd" or "15€" in an amount box is converted at that day\'s rate.',
+    'Smaller fixes: one savings rate in the sidebar and the coach panel, the coach\'s settings sheet is wider, slimmer scrollbars.',
+  ] },
   { v: '1.217.1', items: [
     'Under the hood: the desktop app runs on a new, current engine (Electron 45 instead of 33), with about a year and a half of security fixes. Your records, settings and saved keys stay as they are.',
   ] },
