@@ -340,3 +340,32 @@ export function notesExpiring(notes = [], today, days = 7) {
     .map((x) => ({ ...x, daysLeft: daysBetween(today, x.until) }))
     .sort((a, b) => a.until.localeCompare(b.until));
 }
+
+// ---------- If one AI fails, the next answers ----------
+const AI_ORDER = ['claude', 'openai', 'gemini', 'openrouter', 'other'];
+
+/**
+ * Why an AI could not answer, when another AI could: 'key' (no key, or a refused one), 'credit'
+ * (no credit or quota left), 'busy' (too many requests) or 'down' (the company's outage, no
+ * connection). Null for anything else (a question the AI refused, a request that was wrong).
+ */
+export function failKind(err) {
+  const status = Number(err?.status) || 0;
+  const msg = String(err?.message || err || '').toLowerCase();
+  if (/credit|billing|quota|insufficient|payment|balance is too low/.test(msg) || status === 402) return 'credit';
+  if (status === 401 || status === 403 || /api key|invalid x-api-key|unauthorized|authentication/.test(msg)) return 'key';
+  if (status === 429 || /rate limit|too many requests/.test(msg)) return 'busy';
+  if (status >= 500 || status === 529 || /overloaded|no connection|failed to fetch|network|timed? ?out|not reachable/.test(msg)) return 'down';
+  return null;
+}
+
+/** The AI to try after `failed`: your second choice when it has a key, else the first other one with a key. */
+export function nextProvider(failed, hasKey, { second = '', tried = [] } = {}) {
+  const skip = new Set([failed, ...tried]);
+  if (second && !skip.has(second) && hasKey(second)) return second;
+  return AI_ORDER.find((id) => !skip.has(id) && hasKey(id)) || null;
+}
+
+const FAIL_WORDS = { key: 'its key was refused', credit: 'it has no credit left', busy: 'it is taking too many requests right now', down: 'it is not reachable right now' };
+/** "Claude could not answer (it has no credit left), so GPT answered." */
+export const fellWords = (fromName, kind, toName) => `${fromName} could not answer (${FAIL_WORDS[kind] || 'it failed'}), so ${toName} answered.`;

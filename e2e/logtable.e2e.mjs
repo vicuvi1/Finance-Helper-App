@@ -705,3 +705,32 @@ test('Settings: "What you changed" lists a changed setting and Reset puts it bac
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('AI coach: when the AI you use has no credit, the next one with a key answers and says so', async () => {
+  const { page, errors, context } = await openPage(browser, server.url, { width: 1440, height: 900 });
+  await page.goto(`${server.url}#home`);
+  await page.waitForSelector('#app header.top');
+  await page.evaluate(async () => {
+    globalThis.__asked = [];
+    window.desktop = { ai: {
+      status: async () => ({ claude: true, openai: false, gemini: false, openrouter: true, other: false }),
+      call: async (provider, model) => {
+        globalThis.__asked.push(provider);
+        if (provider === 'claude') return { status: 400, json: { error: { message: 'Your credit balance is too low to access the API.' } } };
+        return { status: 200, json: { model, usage: { prompt_tokens: 900, completion_tokens: 20, cost: 0.001 }, choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: 'Made-up answer from the second AI.' } }] } };
+      },
+    } };
+    const { ctx } = await import('./js/ctx.js');
+    ctx.state.meta.ai = { ...(ctx.state.meta.ai || {}), on: true, provider: 'claude', model: 'auto', stream: false };
+    ctx.persist({ quiet: true });
+    location.hash = '#coach';
+  });
+  await page.waitForSelector('#coach-input', { timeout: 15000 });
+  await page.fill('#coach-input', 'How is my month going so far?');
+  await page.press('#coach-input', 'Enter');
+  await page.waitForFunction(() => /Made-up answer from the second AI/.test(document.getElementById('app').textContent), null, { timeout: 20000 });
+  assert.match(await page.textContent('#app'), /Claude could not answer \(it has no credit left\), so OpenRouter answered\./);
+  assert.deepEqual(await page.evaluate(() => [...new Set(globalThis.__asked)]), ['claude', 'openrouter']);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

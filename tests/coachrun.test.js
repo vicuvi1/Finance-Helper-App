@@ -280,3 +280,22 @@ test('checkImpact reads coachimpact snapshots (low {value,date}, one goal {key})
   assert.match(checkImpact({ before, after: { ...before, goal: { name: 'Money goal', key: '2028-06', done: false } } }).problem, /delay/);
   assert.equal(checkImpact({ before, after: { ...before, safe: 39000 } }).ok, true);
 });
+
+import { failKind, nextProvider, fellWords } from '../js/coachrun.js';
+
+test('if one AI fails, the next answers: which failures, and who is next', () => {
+  const e = (status, message = '') => Object.assign(new Error(message), { status });
+  assert.equal(failKind(e(401)), 'key');
+  assert.equal(failKind(e(400, 'Your credit balance is too low to access the API')), 'credit');
+  assert.equal(failKind(e(429)), 'busy');
+  assert.equal(failKind(e(529, 'Overloaded')), 'down');
+  assert.equal(failKind(new Error('The AI answered with an error (no connection).')), 'down');
+  assert.equal(failKind(e(400, 'messages: roles must alternate')), null, 'a wrong request is not handed to another AI');
+  const keys = new Set(['claude', 'gemini', 'openrouter']);
+  const has = (id) => keys.has(id);
+  assert.equal(nextProvider('claude', has), 'gemini', 'GPT has no key: the next one with a key');
+  assert.equal(nextProvider('claude', has, { second: 'openrouter' }), 'openrouter', 'your second choice first');
+  assert.equal(nextProvider('claude', has, { second: 'openai' }), 'gemini', 'a second choice without a key is skipped');
+  assert.equal(nextProvider('gemini', has, { tried: ['claude', 'openrouter'] }), null);
+  assert.match(fellWords('Claude', 'credit', 'Gemini'), /Claude could not answer \(it has no credit left\), so Gemini answered\./);
+});

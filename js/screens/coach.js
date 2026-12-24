@@ -25,7 +25,7 @@ import { cloudEngine } from '../standalone.js';
 import { lineChart } from '../charts.js';
 import * as P from '../coachplus.js';
 import { withAdviceReply } from '../coachbrain.js';
-import { makeVerify, reviewPlan } from '../coachrun.js';
+import { makeVerify, reviewPlan, failKind, nextProvider, fellWords } from '../coachrun.js';
 import { expectCoach } from '../changestore.js';
 import * as CI from '../coachimpact.js';
 import * as CE from '../coachedit.js';
@@ -275,7 +275,7 @@ async function send(provider, model, body, opt = {}) {
       if (r?.done) { const j = s.safeResult(); if (j) return j; r = await cl.api('/api/ai', { op: 'call', provider, model, body }); }
     } else r = await cl.api('/api/ai', { op: 'call', provider, model, body });
   }
-  if (r?.status !== 200) throw new Error(r?.json?.error?.message || r?.json?.error || `The AI answered with an error (${r?.status || 'no connection'}).`);
+  if (r?.status !== 200) throw Object.assign(new Error(r?.json?.error?.message || r?.json?.error || `The AI answered with an error (${r?.status || 'no connection'}).`), { status: r?.status || 0 });
   return r.json;
 }
 
@@ -533,7 +533,8 @@ async function ask(text, label = '', opt = {}) {
   // What you decided since the last answer (accepted, rejected, answered) goes along, so the coach knows.
   const note = C.pendingNote ? `${C.pendingNote}\n\n` : '';
   if (!q || C.busy || ctx.state._sealed) return;
-  const p = prefs();
+  // Another AI answers when yours could not (opt.via: set by the retry below); it picks its own model.
+  const p = opt.via ? { ...prefs(), provider: opt.via.to, model: AI.AUTO } : prefs();
   C.choose = null;
   // Your monthly AI budget: over it, ask first; near it, Auto takes the cheapest model.
   const budget = P.budgetState(AI.spendIn(ctx.state, today().slice(0, 7)).usd, p.budget);
@@ -552,6 +553,7 @@ async function ask(text, label = '', opt = {}) {
     const last = C.messages.slice(-8).map((m) => `${m.who === 'you' ? 'Owner' : 'Coach'}: ${m.text.slice(0, 600)}`).join('\n');
     if (last) recap = `(Earlier in this chat, with another AI:\n${last})\n\n`;
   }
+  let retry = null;
   let pick = opt.model ? { model: opt.model, effort: AI.modelInfo(opt.model)?.effort, why: 'the model you picked' } : p.model === AI.AUTO ? AI.pickAuto(p.provider, q) : { model: p.model, effort: AI.modelInfo(p.model)?.effort };
   if (!opt.model && p.model === AI.AUTO && budget.warn && p.provider !== 'other') { const m = AI.cheapModel(p.provider, p.model); pick = { model: m, effort: AI.modelInfo(m)?.effort, why: 'the cheapest model: your AI budget is nearly used' }; }
   // Asked from another page (the ✦ panel): the coach knows where you are.
@@ -590,6 +592,7 @@ async function ask(text, label = '', opt = {}) {
     let autoId = '';
     if (auto.length && acceptTracked(auto).length) { autoId = changes().at(-1)?.id || ''; ctx.commit(); tellModel(`(Done by itself, the owner trusts these kinds of fix: ${auto.map((x) => x.title).join('; ')}.)`); }
     r.replies = withAdviceReply(r.text, r.replies); // no recommendation in the answer: a "What should I do now?" button
+    if (opt.via) r.text = `(${fellWords(AI.PROVIDERS[opt.via.from]?.label || opt.via.from, opt.via.kind, AI.PROVIDERS[opt.via.to]?.label || opt.via.to)})\n\n${r.text || ''}`;
     C.messages.push({ who: 'coach', text: r.text || (r.cards?.length ? 'Here it is in a card.' : 'The coach didn\'t write an answer this time. Ask again, or try a bigger model.'), used, cards: r.cards, replies: r.replies, links: r.links || [], unchecked: r.unchecked, confidence: r.confidence || null, auto: auto.length ? { titles: auto.map((x) => x.title), id: autoId } : null, steps: C.live.steps, fresh: true, at, mood: moodNow(r) });
     for (const x of waiting) x.turn = turn;
     AI.recordSpend(ctx.state.meta, today().slice(0, 7), r.model, r.cost);
@@ -603,10 +606,16 @@ async function ask(text, label = '', opt = {}) {
     if (!C.messages.length) C.title = '';
     C.draft = label && image ? '' : q;
     C.image = image;
+    // If one AI fails (no key, no credit, an outage), the next one with a key answers and says so.
+    const kind = ctx.DEMO || opt.model ? null : failKind(e);
+    const tried = [...(opt.via?.tried || []), p.provider];
+    const to = kind && prefs().fallback !== false ? nextProvider(p.provider, (id) => !!route(id), { second: prefs().second || '', tried }) : null;
+    if (to) retry = { ...opt, noQuick: true, overOk: true, via: { from: opt.via?.from || p.provider, kind: opt.via?.kind || kind, to, tried } };
   }
   C.busy = false;
   C.live = null;
   clearInterval(C.tick);
+  if (retry) { C.error = ''; C.draft = ''; C.image = image; ask(q, label, retry); return; }
   keep();
   ctx.render();
   scrollChat();
@@ -1600,7 +1609,8 @@ function aisHTML() {
   };
   return `<section class="card" data-ais data-testid="coach-ais"><h2>Your AIs</h2>
     <p class="muted small" style="margin-top:0">Add a key for each AI you want, then switch between them any time. ${ctx.DEMO ? 'This preview gives example answers and needs no key.' : isDesktop() ? 'Keys are encrypted on this computer.' : signedIn() ? 'Keys are kept sealed on your own server, for this app on all your devices, and are never shown again.' : '<b>To add a key here, sign in to your server first</b> (Settings → Data &amp; backups).'}</p>
-    <ul class="ai-rows">${Object.entries(AI.PROVIDERS).map(row).join('')}</ul></section>`;
+    <ul class="ai-rows">${Object.entries(AI.PROVIDERS).map(row).join('')}</ul>
+    <p class="muted small" data-testid="ai-fallback-note">With more than one key: if the AI you use cannot answer (its key is refused, no credit left, or the company has an outage), the next one with a key answers and says so.</p></section>`;
 }
 
 function aiBodyHTML(id, x, { has, inUse, p }) {
