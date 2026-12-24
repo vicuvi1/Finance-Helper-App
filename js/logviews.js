@@ -280,7 +280,7 @@ export function tableFooterBarHTML(list, selected, fmtExact) {
       </div>`;
 }
 
-export function tableHTML(state, list, { sort, draft, fmt: fmtExact, selected = new Set(), years = false, extra = [], month = null, amountFirst = false, running = null, lazy = false, older = [], more = null }) {
+export function tableHTML(state, list, { sort, draft, fmt: fmtExact, selected = new Set(), years = false, extra = [], month = null, amountFirst = false, running = null, lazy = false, older = [], more = null, ghosts = [] }) {
   const fmt = (c) => fmtExact(Math.round(c / 100) * 100); // totals in whole lei
   const rows = sortRows(state, older.length ? [...list, ...older.flatMap((o) => o.list)] : list, sort);
   const today = todayISO();
@@ -339,7 +339,15 @@ export function tableHTML(state, list, { sort, draft, fmt: fmtExact, selected = 
     const desc = sort.dir < 0;
     const byDay = new Map();
     for (const t of rows) { if (!byDay.has(t.date)) byDay.set(t.date, []); byDay.get(t.date).push(t); }
-    const dates = [...new Set([...allDays, ...byDay.keys()])].sort((a, b) => (desc ? b.localeCompare(a) : a.localeCompare(b)));
+    // Bills and incomes due this month show on their day in grey, until you log them (one tap).
+    const ghostBy = new Map();
+    for (const g of ghosts) { if (!ghostBy.has(g.on)) ghostBy.set(g.on, []); ghostBy.get(g.on).push(g); }
+    const ghostRow = (g) => `<tr class="ghost-row${g.late ? ' late' : ''}" data-ghost="${esc(g.id)}" data-testid="ghost-row"><td class="selc"></td><td colspan="${span - 1}"><div class="gh-wrap">
+      <span class="gh-what"><b>${esc(g.note)}</b><span class="gh-when">${esc(g.when)}</span></span>
+      <span class="gh-amt ${g.type === 'income' ? 'income' : ''}">${g.type === 'income' ? '+' : '−'}${esc(g.amount)}</span>
+      <button type="button" class="btn small primary" data-act="rec-log" data-id="${esc(g.id)}" data-date="${esc(g.slot)}" data-testid="ghost-log">${g.type === 'income' ? 'It came' : 'Paid'}</button>
+      <button type="button" class="btn small" data-act="rec-log-edit" data-id="${esc(g.id)}" data-date="${esc(g.slot)}" title="Another amount or day">Change</button></div></td></tr>`;
+    const dates = [...new Set([...allDays, ...byDay.keys(), ...ghostBy.keys()])].sort((a, b) => (desc ? b.localeCompare(a) : a.localeCompare(b)));
     const out = [];
     let wk = null;
     let wkDay = null;
@@ -359,6 +367,7 @@ export function tableHTML(state, list, { sort, draft, fmt: fmtExact, selected = 
       const list = byDay.get(d) || [];
       out.push(list.length ? dayRow(d, perDay[d], today, fmt, years, span) : emptyHead(d));
       list.forEach((t, i) => out.push(rowHTML(t, i === 0)));
+      for (const g of ghostBy.get(d) || []) out.push(ghostRow(g));
     }
     if (wk) out.push(weekRow(wkDay));
     for (const o of older) if (!o.list.length && o.month < curMonth) out.push(`<tr class="month-row empty" data-month="${esc(o.month)}" data-label="${esc(o.label)}"><td colspan="${span}"><div class="mr-wrap"><b>${esc(o.label)}</b><span class="mr-totals">nothing logged</span></div></td></tr>`);

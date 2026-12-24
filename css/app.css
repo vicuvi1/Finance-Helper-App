@@ -8388,3 +8388,13 @@ body.has-tx-side #tx-table col.col-type, body.has-tx-side #tx-table col.col-pers
 .sc-list { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; }
 .sc-item { display: flex; align-items: center; gap: 10px; } .sc-item span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sc-item kbd { padding: 2px 8px; border-radius: 6px; background: var(--surface-2); font: inherit; font-weight: 600; }
+
+/* Log table: bills and incomes due this month, in grey until logged. */
+#tx-table tr.ghost-row > td { padding: 4px 10px; border-bottom: 1px dashed var(--line); background: none !important; }
+#tx-table .gh-wrap { display: flex; align-items: center; gap: 12px; min-height: 30px; color: var(--muted); }
+#tx-table .gh-what { flex: 1; min-width: 0; display: flex; gap: 10px; align-items: baseline; }
+#tx-table .gh-what b { font-weight: 500; color: var(--muted); font-style: italic; }
+#tx-table .gh-when { font-size: 12px; }
+#tx-table .gh-amt { font-variant-numeric: tabular-nums; }
+#tx-table tr.ghost-row.late .gh-when { color: var(--expense); }
+@media (max-width: 720px) { #tx-table tr.ghost-row, #tx-table tr.ghost-row > td { display: block; } #tx-table tr.ghost-row > td.selc { display: none; } }

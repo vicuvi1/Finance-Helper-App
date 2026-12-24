@@ -305,3 +305,22 @@ test('Log table: category search with the mouse, number keys, and a day typed in
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('Log table: a bill due this month shows in grey and one tap logs it', async () => {
+  const { page, errors, context } = await tableWith();
+  await page.evaluate(async () => {
+    const { ctx } = await import('./js/ctx.js');
+    const s = ctx.state;
+    const today = document.querySelector('#tx-table tr[data-draft] [data-col="date"]').value;
+    s.recurring = [...(s.recurring || []), { id: 'e2e-net', type: 'expense', amount: 25000, currency: s.settings.currency, account: s.settings.accounts[0].id, category: s.settings.categories.find((c) => c.type === 'expense').id, note: 'e2e internet', every: 'month', start: today, updatedAt: Date.now() }];
+    ctx.commit();
+  });
+  const ghost = page.locator('[data-testid="ghost-row"]', { hasText: 'e2e internet' });
+  await ghost.waitFor();
+  assert.match(await ghost.textContent(), /due today/);
+  await ghost.locator('[data-testid="ghost-log"]').click();
+  await page.waitForSelector('#tx-table tr[data-id] [data-col="note"][value="e2e internet"]');
+  assert.equal(await page.locator('[data-testid="ghost-row"]').count(), 0, 'logged: the grey row is gone');
+  assert.deepEqual(errors, []);
+  await context.close();
+});

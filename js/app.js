@@ -8,7 +8,7 @@ import * as Cats from './screens/categories.js';
 import { formatMoney, evalAmount, centsToPlain } from './money.js';
 import * as Privacy from './privacy.js';
 import * as Usage from './screens/usage.js';
-import { todayISO, monthKey, monthLabel, addMonths, daysInMonth, dayLabel, dowIndex, DOW_LONG, DOW_SHORT, MONTHS, addDays } from './dates.js';
+import { todayISO, monthKey, monthLabel, addMonths, daysInMonth, dayLabel, dowIndex, DOW_LONG, DOW_SHORT, MONTHS, addDays, daysBetween } from './dates.js';
 import { convert, pairRate, formatRate, rateToBase, rateOnDay } from './fx.js';
 import * as FxGap from './fxgap.js';
 import { parseCSV, toCSV } from './csv.js';
@@ -988,6 +988,27 @@ function monthComparison(today) {
 }
 
 // The page title on Home says how the month is going.
+
+// Log table: what is due this month and not logged yet (repeating bills and incomes), for the grey rows.
+function dueGhosts() {
+  const today = todayISO();
+  if (ui.month !== monthKey(today) || state._sealed || ui.accountFilter || !['all', 'expense', 'income'].includes(ui.filter)) return [];
+  const last = `${ui.month}-${String(daysInMonth(ui.month)).padStart(2, '0')}`;
+  const items = [...dueItems(state, today), ...upcomingItems(state, today, Math.max(0, daysBetween(today, last)))];
+  return items.filter((x) => (x.rule.type === 'expense' || x.rule.type === 'income') && (ui.filter === 'all' || ui.filter === x.rule.type)).map((x) => {
+    const on = x.on || x.date;
+    const n = daysBetween(today, on);
+    const late = on < today;
+    return {
+      id: x.rule.id, slot: x.date, type: x.rule.type, late,
+      // A late one sits on today, where you will see it; a coming one on its own day.
+      on: late ? today : on,
+      note: x.rule.note || M.category(state, x.rule.category)?.name || (x.rule.type === 'income' ? 'Income' : 'Bill'),
+      when: late ? `was due ${dayLabel(on)}` : n === 0 ? 'due today' : n === 1 ? 'due tomorrow' : `due in ${n} days`,
+      amount: formatMoney(x.amount ?? x.rule.amount, x.rule.currency || state.settings.currency),
+    };
+  });
+}
 
 // Log table, "Likely now": what you usually log on this weekday at about this hour. One tap logs it.
 let likely = [];
@@ -2009,7 +2030,7 @@ function viewLog() {
     for (const id of ui.selected) if (!shown.has(id)) ui.selected.delete(id);
     const running = ui.accountFilter ? accountRunningBalances(state, ui.accountFilter) : null;
     content = `<div id="bulk-slot">${bulkBar()}</div>${view === 'table' && !q ? likelyHTML() : ''}`
-      + tableHTML(state, list, { sort: ui.sort, draft: q ? null : draftRow(), fmt: (c) => money(c), selected: ui.selected, years: !!q, extra: RecordX.tableCols(), month: q ? null : ui.month, amountFirst, running, lazy: true, older: older.list, more: older.more })
+      + tableHTML(state, list, { sort: ui.sort, draft: q ? null : draftRow(), fmt: (c) => money(c), selected: ui.selected, years: !!q, extra: RecordX.tableCols(), month: q ? null : ui.month, amountFirst, running, lazy: true, older: older.list, more: older.more, ghosts: view === 'table' && !q ? dueGhosts() : [] })
       + `<datalist id="people-list">${state.people.map((p) => `<option value="${esc(p.name)}">`).join('')}</datalist>`
       + `<datalist id="table-note-list">${tableNoteSuggestions(state).map((n) => `<option value="${esc(n)}">`).join('')}</datalist>`;
   } else {
@@ -5122,7 +5143,7 @@ const lazy = (loader, opts = {}) => lazyScreen(loader, { rerender: () => render(
 const TelegramHub = lazy(() => import('./screens/telegram_hub.js'), { label: 'Telegram bot' });
 const SCREENS = {
   home: { view: viewHome, onClick: (a, el) => homeAct(a,el) || Plan.onClick(a, el) || Afford.onClick(a) },
-  log: { view: viewLog },
+  log: { view: viewLog, onClick: (a, el) => (a === 'rec-log' || a === 'rec-log-edit') && Plan.onClick(a, el) },
   accounts: AccountsScreen,
   goals: Goals,
   // Next 90 days: Plan plus the money calendar's taps (days, months, safety floor).
