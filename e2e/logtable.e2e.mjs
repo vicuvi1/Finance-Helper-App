@@ -639,3 +639,39 @@ test('Log table: thin bars behind the amounts and a colour rule of your own', as
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('Log table on a phone: two lines a record, a tap opens it, a swipe left deletes it', async () => {
+  const { page, errors, context } = await openPage(browser, server.url, { width: 390, height: 800 });
+  await page.goto(`${server.url}#log`);
+  await page.waitForSelector('#app header.top');
+  await page.evaluate(async () => {
+    const { ctx } = await import('./js/ctx.js');
+    const M = await import('./js/model.js');
+    const s = ctx.state;
+    const today = (await import('./js/dates.js')).todayISO();
+    const base = { type: 'expense', currency: s.settings.currency, rate: 1, date: today, account: s.settings.accounts[0].id, category: s.settings.categories.find((c) => c.type === 'expense').id };
+    s.tx.push({ ...base, id: M.uid(), amount: 3500, base: 3500, note: 'e2e coffee', createdAt: 1, updatedAt: 1 }, { ...base, id: M.uid(), amount: 6000, base: 6000, note: 'e2e taxi', createdAt: 2, updatedAt: 2 });
+    s.settings.logView = 'table';
+    try { localStorage.setItem('finance-helper.logview', 'table'); } catch {}
+    ctx.commit();
+  });
+  await page.click('[data-view="table"]');
+  const rows = page.locator('[data-testid="pt-row"]');
+  await rows.first().waitFor();
+  assert.equal(await rows.count(), 2);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), true, 'no sideways scrolling');
+  // A swipe left on the taxi deletes it.
+  const taxi = page.locator('[data-testid="pt-row"]', { hasText: 'e2e taxi' });
+  const b = await taxi.boundingBox();
+  await page.mouse.move(b.x + b.width - 30, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width - 180, b.y + b.height / 2, { steps: 6 });
+  await page.mouse.up();
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="pt-row"]').length === 1);
+  assert.equal(await page.$('.sheet #tx-amount'), null, 'the swipe did not open the record');
+  // A tap opens the other one.
+  await rows.first().click();
+  await page.waitForSelector('.sheet #tx-amount');
+  assert.deepEqual(errors, []);
+  await context.close();
+});

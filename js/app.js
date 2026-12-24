@@ -1070,6 +1070,66 @@ document.addEventListener('change', (e) => {
 }, true);
 document.addEventListener('keydown', (e) => { if (e.target.id === 'bm-bank' && e.key === 'Enter') e.target.blur(); });
 
+// The table on a phone: each record is two lines (what and how much, then category and account).
+// A tap opens it; a swipe right marks it checked, a swipe left deletes it (Undo brings it back).
+function phoneTableHTML(list) {
+  if (!list.length) return `<section class="card"><p class="muted">${ui.search.trim() ? 'Nothing matches.' : 'Nothing logged this month yet. Tap + to add.'}</p></section>`;
+  const rows = [...list].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (b.createdAt || 0) - (a.createdAt || 0)));
+  const out = [];
+  let day = '';
+  for (const t of rows) {
+    if (t.date !== day) {
+      day = t.date;
+      const spent = rows.filter((x) => x.date === day && x.type === 'expense' && !x.loan).reduce((a, x) => a + M.B(x), 0);
+      out.push(`<div class="pt-day"><b>${esc(dayLabel(day))}</b>${spent ? `<span class="muted">−${esc(money(spent))}</span>` : ''}</div>`);
+    }
+    const isT = t.type === 'transfer';
+    const cat = M.category(state, t.category);
+    const sub = isT ? `${M.account(state, t.from)?.name || ''} → ${M.account(state, t.to)?.name || ''}` : [`${cat?.emoji ? `${cat.emoji} ` : ''}${cat?.name || 'Other'}`, M.account(state, t.account)?.name].filter(Boolean).join(' · ');
+    out.push(`<div class="pt-swipe" data-id="${esc(t.id)}"><span class="pt-bg pt-ok" aria-hidden="true">✓ Checked</span><span class="pt-bg pt-del" aria-hidden="true">Delete ✕</span>
+      <button type="button" class="pt-row t-${esc(t.type)}${t.review ? ' review' : ''}" data-act="edit" data-id="${esc(t.id)}" data-testid="pt-row">
+        <span class="pt-main"><b class="pt-note">${t.star ? '★ ' : ''}${esc(t.note || (isT ? 'Move' : cat?.name || 'No note'))}</b><span class="pt-sub">${esc(sub)}${t.review ? ' · to check' : ''}</span></span>
+        <b class="pt-amt ${esc(t.type)}">${t.type === 'income' ? '+' : t.type === 'expense' ? '−' : ''}${esc(formatMoney(t.amount, t.currency))}</b></button></div>`);
+  }
+  return `<section class="pt-list" data-testid="pt-list" aria-label="Records">${out.join('')}</section><p class="muted small pt-hint">Tap a record to open it. Swipe right to mark it checked, left to delete.</p>`;
+}
+let swipe = null;
+document.addEventListener('pointerdown', (e) => {
+  const row = e.target.closest?.('.pt-row');
+  if (!row || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  swipe = { row, id: row.dataset.id, x: e.clientX, y: e.clientY, dx: 0, on: false };
+});
+document.addEventListener('pointermove', (e) => {
+  if (!swipe) return;
+  const dx = e.clientX - swipe.x;
+  const dy = e.clientY - swipe.y;
+  if (!swipe.on) { if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { swipe = null; return; } if (Math.abs(dx) < 12) return; swipe.on = true; swipe.row.classList.add('swiping'); }
+  swipe.dx = dx;
+  swipe.row.style.transform = `translateX(${Math.max(-140, Math.min(140, dx))}px)`;
+  swipe.row.parentElement.dataset.dir = dx > 0 ? 'ok' : 'del';
+});
+const endSwipe = () => {
+  if (!swipe) return;
+  const s = swipe;
+  swipe = null;
+  if (!s.on) return;
+  s.row.classList.remove('swiping');
+  s.row.style.transform = '';
+  delete s.row.parentElement.dataset.dir;
+  // The tap that ends a swipe must not open the record.
+  const stop = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
+  s.row.addEventListener('click', stop, { capture: true, once: true });
+  setTimeout(() => s.row.removeEventListener('click', stop, true), 80);
+  if (s.dx <= -90) deleteTx(s.id);
+  else if (s.dx >= 90) {
+    const t = state.tx.find((x) => x.id === s.id);
+    if (t?.review) { delete t.review; M.touch(t); commit(); toast('Checked', 'Undo', () => undoRedo(-1)); }
+    else toast('Nothing to check on this one');
+  }
+};
+document.addEventListener('pointerup', endSwipe);
+document.addEventListener('pointercancel', () => { if (swipe?.on) { swipe.row.style.transform = ''; swipe.row.classList.remove('swiping'); } swipe = null; });
+
 // Log table: the month as a strip of bars (one a day, tall = an expensive day; a click jumps to it),
 // with one line on how this month goes against the last one.
 function monthStripHTML() {
@@ -2251,6 +2311,8 @@ function viewLog() {
     content = sheetHTML(state, ui.month, { today: todayISO(), extra: ui.sheetExtra, ahead: ui.sheetAhead, fmt: (c) => formatMoney(c, ''), tabs: monthTabs(state, ui.month, todayISO(), state.meta.sheetMonths || []) });
   } else if (view === 'calendar') {
     content = `<section class="card">${calendarHTML(state, ui.month)}</section>`;
+  } else if (tableOn && window.innerWidth <= 720) {
+    content = phoneTableHTML(list);
   } else if (tableOn) {
     const starOnly = ui.filter === 'star' && !q;
     const older = olderMonths(view === 'table' && !q && !starOnly && ui.sort.col === 'date' && ui.sort.dir < 0);
