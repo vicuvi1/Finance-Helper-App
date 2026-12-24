@@ -79,9 +79,13 @@ export function takeDate(text, today) {
   cut(/\s([a-zăâîșț]{3,10}\.?)\s+(\d{1,2}),?\s+(\d{4})(?=\s)/i, (_, mw, d, y) => dayMonth(d, mw, y));
   cut(/\s([a-zăâîșț]{3,10}\.?)\s+(\d{1,2})(?=\s)/i, (_, mw, d) => dayMonth(d, mw));
   cut(/\s(\d{4}-\d{2}-\d{2})(?=\s)/, (_, iso) => (isValidISO(iso) ? iso : null));
-  cut(/\s(?:on\s+|last\s+)?([a-zăâîșț]{3,9})(?=\s)/i, (_, w) => {
+  cut(/\s(?:on\s+|last\s+)?([a-zăâîșț]{3,9})(?=\s)/i, (m0, w, at, str) => {
     const i = DOW.findIndex((n) => n.includes(fold(w)));
     if (i < 0) return null;
+    // A short weekday ("sun", "mar") in the middle of a note is part of the note ("150 sun cream"):
+    // it is a day only as the first or last word, after "on"/"last", or spelled long ("sunday").
+    const edge = at === 0 || at + m0.length >= String(str).trimEnd().length;
+    if (w.length < 5 && !edge && !/^\s(on|last)\s/i.test(m0)) return null;
     return addDays(today, -((dowIndex(today) - i + 7) % 7));
   });
   return { text: t.replace(/\s+/g, ' ').trim(), date };
@@ -102,7 +106,12 @@ export function parseQuick(state, text, { catOverride = null, today, accountId =
   const raw = day.text;
   if (!raw) return { ok: false, missing: 'No amount yet. Start with a number, like "120 lunch".', kind: null };
   const base = state.settings.currency || 'MDL';
-  const toks = raw.split(/\s+/);
+  // "1 200 rent": a number followed by a group of three digits is one amount written with a space.
+  const toks = raw.split(/\s+/).reduce((out, tok) => {
+    const prev = out[out.length - 1];
+    if (prev && /^\d{1,3}$/.test(prev) && /^\d{3}([.,]\d{1,2})?$/.test(tok)) out[out.length - 1] = prev + tok; else out.push(tok);
+    return out;
+  }, []);
   let income = false;
   let refund = false;
   let typedCur = null;

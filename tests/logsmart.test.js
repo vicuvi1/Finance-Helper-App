@@ -180,3 +180,22 @@ test('dayBars and paceVsLast: the month at a glance', () => {
   assert.deepEqual(paceVsLast(s, '2026-05-04'), { day: 4, last: 7000, now: 10500 });
   assert.equal(paceVsLast({ tx: [] }, '2026-05-04'), null);
 });
+
+import { parseQuick as pq } from '../js/quickadd.js';
+import { defaultState as ds, normalizeState as ns } from '../js/model.js';
+
+test('quick add reads "150 sun cream" as a note and "1 200 rent" as one amount', () => {
+  const s = ns(ds());
+  const a = pq(s, '150 sun cream', { today: '2026-12-24' });
+  assert.equal(a.ok, true);
+  assert.equal(a.tx.note, 'sun cream');
+  assert.equal(a.tx.date, '2026-12-24');
+  assert.equal(pq(s, '150 cream sun', { today: '2026-12-24' }).tx.date, '2026-12-20', 'a weekday as the last word is still a day');
+  assert.equal(pq(s, '150 cream on sun', { today: '2026-12-24' }).tx.date, '2026-12-20');
+  assert.equal(pq(s, '150 sunday market cream', { today: '2026-12-24' }).tx.date, '2026-12-20', 'spelled long, it is a day anywhere');
+  const b = pq(s, '1 200 rent', { today: '2026-12-24' });
+  assert.equal(b.ok, true);
+  assert.equal(b.tx.amount, 120000);
+  assert.equal(b.tx.note, 'rent');
+  assert.equal(pq(s, '12 500,50 car', { today: '2026-12-24' }).tx.amount, 1250050);
+});
