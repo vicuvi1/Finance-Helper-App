@@ -7,14 +7,17 @@
 
 import { ctx, esc } from '../ctx.js';
 import * as M from '../model.js';
-import { formatMoney } from '../money.js';
+import { formatMoney, isMoneyHidden } from '../money.js';
 import { dayLabel, todayISO } from '../dates.js';
 import { openPaydaySheet } from './paysheet.js';
 import { inboxItems, inboxCounts, applyAction, approveArrived, minutesFor, weekOf, GROUPS, GROUP_LABEL } from '../inbox.js';
 import * as Reconcile from './reconcile.js';
 import { markRight } from '../reality.js';
+import { readWaiting, waitingRows, saveWaiting } from '../phonewait.js';
 
-const g = { focus: null };
+const g = { focus: null, picks: {} };
+// What you picked on a row and haven't saved yet: a sync that redraws the page must not undo it.
+const picked = (id, key, value) => g.picks[id]?.[key] ?? value;
 const BULK_FROM = 3; // "Mark all as right" once this many records wait
 
 /** Opens the inbox; `group` ('records' | 'statement' | 'duplicates' | 'data' | 'balances') scrolls to it. */
@@ -42,6 +45,49 @@ const btns = (x) => x.actions.map((a) => {
   return `<button type="button" class="btn sm${a.primary ? ' primary' : ''}" data-act="ib" data-id="${esc(x.id)}" data-a="${esc(a.id)}"${test}>${esc(a.label)}</button>`;
 }).join('');
 
+// ---------- Waiting on this phone (the Android app; js/phonewait.js) ----------
+const onPhone = () => { try { return ctx.DEMO ? [] : readWaiting(globalThis.FHAndroid?.waiting?.()); } catch { return []; } };
+const clock = (ms) => (ms ? new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '');
+
+/** How many payments wait on this phone (the pill above the page counts them too). */
+export const phoneWaiting = () => onPhone().length;
+
+// The bank's own words often carry your balance: not shown while amounts are hidden.
+const said = (x) => (isMoneyHidden() ? '' : `"${x.text.length > 160 ? `${x.text.slice(0, 160)}…` : x.text}"`);
+
+function waitingHTML(st, today) {
+  const rows = waitingRows(st, onPhone(), { today });
+  if (!rows.length) return '';
+  const accSel = (id, p) => `<select data-ib="account" aria-label="${p.kind === 'transfer' ? 'From' : 'Card'}">${p.accounts.map((a) => `<option value="${esc(a.id)}" ${a.id === picked(id, 'account', p.account) ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select>`;
+  return `<section class="card ib-group" id="ib-phone" data-testid="ib-phone">
+    <div class="ib-head"><h2>Caught by this phone, not saved yet <span class="ib-n">${rows.length}</span></h2></div>
+    <p class="muted small ib-lead">Payments you haven't answered in the notification. They don't count anywhere until you save them.</p>
+    <div class="tc-list">${rows.map((x) => `<div class="tc-row ib-row" data-testid="pw-row" data-id="${esc(x.id)}">
+      <div class="tc-top"><b class="ib-title">${esc(x.p ? x.p.note : 'Not a payment?')}</b>${x.p ? `<b class="ib-amt money ${x.p.kind === 'income' ? 'income' : ''}">${esc(formatMoney(x.p.kind === 'expense' ? -x.p.amount : x.p.amount, x.p.currency, { sign: x.p.kind === 'income' }))}</b>` : ''}</div>
+      <div class="muted small">${esc([dayLabel(x.date), clock(x.at), x.p?.kind === 'transfer' ? `${x.p.categoryName}, not spending` : ''].filter(Boolean).join(' · '))}</div>
+      ${x.why || said(x) ? `<div class="ib-why small">${esc([x.why, said(x)].filter(Boolean).join(' '))}</div>` : ''}
+      <div class="tc-edit">${x.p ? `${x.p.kind === 'transfer' ? '' : catSelect(st, x.p.kind, picked(x.id, 'category', x.p.category), 'data-ib="category"')}${accSel(x.id, x.p)}` : ''}
+      <span class="ib-btns">${x.p ? `<button type="button" class="btn sm primary" data-act="pw" data-a="save" data-id="${esc(x.id)}" data-testid="pw-save">Save</button>` : ''}<button type="button" class="btn sm" data-act="pw" data-a="ignore" data-id="${esc(x.id)}" data-testid="pw-ignore">${x.p ? 'Ignore' : 'Remove'}</button></span></div></div>`).join('')}</div></section>`;
+}
+
+function answerWaiting(el) {
+  const x = onPhone().find((w) => w.id === el.dataset.id);
+  if (!x) { ctx.render(); return true; }
+  const gone = () => { delete g.picks[x.id]; try { globalThis.FHAndroid.waitingDone(x.id); } catch { /* answered in the notification */ } };
+  if (el.dataset.a !== 'save') { gone(); ctx.render(); ctx.toast('Ignored: nothing was saved'); return true; }
+  const row = el.closest('.ib-row');
+  const r = saveWaiting(ctx.state, x, { today: todayISO(), category: row?.querySelector('[data-ib="category"]')?.value, account: row?.querySelector('[data-ib="account"]')?.value });
+  if (!r.ok && !r.already) { ctx.toast(r.why || 'Could not save it'); return true; }
+  gone();
+  if (r.ok) { ctx.commit(); ctx.toast('Saved ✓', 'Undo', () => ctx.undo?.()); } else { ctx.render(); ctx.toast(r.why); }
+  return true;
+}
+
+// Back from the notifications with this page open: what you answered there goes.
+if (typeof window !== 'undefined') window.addEventListener('focus', () => {
+  if (window.FHAndroid?.waiting && location.hash === '#tocheck' && !document.querySelector('.sheet') && document.activeElement?.tagName !== 'SELECT') ctx.render?.();
+});
+
 function rowHTML(st, x) {
   const top = `<div class="tc-top"><b class="ib-title">${esc(x.title)}</b>${amountHTML(x)}</div>`;
   if (x.kind === 'record') {
@@ -50,7 +96,7 @@ function rowHTML(st, x) {
     return `<div class="tc-row ib-row" data-testid="tc-row" data-id="${esc(x.id)}">${top}
       <div class="muted small">${esc(dayLabel(x.date))} · ${esc(x.detail)}</div>
       ${x.twin ? `<div class="ib-why small" data-testid="ib-twin">Maybe logged already: "${esc(x.twin.note || 'no note')}" on ${esc(dayLabel(x.twin.date))}${x.twin.account ? ` · ${esc(x.twin.account)}` : ''}</div>` : ''}
-      <div class="tc-edit">${t.type === 'transfer' ? '' : `${catSelect(st, t.type, t.category, 'data-ib="category"')}<select data-ib="account" aria-label="Card">${accs.map((a) => `<option value="${esc(a.id)}" ${a.id === t.account ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select>`}
+      <div class="tc-edit">${t.type === 'transfer' ? '' : `${catSelect(st, t.type, picked(x.id, 'category', t.category), 'data-ib="category"')}<select data-ib="account" aria-label="Card">${accs.map((a) => `<option value="${esc(a.id)}" ${a.id === picked(x.id, 'account', t.account) ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select>`}
       <span class="ib-btns">${btns(x)}</span></div></div>`;
   }
   if (x.kind === 'statement') {
@@ -96,7 +142,10 @@ export function view() {
   const today = todayISO();
   const items = inboxItems(st, today);
   const c = inboxCounts(items);
-  const sub = items.length ? `${c.total} thing${c.total === 1 ? '' : 's'} waiting · about ${minutesFor(items)} min` : 'Nothing waiting · your records match';
+  const phone = waitingHTML(st, today);
+  const nPhone = phone ? (phone.match(/data-testid="pw-row"/g) || []).length : 0;
+  const n = c.total + nPhone;
+  const sub = n ? `${n} thing${n === 1 ? '' : 's'} waiting · about ${minutesFor([...items, ...Array(nPhone).fill({ kind: 'record' })])} min` : 'Nothing waiting · your records match';
   if (g.focus && typeof document !== 'undefined') {
     const id = `ib-${g.focus}`;
     g.focus = null;
@@ -105,6 +154,7 @@ export function view() {
   const head = `<header class="top"><div><h1>To check</h1><div class="sub">${sub}</div></div>
     <div class="top-actions"><button type="button" class="btn" data-act="import-bank">Import a statement</button></div></header>`;
   if (!items.length) {
+    if (phone) return `${head}<div class="ib-groups">${phone}</div>`;
     return `${head}<section class="card ib-empty" data-testid="ib-empty"><div class="empty"><b>All checked ✓</b>Payments from your phone, the bot and your statements land here, with duplicates and balances to compare once a week.</div>
       ${statementTools('Got a statement from the bank? Bring it in: rows already in the app are matched by themselves, the rest wait here.')}</section>`;
   }
@@ -126,7 +176,7 @@ export function view() {
       <p class="muted small ib-lead">${lead}</p>
       <div class="tc-list">${list.map((x) => rowHTML(st, x)).join('')}</div></section>`;
   }).join('');
-  return `${head}<div class="ib-groups">${groups}</div>
+  return `${head}<div class="ib-groups">${phone}${groups}</div>
     ${c.statement ? '' : `<section class="card ib-stmt">${statementTools('Statement rows that aren\'t in the app yet show up here after an import: choose "Check them in To check".')}</section>`}`;
 }
 
@@ -138,6 +188,7 @@ function done(res, undoable = true) {
 }
 
 export function onClick(act, el) {
+  if (act === 'pw') return answerWaiting(el);
   if (act === 'ib-all') {
     const n = approveArrived(ctx.state, todayISO());
     if (n) { ctx.commit(); ctx.toast(`${n} checked ✓`, 'Undo', () => ctx.undo?.()); }
@@ -175,6 +226,7 @@ export function onClick(act, el) {
   if (acc) patch.account = acc;
   if (item.kind === 'statement' && a === 'add' && cat === item.category) delete patch.category; // untouched: keep "a guess"
   const res = applyAction(st, item, a, { today, patch });
+  if (res.ok) delete g.picks[item.id];
   if (a === 'skip' && res.ok) {
     const key = item.key;
     ctx.persist({ quiet: true });
@@ -187,5 +239,8 @@ export function onClick(act, el) {
 }
 
 export function onChange(el) {
-  return !!el?.dataset?.ib;
+  if (!el?.dataset?.ib) return false;
+  const id = el.closest('.ib-row')?.dataset.id;
+  if (id) (g.picks[id] ||= {})[el.dataset.ib] = el.value;
+  return true;
 }

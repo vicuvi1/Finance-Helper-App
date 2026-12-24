@@ -6739,6 +6739,10 @@ tr.week-row b.bad { color: var(--expense); } tr.week-row b.good { color: var(--i
 .ph-ring.warn .ph-ring-fg { stroke: var(--expense); }
 
 /* Phone setup check (js/phonesetup.js) */
+.ppay-skipped { padding: 8px 0; border-top: 1px solid var(--line); }
+.ppay-skipped summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; }
+.ppay-skipped summary::before { content: '▸'; margin-right: 6px; }
+.ppay-skipped[open] summary::before { content: '▾'; }
 .ppay-setup { display: grid; gap: 6px; margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: var(--surface); }
 .ppay-check { display: flex; gap: 10px; align-items: center; }
 .ppay-check > span:nth-child(2) { flex: 1; min-width: 0; display: grid; gap: 1px; }
@@ -8580,7 +8584,8 @@ tr.day-row.is-today .dow-pill, tr.is-today .dow-tag, .cal .today .dow-tag { --dc
   .app > header.top:not(.home-top) { float: left; display: flex; align-items: center; gap: 14px; min-height: 46px; margin: 0 22px 10px 0; }
   .app > header.top:not(.home-top) > div:first-child { display: flex; align-items: baseline; gap: 12px; flex-wrap: nowrap; }
   .app > header.top:not(.home-top) h1 { font-size: 28px; line-height: 1.1; margin: 0; white-space: nowrap; }
-  .app > header.top:not(.home-top) .sub { margin: 0; font-size: 13px; white-space: nowrap; max-width: 30vw; overflow: hidden; text-overflow: ellipsis; }
+  .app > header.top:not(.home-top) > div:first-child { align-items: center; }
+  .app > header.top:not(.home-top) .sub { margin: 0; font-size: 12.5px; line-height: 1.3; max-width: 340px; }
   /* A top with its own buttons has no room for the line under the title: the tabs come first. */
   .app > header.top:not(.home-top):has(> :nth-child(2)) .sub { display: none; }
   .app > header.top:not(.home-top) .btn { min-height: 36px; padding-top: 6px; padding-bottom: 6px; }
@@ -8615,8 +8620,17 @@ tr.day-row.empty-day .dr-wrap { opacity: 0.86; }
   select, input[type="text"], input[type="date"], input[type="number"] { min-height: 44px; }
   #tx-table :is(input, select) { min-height: 40px; }
 }
-@media (min-width: 1100px) { .app > header.top:not(.home-top) + .page-nav { flex-wrap: wrap; row-gap: 6px; } }
-@media (min-width: 1100px) { .app > header.top:not(.home-top) + .page-nav .nav-path { flex-wrap: wrap; overflow: visible; row-gap: 6px; } }
+/* The tabs sit beside the title only when all of them fit there; otherwise they take the next row
+   whole, so no tab ever leaves the window. */
+@media (min-width: 1280px) { .app > header.top:not(.home-top) + .page-nav { min-width: max-content; } }
+@media (min-width: 1100px) and (max-width: 1279px) { .app > header.top:not(.home-top) { float: none; margin-right: 0; } }
+@media (min-width: 1100px) { .page-nav .page-parent { display: none; } }
+/* On a phone the page's own parts get a row of their own under the area's tabs. */
+@media (max-width: 719px) {
+  .page-nav { align-items: flex-start; }
+  .page-nav .nav-path { flex-wrap: wrap; overflow: hidden; gap: 6px; }
+  .page-nav .nav-path .subtabs { max-width: 100%; overflow-x: auto; margin-left: 0; scrollbar-width: none; }
+}
 
 /* Settings search: single settings under the box, and the one you picked lights up. */
 .set-results { display: grid; gap: 2px; }
@@ -8663,3 +8677,25 @@ tr.day-row.empty-day .dr-wrap { opacity: 0.86; }
 /* Phone: the Log's More menu stays on the screen. Plan: the small calendar's tools no longer take a grid cell. */
 @media (max-width: 720px) { .log-more { position: static; } .log-actions { position: relative; } .log-more-menu { left: 8px; right: 8px; min-width: 0; top: auto; margin-top: 6px; } }
 @media (min-width: 1100px) { .mc-small > .plot-tools { grid-column: 1 / -1; justify-self: end; margin-bottom: -6px; } }
+
+/* Full screen / Save SVG sit in the corner beside the card's title, not on an empty line above it. */
+.plot-tools { float: right; margin: -6px -8px 2px 12px; gap: 2px; }
+.plot-tools .chip { min-height: 28px; padding: 4px 8px; font-size: 12px; }
+.plot-wide > .plot-tools { float: none; margin: 0 0 8px; }
+@media (pointer: coarse) { .plot-tools .chip { min-height: 40px; } }
+/* Year chips (Plan → This year) stay inside their card on a phone. */
+@media (max-width: 600px) { .fu-seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; } .fu-seg button { padding: 6px 7px; font-size: 12.5px; } }
+/* The coach's button at the end of a page keeps to the right. */
+body:not(.locked) .app > .coach-dock { display: flex; align-items: center; justify-content: center; }
+.jr-main { position: relative; }
+@media (min-width: 720px) { .jr-main:not(.plot-wide) > .plot-tools { position: absolute; top: 14px; right: 16px; margin: 0; } }
+@media (max-width: 760px) { .acc-hero:not(.plot-wide) > .plot-tools { position: absolute; margin: 0; } }
+/* A row of chips under it needs the whole width of a phone card. */
+@media (max-width: 719px) { :is(.fu-main, .jr-main) > .plot-tools { float: none; margin: -6px -8px 4px; } }
+.pp-group > .plot-tools { margin: 6px 0 0 12px; }
+/* Phone: "Jump" lines up with the first row of tabs. */
+@media (max-width: 719px) { .app .page-nav { align-items: flex-start; } .app .page-nav > :is(.quick-pages, .sub-more) { margin-top: 3px; } }
+/* Bills and people: the date and the account wrap to a second line instead of being cut. */
+.t.rec-open :is(b, span) { white-space: normal; overflow: visible; }
+.olc-group { text-transform: none; letter-spacing: 0; font-size: 12px; white-space: normal; }
+.banner.recon-due .chip { border-color: color-mix(in srgb, var(--gold) 45%, var(--line)); color: var(--text); background: var(--surface-2); }

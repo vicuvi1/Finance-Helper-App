@@ -6,10 +6,23 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
-  { v: '1.220.0', items: [
+  { v: '1.221.0', items: [
     'Settings is simpler: five groups and fewer sections. Themes, accent colour and text size are in their own "Look" section; Bit moved into Extras and Income sources into Categories & rules.',
     'Categories & rules is four short pages (Categories, Income sources, Subcategories & tags, Rules & warnings). Each category is one line that shows its jar; click it to change it.',
     'On a phone, Settings opens as a plain list of sections. Tap one to open it, and "All settings" to go back.',
+  ] },
+  { v: '1.220.0', items: [
+    'Android, no payment lost: the first one from a new bank app waits until you say yes or no to that app, several at once or without internet are all sent later, and a "save it?" you swiped away comes back. One payment told by your wallet and your bank asks once.',
+    'To check starts with the payments your phone caught and you haven\'t answered: pick the category and card, then Save or Ignore. "Record payments automatically" shows what was not saved lately, and why.',
+    'Bank messages are read better: cash from an ATM is a move to Cash, a move between your own accounts is not spending, adverts and bills still to pay are left out, and the shop\'s name is found more often.',
+    'To get this on your phone, install the new Android app (the download link gives the newest one again). If Android refuses it, see that the old app is synced, uninstall it, then install the new one and allow notifications again.',
+  ] },
+  { v: '1.219.3', items: [
+    'Page tops: every tab stays inside the window. On Reality check, People, Year in review and the Notebook some tabs ran off the right edge, and "Jump" sat on top of them. The line under a title is no longer cut off.',
+    'Less empty space: "Full screen" and "Save SVG" sit in the corner beside a card\'s title instead of on an empty line above it.',
+    'AI coach: the daily briefing says a late bill is late, with plain dates ("Tue, 22 Dec").',
+    'On the phone: a page\'s own tabs have their own row (they were cut to "Peop" or "This"), and the year choices in Plan → This year fit their card.',
+    'Bills and people: the date and account wrap to a second line instead of being cut.',
   ] },
   { v: '1.219.2', items: [
     'Android: a bank message that waits while the phone is offline is recorded on the day you paid, not the day it was sent (install the new app file from this release on your phone).',

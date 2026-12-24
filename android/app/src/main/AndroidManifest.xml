@@ -70,9 +70,14 @@
       android:name=".AlertJob"
       android:exported="false"
       android:permission="android.permission.BIND_JOB_SERVICE" />
+    <service
+      android:name=".SendJob"
+      android:exported="false"
+      android:permission="android.permission.BIND_JOB_SERVICE" />
     <receiver android:name=".BootReceiver" android:exported="false">
       <intent-filter>
         <action android:name="android.intent.action.BOOT_COMPLETED" />
+        <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
       </intent-filter>
     </receiver>
     <receiver android:name=".SafeWidget" android:exported="true" android:label="@string/widget_name">

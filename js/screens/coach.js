@@ -1880,15 +1880,15 @@ function checkLocalPurchase(el) {
   const {normal,late,margin,maxPrice,floor,through,paths} = result;
   const first = paths.cautious?.date;
   const tryDate = (label,d) => `<button type="button" class="chip" data-act="coach-trial-check" data-when="${d}">${label}</button>`;
-  const low = (label,x)=>`<div><span>${label}<small>Low on ${x.date}</small></span><b>${esc(fm(x.low))}</b></div>`;
+  const low = (label,x)=>`<div><span>${label}<small>Low on ${dayLabel(x.date)}</small></span><b>${esc(fm(x.low))}</b></div>`;
   out.innerHTML = `<h3>${margin>=0?'Both forecasts meet the floor':'Below the floor by '+esc(fm(-margin))}</h3>
-    <p>${esc(fm(result.price))} on ${result.date} · Floor ${esc(fm(floor))}</p>
+    <p>${esc(fm(result.price))} on ${dayLabel(result.date)} · Floor ${esc(fm(floor))}</p>
     <div class="coach-lows">${low('Base forecast',normal)}${low('Pay 7 days late',late)}</div>
     ${result.payBasis==='none'?'<p>No income is forecast to delay. Both scenarios use the same cash flows.</p>':
       result.payBasis==='estimated'?'<p>Includes estimated income based on past records.</p>':''}
     <p>Maximum price on that date in both forecasts <b>${esc(fm(maxPrice))}</b></p>
-    <p>${first?`First date that works in both forecasts · <b>${first}</b>`:'No qualifying date in this forecast.'}</p>
-    <p class="muted">Projected end-of-day balances through ${through}, keeping planned savings and at least 30 days of checks after buying.</p>
+    <p>${first?`First date that works in both forecasts · <b>${dayLabel(first)}</b>`:'No qualifying date in this forecast.'}</p>
+    <p class="muted">Projected end-of-day balances through ${dayLabel(through)}, keeping planned savings and at least 30 days of checks after buying.</p>
     <div class="coach-local-actions">${tryDate('Today',t)}${tryDate('In 30 days',addDays(t,30))}
       ${first && first!==date.value?tryDate('Try first date',first):''}
       ${result.price>5?'<button type="button" class="chip" data-act="coach-trial-check" data-less="1">Try 10% less</button>':''}
@@ -1900,7 +1900,7 @@ function localBriefHTML() {
   const {s,bill,priority,available,paydayBasis} = P.dailyBrief(ctx.state,today());
   const [heading,detail,route,action] = {
     setup:['Start with your balances','Add your accounts and regular income to make the forecast useful.','accounts','Open accounts'],
-    bill:bill && [`Check ${bill.accountName} before ${bill.date}`,
+    bill:bill && [bill.date<today() ? `${bill.accountName} can’t cover a late bill (due ${dayLabel(bill.date)})` : bill.date===today() ? `Check ${bill.accountName} today` : `Check ${bill.accountName} before ${dayLabel(bill.date)}`,
       `${bill.note} needs ${fm(bill.amount,bill.currency)}. After earlier bills, ${fm(bill.has,bill.currency)} remains. Gap including any overdraft: ${fm(bill.gap,bill.currency)}.`,'accounts','Check accounts'],
     gap:['Review the gap before payday',`The plan is short by ${fm(s.short)} after bills, planned purchases and remaining savings.`,'plan','Review plan'],
     over:['Slow down for today',`Everyday purchases are ${fm(-s.leftToday)} above today’s share.`,'log','Review purchases'],
@@ -1911,7 +1911,7 @@ function localBriefHTML() {
   return `<section class="coach-local" data-testid="coach-local">
     <small>Daily briefing · On this device</small>
     <h3>${esc(heading)}</h3><p>${esc(detail)}</p>
-    ${priority==='setup' ? '' : `<p class="muted">${paydayBasis==='fallback'?'Planning boundary (payday unknown)':'Scheduled payday'} · ${esc(s.payday)}</p>`}
+    ${priority==='setup' ? '' : `<p class="muted">${paydayBasis==='fallback'?'Planning boundary (payday unknown)':'Scheduled payday'} · ${esc(dayLabel(s.payday))}</p>`}
     <div class="coach-local-actions"><a class="chip" href="#${route}">${action}</a>
       <button class="chip" type="button" data-act="coach-calculation" aria-expanded="false">How much today?</button>
       <button class="chip" type="button" data-act="coach-evidence" aria-expanded="false">What changed?</button>

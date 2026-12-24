@@ -607,8 +607,10 @@ async function openSheetFeed(reset = false) {
 
 // ---------- Payments recorded by themselves from the phone ----------
 
-/** The Android app, signed with your key, on your own site (download/; also attached to releases by CI). */
-export const ANDROID_APK = `${DEFAULT_URL}/download/finance-helper.apk`;
+/** The newest Android app: CI adds it to every release. */
+export const ANDROID_APK = 'https://github.com/vicuvi1/Finance-Helper-App/releases/latest/download/finance-helper.apk';
+/** Without a saved signing key each release is signed anew, and Android refuses it over the old app. */
+const APK_NOTE = 'Android says it can\'t install it over the old one? Answer what waits in To check, see that the app is synced, uninstall the old app, then install the new one and allow notifications again.';
 
 /** In the Android app: allow reading notifications, then pick the bank apps (window.FHAndroid, android/). */
 function paintAndroid(sheet) {
@@ -628,9 +630,10 @@ function paintAndroid(sheet) {
     ? '<p style="margin:0 0 8px">✓ <b>Step 1 done:</b> the app can read notifications.</p>'
     : '<p style="margin:0 0 8px"><b>Step 1:</b> let the app read notifications (Android asks once). It sends only your bank apps\' payments to your server.</p><button type="button" class="btn primary sm" data-pp-android="allow">Allow reading notifications</button>'}
     <p style="margin:12px 0 6px"><b>Step 2:</b> your bank apps. ${apps.length ? 'Tick the ones whose payments to record:' : 'Pay once with your card (or wait for your bank\'s next notification): the bank app shows up here.'}</p>
-    ${apps.map((a) => `<label class="ppay-app"><input type="checkbox" data-pp-app="${esc(a.pkg)}" ${a.on ? 'checked' : ''}><span><b>${esc(a.label)}</b><small>${esc(a.example)}</small></span></label>`).join('')}
+    ${apps.map((a) => `<label class="ppay-app"><input type="checkbox" data-pp-app="${esc(a.pkg)}" ${a.on ? 'checked' : ''}><span><b>${esc(a.label)}</b><small>${esc(a.example)}</small>${a.held ? `<small data-testid="pp-held">${a.held} payment${a.held === 1 ? '' : 's'} kept on the phone: tick to record ${a.held === 1 ? 'it' : 'them'}.</small>` : ''}</span></label>`).join('')}
     ${st.queued ? `<p style="margin:8px 0 0">${st.queued} payment${st.queued === 1 ? '' : 's'} waiting to be sent (no internet).</p>` : ''}
-    <label class="ppay-app" style="margin-top:10px"><input type="checkbox" data-pp-ask ${st.askFirst !== false ? 'checked' : ''}><span><b>Ask me before saving</b><small>Each payment comes as a question: "💳 120 MDL · Linella — Food · maib Visa, save it?" with Save, Change (category, card, amount, note) and Ignore. Off: saved by itself, to check later. On Android 16 (Samsung One UI 8) it also shows in the status bar and the Now Bar.</small></span></label>${st.waiting ? `<p style="margin:4px 0 0">${st.waiting} payment${st.waiting === 1 ? '' : 's'} waiting for your answer in the notifications.</p>` : ''}
+    <label class="ppay-app" style="margin-top:10px"><input type="checkbox" data-pp-ask ${st.askFirst !== false ? 'checked' : ''}><span><b>Ask me before saving</b><small>Each payment comes as a question: "💳 120 MDL · Linella — Food · maib Visa, save it?" with Save, Change (category, card, amount, note) and Ignore. Off: saved by itself, to check later. On Android 16 (Samsung One UI 8) it also shows in the status bar and the Now Bar.</small></span></label>${st.waiting ? `<p style="margin:4px 0 0">${st.waiting} payment${st.waiting === 1 ? '' : 's'} waiting for your answer. ${window.FHAndroid.waiting ? '<button type="button" class="linkish" data-act="tocheck-open" data-testid="pp-waiting">See them in To check</button>' : 'Look in the notifications.'}</p>` : ''}
+    ${st.skipped?.length ? `<details class="ppay-skipped" data-testid="pp-skipped"><summary>Not saved lately (${st.skipped.length})</summary><p>Messages with an amount that weren't a payment. A real one here? Add it by hand, and tell the developer how the bank wrote it.</p>${[...st.skipped].reverse().map((x) => `<div class="ppay-app"><span><b>${esc(x.why)}</b><small>${esc(x.text)}</small></span></div>`).join('')}</details>` : ''}
     <label class="ppay-app"><input type="checkbox" data-pp-alerts ${st.alerts !== false ? 'checked' : ''}><span><b>Phone alerts</b><small>A bill due tomorrow, a budget at 80%, money running low: a notification on the phone (checked about once an hour).</small></span></label>
     <p style="margin:10px 0 0">App version <b>${esc(st.version || '?')}</b>${st.latest && st.version && st.latest !== st.version ? ` · <b>${esc(st.latest)}</b> is out: check the notification to update` : ''} · <button type="button" class="linkish" data-pp-android="update">Check for an update</button></p>
     <p style="margin:6px 0 0">Add the <b>Safe to spend today</b> widget: press and hold the home screen → Widgets → Finance Helper.</p>
@@ -657,7 +660,7 @@ async function openPhonePay(reset = false) {
         <code>amount</code> = Shortcut Input › <b>Amount</b>, <code>merchant</code> = <b>Merchant</b>, <code>card</code> = <b>Card</b> (or Name).</li>
       <li>Optional: add <b>Get Dictionary Value</b> “text” and <b>Show Notification</b> to see what was saved.</li></ol></details>
     <details class="ppay-how"><summary><b>Android</b> (your bank's notification or SMS)</summary>
-      <p class="small" style="margin:8px 0 4px"><b>Easiest:</b> install the <a href="${ANDROID_APK}" target="_blank" rel="noopener">Finance Helper app for Android</a> on the phone, open this screen there and follow two steps. Or, without the app:</p><ol>
+      <p class="small" style="margin:8px 0 4px"><b>Easiest:</b> install the <a href="${ANDROID_APK}" target="_blank" rel="noopener">Finance Helper app for Android</a> on the phone, open this screen there and follow two steps. ${APK_NOTE}</p><p class="small">Or, without the app:</p><ol>
       <li>Install <b>MacroDroid</b> (free, Play Store) and allow it to read notifications.</li>
       <li><b>Add macro</b> → Trigger <b>Notification</b> → <b>Notification received</b> → choose your bank's app (or Trigger <b>SMS received</b> from your bank).</li>
       <li>Action <b>Web interactions</b> → <b>HTTP request</b>: method <b>POST</b>, paste the link, Body <b>text/plain</b> with the magic text <b>[notification]</b> (for SMS: <b>[sms_message]</b>).</li>
@@ -683,7 +686,7 @@ async function openPhonePay(reset = false) {
         if (fx) { try { window.FHAndroid.fix(fx.dataset.ppFix); } catch { window.FHAndroid.openListenerSettings(); } }
         if (e.target.closest('[data-pp-android="update"]')) { try { window.FHAndroid.checkUpdate(); ctx.toast('Checking… a notification says if there is a new version'); } catch { ctx.toast('Update this app once by hand to get this'); } }
       });
-      sheet.addEventListener('change', (e) => { if (e.target.matches?.('[data-pp-ask]')) { try { window.FHAndroid.setAskFirst(e.target.checked); } catch { /* older app */ } ctx.toast(e.target.checked ? 'Each payment will ask you first' : 'Payments are saved by themselves (check them later)'); return; } if (e.target.matches?.('[data-pp-alerts]')) { try { window.FHAndroid.setAlerts(e.target.checked); } catch { /* older app */ } ctx.toast(e.target.checked ? 'Phone alerts on' : 'Phone alerts off'); return; } const pkg = e.target.dataset?.ppApp; if (pkg) { window.FHAndroid.setApp(pkg, e.target.checked); ctx.toast(e.target.checked ? 'Its payments will be recorded' : 'Not recorded any more'); } });
+      sheet.addEventListener('change', (e) => { if (e.target.matches?.('[data-pp-ask]')) { try { window.FHAndroid.setAskFirst(e.target.checked); } catch { /* older app */ } ctx.toast(e.target.checked ? 'Each payment will ask you first' : 'Payments are saved by themselves (check them later)'); return; } if (e.target.matches?.('[data-pp-alerts]')) { try { window.FHAndroid.setAlerts(e.target.checked); } catch { /* older app */ } ctx.toast(e.target.checked ? 'Phone alerts on' : 'Phone alerts off'); return; } const pkg = e.target.dataset?.ppApp; if (pkg) { window.FHAndroid.setApp(pkg, e.target.checked); ctx.toast(e.target.checked ? 'Its payments will be recorded' : 'Not recorded any more'); setTimeout(() => paintAndroid(sheet), 400); } });
     }
     sheet.querySelectorAll('[data-pp-last4]').forEach((inp) => inp.addEventListener('change', () => {
       const a = st.settings.accounts.find((x) => x.id === inp.dataset.ppLast4);
@@ -703,6 +706,10 @@ async function openPhonePay(reset = false) {
       const p = readPayment({ text: e.target.value });
       if (!e.target.value.trim()) { prev.textContent = ''; return; }
       if (p.kind === 'skip') { prev.textContent = `Ignored: ${p.why}`; return; }
+      if (p.kind === 'withdraw' || p.kind === 'own') {
+        prev.textContent = `Would save as a move: ${formatMoney(p.amount, p.currency || st.settings.currency || 'MDL', { reveal: true })} · ${p.kind === 'withdraw' ? 'cash withdrawal, to your Cash account' : 'between your own accounts (when both cards are known)'}`;
+        return;
+      }
       const acc = st.settings.accounts.find((a) => a.id === accountFor(st, p));
       prev.textContent = `Would save: ${p.kind === 'income' ? 'money in' : 'spent'} ${formatMoney(p.amount, p.currency || st.settings.currency || 'MDL', { reveal: true })} · ${p.merchant || 'Card payment'} · ${acc ? acc.name : 'the usual account'}${p.last4 && !acc ? ` (no card ending ${p.last4} yet: type it above)` : ''}`;
     });
@@ -721,7 +728,7 @@ function openPhoneGuide() {
     <p class="muted" style="margin-top:0">The same app, with the same records: open this address on your phone, sign in with your PIN once, and add it to the home screen. It opens full screen, works offline and syncs with this ${isDesktop() ? 'computer' : 'device'}.</p>
     <div class="phone-link" data-testid="phone-link"><code>${esc(link)}</code><button type="button" class="btn sm" data-act="phone-copy">Copy</button></div>
     <div class="phone-steps">
-      <div><b>Android</b><ol><li><b>Best:</b> <a href="${ANDROID_APK}" target="_blank" rel="noopener" data-testid="android-apk">download the Finance Helper app</a> on the phone and open it (Android asks to allow installing from your browser once). It records your bank's payments by itself and has a Safe to spend widget.</li><li>Or open the address in Chrome → ⋮ → <b>Install app</b>.</li></ol></div>
+      <div><b>Android</b><ol><li><b>Best:</b> <a href="${ANDROID_APK}" target="_blank" rel="noopener" data-testid="android-apk">download the Finance Helper app</a> on the phone and open it (Android asks to allow installing from your browser once). It records your bank's payments by itself and has a Safe to spend widget. ${APK_NOTE}</li><li>Or open the address in Chrome → ⋮ → <b>Install app</b>.</li></ol></div>
       <div><b>iPhone (Safari)</b><ol><li>Open the address in Safari.</li><li>Tap the Share button □↑ → <b>Add to Home Screen</b>.</li></ol></div>
     </div>
     <p class="muted small">Press and hold the icon on the home screen for <b>Add expense</b>, <b>Add income</b> and <b>Plan</b> straight away.</p>

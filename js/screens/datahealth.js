@@ -4,7 +4,7 @@
 // Numbers: js/datahealth.js. Server figures come from /api/money {op:'stats'}.
 
 import { ctx, esc } from '../ctx.js';
-import { todayISO } from '../dates.js';
+import { todayISO, dayLabel } from '../dates.js';
 import { APP_VERSION } from '../version.js';
 import { updateStatus, webUpdateWaiting } from './updates.js';
 import { cloudEngine, lastServerBackup, newestServerBackup, lastBackupCheck } from '../standalone.js';
@@ -116,7 +116,7 @@ export function card() {
     <h2>What is in your data</h2>
     <div class="set-kv-list">
       <div class="kv"><span>Records</span><b>${counts.records.toLocaleString()}</b></div>
-      <div class="kv"><span>From – to</span><b>${counts.first ? `${esc(counts.first)} – ${esc(counts.last)}` : '—'}</b></div>
+      <div class="kv"><span>From – to</span><b>${counts.first ? `${esc(dayLabel(counts.first))} ${esc(counts.first.slice(0, 4))} – ${esc(dayLabel(counts.last))} ${esc(counts.last.slice(0, 4))}` : '—'}</b></div>
       <div class="kv"><span>Repeating payments and subscriptions</span><b>${counts.repeating}</b></div>
       <div class="kv"><span>Accounts · categories</span><b>${counts.accounts} · ${counts.categories}</b></div>
       <div class="kv"><span>People · goals · invoices</span><b>${counts.people} · ${counts.goals} · ${counts.invoices}</b></div>

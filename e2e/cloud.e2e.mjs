@@ -205,6 +205,33 @@ test('first visit: sign in with the PIN and Money comes from the server; a web r
   assert.equal(ok.saved, true);
   assert.equal((await fetch(ppLink.replace(/k=[^&]+/, 'k=wrong'), { method: 'POST', body: 'Plata 5 MDL' })).status, 404);
   await page.click('.sheet [data-close]');
+  // Cash from an ATM is a move to Cash; an advert is not saved, with the reason.
+  const cash = await post('Retragere numerar 300 MDL ATM, card *9999');
+  assert.equal(cash.saved, true);
+  assert.match(cash.text, /300.*Cash withdrawal.*→/);
+  const advert = await post('Oferta! Cashback pana la 500 MDL');
+  assert.equal(advert.saved, false);
+  assert.match(advert.text, /advert/);
+  // Caught by the phone, not answered: To check lists them, Save keeps the picked category, Ignore saves nothing.
+  await page.evaluate(() => {
+    window.__wait = [{ id: 'w1', text: 'Plata 71,00 MDL la MADE-UP KIOSK', at: Date.now() - 60000 }, { id: 'w2', text: 'Plata 72,00 MDL la MADE-UP OTHER', at: Date.now() - 50000 }];
+    window.FHAndroid.waiting = () => JSON.stringify(window.__wait);
+    window.FHAndroid.waitingDone = (id) => { window.__wait = window.__wait.filter((x) => x.id !== id); };
+    location.hash = '#tocheck';
+  });
+  await page.waitForSelector('[data-testid="ib-phone"]');
+  assert.equal(await page.locator('[data-testid="pw-row"]').count(), 2);
+  const picked = await page.locator('[data-id="w1"] [data-ib="category"] option').nth(2).getAttribute('value');
+  await page.selectOption('[data-id="w1"] [data-ib="category"]', picked);
+  // A sync may redraw the page between your pick and Save: the pick stays.
+  await page.evaluate(async () => { const { ctx } = await import('./js/ctx.js'); ctx.render(); });
+  assert.equal(await page.inputValue('[data-id="w1"] [data-ib="category"]'), picked);
+  await page.click('[data-id="w1"] [data-testid="pw-save"]');
+  await page.click('[data-id="w2"] [data-testid="pw-ignore"]');
+  assert.equal(await page.locator('[data-testid="ib-phone"]').count(), 0, 'both answered');
+  const kept = await page.evaluate(() => JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).tx.filter((t) => /Made-Up (Kiosk|Other)/.test(t.note)).map((t) => [t.note, t.amount, t.category]));
+  assert.deepEqual(kept, [['Made-Up Kiosk', 7100, picked]]);
+  await page.evaluate(() => { location.hash = '#settings'; });
   // Data & health: the server's space and how long it lasts, and the checks.
   await page.click('[data-act="set-tab"][data-sec="health"]');
   await page.waitForSelector('[data-testid="data-health"]');

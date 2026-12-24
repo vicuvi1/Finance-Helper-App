@@ -71,3 +71,10 @@ test('sw.js SHELL covers every js/, js/screens/, and css/ asset and has no dead 
     assert.ok(existsSync(abs), `Dead entry in sw.js SHELL: ${rel}`);
   }
 });
+
+// The web app says "a new version is ready" only when sw.js itself changes, and its offline copy is kept per version.
+test('sw.js cache name carries the version in package.json', () => {
+  const { version } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+  const name = readFileSync(join(ROOT, 'sw.js'), 'utf8').match(/const CACHE = '([^']+)'/)[1];
+  assert.ok(name.endsWith(`-${version}`), `sw.js CACHE is ${name}, the version is ${version}`);
+});

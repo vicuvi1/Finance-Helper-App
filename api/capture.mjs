@@ -157,13 +157,15 @@ export default async function handler(req, res) {
     state.tx.push(r.tx)
     await pushCopy(cfg, state, { edited: true, editedAt: now }, now)
     const fmt = (c) => formatMoney(c, state.settings.currency || 'MDL', { reveal: true })
-    const acc = (state.settings.accounts || []).find((a) => a.id === r.tx.account)?.name || ''
+    const nameOf = (id) => (state.settings.accounts || []).find((a) => a.id === id)?.name || ''
+    const move = r.tx.type === 'transfer' // cash from an ATM, or between your own accounts
+    const acc = move ? `${nameOf(r.tx.from)} → ${nameOf(r.tx.to)}` : nameOf(r.tx.account)
     const line = `✅ ${r.tx.type === 'income' ? '+' : ''}${formatMoney(r.tx.amount, r.tx.currency, { reveal: true })} · ${r.tx.note}${acc ? ` · ${acc}` : ''}`
     let safe = ''
     try { safe = safeLine(state, today, fmt).replace(/<[^>]+>/g, '') } catch { /* not critical */ }
     const bot = botConfig()
     if (bot.token && bot.chat) {
-      await tg(bot, 'sendMessage', { chat_id: bot.chat, parse_mode: 'HTML', disable_web_page_preview: true, text: `📱 From your phone\n${loggedText(state, r.tx, today)}`, reply_markup: recordButtons(r.tx.id) }).catch(() => null)
+      await tg(bot, 'sendMessage', { chat_id: bot.chat, parse_mode: 'HTML', disable_web_page_preview: true, text: `📱 From your phone\n${loggedText(state, r.tx, today)}`, reply_markup: move ? { inline_keyboard: [[{ text: '↩️ Undo', callback_data: `undo:${r.tx.id}` }]] } : recordButtons(r.tx.id) }).catch(() => null)
     }
     return send(res, 200, { ok: true, saved: true, id: r.tx.id, text: safe ? `${line}\n${safe}` : line })
   } catch (e) {

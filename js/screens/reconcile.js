@@ -7,7 +7,7 @@ import { ctx, esc } from '../ctx.js';
 import * as M from '../model.js';
 import * as R from '../reconcile.js';
 import { formatMoney, evalAmount, centsToPlain } from '../money.js';
-import { todayISO, isValidISO } from '../dates.js';
+import { todayISO, isValidISO, dayLabel } from '../dates.js';
 
 const SHOW = 12; // rows per cause list before "and N more"
 
@@ -17,7 +17,7 @@ export function dueLine() {
   if (!st || st._sealed) return '';
   const due = R.reconDue(st, todayISO());
   if (!due.length) return '';
-  const item = (d) => `<button type="button" class="chip" data-act="recon-open" data-id="${esc(d.account.id)}">Check ${esc(d.account.name)} <span class="muted">${d.days == null ? 'never checked' : `last checked ${d.days} days ago`}</span></button>`;
+  const item = (d) => `<button type="button" class="chip" data-act="recon-open" data-id="${esc(d.account.id)}">Check ${esc(d.account.name)} <span class="muted">· ${d.days == null ? 'never checked' : `last checked ${d.days} days ago`}</span></button>`;
   return `<div class="banner recon-due" data-testid="fin-recon-due"><p><b>Do the numbers match?</b> Compare ${due.length === 1 ? 'this balance' : 'these balances'} with your bank app or wallet. It takes a minute and keeps every number in the app true.</p><div class="chips">${due.map(item).join('')}</div></div>`;
 }
 
@@ -29,8 +29,8 @@ function causesHTML(st, acc, point) {
   const parts = [];
   if (c.exact.length) parts.push(`<h4>An entry of this amount</h4>${rows(c.exact)}`);
   if (c.duplicates.length) parts.push(`<h4>Possible duplicates (${c.duplicates.length})</h4>${c.duplicates.slice(0, SHOW).map(([a, b]) => `<div class="recon-pair">${ctx.txRow(a, { showDate: true })}${ctx.txRow(b, { showDate: true })}</div>`).join('')}`);
-  if (c.missing.length) parts.push(`<h4>Recurring items not logged (${c.missing.length})</h4><div class="card" style="padding:4px 14px">${c.missing.slice(0, SHOW).map((x) => `<div class="split-row"><span>${esc(x.rule.note || 'Recurring item')} <span class="muted">${esc(x.date)}</span></span><b class="money">${esc(formatMoney(x.rule.amount, x.rule.currency || acc.currency))}</b></div>`).join('')}</div><p class="muted small">Log them from Plan if they really happened.</p>`);
-  parts.push(`<h4>${c.since ? `Entries since your last reconciliation (${esc(c.since)})` : 'All entries up to this day'}: ${c.after.length}</h4>${c.after.length ? rows(c.after) : '<p class="muted small">None.</p>'}`);
+  if (c.missing.length) parts.push(`<h4>Recurring items not logged (${c.missing.length})</h4><div class="card" style="padding:4px 14px">${c.missing.slice(0, SHOW).map((x) => `<div class="split-row"><span>${esc(x.rule.note || 'Recurring item')} <span class="muted">${esc(dayLabel(x.date))}</span></span><b class="money">${esc(formatMoney(x.rule.amount, x.rule.currency || acc.currency))}</b></div>`).join('')}</div><p class="muted small">Log them from Plan if they really happened.</p>`);
+  parts.push(`<h4>${c.since ? `Entries since your last reconciliation (${esc(dayLabel(c.since))})` : 'All entries up to this day'}: ${c.after.length}</h4>${c.after.length ? rows(c.after) : '<p class="muted small">None.</p>'}`);
   return `<div class="recon-causes" data-testid="rc-causes">${parts.join('')}</div>`;
 }
 

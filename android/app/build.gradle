@@ -39,4 +39,12 @@ android {
     sourceCompatibility JavaVersion.VERSION_17
     targetCompatibility JavaVersion.VERSION_17
   }
+  // Tests of the phone part (reading, keeping and sending payments) on a pretend Android:
+  // gradle testDebugUnitTest. Nothing of this goes into the app.
+  testOptions { unitTests { includeAndroidResources = true } }
+}
+
+dependencies {
+  testImplementation 'junit:junit:4.13.2'
+  testImplementation 'org.robolectric:robolectric:4.13'
 }
