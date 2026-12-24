@@ -8,7 +8,7 @@ import { evalAmount, formatMoney as formatMoneyShown } from './money.js';
 // Messages to your own Telegram bot always carry the real amounts (the on-screen hiding does not apply).
 const formatMoney = (c, cur, o) => formatMoneyShown(c, cur, { ...o, reveal: true });
 import { suggestSub, subOf } from './cattree.js';
-import { suggestCategory, sortTx, monthSummary, totalBalance, accountValues, jarStatus, budgetAlert, category, account, B, goalStatus } from './model.js';
+import { personalMonth, suggestCategory, sortTx, monthSummary, totalBalance, accountValues, jarStatus, budgetAlert, category, account, B, goalStatus } from './model.js';
 import { monthKey, addMonths, addDays, MONTHS, DOW_SHORT, dowIndex, monthLabel } from './dates.js';
 import { blockKeyboard } from './blocks.js';
 import { dueItems, upcomingItems } from './recurring.js';
@@ -154,7 +154,7 @@ export function monthText(state, today) {
   const prevSame = spentOn(state, `${prevKey}-01`, `${prevKey}-${String(day).padStart(2, '0')}`);
   const lines = [`📅 <b>${MONTHS[Number(key.slice(5)) - 1]}</b> so far (day ${day})`,
     `💚 Earned <b>+${fm(state, s.income)}</b>`, `💸 Spent <b>−${fm(state, s.expense)}</b>`,
-    s.net >= 0 ? `🏦 Kept <b>${fm(state, s.net)}</b>${s.savingsRate != null ? ` (${Math.round(s.savingsRate * 100)}% of income)` : ''}` : `🔻 Spent <b>${fm(state, -s.net)}</b> more than you earned`];
+    s.net >= 0 ? ((own) => `🏦 Kept <b>${fm(state, own.kept >= 0 && own.workCosts ? own.kept : s.net)}</b>${own.rate != null && own.kept >= 0 ? ` (${Math.round(own.rate * 100)}% of ${own.workCosts ? 'your own income' : 'income'})` : ''}`)(personalMonth(state, key)) : `🔻 Spent <b>${fm(state, -s.net)}</b> more than you earned`];
   if (prevSame) {
     const ch = s.expense / prevSame - 1;
     lines.push(Math.abs(ch) < 0.05 ? '↔️ About the same as last month by this day' : ch < 0 ? `👍 ${Math.round(-ch * 100)}% less than last month by this day` : `👀 ${Math.round(ch * 100)}% more than last month by this day`);

@@ -632,7 +632,8 @@ function monthTool(state, month) {
   const s = M.monthSummary(state, month);
   const p = M.personalMonth(state, month);
   const by = (s.byCategory || []).map((c) => [catName(state, c.id), c.amount]).sort((a, b) => b[1] - a[1]);
-  return { month, records: s.count, income: n(s.income), spent: n(s.expense), kept: n(s.net), savings_rate: s.savingsRate == null ? null : `${Math.round(s.savingsRate * 100)}%`,
+  return { month, records: s.count, income: n(s.income), spent: n(s.expense), kept: n(s.net), savings_rate: p.rate == null ? null : `${Math.round(p.rate * 100)}%`, // of your own money (work apart), the one figure every screen shows
+   
     work: { income: n(p.workIncome), costs: n(p.workCosts), profit: n(p.profit) }, personal: { income: n(p.personalIncome), spent: n(p.personalSpent), kept: n(p.kept) },
     spending_by_category: Object.fromEntries(by.map(([k, v]) => [k, n(v)])) };
 }

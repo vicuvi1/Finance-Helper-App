@@ -1,7 +1,7 @@
 // The buddy's brain (pure, tested): what the little robot says, and its
 // mood, when you log something or open the app. js/screens/buddy.js draws it.
 
-import { budgetAlert, category, B, monthSummary, savingsJar, account } from './model.js';
+import { budgetAlert, category, B, monthSummary, savingsJar, account, personalMonth } from './model.js';
 import { loggingStreak } from './review.js';
 import { addDays, monthKey } from './dates.js';
 import { formatMoney } from './money.js';
@@ -60,6 +60,7 @@ export function reactToTx(state, t, today, rand = Math.random) {
 // A line for when you open the app or tap the buddy.
 export function greeting(state, today, hour, rand = Math.random) {
   const s = monthSummary(state, monthKey(today));
+  const ownRate = personalMonth(state, monthKey(today)).rate;
   const target = savingsJar(state)?.pct || 0;
   const loggedToday = state.tx.some((t) => t.date === today);
   const streak = loggingStreak(state, today);
@@ -67,7 +68,7 @@ export function greeting(state, today, hour, rand = Math.random) {
   if (hour >= 23 || hour < 5) options.push({ mood: 'sleepy', text: 'Still up? Log today\'s spending and get some sleep 😴' });
   if (!loggedToday && hour >= 18) options.push({ mood: 'thinking', text: 'Anything spent today? Tap + and tell me.' });
   if (s.income > 0 && s.savingsRate != null) {
-    const p = Math.round(s.savingsRate * 100);
+    const p = Math.round((ownRate ?? s.savingsRate) * 100); // your own money, as on Home and in the sidebar
     if (s.net < 0) options.push({ mood: 'worried', text: 'This month more went out than came in. Let\'s slow down a little.' });
     else if (p >= target) options.push({ mood: 'proud', text: `You're keeping ${p}% this month. Above your ${target}%! 🌟` });
     else options.push({ mood: 'thinking', text: `You're keeping ${p}% this month. ${target}% is the goal, you can do it.` });

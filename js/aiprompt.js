@@ -84,7 +84,7 @@ export function buildPrompt(state, today, { records = 'none', now = Date.now() }
 
   section(`This month so far (${key}, day ${Number(today.slice(8, 10))} of ${daysIn(key)})`, () => {
     const s = M.monthSummary(state, key);
-    const out = [`- In: ${n(s.income)} · Out: ${n(s.expense)} · Kept: ${n(s.net)}${s.savingsRate == null ? '' : ` · Savings rate: ${Math.round(s.savingsRate * 100)}%`}`];
+    const out = [`- In: ${n(s.income)} · Out: ${n(s.expense)} · Kept: ${n(s.net)}${((r) => (r == null ? '' : ` · Savings rate (own money): ${Math.round(r * 100)}%`))(M.personalMonth(state, key).rate)}`];
     const lim = state.settings?.limit;
     if (lim?.on && lim.amount) out.push(`- My monthly limit for everyday spending: ${n(lim.amount)}`);
     return out;
@@ -95,7 +95,7 @@ export function buildPrompt(state, today, { records = 'none', now = Date.now() }
     const out = ['| Month | In | Out | Kept | Savings rate | Records |', '|---|---|---|---|---|---|'];
     for (const k of months) {
       const s = M.monthSummary(state, k);
-      out.push(`| ${k}${k === key ? ' (so far)' : ''} | ${n(s.income)} | ${n(s.expense)} | ${n(s.net)} | ${s.savingsRate == null ? '–' : `${Math.round(s.savingsRate * 100)}%`} | ${s.count} |`);
+      out.push(`| ${k}${k === key ? ' (so far)' : ''} | ${n(s.income)} | ${n(s.expense)} | ${n(s.net)} | ${((r) => (r == null ? '–' : `${Math.round(r * 100)}%`))(M.personalMonth(state, k).rate)} | ${s.count} |`);
     }
     return out;
   });

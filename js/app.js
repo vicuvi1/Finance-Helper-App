@@ -1807,7 +1807,8 @@ function olderMonths(on) {
     if (!recs.length) continue;
     if (list.length >= (ui.logSpan || 0)) { more = { month: k, label: monthLabel(k) }; break; }
     const s = M.monthSummary(state, k);
-    const kept = s.income > 0 && s.net >= 0 ? ` · kept ${Math.round(s.savingsRate * 100)}%` : '';
+    const own = M.personalMonth(state, k);
+    const kept = own.rate != null && own.kept >= 0 ? ` · kept ${Math.round(own.rate * 100)}%` : '';
     list.push({ month: k, label: monthLabel(k), list: recs, totals: `earned <b class="income">${esc(money(s.income))}</b> · spent <b class="expense">${esc(money(s.expense))}</b>${kept}` });
   }
   return { list, more };
@@ -2272,7 +2273,7 @@ function freeDayStrip() {
 function logBar(s) {
   const nowKey = monthKey(todayISO());
   const target = M.savingsJar(state)?.pct ?? 0;
-  const kept = s.income > 0 ? Math.round(s.savingsRate * 100) : null;
+  const kept = ((own) => (own.rate == null ? null : Math.round(own.rate * 100)))(M.personalMonth(state, ui.month)); // your own money, the same figure as the sidebar and the coach
   const nCheck = toCheckIn(state, M.txInMonth(state, ui.month), todayISO()).length;
   return `<section class="log-bar" data-testid="log-bar">
     <div class="lb-month">
