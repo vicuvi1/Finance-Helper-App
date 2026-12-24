@@ -422,3 +422,25 @@ test('Log table: two ticked rows (out of one account, into another) become one m
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('Log table: pull the corner of a cell down to copy it to the rows below', async () => {
+  const { page, errors, context } = await tableWith();
+  const rows = page.locator('#tx-table tr[data-id]');
+  const first = rows.nth(0);
+  const second = rows.nth(1);
+  const top = await first.locator('[data-col="note"]').inputValue();
+  // Make the note cell the active one (Esc leaves its box), then drag the corner square onto the next row.
+  await first.locator('[data-col="note"]').click();
+  await page.keyboard.press('Escape');
+  const h = page.locator('[data-testid="gx-fill"]');
+  await h.waitFor();
+  const hb = await h.boundingBox();
+  const sb = await second.boundingBox();
+  await page.mouse.move(hb.x + 4, hb.y + 4);
+  await page.mouse.down();
+  await page.mouse.move(hb.x + 4, sb.y + sb.height / 2, { steps: 4 });
+  await page.mouse.up();
+  await page.waitForFunction((v) => [...document.querySelectorAll('#tx-table tr[data-id] [data-col="note"]')].filter((x) => x.value === v).length === 2, top);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

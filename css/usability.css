@@ -119,3 +119,8 @@ td.gx-active:focus { outline: 2px solid var(--gold); }
 .gx-pop li kbd { float: right; margin-left: 10px; padding: 0 6px; border-radius: 5px; background: var(--surface-2, var(--surface)); color: var(--muted); font: inherit; font-size: 11px; }
 .gx-day { padding: 8px; display: grid; gap: 6px; }
 .gx-day-out { margin: 0; font-size: 12.5px; color: var(--muted); }
+
+/* Drag to fill: the small square in the corner of the active cell (Log table). */
+#tx-table td.gx-active, #tx-table td.gx-sel { position: relative; }
+.gx-fill { position: absolute; right: -3px; bottom: -3px; width: 8px; height: 8px; background: var(--gold); border: 1px solid var(--surface); border-radius: 2px; cursor: crosshair; z-index: 5; }
+body.gx-filling, body.gx-filling * { cursor: crosshair !important; user-select: none; }

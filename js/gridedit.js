@@ -52,6 +52,7 @@ const textOf = (ctl) => (!ctl ? '' : ctl.tagName === 'SELECT' ? (ctl.selectedOpt
 
 function paint(m) {
   for (const root of document.querySelectorAll('.gx-active, .gx-sel')) root.classList.remove('gx-active', 'gx-sel');
+  document.querySelector('.gx-fill')?.remove();
   if (!m || !st.key) return;
   const rc = rect(m);
   const p = posOf(m);
@@ -64,6 +65,15 @@ function paint(m) {
   }
   const a = tdAt(m, p.r, p.c);
   a?.classList.add('gx-active');
+  // The small square in the corner: pull it down to copy the cell to the rows below (as in Excel).
+  const corner = m.g.id === 'table' && window.innerWidth > 720 ? tdAt(m, rc.r2, rc.c2) : null;
+  if (corner && !m.rows[rc.r1].hasAttribute('data-draft')) {
+    const h = document.createElement('span');
+    h.className = 'gx-fill';
+    h.dataset.testid = 'gx-fill';
+    h.title = 'Pull down to copy to the rows below';
+    corner.append(h);
+  }
   if (m.g.id === 'sheet' && a) {
     const addr = document.getElementById('gs-cell-addr');
     const text = document.getElementById('gs-formula-text');
@@ -505,7 +515,44 @@ function onFocusOut(e) {
   st.mode = 'nav';
 }
 
+// Dragging the corner square: the range grows down to the row under the pointer; letting go fills it.
+let filling = null;
+function onFillMove(e) {
+  if (!filling) return;
+  const m = model();
+  if (!m) return;
+  let r = filling.r1;
+  m.rows.forEach((tr, i) => { if (i >= filling.r1 && tr.getBoundingClientRect().top <= e.clientY) r = i; });
+  st.akey = m.keys[filling.r1];
+  st.ac = filling.c1;
+  st.key = m.keys[r];
+  st.c = filling.c2;
+  paint(m);
+}
+function onFillUp() {
+  if (!filling) return;
+  filling = null;
+  document.removeEventListener('mousemove', onFillMove, true);
+  document.removeEventListener('mouseup', onFillUp, true);
+  document.body.classList.remove('gx-filling');
+  const m = model();
+  const rc = m && rect(m);
+  if (rc && rc.r2 > rc.r1) fillDown(m);
+}
+
 function onMouseDown(e) {
+  if (e.target.classList?.contains('gx-fill')) {
+    const m0 = model();
+    const rc = m0 && rect(m0);
+    if (!rc) return;
+    e.preventDefault();
+    e.stopPropagation();
+    filling = { r1: rc.r1, c1: rc.c1, c2: rc.c2 };
+    document.body.classList.add('gx-filling');
+    document.addEventListener('mousemove', onFillMove, true);
+    document.addEventListener('mouseup', onFillUp, true);
+    return;
+  }
   const m = model();
   if (!m || pop?.el.contains(e.target)) return;
   const td = e.target.closest?.('td');
