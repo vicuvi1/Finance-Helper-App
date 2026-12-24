@@ -2152,6 +2152,12 @@ function onSheetChange(el) {
   const v = el.value.trim();
   const t = el.dataset.id ? state.tx.find((x) => x.id === el.dataset.id) : null;
   if (t) {
+    if (field === 'amount' && Array.isArray(t.splits) && t.splits.length && v) {
+      // A split record's total is the sum of its lines: changing only the total would break them.
+      toast('A split record: change its lines (the ⑂ button in the Table, or open the record).');
+      el.value = formatMoney(t.amount, '', { reveal: true });
+      return;
+    }
     if (field === 'amount') {
       if (!v) {
         M.removeTx(state, t.id);

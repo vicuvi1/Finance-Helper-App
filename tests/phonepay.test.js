@@ -166,5 +166,19 @@ test('two equal payments made hours apart and confirmed one after the other are 
   s.tx.push(b.tx);
   const c = paymentRecord(s, { text: msg, at: Date.parse('2026-12-20T17:33:00Z') }, { now: now + 120000, today: '2026-12-20', dayOf });
   assert.equal(c.ok, false);
-  assert.match(c.why, /moment ago/);
+  assert.match(c.why, /moment ago|Already recorded/);
+});
+
+test('the same bank message sent again later is one record', () => {
+  const s = normalizeState(defaultState());
+  const now = Date.parse('2026-12-20T18:00:00Z');
+  const msg = 'Plata 6,00 MDL la RTEC CHISINAU, card *4821. Disponibil 1 234,00 MDL';
+  const a = paymentRecord(s, { text: msg }, { now, today: '2026-12-20' });
+  s.tx.push(a.tx);
+  const again = paymentRecord(s, { text: `  ${msg} ` }, { now: now + 15 * 60000, today: '2026-12-20' });
+  assert.equal(again.ok, false);
+  assert.match(again.why, /Already recorded/);
+  // Another message (another balance left) is another payment.
+  const other = paymentRecord(s, { text: msg.replace('1 234,00', '1 228,00') }, { now: now + 16 * 60000, today: '2026-12-20' });
+  assert.equal(other.ok, true);
 });

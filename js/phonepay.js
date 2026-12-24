@@ -154,6 +154,10 @@ export function paymentRecord(state, input, { now = Date.now(), today, dayOf }) 
   const at = Number(input.at) > 0 ? Number(input.at) : now; // when the bank's notification came
   const id = captureId(p, at);
   if ((state.tx || []).some((t) => t.id === id) || state.deleted?.[id]) return { ok: false, skip: true, why: 'Already recorded.', p };
+  // The very same bank message again within two days (the phone sent it again after a timeout, or
+  // from its queue): a bank's text carries its own time or balance, so the same words are the same payment.
+  const msg = typeof input.text === 'string' && input.text.trim().length >= 20 ? hash(input.text.trim().replace(/\s+/g, ' ')) : '';
+  if (msg && !confirmed && (state.tx || []).some((t) => t.msg === msg && Math.abs((t.createdAt || 0) - now) < 2 * 86400000)) return { ok: false, skip: true, why: 'Already recorded.', p };
   // The payment's own day; a time that can't be right (ahead of now, or over 60 days old) is ignored.
   const day = dayOf && at !== now && at <= now + 10 * 60000 && at > now - 60 * 86400000 ? dayOf(at) : today;
   const shop = (p.merchant || '').toLowerCase();
@@ -173,7 +177,7 @@ export function paymentRecord(state, input, { now = Date.now(), today, dayOf }) 
   const r = parseQuick(state, text, { today: day, accountId, note: what, ...(catOk ? { catOverride: input.category } : {}) });
   if (!r.ok) return { ok: false, why: r.missing || 'Could not read it.', p };
   // Confirmed on the phone: no "to check" needed.
-  const tx = { id, createdAt: now, updatedAt: now, ...r.tx, note: what, source: 'phone', ...(at !== now ? { paidAt: at } : {}), ...(shop ? { shop } : {}), ...(confirmed ? { confirmedAt: now } : { review: true }) };
+  const tx = { id, createdAt: now, updatedAt: now, ...r.tx, note: what, source: 'phone', ...(msg ? { msg } : {}), ...(at !== now ? { paidAt: at } : {}), ...(shop ? { shop } : {}), ...(confirmed ? { confirmedAt: now } : { review: true }) };
   // Already logged by you or the bank in the last 3 days (the one duplicate rule, js/dupes.js)?
   // Kept, never dropped: flagged so To check asks "logged twice?".
   const twin = twinOf(state, tx) || (recent && confirmed ? recent : null);

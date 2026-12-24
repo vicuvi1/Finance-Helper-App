@@ -66,7 +66,29 @@ final class Capture {
     }
   }
 
-  /** Sends one message (and any waiting ones). Waiting ones are kept when offline. */
+  private static boolean sending = false;
+
+  /** Takes the first copy of an item out of the stored queue (it was handled). */
+  private static void dequeue(Context ctx, String item) {
+    synchronized (QUEUE_LOCK) {
+      Store s = new Store(ctx);
+      JSONArray q = s.queue();
+      JSONArray rest = new JSONArray();
+      boolean taken = false;
+      for (int i = 0; i < q.length(); i++) {
+        String t = q.optString(i);
+        if (!taken && t.equals(item)) { taken = true; continue; }
+        rest.put(t);
+      }
+      s.saveQueue(rest);
+    }
+  }
+
+  /**
+   * Sends one message (and any waiting ones). Every message stays in the stored queue until the
+   * server has answered for it, so nothing is lost when the phone is offline or the app is closed
+   * in the middle of sending.
+   */
   static void send(Context ctx, String text) {
     String url;
     JSONArray batch;
@@ -75,33 +97,25 @@ final class Capture {
       url = s.capture();
       JSONArray q = s.queue();
       if (text != null) q.put(text);
-      if (url.isEmpty()) { trim(q); s.saveQueue(q); return; }
+      trim(q);
+      s.saveQueue(q);
+      // No link yet, or another send is already working through the queue (it will take this one too).
+      if (url.isEmpty() || sending) return;
+      sending = true;
       batch = q;
-      s.saveQueue(new JSONArray());
     }
-    JSONArray left = new JSONArray();
-    for (int i = 0; i < batch.length(); i++) {
-      String t = batch.optString(i);
-      // Quick adds wait as JSON ({"quick": "120 lunch", "at": …}); bank messages as plain text.
-      JSONObject r = post(url, t, t.startsWith("{") ? "application/json" : "text/plain; charset=utf-8");
-      if (r == null) { left.put(t); continue; }
-      if (gone(ctx, r)) {
-        // The link changed: nothing was saved. Keep this one and the rest for the new link.
-        for (int k = i; k < batch.length(); k++) left.put(batch.optString(k));
-        break;
+    try {
+      for (int i = 0; i < batch.length(); i++) {
+        String t = batch.optString(i);
+        // Quick adds wait as JSON ({"quick": "120 lunch", "at": …}); bank messages as plain text.
+        JSONObject r = post(url, t, t.startsWith("{") ? "application/json" : "text/plain; charset=utf-8");
+        if (r == null) continue; // offline: it stays in the queue
+        if (gone(ctx, r)) break; // the link changed: nothing was saved, everything waits for the new link
+        dequeue(ctx, t);
+        if (r.optBoolean("saved")) Widget.fromLine(ctx, r.optString("text"));
       }
-      if (r.optBoolean("saved")) Widget.fromLine(ctx, r.optString("text"));
-    }
-    if (left.length() > 0) {
-      synchronized (QUEUE_LOCK) {
-        Store s = new Store(ctx);
-        JSONArray newer = s.queue();
-        JSONArray merged = new JSONArray();
-        for (int i = 0; i < left.length(); i++) merged.put(left.optString(i));
-        for (int i = 0; i < newer.length(); i++) merged.put(newer.optString(i));
-        trim(merged);
-        s.saveQueue(merged);
-      }
+    } finally {
+      synchronized (QUEUE_LOCK) { sending = false; }
     }
   }
 
