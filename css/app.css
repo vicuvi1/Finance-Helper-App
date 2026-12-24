@@ -8348,3 +8348,12 @@ body.has-tx-side #tx-table col.col-category { width: 150px; }
 body.has-tx-side #tx-table col.col-del { width: 64px; }
 body.has-tx-side #tx-table .row-act.row-dup { display: none; }
 body.has-tx-side #tx-table col.col-type, body.has-tx-side #tx-table col.col-person { width: 1px; }
+
+/* Log: full-screen table (key F). The menu, the page title and the helpers step aside. */
+@media (min-width: 721px) {
+  body.log-full .tabbar, body.log-full #life-tabs, body.log-full .app > header.top, body.log-full .app > .page-nav, body.log-full .app > .area-tabs, body.log-full .app > .subtabs,
+  body.log-full .app > .tip-card, body.log-full .app > .qa-card, body.log-full .log-body > p.muted.small, body.log-full .coach-dock, body.log-full .buddy { display: none !important; }
+  body.log-full .app { margin-left: 0; padding: 12px 16px 16px; }
+  body.log-full .grid-wrap:has(#tx-table) { max-height: calc(100vh - 150px); }
+}
+@media (max-width: 720px) { .log-full-btn { display: none; } }

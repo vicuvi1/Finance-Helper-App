@@ -64,3 +64,19 @@ test('Log table: on a narrow window the details button opens the full record', a
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('Log table: F shows only the table, F or Esc brings the menu back', async () => {
+  const { page, errors, context } = await tableWith();
+  const menuWidth = () => page.$eval('.tabbar', (n) => n.offsetWidth);
+  assert.ok(await menuWidth() > 0);
+  await page.locator('h1').first().click(); // not in a box: keys are shortcuts
+  await page.keyboard.press('f');
+  await page.waitForFunction(() => document.body.classList.contains('log-full'));
+  assert.equal(await menuWidth(), 0, 'the menu is gone');
+  assert.equal(await page.locator('#app > header.top').isVisible(), false);
+  assert.match(await page.textContent('[data-testid="log-full"]'), /Exit full screen/);
+  await page.click('[data-testid="log-full"]');
+  assert.ok(await menuWidth() > 0, 'back to normal');
+  assert.deepEqual(errors, []);
+  await context.close();
+});

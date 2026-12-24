@@ -987,6 +987,15 @@ function monthComparison(today) {
 
 // The page title on Home says how the month is going.
 
+// Log: the table alone on the screen (no menu, no page title). Per window, not saved.
+function toggleLogFull() {
+  ui.logFull = !ui.logFull;
+  document.body.classList.toggle('log-full', ui.logFull && ui.tab === 'log');
+  const b = document.querySelector('[data-act="log-full"]');
+  if (b) { b.setAttribute('aria-pressed', ui.logFull); b.textContent = ui.logFull ? 'Exit full screen' : 'Full screen'; }
+  if (ui.logFull) toast('Full screen. Press F or Esc to leave.');
+}
+
 // ---------- Screens ----------
 
 // Dedicated Safe-to-Spend card on Home with 7-day velocity sparkline.
@@ -1911,6 +1920,7 @@ function viewLog() {
     ${view === 'calendar' ? '' : `<input type="search" id="search" placeholder="Search: coffee, >100, #trip, cat:food, from:2026-01-01…" value="${esc(ui.search)}" aria-label="Search all records">`}
     <div class="log-actions">
       ${undoButtons({ history: false })}
+      ${view === 'calendar' ? '' : `<button type="button" class="btn log-full-btn" data-act="log-full" data-testid="log-full" aria-pressed="${!!ui.logFull}" title="Only the table on the screen (F)">${ui.logFull ? 'Exit full screen' : 'Full screen'}</button>`}
       ${past && !closed ? closeBtn : ''}
       <details class="log-more" data-testid="log-more"><summary class="btn" aria-label="More actions">More</summary>
         <div class="log-more-menu">
@@ -2269,6 +2279,7 @@ function render({ enter = false } = {}) {
   document.documentElement.style.setProperty('--today-c', `var(--dow${dowIndex(todayISO())})`);
   app.className = `app view-${ui.tab}`;
   app.innerHTML = (SCREENS[ui.tab] || SCREENS.home).view() + Coach.dockHTML(ui.tab);
+  document.body.classList.toggle('log-full', !!ui.logFull && ui.tab === 'log'); // Log: full-screen table (F)
   TxSide.refresh();
   // Sections that share a sidebar item get tabs under their title.
   const group = SUB_TABS.find((g) => g.some((x) => x.tab === ui.tab));
@@ -4469,6 +4480,7 @@ document.addEventListener('click', (e) => {
   else if (act === 'row-dup') duplicateRow(el.dataset.id);
   else if (act === 'row-side') { if (TxSide.isOpen() && document.querySelector('#tx-table tr.side-on')?.dataset.id === el.dataset.id) TxSide.close(); else if (!TxSide.open(el.dataset.id)) { const t = state.tx.find((x) => x.id === el.dataset.id); if (t) openTxSheet(t); } }
   else if (act === 'txs-close') TxSide.close();
+  else if (act === 'log-full') toggleLogFull();
   else if (act === 'row-sub') openSubPickerSheet(el.dataset.id);
   else if (act === 'filter-acc') {
     const id = el.dataset.acc || '';
@@ -4781,6 +4793,8 @@ document.addEventListener('keydown', (e) => {
   if (Shortcuts.onKey(e, { go: (tab) => { location.hash = `#${tab}`; } })) return;
   if ((e.key === 'l' || e.key === 'L') && Security.hasLock()) { Security.lock(); return; }
   if (e.key === 'h' || e.key === 'H') { e.preventDefault(); Privacy.toggle(); return; }
+  if (ui.tab === 'log' && (e.key === 'f' || e.key === 'F')) { e.preventDefault(); toggleLogFull(); return; }
+  if (ui.tab === 'log' && ui.logFull && e.key === 'Escape' && !document.querySelector('#tx-table .gx-active, #sheet-grid .gx-active')) { toggleLogFull(); return; }
   if (ui.tab === 'log' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); goToMonth(addMonths(ui.month, e.key === 'ArrowLeft' ? -1 : 1)); return; }
   const tabs = { 1: 'home', 2: 'log', 3: 'accounts', 4: 'goals', 5: 'plan', 6: 'people', 7: 'reports', 8: 'telegram', 0: 'settings' };
   if (e.key === 'n' || e.key === 'N') { e.preventDefault(); openTxSheet(); }

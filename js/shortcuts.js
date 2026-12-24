@@ -12,6 +12,7 @@ export const LIST = [
   ['N', 'New record'],
   ['Q', 'Quick add: type "120 lunch" and Enter (on Home and the Log)'],
   ['/', 'Search the log'],
+  ['F', 'Log: full-screen table, without the menu and the page title (F or Esc leaves)'],
   ['E', 'Edit the selected record (tick one in the Table first)'],
   ['Ctrl+Z', 'Undo the last change on any screen (Ctrl+Shift+Z or Ctrl+Y redoes it; in a text box it undoes the text)'],
   ['U', 'Recent actions: the last 10 changes, each with Undo this'],
