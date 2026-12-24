@@ -21,7 +21,7 @@ tested); `js/app.js` only renders and handles taps.
   when tests pass. Keep each change small and focused (one feature or fix).
 - **Before you push or merge: pull the default branch first**, rebase or
   merge, and run the tests again. Never force-push the default branch.
-- **Version numbers:** bump `version` in `package.json`, `package-lock.json`
+- **Version numbers:** bump `version` in `package.json`, `package-lock.json`, `sw.js` (`CACHE`)
   and `js/version.js` *in the same commit that lands on the default branch*,
   to one minor above the version already there after pulling (1.49.0 →
   1.50.0; a fix may use the patch number). Never reuse a number: a version
