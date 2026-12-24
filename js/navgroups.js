@@ -10,24 +10,26 @@ import { checkupDue } from './checkup.js';
 import { controlCards } from './control.js';
 
 export const SETTINGS_GROUPS = [
-  { id: 'money', title: 'Money & rules', ids: ['spending', 'saving', 'categories', 'sources'] },
-  { id: 'data', title: 'Sync, data & security', ids: ['data', 'health', 'security'] },
-  { id: 'ai', title: 'AI & connections', ids: ['coach', 'connect'] },
-  { id: 'app', title: 'Look & app', ids: ['general', 'extras', 'buddy', 'about'] },
+  { id: 'money', title: 'You & money', ids: ['spending', 'saving', 'categories'] },
+  { id: 'look', title: 'Look', ids: ['look', 'extras'] },
+  { id: 'ai', title: 'AI & Telegram', ids: ['coach', 'connect'] },
+  { id: 'data', title: 'Data & safety', ids: ['data', 'health', 'security'] },
+  { id: 'app', title: 'App', ids: ['general', 'about'] },
 ];
+// Sections that were merged into another one: old links and saved places still open the right page.
+export const SETTINGS_MOVED = { sources: 'categories', buddy: 'extras' };
 
 const EXTRA_KEYWORDS = {
   health: 'storage space devices database size server',
-  general: 'theme dark light ocean forest paper samurai font accent shortcuts usage home cards',
+  general: 'currency shortcuts usage home cards tips changed reset',
+  look: 'theme dark light ocean forest paper samurai font accent colour color text size compact motion animations',
   spending: 'safe to spend limit salary watch accounts cash count checkup',
   saving: 'jars 70 10 10 10 pay yourself goals emergency fund',
-  extras: 'hourly wage work hour wallpaper sound music ambient motion',
-  categories: 'subcategory tags custom fields auto rules budget warnings',
-  sources: 'job client income stream freelance',
+  extras: 'hourly wage work hour wallpaper sound music ambient motion bit robot mascot buddy meeting',
+  categories: 'subcategory tags custom fields auto rules budget warnings jars job client income source stream freelance',
   data: 'cloud sync backup restore export excel csv json archive history life import',
   connect: 'telegram bot webhook binance crypto phone capture shortcuts',
   coach: 'claude gpt openai chatgpt gemini openrouter ollama ai api key provider model budget memory',
-  buddy: 'bit robot mascot',
   security: 'pin lock password encryption privacy hide amounts passkey fingerprint',
   about: 'version update whats new self check reset erase wipe',
 };

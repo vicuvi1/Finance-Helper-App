@@ -151,7 +151,7 @@ import { chartDetails, bindLineReader, bindSankeyHover, noteChartWidth } from '.
 import { APP_VERSION } from './version.js';
 import { countsAsSpending, countsAsIncome, signed, isRefund, isNotCounted } from './catshare.js';
 import * as E from './everyday.js';
-import { groupSettings, filterSettings, splitSubTabs, healthHub } from './navgroups.js';
+import { groupSettings, filterSettings, splitSubTabs, healthHub, SETTINGS_MOVED } from './navgroups.js';
 import { parseVoice, voiceSupported, listenOnce } from './voice.js';
 import { sendReceipt, addReceiptId, checkFile } from './receipts.js';
 
@@ -195,6 +195,13 @@ const ui = {
   logMonths: false,
   lastSel: null,
 };
+// On a phone Settings opens as a plain list of sections. When something picked a section (a link
+// from Home, search, the command bar), the phone opens that page instead.
+{
+  let secNow = ui.settingsTab;
+  Object.defineProperty(ui, 'settingsTab', { enumerable: true, configurable: true, get: () => secNow, set: (v) => { secNow = v; ui.setDeep = true; } });
+  ui.setDeep = false;
+}
 let installPrompt = null;
 let toastTimer = null;
 // The live preview on claude.ai runs with example data and no downloads.
@@ -320,7 +327,7 @@ function undoRedo(dir, force) {
 
 AmbientMusic.subscribe(() => {
   renderSidebar();
-  if (ui.tab === 'settings' && ['general', 'extras'].includes(ui.settingsTab)) render();
+  if (ui.tab === 'settings' && ['general', 'look', 'extras'].includes(ui.settingsTab)) render();
 });
 
 // ---------- Shared pieces ----------
@@ -2424,15 +2431,18 @@ function viewSettings() {
   const jarOptions = (sel) => st.jars.filter((j) => !j.savings).map((j) => `<option value="${esc(j.id)}" ${sel === j.id ? 'selected' : ''}>${esc(j.name)}</option>`).join('')
     + `<option value="${M.NO_JAR}" ${sel === M.NO_JAR ? 'selected' : ''}>Business, outside the jars</option>`;
   const used = new Set(state.tx.map((t) => t.category));
-  const catRow = (c) => `<div class="cat-row">
-    <input class="cat-emoji" type="text" maxlength="4" value="${esc(c.emoji || '')}" data-cat="${esc(c.id)}" data-field="emoji" aria-label="Icon for ${esc(c.name)}" placeholder="•" style="--c:${catColor(c.id)}">
-    <input type="text" value="${esc(c.name)}" data-cat="${esc(c.id)}" data-field="name" aria-label="Name">
-    ${c.type === 'expense'
-    ? `<select data-cat="${esc(c.id)}" data-field="jar" aria-label="Jar">${jarOptions(c.jar)}</select>
-      <span class="cat-flags"><label class="cat-bill" title="A bill (rent, internet, utilities): paying it doesn't use up today's safe-to-spend"><input type="checkbox" data-cat="${esc(c.id)}" data-field="bill" ${M.isBillCategory(state, c.id) ? 'checked' : ''}><span>Bill</span></label>
-      <label class="cat-bill" title="Work cost (leave out of Everyday): fees and taxes of your work are not counted in Everyday only on Where your money goes"><input type="checkbox" data-cat="${esc(c.id)}" data-field="workCost" ${c.workCost ? 'checked' : ''}><span>Work cost (leave out of Everyday)</span></label></span>`
-    : used.has(c.id) ? '<span></span><span></span>' : `<button class="btn danger" data-act="del-cat" data-id="${esc(c.id)}">Remove</button><span></span>`}
-  </div>`;
+  // One line per category; opening one shows its fields (one open at a time).
+  const catItem = (c) => `<details class="cat-item" name="cat-item" data-id="${esc(c.id)}" style="--c:${catColor(c.id)}"${ui.catOpen === c.id ? ' open' : ''}>
+    <summary>${catSummaryHTML(c)}</summary>
+    <div class="cat-edit">
+      <label class="field cat-f-emoji"><span>Icon</span><input class="cat-emoji" type="text" maxlength="4" value="${esc(c.emoji || '')}" data-cat="${esc(c.id)}" data-field="emoji" aria-label="Icon for ${esc(c.name)}" placeholder="•"></label>
+      <label class="field"><span>Name</span><input type="text" value="${esc(c.name)}" data-cat="${esc(c.id)}" data-field="name" aria-label="Name"></label>
+      ${c.type === 'expense' ? `<label class="field"><span>Paid from the jar</span><select data-cat="${esc(c.id)}" data-field="jar" aria-label="Jar">${jarOptions(c.jar)}</select></label>
+      <label class="cat-check"><input type="checkbox" data-cat="${esc(c.id)}" data-field="bill" ${M.isBillCategory(state, c.id) ? 'checked' : ''}><span><b>A bill</b><small>Rent, internet, utilities: paying it doesn't use up today's safe-to-spend.</small></span></label>
+      <label class="cat-check"><input type="checkbox" data-cat="${esc(c.id)}" data-field="workCost" ${c.workCost ? 'checked' : ''}><span><b>A work cost</b><small>Fees and taxes of your work: left out of "Everyday only" on Where your money goes.</small></span></label>` : ''}
+      ${used.has(c.id) ? '<p class="muted small cat-used">Used by your records, so it can\'t be removed. You can rename it.</p>' : `<div><button class="btn danger sm" data-act="del-cat" data-id="${esc(c.id)}">Remove</button></div>`}
+    </div>
+  </details>`;
   const lastBackup = state.meta.lastBackup ? new Date(state.meta.lastBackup).toLocaleDateString() : 'never';
   const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) && !window.navigator.standalone;
 
@@ -2453,16 +2463,15 @@ function viewSettings() {
     <button class="btn block" data-go="accounts">Open Accounts</button>
     <label class="field" style="margin:12px 0 0"><span>The "move to savings" button sends money to</span><select data-set="savingsAccount">${accOptions(st.savingsAccount, false)}</select></label>
   </section>`,
-    categories: `<section class="card"><h2>Categories</h2>
-    <p class="muted small" style="margin-top:0">Spending: pick which jar it comes from. Work costs (fees, taxes) can stay outside the jars. Tick <b>Bill</b> for rent, internet and other bills: paying them doesn't use up today's safe-to-spend.</p>
-    ${st.categories.filter((c) => c.type === 'expense').map(catRow).join('')}
+    categories: `<section class="card" data-testid="cat-list"><h2>Spending categories <span class="right muted small">${st.categories.filter((c) => c.type === 'expense').length}</span></h2>
+    <p class="muted small" style="margin-top:0">Each one shows the jar it is paid from. Open one to change it.</p>
+    <div class="cat-list">${st.categories.filter((c) => c.type === 'expense').map(catItem).join('')}</div>
+    <div class="btns" style="margin-top:10px"><button class="btn" data-act="add-cat" data-type="expense">+ Spending category</button></div>
     <label class="field" style="margin:12px 0 0"><span>Everyday limit (${esc(st.currency)}): a single buy of this much or more is a one-off, left out of "Everyday only" on Where your money goes</span><input type="text" inputmode="decimal" data-set="everydayLimit" value="${esc(centsToPlain(E.everydayLimit(st, state.rates)))}" aria-label="Everyday limit"></label>
-    <p class="muted small">Income sources</p>
-    ${st.categories.filter((c) => c.type === 'income').map(catRow).join('')}
-    <div class="btns" style="margin-top:10px">
-      <button class="btn" data-act="add-cat" data-type="expense">+ Spending category</button>
-      <button class="btn" data-act="add-cat" data-type="income">+ Income source</button>
-    </div>
+  </section>
+  <section class="card"><h2>Income categories <span class="right muted small">${st.categories.filter((c) => c.type === 'income').length}</span></h2>
+    <div class="cat-list">${st.categories.filter((c) => c.type === 'income').map(catItem).join('')}</div>
+    <div class="btns" style="margin-top:10px"><button class="btn" data-act="add-cat" data-type="income">+ Income category</button></div>
   </section>`,
     data: `<section class="card"><h2>Your data</h2>
     <p class="muted small" style="margin-top:0">${state.tx.length} records, saved only on this device. Last backup: ${esc(lastBackup)}.</p>
@@ -2490,11 +2499,13 @@ function viewSettings() {
     ${themePicker(st)}
     ${accentPicker()}
     ${readingPicker()}
-    <label class="field"><span>Currency</span><input type="text" data-set="currency" value="${esc(st.currency)}" maxlength="5"></label>
-    ${Tips.settingsRow()}
     ${Flow.settingsRow()}
   </section>
 `,
+    basics: `<section class="card"><h2>Basics</h2>
+    <label class="motion-setting set-cur"><span><b>Currency</b><small>Your main currency: totals and reports are shown in it.</small></span><input type="text" data-set="currency" value="${esc(st.currency)}" maxlength="5" aria-label="Currency"></label>
+    ${Tips.settingsRow()}
+  </section>`,
     extras: `<section class="card look-card"><h2>Extras</h2>
     <p class="muted small" style="margin-top:0">Nice-to-haves, kept out of the way: moving backgrounds, wallpapers, button sounds and focus music. Your numbers work the same with all of them off.</p>
     <label class="motion-setting"><span><b>Living atmosphere</b><small>Sakura petals, leaves, bubbles and starlight. Follows your device’s reduced-motion preference.</small></span><input type="checkbox" data-set="themeMotion" ${st.themeMotion === true ? 'checked' : ''} aria-label="Living atmosphere"></label>
@@ -2577,19 +2588,24 @@ function viewSettings() {
   // One section at a time, picked on the left (like any settings screen).
   const sections = [
     { id: 'health', icon: '🩺', label: 'Data & health', sub: 'Space left, sync, devices', desc: 'Is everything working, how much room your data takes on the server and this device, and how long it lasts at your pace.', html: () => { DataHealth.init(); return DataHealth.card() + DataCheck.card(); } },
-    { id: 'general', icon: '⚙️', label: 'General', sub: 'Look, keys', desc: 'How the app looks and the keyboard shortcuts.', html: () => cards.look + HomeCards.pickerHTML(state, esc) + Usage.settingsCard(usageScreens()) + Shortcuts.settingsCard() + changedCard() },
+    { id: 'general', icon: '⚙️', label: 'General', sub: 'Currency, Home, keys', desc: 'Your currency, what Home shows, keyboard shortcuts and what you changed.', html: () => cards.basics + HomeCards.pickerHTML(state, esc) + Usage.settingsCard(usageScreens()) + Shortcuts.settingsCard() + changedCard() },
     { id: 'spending', icon: '💸', label: 'Spending', sub: 'Spending money, limit, salary', desc: 'Which accounts Safe to spend counts, your monthly spending limit, when your salary comes, and the checks that keep the numbers real.', html: () => spendSettingsCard() + limitSettingsCard() + MoneyB.settingsCard() + cards.accounts + Checkup.settingsCard() + CashCount.settingsCard() },
     { id: 'saving', icon: '🐷', label: 'Saving', sub: 'Smart split, pay yourself, goals', desc: 'How each income is split into jars, paying yourself a fixed salary, your goals and your emergency fund.', html: () => cards.split + paySettingsCard() + cards.goals + Money3.settingsCard() },
-    { id: 'extras', icon: '✨', label: 'Extras', sub: 'Your hour, music, wallpapers', desc: 'What an hour of your work is worth, moving backgrounds, wallpapers, button sounds and focus music. All optional.', html: () => WorkHour.settingsCard() + `<section class="card"><h2>5-minute money meeting</h2><p class="muted">Once a week: what to check, what to decide and what is next, one step at a time. No AI needed.${state.meta?.meetingWeek ? ` Last one: the week of ${esc(dayLabel(state.meta.meetingWeek))}.` : ''}</p><button type="button" class="btn" data-act="money-meeting" data-testid="money-meeting">Start the meeting</button></section>` + cards.extras },
-    { id: 'categories', icon: '🏷️', label: 'Categories & rules', sub: 'Categories, jars, auto-rules', desc: 'Your categories, which jar each one fills, and rules that sort records for you.', html: () => cards.categories + Cats.editorCard() + RecordX.fieldsCard() + RecordX.tagsCard() + Rules.settingsCard() + BudgetWarn.settingsCard() },
-    { id: 'sources', icon: '💼', label: 'Income sources', sub: 'Job 1, Job 2, clients', desc: 'Your own tags for where money comes from. Pick one when you log income, and see each one in Reports.', html: () => IncomeSources.settingsCard() },
+    { id: 'look', icon: '🎨', label: 'Look', sub: 'Theme, colour, text size', desc: 'The theme, your accent colour, text size and how much the app moves.', html: () => cards.look },
+    { id: 'extras', icon: '✨', label: 'Extras', sub: 'Your hour, music, wallpapers, Bit', desc: 'What an hour of your work is worth, moving backgrounds, wallpapers, sounds, focus music and Bit, the little robot. All optional.', html: () => WorkHour.settingsCard() + `<section class="card"><h2>5-minute money meeting</h2><p class="muted">Once a week: what to check, what to decide and what is next, one step at a time. No AI needed.${state.meta?.meetingWeek ? ` Last one: the week of ${esc(dayLabel(state.meta.meetingWeek))}.` : ''}</p><button type="button" class="btn" data-act="money-meeting" data-testid="money-meeting">Start the meeting</button></section>` + cards.extras + Buddy.settingsCard() },
+    { id: 'categories', icon: '🏷️', label: 'Categories & rules', sub: 'Categories, income sources, auto-rules', desc: 'Your categories, which jar each one fills, where income comes from, and rules that sort records for you.', html: (all) => {
+      const parts = { cats: () => cards.categories, sources: () => IncomeSources.settingsCard(), subs: () => Cats.editorCard() + RecordX.fieldsCard() + RecordX.tagsCard(), rules: () => Rules.settingsCard() + BudgetWarn.settingsCard() };
+      if (all) return Object.values(parts).map((f) => f()).join(''); // "Find a setting" reads every part
+      const tab = parts[ui.catTab] ? ui.catTab : 'cats';
+      return `<div class="set-seg" role="tablist" aria-label="Categories and rules" data-testid="cat-tabs">${CAT_TABS.map(([id, label]) => `<button type="button" role="tab" data-act="cat-tab" data-tab="${id}" aria-selected="${id === tab}">${label}</button>`).join('')}</div>${parts[tab]()}`;
+    } },
     { id: 'data', icon: '💾', label: 'Data & backups', sub: 'Import, export, backups, sync', desc: 'Where your data lives, automatic backups, sync between devices and Excel import.', html: () => cards.data + Standalone.dataCards() + ArchiveCard.settingsCard() + ChangesScreen.settingsCard() + Backups.settingsCard() + Sync.settingsCard() },
     { id: 'connect', icon: '🔗', label: 'Telegram & Binance', sub: 'Your bot, crypto balances', desc: 'Your own Telegram bot for logging from your phone, and Binance balances (read-only).', html: () => Standalone.botCard() + WebPush.cardHTML() + Telegram.settingsCard() + TgBlocks.settingsCard() + Binance.settingsCard() },
     { id: 'coach', icon: '🧠', label: 'AI coach', sub: 'Claude, GPT, Gemini, OpenRouter', desc: 'A strict money coach that answers from your records, asks about records that look wrong, and proposes changes you accept or reject. Works once you add a key.', html: () => Coach.settingsCard() },
-    { id: 'buddy', icon: '🤖', label: 'Bit, your buddy', sub: 'Show, name, color', desc: 'Bit, the little robot that cheers you on: show or hide it, its name and color.', html: () => Buddy.settingsCard() },
     { id: 'security', icon: '🔒', label: 'Security', sub: 'PIN, encryption, hide amounts', desc: 'A PIN when the app opens, your data locked with a password, and hiding every amount until you press Space.', html: () => Security.settingsCard() + Security.privacyCard() },
     { id: 'about', icon: 'ℹ️', label: 'About & updates', sub: 'Version, check, erase', desc: 'Your version and updates, a quick health check, and erasing everything.', badgeText: `v${APP_VERSION}`, badgeClass: 'gold', html: () => Updates.settingsCard() + SelfCheck.settingsCard() + cards.danger },
   ];
+  if (SETTINGS_MOVED[ui.settingsTab]) ui.settingsTab = SETTINGS_MOVED[ui.settingsTab];
   const cur = sections.find((x) => x.id === ui.settingsTab) || sections[0];
   setSections = sections; // "Find a setting…" reads every section's page for single settings
   const groups = groupSettings(sections);
@@ -2605,7 +2621,7 @@ function viewSettings() {
   </header>
   ${installPrompt ? '<div class="banner"><p>Install the app for one-tap access, even offline.</p><button class="btn primary" data-act="install">Install</button></div>' : ''}
   ${isIOS ? '<div class="banner"><p>To install on iPhone: tap Share, then “Add to Home Screen”.</p></div>' : ''}
-  <div class="set-layout">
+  <div class="set-layout ${ui.setList ? 'set-is-list' : 'set-is-page'}">
     <nav class="set-nav" aria-label="Settings sections">
       <div class="set-search">
         <input type="search" id="set-filter" data-testid="set-filter" placeholder="Find a setting…" value="${esc(q)}" aria-label="Filter settings">
@@ -2628,6 +2644,7 @@ function viewSettings() {
       </div>
     </nav>
     <div class="set-body">
+      <button type="button" class="set-back" data-act="set-list" data-testid="set-back"><span aria-hidden="true">‹</span> All settings</button>
       <div class="set-hero-banner">
         <div class="set-hero-left">
           <div class="set-hero-icon" aria-hidden="true">${lineIcon(cur.id, { size: 26 }) || cur.icon}</div>
@@ -2638,9 +2655,24 @@ function viewSettings() {
         </div>
         ${cur.badgeText ? `<div class="set-hero-badges"><span class="set-badge ${cur.badgeClass || 'gold'}">${cur.badgeText}</span></div>` : ''}
       </div>
-      <div class="set-grid">${cur.html()}</div>
+      <div class="set-grid">${sayOnce(cur.html(), cur.label)}</div>
     </div>
   </div>`;
+}
+
+// The section's name is already the page title: a first card that repeats it loses its heading.
+function sayOnce(html, label) {
+  const m = /^\s*<section\b[^>]*>\s*<h2>([^<]*)<\/h2>/.exec(html);
+  return m && m[1].trim().toLowerCase() === String(label).toLowerCase() ? html.replace(/<h2>[^<]*<\/h2>/, '') : html;
+}
+
+// Categories & rules is four short pages instead of one very long one.
+const CAT_TABS = [['cats', 'Categories'], ['sources', 'Income sources'], ['subs', 'Subcategories & tags'], ['rules', 'Rules & warnings']];
+function catSummaryHTML(c) {
+  const jar = c.type === 'expense' ? (state.settings.jars.find((j) => j.id === c.jar)?.name || 'Outside the jars') : 'Income';
+  return `<span class="cat-i-emoji" aria-hidden="true">${esc(c.emoji || '•')}</span><b class="cat-i-name">${esc(c.name)}</b>
+    <span class="cat-i-tags">${c.type === 'expense' && M.isBillCategory(state, c.id) ? '<i>Bill</i>' : ''}${c.workCost ? '<i>Work cost</i>' : ''}</span>
+    <span class="cat-i-jar muted">${esc(jar)}</span>`;
 }
 
 // Settings → General → "What you changed": everything that is not as the app came, each with a reset.
@@ -2660,7 +2692,7 @@ let setIndexRev = 0;
 function setResultsHTML(q) {
   if (String(q || '').trim().length < 2) return '';
   if (!setIndex || setIndexRev !== dataRev) {
-    setIndex = SetSearch.buildIndex(setSections.map((s) => { let html = ''; try { html = s.html(); } catch { /* a section that cannot draw now */ } return { id: s.id, label: s.label, html }; }));
+    setIndex = SetSearch.buildIndex(setSections.map((s) => { let html = ''; try { html = s.html(true); } catch { /* a section that cannot draw now */ } return { id: s.id, label: s.label, html }; }));
     setIndexRev = dataRev;
   }
   const hits = SetSearch.search(setIndex, q);
@@ -2669,12 +2701,17 @@ function setResultsHTML(q) {
 }
 function setJump(sec, text) {
   ui.settingsTab = sec;
-  render();
+  ui.setList = false;
   const want = text.toLowerCase();
-  const body = document.querySelector('.set-grid');
-  const els = [...(body?.querySelectorAll('h2, h3, h4, legend, label, summary, b, strong, button') || [])];
   const norm = (e) => e.textContent.replace(/\s+/g, ' ').trim().replace(/^[^\p{L}\p{N}]+/u, '').replace(/[:.…]+$/, '').trim().toLowerCase();
-  const el = els.find((e) => norm(e) === want) || els.find((e) => norm(e).startsWith(want));
+  const look = () => {
+    render();
+    const els = [...(document.querySelector('.set-grid')?.querySelectorAll('h2, h3, h4, legend, label, summary, b, strong, button') || [])];
+    return els.find((e) => norm(e) === want) || els.find((e) => norm(e).startsWith(want));
+  };
+  let el = look();
+  // Categories & rules has four pages: look on each until the setting is found.
+  if (!el && sec === 'categories') for (const [id] of CAT_TABS) { ui.catTab = id; el = look(); if (el) break; }
   if (!el) { window.scrollTo(0, 0); return; }
   for (let d = el.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true;
   const box = el.closest('.set-row, fieldset, label, .card, section') || el;
@@ -4951,12 +4988,21 @@ function onSettingsChange(el) {
     else if (el.dataset.field === 'jar') { c.jar = v; c.jarChosen = true; }
     else if (el.dataset.field === 'bill') c.bill = el.checked;
     else if (el.dataset.field === 'workCost') c.workCost = el.checked;
+    const sum = el.closest('.cat-item')?.querySelector('summary');
+    if (sum) sum.innerHTML = catSummaryHTML(c); // the closed line follows what you change
   } else return;
   persist();
   Sync.changed();
 }
 
 // ---------- Events ----------
+
+// Which category is open in Settings (kept when the page is drawn again).
+document.addEventListener('toggle', (e) => {
+  const d = e.target;
+  if (!d.classList?.contains('cat-item')) return;
+  if (d.open) ui.catOpen = d.dataset.id; else if (ui.catOpen === d.dataset.id) ui.catOpen = null;
+}, true);
 
 document.addEventListener('click', (e) => {
   // Table dates: the weekday text is on top; a click opens the date picker.
@@ -5004,20 +5050,20 @@ document.addEventListener('click', (e) => {
   if (act === 'amb-toggle') {
     AmbientMusic.toggle();
     renderSidebar();
-    if (ui.tab === 'settings' && ['general', 'extras'].includes(ui.settingsTab)) render();
+    if (ui.tab === 'settings' && ['general', 'look', 'extras'].includes(ui.settingsTab)) render();
     return;
   }
   if (act === 'amb-next') {
     AmbientMusic.nextTrack();
     renderSidebar();
-    if (ui.tab === 'settings' && ['general', 'extras'].includes(ui.settingsTab)) render();
+    if (ui.tab === 'settings' && ['general', 'look', 'extras'].includes(ui.settingsTab)) render();
     return;
   }
   if (act === 'amb-track') {
     AmbientMusic.setTrack(el.dataset.track);
     if (!AmbientMusic.getState().playing) AmbientMusic.play();
     renderSidebar();
-    if (ui.tab === 'settings' && ['general', 'extras'].includes(ui.settingsTab)) render();
+    if (ui.tab === 'settings' && ['general', 'look', 'extras'].includes(ui.settingsTab)) render();
     return;
   }
   if (DataCheck.onClick(act, el)) return; // Data check: fix links, unreadable items
@@ -5202,7 +5248,9 @@ document.addEventListener('click', (e) => {
     render();
   }
   else if (act === 'sel') onSelect(el, e.shiftKey);
-  else if (act === 'set-tab') { ui.settingsTab = el.dataset.sec; render(); window.scrollTo(0, 0); }
+  else if (act === 'cat-tab') { ui.catTab = el.dataset.tab; render(); }
+  else if (act === 'set-tab') { ui.settingsTab = el.dataset.sec; ui.setList = false; render(); window.scrollTo(0, 0); }
+  else if (act === 'set-list') { ui.setList = true; render(); window.scrollTo(0, 0); }
   else if (act === 'sh-year') {
     // Another year: its last month you have (or January).
     const y = el.dataset.year;
@@ -5271,7 +5319,8 @@ document.addEventListener('click', (e) => {
   else if (act === 'install') installPrompt?.prompt().finally(() => { installPrompt = null; render(); });
   else if (act === 'add-cat') {
     const type = el.dataset.type;
-    state.settings.categories.push({ id: `c-${M.uid()}`, type, name: type === 'income' ? 'New source' : 'New category', emoji: '', updatedAt: Date.now(), ...(type === 'expense' ? { jar: state.settings.jars.find((j) => !j.savings)?.id } : {}) });
+    ui.catOpen = `c-${M.uid()}`;
+    state.settings.categories.push({ id: ui.catOpen, type, name: type === 'income' ? 'New source' : 'New category', emoji: '', updatedAt: Date.now(), ...(type === 'expense' ? { jar: state.settings.jars.find((j) => !j.savings)?.id } : {}) });
     commit();
   } else if (act === 'del-cat') {
     state.settings.categories = state.settings.categories.filter((c) => c.id !== el.dataset.id);
@@ -5833,6 +5882,8 @@ function route() {
   }
   const from = ui.tab;
   ui.tab = tab in SCREENS ? tab : 'home';
+  if (ui.tab === 'settings' && from !== 'settings') ui.setList = !ui.setDeep;
+  if (ui.tab !== 'settings' || from !== 'settings') ui.setDeep = false;
   if(route.counted && from!==ui.tab) pageOffsets.set(from,window.scrollY);
   if(usageScreens().some(s=>s.id===ui.tab)){
     const i=recentPages.indexOf(ui.tab);

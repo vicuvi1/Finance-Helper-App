@@ -6,6 +6,11 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.221.0', items: [
+    'Settings is simpler: five groups and fewer sections. Themes, accent colour and text size are in their own "Look" section; Bit moved into Extras and Income sources into Categories & rules.',
+    'Categories & rules is four short pages (Categories, Income sources, Subcategories & tags, Rules & warnings). Each category is one line that shows its jar; click it to change it.',
+    'On a phone, Settings opens as a plain list of sections. Tap one to open it, and "All settings" to go back.',
+  ] },
   { v: '1.220.0', items: [
     'Android, no payment lost: the first one from a new bank app waits until you say yes or no to that app, several at once or without internet are all sent later, and a "save it?" you swiped away comes back. One payment told by your wallet and your bank asks once.',
     'To check starts with the payments your phone caught and you haven\'t answered: pick the category and card, then Save or Ignore. "Record payments automatically" shows what was not saved lately, and why.',

@@ -1068,8 +1068,10 @@ test('theme gallery persists choices and respects motion preferences', async () 
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.goto(`${server.url}#settings`);
     // The moving background is an Extra (off for new installs): turn it on there.
-    const extras = async () => { await page.click('[data-act="set-tab"][data-sec="extras"]'); await page.waitForSelector('[data-set="themeMotion"]'); };
-    const general = async () => { await page.click('[data-act="set-tab"][data-sec="general"]'); await page.waitForSelector('.style-picker'); };
+    // On a phone a section is its own page: go back to the list before opening another one.
+    const list = async () => { if (await page.isVisible('[data-testid="set-back"]')) await page.click('[data-testid="set-back"]'); };
+    const extras = async () => { await list(); await page.click('[data-act="set-tab"][data-sec="extras"]'); await page.waitForSelector('[data-set="themeMotion"]'); };
+    const general = async () => { await list(); await page.click('[data-act="set-tab"][data-sec="look"]'); await page.waitForSelector('.style-picker'); };
     await extras();
     await page.locator('[data-set="themeMotion"]').check();
     await general();

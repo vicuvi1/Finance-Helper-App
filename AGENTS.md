@@ -413,3 +413,10 @@ Rules that keep three agents from tripping over each other:
   `open` (screen; `#budgets` = Plan → Budgets), `bill`, `pay`. Android: `Saved` (✅ with Undo/Change), `Alerts` (Paid /
   Tomorrow; Tomorrow lives only on the phone), `Quiet` (quiet hours, on 22–8 by default: alerts wait unseen, questions
   silent; bridge `setQuiet`), `Ask` (two likeliest categories + More…). Every tap is kept in the queue first (`Capture.act`).
+- Settings redesign (1.221.0): five groups / twelve sections (`SETTINGS_GROUPS`, `SETTINGS_MOVED` in js/navgroups.js for
+  merged ids: sources → categories, buddy → extras). "Look" is its own section (themes, accent, text size); General is the
+  basics. Categories & rules is four pages (`CAT_TABS`, `ui.catTab`; a section's `html(true)` returns every page for "Find a
+  setting"), one line per category (`catItem`, `catSummaryHTML`, `<details name="cat-item">`, open one kept in `ui.catOpen`).
+  On a phone (<900px) Settings is a list (`ui.setList`, classes `set-is-list` / `set-is-page`, back button `set-list`); setting
+  `ui.settingsTab` from anywhere marks a deep link (`ui.setDeep`) so the phone opens that page. `sayOnce` drops a first card
+  heading that repeats the section title. Styles at the end of css/usability.css.

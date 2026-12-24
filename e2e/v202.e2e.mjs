@@ -31,14 +31,14 @@ test('v1.202+ features: zero page errors, Settings filter, Reports More, Assets,
       ctx.commit({ quiet: true });
     });
 
-    // 1. Settings: 4 groups, live filter, and Setup Guide wizard.
+    // 1. Settings: 5 groups, live filter, and Setup Guide wizard.
     await page.evaluate(() => { location.hash = '#settings'; });
     await page.waitForSelector('[data-testid="set-filter"]');
-    assert.equal(await page.locator('.set-group').count(), 4);
+    assert.equal(await page.locator('.set-group').count(), 5);
     await page.fill('[data-testid="set-filter"]', 'telegram');
     assert.equal(await page.locator('.set-tab:not([hidden])').count(), 1);
     await page.fill('[data-testid="set-filter"]', '');
-    assert.equal(await page.locator('.set-tab:not([hidden])').count(), 13);
+    assert.equal(await page.locator('.set-tab:not([hidden])').count(), 12);
     await page.click('[data-testid="settings-setup-guide"]');
     await page.waitForSelector('[data-testid="sg-step-accounts"]');
     assert.equal(await page.locator('[data-testid^="sg-step-"]').count(), 6);
