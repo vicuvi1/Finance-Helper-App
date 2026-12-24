@@ -6,7 +6,7 @@ import * as M from '../model.js';
 import { parseQuick, takeDate } from '../quickadd.js';
 import { formatMoney } from '../money.js';
 import { todayISO, dayLabel } from '../dates.js';
-import { complete, usualAccount } from '../logsmart.js';
+import { complete, usualAccount, splitMany } from '../logsmart.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const draftRow = () => document.querySelector('#tx-table tr[data-draft]');
@@ -26,6 +26,14 @@ export function read(state, text, { today = todayISO(), date = today } = {}) {
   // No day typed: the day the new row is on.
   if (!takeDate(typed, today).date) r.tx.date = date;
   return r;
+}
+
+/** Several records in one line ("coffee 35, taxi 60") → their readings, or null unless every one reads. */
+export function readMany(state, text, opts) {
+  const parts = splitMany(text);
+  if (parts.length < 2) return null;
+  const rs = parts.map((p) => read(state, p, opts));
+  return rs.every(Boolean) ? rs : null;
 }
 
 function hint(row, html) {
@@ -52,6 +60,18 @@ function paint(row) {
   if (!note || !amount || state._sealed) return;
   // An amount you typed yourself: the note is just a note.
   if (amount.value.trim() && !row.dataset.smart) return;
+  // A whole day in one go: every part is a record of its own.
+  const many = readMany(state, note.value, { date: ui.draft?.date || todayISO() });
+  if (many) {
+    offer = null;
+    if (row.dataset.smart !== 'many') { clear(row); before = {}; row.dataset.smart = 'many'; }
+    const total = many.reduce((a, r) => a + (r.tx.type === 'income' ? 1 : -1) * (r.tx.base ?? r.tx.amount), 0);
+    hint(row, `<b>${many.length} records</b><b class="${total >= 0 ? 'income' : 'expense'}">${total >= 0 ? '+' : '−'}${esc(formatMoney(Math.abs(total), state.settings.currency))}</b>
+      ${many.slice(0, 6).map((r) => `<span>${esc(r.tx.note || 'no note')} ${esc(formatMoney(r.tx.amount, r.tx.currency))}</span>`).join('')}${many.length > 6 ? `<span>+${many.length - 6} more</span>` : ''}
+      <kbd>Enter</kbd> adds all`);
+    return;
+  }
+  if (row.dataset.smart === 'many') clear(row);
   const r = read(state, note.value, { date: ui.draft?.date || todayISO() });
   if (!r) { clear(row); suggest(row); return; }
   offer = null;
@@ -116,6 +136,10 @@ function accept(row) {
 export function take() {
   const row = draftRow();
   if (!row?.dataset.smart) return null;
+  if (row.dataset.smart === 'many') {
+    const many = readMany(ctx.state, cell(row, 'note')?.value, { date: ctx.ui.draft?.date || todayISO() });
+    return many ? many.map((r) => r.tx) : null;
+  }
   const r = read(ctx.state, cell(row, 'note')?.value, { date: ctx.ui.draft?.date || todayISO() });
   return r ? r.tx : null;
 }
@@ -136,6 +160,17 @@ export function init() {
     // Typing your own amount: the line stops filling the boxes; what it filled stays.
     else if (col === 'amount' && row.dataset.smart) { delete row.dataset.smart; before = null; hint(row, ''); }
   });
+  // Several lines pasted into the new row's note box: one record a line (a box keeps no line breaks).
+  document.addEventListener('paste', (e) => {
+    const el = e.target;
+    if (!el.closest?.('#tx-table tr[data-draft]') || el.dataset.col !== 'note') return;
+    const text = e.clipboardData?.getData('text') || '';
+    if (!/\n/.test(text.trim()) || /\t/.test(text)) return; // rows copied from Excel go to the importer
+    e.preventDefault();
+    e.stopPropagation();
+    el.value = text.trim().split(/\n+/).map((x) => x.trim()).filter(Boolean).join('; ');
+    paint(el.closest('tr'));
+  }, true);
   document.addEventListener('keydown', (e) => {
     const row = e.target.closest?.('#tx-table tr[data-draft]');
     if (!row) return;

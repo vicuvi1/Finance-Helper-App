@@ -74,3 +74,14 @@ test('usualAccount: the account you pay this shop with', () => {
   assert.equal(usualAccount(s, 'bakery'), null, 'an archived account is never offered');
   assert.equal(usualAccount(s, ''), null);
 });
+
+import { splitMany } from '../js/logsmart.js';
+
+test('splitMany: several records in one line or several lines', () => {
+  assert.deepEqual(splitMany('coffee 35, taxi 60, linella 412'), ['coffee 35', 'taxi 60', 'linella 412']);
+  assert.deepEqual(splitMany('coffee 35\ntaxi 60\n\n'), ['coffee 35', 'taxi 60']);
+  assert.deepEqual(splitMany('35 coffee; 60 taxi'), ['35 coffee', '60 taxi']);
+  assert.deepEqual(splitMany('milk, bread 40'), ['milk, bread 40'], 'a comma inside one note');
+  assert.deepEqual(splitMany('1,5 tea'), ['1,5 tea'], 'a decimal comma');
+  assert.deepEqual(splitMany('45 coffee'), ['45 coffee']);
+});

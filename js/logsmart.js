@@ -121,3 +121,20 @@ export function usualAccount(state, note, type = 'expense') {
   for (const [a, c] of n) if (c >= 2 && (!best || c > n.get(best))) best = a;
   return best && (state.settings?.accounts || []).some((a) => a.id === best && !a.archived) ? best : null;
 }
+
+/**
+ * "coffee 35, taxi 60; linella 412" or several pasted lines → one text per record.
+ * A comma splits only when both sides hold a number ("1,5" and "milk, bread 40" stay whole).
+ */
+export function splitMany(text) {
+  const out = [];
+  for (const line of String(text ?? '').split(/[\n;]+/)) {
+    let cur = '';
+    for (const part of line.split(/,\s+/)) {
+      if (cur && /\d/.test(cur) && /\d/.test(part)) { out.push(cur.trim()); cur = part; }
+      else cur = cur ? `${cur}, ${part}` : part;
+    }
+    if (cur.trim()) out.push(cur.trim());
+  }
+  return out;
+}

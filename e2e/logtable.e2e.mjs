@@ -210,3 +210,21 @@ test('Log table: a date being typed is saved once, when you leave the box', asyn
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('Log table: a whole day in one line, added together and undone together', async () => {
+  const { page, errors, context } = await tableWith();
+  const rows = () => page.locator('#tx-table tr[data-id]').count();
+  const n = await rows();
+  const note = page.locator('#tx-table tr[data-draft] [data-col="note"]');
+  await note.click();
+  await note.pressSequentially('e2e tea 12, e2e bun 8, 30 e2e soup');
+  await page.waitForFunction(() => /3 records/.test(document.querySelector('[data-testid="smart-hint"]')?.textContent || ''));
+  await page.keyboard.press('Enter');
+  await page.waitForFunction((n) => document.querySelectorAll('#tx-table tr[data-id]').length === n + 3, n);
+  for (const w of ['e2e tea', 'e2e bun', 'e2e soup']) assert.equal(await page.locator(`#tx-table tr[data-id] [data-col="note"][value="${w}"]`).count(), 1);
+  await page.locator('h1').first().click();
+  await page.keyboard.press('Control+z');
+  await page.waitForFunction((n) => document.querySelectorAll('#tx-table tr[data-id]').length === n, n);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

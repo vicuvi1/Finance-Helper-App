@@ -3847,6 +3847,18 @@ function onCellChange(el) {
 function addDraftRow() {
   // The smart line ("45 coffee cash yesterday") describes the whole record.
   const smart = SmartRow.take();
+  if (Array.isArray(smart)) {
+    // A whole day in one go: all of them are one save, so one Undo takes them all back.
+    const now = Date.now();
+    const made = smart.map((t, i) => ({ id: M.uid(), createdAt: now + i, updatedAt: now + i, ...t }));
+    state.tx.push(...made);
+    ui.flashId = made[0].id;
+    ui.draft = { ...ui.draft, accountPicked: false, type: 'expense', loan: false, note: '', category: '', amountText: '', personName: '' };
+    commit();
+    toast(`Added ${made.length} records`, 'Undo', () => undoRedo(-1));
+    document.querySelector('#tx-table tr[data-draft] [data-col="note"]')?.focus();
+    return;
+  }
   if (smart) {
     const now = Date.now();
     const tx = { id: M.uid(), createdAt: now, updatedAt: now, ...smart };
