@@ -383,7 +383,13 @@ function plotLines(list, fmt, { W, H, top, bottom, label, axis, split, markers, 
     }
   }
   const badges = milestoneBadges(mk.drawn, { W, base, f, X, Y: (i) => Y(top1.points[i].value), avoid: [
-    ...(today ? [{ x: X(sp) - 22, y: top - 20, w: 44, h: 16 }] : []),
+    ...(today ? [{ x: X(sp) - 22, y: yAxis ? 0 : top - 20, w: 44, h: 16 }] : []),
+    // The figure written at the end of the line (a badge on the last months sat on top of it).
+    ...(single && n > 1 ? [(() => {
+      const t = String(fmt(top1.points.at(-1).value));
+      const w = t.length * 7.6 + 6;
+      return { x: Math.min(X(n - 1), W - 4) - w, y: Math.max(14, Y(top1.points.at(-1).value) - 14) - 13, w, h: 17 };
+    })()] : []),
     ...(todayMark ? [{ x: tdAnchor === 'start' ? tdx : tdAnchor === 'end' ? tdx - 44 : tdx - 22, y: top - 20, w: 44, h: 16 }] : []),
     ...(floorBox ? [floorBox] : []),
     ...(lowBox ? [lowBox] : []),

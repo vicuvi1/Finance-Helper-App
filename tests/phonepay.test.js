@@ -182,3 +182,12 @@ test('the same bank message sent again later is one record', () => {
   const other = paymentRecord(s, { text: msg.replace('1 234,00', '1 228,00') }, { now: now + 16 * 60000, today: '2026-12-20' });
   assert.equal(other.ok, true);
 });
+
+test('a bank message that waited overnight on the phone is recorded on the day it came', () => {
+  const s = normalizeState(defaultState());
+  const came = Date.parse('2026-12-20T18:00:00Z');
+  const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
+  const r = paymentRecord(s, { text: 'Plata 6,00 MDL la RTEC CHISINAU, card *4821. Disponibil 1 234,00 MDL', at: came }, { now: came + 14 * 3600000, today: '2026-12-21', dayOf });
+  assert.equal(r.ok, true);
+  assert.equal(r.tx.date, '2026-12-20');
+});

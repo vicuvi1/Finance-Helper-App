@@ -96,7 +96,15 @@ final class Capture {
       Store s = new Store(ctx);
       url = s.capture();
       JSONArray q = s.queue();
-      if (text != null) q.put(text);
+      if (text != null) {
+        // A bank message is kept with the time it came, so one that waits (offline overnight) is
+        // still recorded on the day you paid, not the day it was sent.
+        String item = text;
+        if (!text.startsWith("{")) {
+          try { item = new JSONObject().put("text", text).put("at", System.currentTimeMillis()).toString(); } catch (Exception e) { item = text; }
+        }
+        q.put(item);
+      }
       trim(q);
       s.saveQueue(q);
       // No link yet, or another send is already working through the queue (it will take this one too).
