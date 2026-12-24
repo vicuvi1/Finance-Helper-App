@@ -290,3 +290,44 @@ test('fingerprint sign-in: set it up after the PIN, then sign in with it (virtua
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('Erase all data on a device that syncs: only this device is erased, the others keep everything', async () => {
+  // Another device sets a spending limit and syncs it.
+  const desk = desktopLike();
+  await desk.cloud.signIn(PIN);
+  await desk.cloud.sync();
+  desk.state.settings.limit = { on: true, amount: 800000 };
+  desk.state.settings.changedAt = { ...(desk.state.settings.changedAt || {}), limit: Date.now() };
+  desk.state.settings.updatedAt = Date.now();
+  desk.cloud.changed();
+  assert.equal((await desk.cloud.sync()).ok, true);
+  const before = desk.state.tx.length;
+  assert.ok(before >= 2);
+
+  const url = `${server.url}/`;
+  const { page, context } = await openPage(browser, url);
+  await page.goto(url);
+  await page.waitForSelector('[data-testid="cloud-pin"]', { timeout: 15000 });
+  await page.fill('[data-testid="cloud-pin"]', PIN);
+  await page.click('[data-testid="cloud-pin-go"]');
+  await page.waitForFunction(() => JSON.parse(globalThis.__fhStore.getItem('finance-helper.state') || '{}').settings?.limit?.on === true, null, { timeout: 15000 });
+
+  await page.evaluate(() => { location.hash = '#settings'; });
+  await page.waitForSelector('#app header.top');
+  await page.click('[data-act="set-tab"][data-sec="about"]');
+  await page.waitForSelector('#danger-unlock-cb');
+  await page.check('#danger-unlock-cb');
+  await page.click('#btn-danger-wipe');
+  await page.waitForSelector('[data-testid="wipe-sync-note"]');
+  await page.fill('#wipe-confirm-input', 'ERASE');
+  await page.click('#wipe-go');
+  await page.waitForFunction(() => !JSON.parse(localStorage.getItem('finance-helper.cloud') || '{}').session);
+  await page.waitForFunction(() => (JSON.parse(globalThis.__fhStore.getItem('finance-helper.state') || '{}').tx || []).length === 0);
+
+  // Time for anything this device would have sent, then the other device looks.
+  await new Promise((r) => setTimeout(r, 6000));
+  await desk.cloud.sync();
+  assert.equal(desk.state.tx.length, before, 'the records are still there');
+  assert.deepEqual(desk.state.settings.limit, { on: true, amount: 800000 }, 'and so is the spending limit');
+  await context.close();
+});

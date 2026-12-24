@@ -4235,6 +4235,14 @@ async function onJSONFile(text) {
   });
 }
 
+// Erasing is for this device only: a device that syncs is disconnected first, or its empty
+// settings would be sent to every other device while the records came back from them.
+const wipeSynced = () => !DEMO && (!!Standalone.cloudEngine()?.config.signedIn || !!Sync.driveIfConnected());
+function wipeDisconnect() {
+  try { if (Standalone.cloudEngine()?.config.signedIn) Standalone.cloudEngine().signOut(); } catch { /* not set up */ }
+  try { if (Sync.driveIfConnected()) Sync.onClick('sync-off'); } catch { /* not connected */ }
+}
+
 function openWipeSheet() {
   const txCount = state.tx.length;
   const accCount = (state.settings.accounts || []).length;
@@ -4247,6 +4255,7 @@ function openWipeSheet() {
         <div>
           <h3 style="margin:0; font-size:18px; color:var(--expense, #ef4444)">Permanently erase all data?</h3>
           <p class="muted small" style="margin:4px 0 0">This will wipe all records from this device. It cannot be undone.</p>
+          ${wipeSynced() ? '<p class="small" style="margin:6px 0 0" data-testid="wipe-sync-note"><b>This device syncs.</b> It is disconnected from sync first, so your other devices and the synced copy keep everything. To erase those too, erase on each device.</p>' : ''}
         </div>
         <button type="button" class="icon-btn" data-close aria-label="Close" style="margin-left:auto">✕</button>
       </div>
@@ -4312,13 +4321,18 @@ function openWipeSheet() {
 
     goBtn?.addEventListener('click', () => {
       if ((input?.value || '').trim().toUpperCase() !== 'ERASE') return;
+      const synced = wipeSynced();
+      if (synced) wipeDisconnect();
       state = M.defaultState();
       state.meta.createdAt = Date.now();
       if (DEMO) state.meta.demoSeeded = true;
       Usage.forget();
+      // A fresh start, not a change to send: nothing in it is stamped "changed now".
+      settingsWas = settingsBase(state);
+      recordsWas = FieldStamp.recordsBase(state);
       commit();
       closeSheet();
-      toast('Everything erased');
+      toast(synced ? 'Erased on this device and disconnected from sync. Your other devices keep their data.' : 'Everything erased');
     });
   });
 }
@@ -5141,7 +5155,10 @@ Object.assign(ctx, {
     render();
   },
   // Sync brings in a merged copy of the data.
-  replaceState: (next) => { state = next; persist({ quiet: true }); },
+  // A copy merged from another device: what it brought is not a change made here. The base moves
+  // to it first, so the save stamps nothing as "changed now" (else an older change could later win
+  // over a newer one from a third device, and a deleted item could come back).
+  replaceState: (next) => { state = next; settingsWas = settingsBase(state); recordsWas = FieldStamp.recordsBase(state); persist({ quiet: true }); },
   // Swap the data in memory without saving (lock / unlock with encryption).
   // Undo steps hold readable data, so they go too.
   setState: (next) => { state = next; dataRev++; history.clear(); history.reset(next); Changes.reset(next); },
