@@ -63,6 +63,7 @@ function getCommands(ctx) {
     { id: 'clients', icon: '💼', title: 'Clients & Invoices', desc: 'Client tracking, hours, and invoicing', run: () => ctx.go('clients') },
     { id: 'reports', icon: '📊', title: 'Reports & Year in Review', shortcut: '7', desc: 'Spending breakdown and tax summary', run: () => ctx.go('reports') },
     { id: 'sankey', icon: '🌊', title: 'Cash Flow Flowchart (Sankey)', desc: 'Visual distribution of income into jars and spending', run: () => ctx.go('reports') },
+    ...(ctx.openMeeting ? [{ id: 'meeting', icon: '🗓', title: '5-minute money meeting', desc: 'What to check, what to decide and what is next, one step at a time', run: () => ctx.openMeeting() }] : []),
     ...(ctx.askCoach ? [{ id: 'coach', icon: '✦', title: 'Ask the coach', desc: 'Type a question here, or open the AI coach next to this page', run: () => ctx.askCoach('') }] : []),
     { id: 'settings', icon: '⚙️', title: 'Settings', shortcut: '0', desc: 'Themes, sync, backups, and bot settings', run: () => ctx.go('settings') },
     ...(ctx.openSetupGuide ? [{ id: 'setup-guide', icon: '🧭', title: 'Setup guide', desc: 'Step-by-step checklist for accounts, plan, sync and capture', run: () => ctx.openSetupGuide() }] : []),

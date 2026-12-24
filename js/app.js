@@ -91,6 +91,7 @@ import * as FindReplace from './screens/findreplace.js';
 import * as SplitRow from './screens/splitrow.js';
 import * as MovePairs from './movepairs.js';
 import * as SetSearch from './setsearch.js';
+import * as Meeting from './screens/meeting.js';
 import { changedSettings, resetSetting } from './changedsettings.js';
 import { icon as lineIcon } from './lineicons.js';
 import * as RowRules from './rowrules.js';
@@ -2579,7 +2580,7 @@ function viewSettings() {
     { id: 'general', icon: '⚙️', label: 'General', sub: 'Look, keys', desc: 'How the app looks and the keyboard shortcuts.', html: () => cards.look + HomeCards.pickerHTML(state, esc) + Usage.settingsCard(usageScreens()) + Shortcuts.settingsCard() + changedCard() },
     { id: 'spending', icon: '💸', label: 'Spending', sub: 'Spending money, limit, salary', desc: 'Which accounts Safe to spend counts, your monthly spending limit, when your salary comes, and the checks that keep the numbers real.', html: () => spendSettingsCard() + limitSettingsCard() + MoneyB.settingsCard() + cards.accounts + Checkup.settingsCard() + CashCount.settingsCard() },
     { id: 'saving', icon: '🐷', label: 'Saving', sub: 'Smart split, pay yourself, goals', desc: 'How each income is split into jars, paying yourself a fixed salary, your goals and your emergency fund.', html: () => cards.split + paySettingsCard() + cards.goals + Money3.settingsCard() },
-    { id: 'extras', icon: '✨', label: 'Extras', sub: 'Your hour, music, wallpapers', desc: 'What an hour of your work is worth, moving backgrounds, wallpapers, button sounds and focus music. All optional.', html: () => WorkHour.settingsCard() + cards.extras },
+    { id: 'extras', icon: '✨', label: 'Extras', sub: 'Your hour, music, wallpapers', desc: 'What an hour of your work is worth, moving backgrounds, wallpapers, button sounds and focus music. All optional.', html: () => WorkHour.settingsCard() + `<section class="card"><h2>5-minute money meeting</h2><p class="muted">Once a week: what to check, what to decide and what is next, one step at a time. No AI needed.${state.meta?.meetingWeek ? ` Last one: the week of ${esc(dayLabel(state.meta.meetingWeek))}.` : ''}</p><button type="button" class="btn" data-act="money-meeting" data-testid="money-meeting">Start the meeting</button></section>` + cards.extras },
     { id: 'categories', icon: '🏷️', label: 'Categories & rules', sub: 'Categories, jars, auto-rules', desc: 'Your categories, which jar each one fills, and rules that sort records for you.', html: () => cards.categories + Cats.editorCard() + RecordX.fieldsCard() + RecordX.tagsCard() + Rules.settingsCard() + BudgetWarn.settingsCard() },
     { id: 'sources', icon: '💼', label: 'Income sources', sub: 'Job 1, Job 2, clients', desc: 'Your own tags for where money comes from. Pick one when you log income, and see each one in Reports.', html: () => IncomeSources.settingsCard() },
     { id: 'data', icon: '💾', label: 'Data & backups', sub: 'Import, export, backups, sync', desc: 'Where your data lives, automatic backups, sync between devices and Excel import.', html: () => cards.data + Standalone.dataCards() + ArchiveCard.settingsCard() + ChangesScreen.settingsCard() + Backups.settingsCard() + Sync.settingsCard() },
@@ -5119,6 +5120,7 @@ document.addEventListener('click', (e) => {
   else if (act === 'row-split') SplitRow.open(el.dataset.id);
   else if (act === 'bulk-join') joinSelected();
   else if (act === 'set-jump') setJump(el.dataset.sec, el.dataset.text);
+  else if (act === 'money-meeting') Meeting.open();
   else if (act === 'setting-reset') {
     const where = resetSetting(state, el.dataset.id);
     if (where === 'device') { persist({ quiet: true }); applyTheme(); applyAccent(); applyReading(); render(); toast('Back as it came'); }
@@ -5638,6 +5640,7 @@ Object.assign(ctx, {
     const avg = Math.round(Math.abs(sum) / money2.length);
     return `<span>${list.length} selected</span><span>average ${esc(money(avg))}</span><b class="${sum > 0 ? 'income' : ''}">${sum > 0 ? '+' : sum < 0 ? '−' : ''}${esc(money(Math.abs(sum)))}</b>`;
   },
+  openMeeting: () => Meeting.open(),
   fillLazy: (sel) => { if (sel?.hasAttribute?.('data-lazy')) fillRow(sel.closest('tr')); },
   fxHint,
   fxLine,

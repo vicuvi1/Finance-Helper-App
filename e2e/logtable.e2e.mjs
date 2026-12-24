@@ -764,3 +764,22 @@ test('AI coach: /two asks two AIs and shows both answers and where they differ',
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('The 5-minute money meeting walks through five steps and is marked done for the week', async () => {
+  const { page, errors, context } = await openPage(browser, server.url, { width: 1440, height: 900 });
+  await page.goto(`${server.url}#home`);
+  await page.waitForSelector('#app header.top');
+  await page.evaluate(async () => (await import('./js/ctx.js')).ctx.openMeeting());
+  await page.waitForSelector('[data-testid="meeting"]');
+  assert.match(await page.textContent('[data-testid="mt-kicker"]'), /1 of 5/);
+  for (let k = 2; k <= 5; k++) {
+    await page.click('[data-testid="mt-next"]');
+    await page.waitForFunction((k) => document.querySelector('[data-testid="mt-kicker"]')?.textContent.startsWith(`${k} of 5`), k);
+  }
+  assert.match(await page.textContent('[data-testid="mt-next"]'), /Finish/);
+  await page.click('[data-testid="mt-next"]');
+  await page.waitForFunction(() => !document.querySelector('[data-testid="meeting"]'));
+  assert.match(await page.evaluate(async () => (await import('./js/ctx.js')).ctx.state.meta.meetingWeek), /^\d{4}-\d{2}-\d{2}$/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

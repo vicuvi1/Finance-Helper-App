@@ -2071,6 +2071,7 @@ const COMMANDS = [
   { c: '/goal', d: 'Check my goals', prompt: 'Look at my goals: which is on track, which isn\'t, and what to change.' },
   { c: '/recap', d: 'Last month in a few lines', prompt: 'Give me last month\'s recap in a few lines, with a card.' },
   { c: '/two', d: 'Ask two AIs at once: both answers, and where they differ', fill: '/two ' },
+  { c: '/meeting', d: 'A 5-minute money meeting, one step at a time (no AI)', run: 'meeting' },
   { c: '/new', d: 'Start a new chat', run: 'new' },
   { c: '/memory', d: 'What the coach remembers', run: 'memory' },
   { c: '/focus', d: 'Focus mode (F)', run: 'focus' },
@@ -2097,6 +2098,7 @@ function runSlash(c) {
   if (x.run === 'receipt') { if (input) input.value = ''; C.draft = ''; document.getElementById('coach-file')?.click(); return; }
   if (x.run === 'new') { if (waitForAnswer()) return; newChat(); ctx.render(); setTimeout(() => document.getElementById('coach-input')?.focus(), 0); return; }
   if (x.run === 'memory') { openMemory(); return; }
+  if (x.run === 'meeting') { ctx.openMeeting?.(); return; }
   if (x.run === 'focus') { C.focus = !C.focus; ctx.render(); return; }
   ask(x.prompt, x.d);
 }
