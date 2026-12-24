@@ -395,7 +395,7 @@ Rules that keep three agents from tripping over each other:
   or job=offsite; app card in standalone.js `offsiteHTML`/`offsiteSheet`); the watchdog (standalone.js `backupWatchdog`: once a
   day after a good sync, no server backup for 30 h → `backup-now` with `late: true`, which also tells Telegram once a day).
   e2e/faketelegram.mjs keeps sendDocument bodies in `docs`.
-- Settings redesign (after 1.219.2): five groups / twelve sections (`SETTINGS_GROUPS`, `SETTINGS_MOVED` in js/navgroups.js for
+- Settings redesign (1.220.0): five groups / twelve sections (`SETTINGS_GROUPS`, `SETTINGS_MOVED` in js/navgroups.js for
   merged ids: sources → categories, buddy → extras). "Look" is its own section (themes, accent, text size); General is the
   basics. Categories & rules is four pages (`CAT_TABS`, `ui.catTab`; a section's `html(true)` returns every page for "Find a
   setting"), one line per category (`catItem`, `catSummaryHTML`, `<details name="cat-item">`, open one kept in `ui.catOpen`).

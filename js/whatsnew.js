@@ -6,6 +6,11 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.220.0', items: [
+    'Settings is simpler: five groups and fewer sections. Themes, accent colour and text size are in their own "Look" section; Bit moved into Extras and Income sources into Categories & rules.',
+    'Categories & rules is four short pages (Categories, Income sources, Subcategories & tags, Rules & warnings). Each category is one line that shows its jar; click it to change it.',
+    'On a phone, Settings opens as a plain list of sections. Tap one to open it, and "All settings" to go back.',
+  ] },
   { v: '1.219.2', items: [
     'Android: a bank message that waits while the phone is offline is recorded on the day you paid, not the day it was sent (install the new app file from this release on your phone).',
     'Past & future: a milestone badge no longer covers the figure at the end of the line.',
