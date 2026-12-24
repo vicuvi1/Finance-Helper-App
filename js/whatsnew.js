@@ -6,6 +6,17 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.219.0', items: [
+    'Log → Table, on each row: star it for later (☆, then "★ Starred" above the table), split it into categories in place (⑂), a small mark when it looks logged twice, far above usual or has no category, and "Take this back" in its history. Bills due this month show in grey with a Paid button.',
+    'Log → Table, faster entry: your own shortcuts ("k" logs your coffee), a category search that opens on a click with your most used first, 1 to 9 for those categories, a date cell that takes "12", "mon" or "yesterday", and "Do the same for the other 14?" after you change one category.',
+    'Log → Table, seeing more: filter from the column title, group by shop, category or account, a strip of bars for the month with "this month against last", thin bars behind the amounts, the sum of the cells you select, colour rules of your own, and drag the corner of a cell to fill down.',
+    'Log → More: Match with the bank (type the bank\'s balance, tick rows, see what is still to find), Find and replace, Colour rules, Item prices. Two ticked rows that are one move can be joined. Closed months ask before a change. Saved views keep sorting, grouping and column filters.',
+    'On the phone the Log table is two lines a record: tap to open, swipe right to mark checked, left to delete.',
+    'Look: Home keeps "Safe to spend today" on one line with a larger number, page tops are one row, weekday colours are quiet, line icons in Settings and the Log, tips sit at the end of a page. Settings → General has Text size and Compact spacing. The light theme has darker small labels.',
+    'Settings: the search finds single settings and jumps to them, cards with one button are one line, and General ends with "What you changed" (each with a Reset).',
+    'AI coach: Claude Opus and Sonnet 5.6, another AI answers when yours cannot (and says so), /two asks two AIs at once, one AI budget for all devices, answers in Romanian or Russian, and /meeting starts a 5-minute money meeting (also in Settings → Extras).',
+    'New: phone notifications without Telegram (Settings → Telegram & Binance; your server needs two keys first, the card says how), and "What was on the receipt": keep a record\'s items and see what each thing cost over time.',
+  ] },
   { v: '1.218.0', items: [
     'AI coach: use GPT, Gemini or OpenRouter as well as Claude. Settings → AI coach → "Your AIs" has one row and one key per company, with Test and Use. Models their companies switched off move to the replacement by themselves.',
     'Fixed: Safe to spend could be far too high when a small repeating income (bank interest) was due, and could drop to 0 when income stayed in a business or savings account.',
