@@ -8574,3 +8574,16 @@ html[data-text="l"] #app, html[data-text="l"] #sheet-root .sheet { zoom: 1.1; }
 .dow-5, .dow-6 { --dc: color-mix(in srgb, var(--muted) 70%, var(--text)); }
 tr.day-row.is-today .dow-pill, tr.is-today .dow-tag, .cal .today .dow-tag { --dc: var(--gold); }
 .pt-amt.expense { color: var(--text); }
+
+/* Shorter page tops (wide screens): the title, its line and the tabs share one row. Home keeps its own top. */
+@media (min-width: 1100px) {
+  .app > header.top:not(.home-top) { float: left; display: flex; align-items: center; gap: 14px; min-height: 46px; margin: 0 22px 10px 0; }
+  .app > header.top:not(.home-top) > div:first-child { display: flex; align-items: baseline; gap: 12px; flex-wrap: nowrap; }
+  .app > header.top:not(.home-top) h1 { font-size: 28px; line-height: 1.1; margin: 0; white-space: nowrap; }
+  .app > header.top:not(.home-top) .sub { margin: 0; font-size: 13px; white-space: nowrap; max-width: 30vw; overflow: hidden; text-overflow: ellipsis; }
+  /* A top with its own buttons has no room for the line under the title: the tabs come first. */
+  .app > header.top:not(.home-top):has(> :nth-child(2)) .sub { display: none; }
+  .app > header.top:not(.home-top) .btn { min-height: 36px; padding-top: 6px; padding-bottom: 6px; }
+  .app > header.top:not(.home-top) + .page-nav { min-height: 46px; align-items: center; margin-bottom: 10px; }
+  .app > header.top:not(.home-top) + :not(.page-nav), .app > header.top:not(.home-top) + .page-nav + * { clear: both; }
+}
