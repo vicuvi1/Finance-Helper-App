@@ -2,7 +2,8 @@
 // your savings rate, net worth at each month's end, the top categories, the best and hardest
 // month, and the same totals against the year before. Pure and tested (tests/yearview.test.js).
 
-import { yearOverview, monthSummary, category, netWorthSeries } from './model.js';
+import { yearOverview, monthSummary, category } from './model.js';
+import { netWorthMonths } from './longview.js';
 import { monthKey, monthsBetween } from './dates.js';
 
 export function yearData(state, year, today) {
@@ -13,7 +14,7 @@ export function yearData(state, year, today) {
   const real = months.filter((r) => !r.future && !r.empty);
   // Net worth at each month's end (the months the series covers).
   const back = Math.max(0, monthsBetween(`${year}-01`, nowKey)) + 1;
-  const nw = new Map(netWorthSeries(state, today, Math.min(back, 240)).map((p) => [p.key, p.value]));
+  const nw = new Map(netWorthMonths(state, today, Math.min(back, 240)).map((p) => [p.key, p.value]));
   for (const m of months) m.netWorth = nw.has(m.key) ? nw.get(m.key) : null;
   const firstNw = months.find((m) => m.netWorth != null);
   const lastNw = [...months].reverse().find((m) => m.netWorth != null);

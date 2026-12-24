@@ -13,6 +13,7 @@
 // the app keeps integer bani. Records are named by their id.
 
 import * as M from './model.js';
+import { netWorthMonths } from './longview.js';
 import { spendingChanges } from './decisions.js';
 import { emergencyFund } from './emergency.js';
 import { safeToSpend, limitStatus } from './safespend.js';
@@ -643,7 +644,7 @@ function wealthTool(state, today) {
   const safe = (f) => { try { return f(); } catch { return null; } };
   const total = safe(() => M.totalBalance(state).total);
   out.total_money_now = total == null ? null : n(total);
-  out.net_worth_by_month = safe(() => M.netWorthSeries(state, today, 12).map((p) => ({ month: p.key, total: n(p.value) })));
+  out.net_worth_by_month = safe(() => netWorthMonths(state, today, 12).map((p) => ({ month: p.key, total: n(p.value) })));
   const key = monthKey(today);
   const months = [1, 2, 3].map((i) => M.personalMonth(state, addMonths(key, -i))).filter((p) => p.personalIncome || p.personalSpent);
   if (months.length) {

@@ -25,7 +25,7 @@
 //   counts in its own book. The books add up to the whole. Snapshots hold
 //   every book, so a book view is always rebuilt.
 
-import { B, category, knownRates } from './model.js';
+import { B, category, knownRates, accountBalances } from './model.js';
 import { withArchive } from './archive.js';
 import { countsAsSpending, countsAsIncome, signed } from './catshare.js';
 import { pairRate, convert, coinValue } from './fx.js';
@@ -152,6 +152,11 @@ function move(bal, t) {
 //   years:  [{ year, date, total, change }]   (the first year's change is from your opening balances)
 //   accounts: [{ id, name, emoji, currency, archived, now, change }]  (change: this year)
 //   opening, now, changeThisYear, currency, missing
+/** One point a month for the last `months` (the same numbers as You over time): [{ key, date, value, snap }]. */
+export function netWorthMonths(state, today, months = 12) {
+  return netWorthHistory(state, today).months.slice(-Math.max(1, months)).map((m) => ({ key: m.key, date: m.date, value: m.total, snap: m.source !== 'rebuilt' }));
+}
+
 export function netWorthHistory(state, today, { book = null, cur = null } = {}) {
   const base = state.settings?.currency || 'MDL';
   const accounts = state.settings?.accounts || [];
@@ -165,6 +170,8 @@ export function netWorthHistory(state, today, { book = null, cur = null } = {}) 
   const firstKey = txs.length ? monthKey(txs[0].date) : now;
   const snaps = allBooks(book) ? (state.netWorth || []).filter((x) => x && typeof x.date === 'string' && Number.isFinite(x.total)).sort((a, b) => a.date.localeCompare(b.date)) : [];
   const bal = Object.fromEntries(accounts.map((a) => [a.id, accInBook(a, book) ? a.start || 0 : 0]));
+  const balNow = accountBalances(state, today);
+  const stillHolds = new Set(accounts.filter((a) => a.archived && (balNow[a.id] || 0) !== 0).map((a) => a.id));
   const value = (date, current) => {
     const byAccount = {};
     const missing = [];
@@ -190,6 +197,9 @@ export function netWorthHistory(state, today, { book = null, cur = null } = {}) 
         }
       }
       byAccount[a.id] = v;
+      // An archived account that still holds money is not in today's total, so its money is left
+      // out of the past totals too (its own line keeps it), or it would show as a drop this month.
+      if (a.archived && stillHolds.has(a.id)) continue;
       if (v == null) missing.push(a.id);
       else total += v;
     }

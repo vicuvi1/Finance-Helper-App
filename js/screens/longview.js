@@ -95,7 +95,7 @@ function metrics(nw, sr, yy, rw, aom) {
     ${tile('networth', 'Net worth', tot(nw.now), `<span class="${tone(nw.changeThisYear)}">${signed(nw.changeThisYear)}</span> this year${nw.missing.length ? ` · ${nw.missing.length} account${nw.missing.length === 1 ? '' : 's'} without a rate` : ''}`)}
     ${tile('savings', 'Savings rate this year', pct(sr.thisYear), esc(trend))}
     ${tile('yoy', `Spending ${yy.mode === 'full' ? yy.year : `${yy.year} so far`}`, tot(yy.total.now), esc(yyLine))}
-    ${tile('runway', 'Runway', rw.main.runway == null ? '–' : `${monthsText(Math.min(rw.main.runway, 120))} mo`, esc(rw.text))}
+    ${tile('runway', 'Runway, cash and cards', rw.main.runway == null ? '–' : `${monthsText(Math.min(rw.main.runway, 120))} mo`, esc(rw.text))}
     ${tile('ageofmoney', 'Age of money', aomVal, esc(aomSub))}
   </div>`;
 }

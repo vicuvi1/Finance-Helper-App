@@ -510,11 +510,14 @@ export function takeSnapshot(state, today, now = Date.now()) {
 export function rebuiltTotal(state, date) {
   const baseCur = state.settings.currency;
   const bal = accountBalances(state, date);
+  const nowBal = accountBalances(state);
   // The same rates as today's total (totalBalance): live, else the newest known.
   const rates = knownRates(state);
   let total = 0;
   for (const a of state.settings.accounts) {
-    if (a.archived) continue; // as in today's total (totalBalance): or an archived account shows as a drop this month
+    // An archived account that still holds money is not in today's total (totalBalance), so it is
+    // left out of the past too, or it would show as a drop this month.
+    if (a.archived && (nowBal[a.id] || 0) !== 0) continue;
     const v = convert(bal[a.id] || 0, a.currency, baseCur, rates);
     if (v != null) total += v;
   }

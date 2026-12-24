@@ -3,6 +3,7 @@
 
 import { ctx, esc } from '../ctx.js';
 import * as M from '../model.js';
+import { netWorthMonths } from '../longview.js';
 import { FIAT, CRYPTO, formatQty, coinValue, convert } from '../fx.js';
 import { formatMoney, evalAmount, centsToPlain } from '../money.js';
 import { monthKey, addMonths, daysInMonth, monthLabel, todayISO, dayLabel } from '../dates.js';
@@ -45,7 +46,7 @@ function savingsHistory(state, range = 12) {
 function netWorthCard(state) {
   const range = ctx.ui.nwRange || 12;
   const today = todayISO();
-  const pts = M.netWorthSeries(state, today, range).map((p) => {
+  const pts = netWorthMonths(state, today, range).map((p) => {
     const snapshot = p.snap && p.key !== monthKey(today) ? (state.netWorth || []).filter((x) => x.date.startsWith(p.key) && x.date <= p.date).sort((a, b) => a.date.localeCompare(b.date)).at(-1) : null;
     return { ...p, date: snapshot?.date || p.date, value: Math.round(p.value / 100) * 100 };
   }); // whole lei

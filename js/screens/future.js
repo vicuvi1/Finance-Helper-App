@@ -151,7 +151,7 @@ function kpisHTML(proj, a) {
     <div class="fu-kpi"><span class="k">In ${esc(spanWords(proj.years))}${a.realTerms ? " (today's money)" : ''}</span><b class="v">${esc(short(val))}</b><span class="s">${esc(realSub)}</span></div>
     <div class="fu-kpi"><span class="k">Projected change</span><b class="v ${gain >= 0 ? 'income' : 'expense'}">${gain >= 0 ? '+' : '−'}${esc(short(Math.abs(gain)))}</b><span class="s">Saved ${s.totalSaved >= 0 ? '+' : '−'}${esc(short(Math.abs(s.totalSaved)))}${esc(growthPart)}</span></div>
     <div class="fu-kpi"><span class="k">Monthly surplus</span><b class="v ${proj.pace.kept >= 0 ? 'income' : 'expense'}">${proj.pace.kept >= 0 ? '+' : '−'}${esc(short(Math.abs(proj.pace.kept)))}</b><span class="s">${s.savingsRate != null ? `${s.savingsRate}% savings rate` : 'Current pace'}</span></div>
-    <div class="fu-kpi"><span class="k">Freedom runway</span><b class="v">${esc(runway)}</b><span class="s">${esc(fiSub)}</span></div>
+    <div class="fu-kpi"><span class="k" title="How many months all your money would last with no income: today, then at the end of this plan">Freedom, now → then</span><b class="v">${esc(runway)}</b><span class="s">${esc(fiSub)}</span></div>
   </div>`;
 }
 

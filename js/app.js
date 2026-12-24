@@ -3,6 +3,7 @@
 
 import { load, saveSoon, flushSave, hasPendingSave, onSaved, backupText, restoreJSON, verifyBackupText, requestPersistence, isSealed, openImported, wipeStore, hasSession, reopen, storeReady, STORAGE_KEYS } from './store.js';
 import * as M from './model.js';
+import { netWorthMonths } from './longview.js';
 import * as T from './cattree.js';
 import * as Cats from './screens/categories.js';
 import { formatMoney, evalAmount, centsToPlain } from './money.js';
@@ -454,7 +455,7 @@ function renderSidebar() {
   if (!top || state._sealed) return;
   const today = todayISO();
   const { total } = M.totalBalance(state);
-  const series = M.netWorthSeries(state, today, 6).map((p) => p.value);
+  const series = netWorthMonths(state, today, 6).map((p) => p.value); // the same month ends as You over time
   const s = M.monthSummary(state, monthKey(today));
   const shown = Math.round(total / 100) * 100;
   const before = renderSidebar.last;
@@ -1534,7 +1535,7 @@ function headingStrip(today, h = state.tx.length ? headingTiles(state, today) : 
       const r = f.reach;
       const badge = r?.reached ? `past ${f.target} months` : r?.months ? `${f.target} months ${inWords(r.months, { short: true })}` : r?.never ? 'not growing yet' : '';
       return tile({ id: 'hd-freedom', k: 'Freedom', fig: `${n} <small>month${n === '1' ? '' : 's'}</small>`, badge, tone: r?.reached || f.months >= 6 ? 'good' : f.months < 3 ? 'warn' : '',
-        extra: chg('freedom', ch?.freedom), sub: 'How long your money lasts without any income' });
+        extra: chg('freedom', ch?.freedom), sub: 'All your money, at what you spend in a month, with no income' });
     })() : '',
   ].join('');
   let tight = '';

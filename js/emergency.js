@@ -40,18 +40,32 @@ export function emergencyFund(state, today) {
   const ess = essentialIds(state);
   const now = monthKey(today);
   const first = state.tx.reduce((m, t) => (t.date < m ? t.date : m), '9999-99-99').slice(0, 7);
-  const keys = [1, 2, 3].map((i) => addMonths(now, -i)).filter((k) => k >= first);
-  let total = 0;
+  // Your usual month: the last three full months that had spending, looking back a year (a quiet
+  // stretch with nothing logged is not "no spending history"). None at all: this month, stretched.
   const lines = linesOf(state); // a split record per line (js/splits.js)
-  for (const k of keys) {
+  const spentIn = (k) => {
+    let sum = 0;
     for (const t of lines) {
       if (!t.date.startsWith(k) || t.type !== 'expense' || !countsAsSpending(t) || isRefund(t)) continue;
       if (ess && !ess.has(t.category)) continue;
-      total += M.B(t);
+      sum += M.B(t);
     }
+    return sum;
+  };
+  const sums = [];
+  for (let i = 1; i <= 12 && sums.length < 3; i++) {
+    const k = addMonths(now, -i);
+    if (k < first) break;
+    const v = spentIn(k);
+    if (v > 0) sums.push(v);
   }
-  const counted = keys.length;
-  const monthly = counted ? Math.round(total / counted) : 0;
+  let counted = sums.length;
+  let monthly = counted ? Math.round(sums.reduce((a, v) => a + v, 0) / counted) : 0;
+  if (!counted) {
+    const day = Number(today.slice(8)) || 1;
+    const sofar = spentIn(now);
+    if (sofar > 0 && day >= 7) { monthly = Math.round((sofar / day) * 30); counted = 1; }
+  }
   const ok = monthly > 0 && counted > 0;
   return { ok, months: ok ? savings / monthly : 0, savings, monthly, basis: ess ? 'essential' : 'all', counted, accounts: list.map((a) => a.name) };
 }
