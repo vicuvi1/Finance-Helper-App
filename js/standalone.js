@@ -703,6 +703,10 @@ async function openPhonePay(reset = false) {
       const p = readPayment({ text: e.target.value });
       if (!e.target.value.trim()) { prev.textContent = ''; return; }
       if (p.kind === 'skip') { prev.textContent = `Ignored: ${p.why}`; return; }
+      if (p.kind === 'withdraw' || p.kind === 'own') {
+        prev.textContent = `Would save as a move: ${formatMoney(p.amount, p.currency || st.settings.currency || 'MDL', { reveal: true })} · ${p.kind === 'withdraw' ? 'cash withdrawal, to your Cash account' : 'between your own accounts (when both cards are known)'}`;
+        return;
+      }
       const acc = st.settings.accounts.find((a) => a.id === accountFor(st, p));
       prev.textContent = `Would save: ${p.kind === 'income' ? 'money in' : 'spent'} ${formatMoney(p.amount, p.currency || st.settings.currency || 'MDL', { reveal: true })} · ${p.merchant || 'Card payment'} · ${acc ? acc.name : 'the usual account'}${p.last4 && !acc ? ` (no card ending ${p.last4} yet: type it above)` : ''}`;
     });

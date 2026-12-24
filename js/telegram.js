@@ -103,6 +103,8 @@ const catName = (state, id) => { const c = category(state, id); return c ? `${c.
 // The reply to a logged record: what it was, then where you stand today and
 // this month, and how its category is doing.
 export function loggedText(state, t, today = null) {
+  // Cash from an ATM, or a move between your accounts (js/phonepay.js): nothing was spent.
+  if (t.type === 'transfer') return `🔁 <b>${esc(formatMoney(t.amount, t.currency))}</b> · ${esc(t.note || 'Move')}\n${esc(account(state, t.from)?.name || '')} → ${esc(account(state, t.to)?.name || '')}${t.date ? ` · ${dayShort(t.date)}` : ''}`;
   const c = category(state, t.category)?.name || '';
   const sc = subOf(state, t);
   const a = account(state, t.account)?.name || '';
