@@ -1799,6 +1799,16 @@ function joinSelected() {
   toast(`One move: ${M.account(state, r.tx.from)?.name || ''} → ${M.account(state, r.tx.to)?.name || ''}. It no longer counts as spending or income.`, 'Undo', () => undoRedo(-1));
 }
 
+// "Ask the coach about these rows": the question is typed in for you to change, and the coach
+// gets exactly the ticked records (40 at most) as what you are asking about.
+function askAboutSelected() {
+  const list = selectedTx().sort((a, b) => (a.date < b.date ? 1 : -1));
+  if (!list.length) return;
+  const rows = list.slice(0, 40).map((t) => `${t.date} | ${t.type === 'transfer' ? 'move' : t.type === 'income' ? 'earned' : 'spent'} | ${formatMoney(t.amount, t.currency, { reveal: true })} | ${t.type === 'transfer' ? `${M.account(state, t.from)?.name || ''} → ${M.account(state, t.to)?.name || ''}` : `${M.category(state, t.category)?.name || 'Other'} | ${M.account(state, t.account)?.name || ''}`} | ${t.note || 'no note'}`);
+  Coach.prefill(list.length === 1 ? 'Is this record normal for me?' : `Are these ${list.length} records normal for me?`,
+    `The owner ticked ${list.length} record${list.length === 1 ? '' : 's'} in the Log and asks about exactly these${list.length > 40 ? ' (the first 40 are listed)' : ''}:\n${rows.join('\n')}`);
+}
+
 function bulkBar() {
   const list = selectedTx();
   if (!list.length) return '';
@@ -1821,6 +1831,7 @@ function bulkBar() {
     <span class="bulk-spacer" aria-hidden="true"></span>
     <select data-bulk="category" aria-label="Set category"><option value="">Category…</option>${cats('expense', 'Spent')}${cats('income', 'Earned')}</select>
     <select data-bulk="account" aria-label="Set account"><option value="">Account…</option>${accountOptionsHTML(state.settings.accounts.filter((a) => !a.archived), '', { baseCur: state.settings.currency })}</select>
+    ${Coach.ready() ? '<button type="button" class="btn" data-act="bulk-ask" data-testid="bulk-ask" title="Ask the AI coach about exactly these records">✦ Ask the coach</button>' : ''}
     ${joinable(list) ? '<button type="button" class="btn" data-act="bulk-join" data-testid="bulk-join" title="Money out of one account and into another is one move, not spending and income">⇄ Make one move</button>' : ''}
     ${needsCheck ? '<button type="button" class="btn" data-act="bulk-check" data-testid="bulk-check" title="Mark selected records as checked">✓ Checked</button>' : ''}
     <details class="bulk-more" data-testid="bulk-more"><summary class="btn">More ▾</summary>
@@ -4994,6 +5005,7 @@ document.addEventListener('click', (e) => {
   else if (act === 'row-warn') openRowWarn(el);
   else if (act === 'row-split') SplitRow.open(el.dataset.id);
   else if (act === 'bulk-join') joinSelected();
+  else if (act === 'bulk-ask') askAboutSelected();
   else if (act === 'strip-day') stripJump(el.dataset.day);
   else if (act === 'group-toggle') { const k = el.dataset.key; const o = ui.groupOpen || (ui.groupOpen = new Set()); if (o.has(k)) o.delete(k); else o.add(k); render(); }
   else if (act === 'col-filter') openColFilter(el.dataset.fcol);
