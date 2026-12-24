@@ -8537,3 +8537,33 @@ svg.li { flex: none; vertical-align: -3px; }
 .chip i.dot-out, .chip i.dot-in { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--expense); }
 .chip i.dot-in { background: var(--income); }
 .ra-side svg.li, .log-more-menu svg.li { margin-right: 4px; }
+
+/* Text size (this device): the page and its sheets grow or shrink together. */
+html[data-text="s"] #app, html[data-text="s"] #sheet-root .sheet { zoom: 0.92; }
+html[data-text="l"] #app, html[data-text="l"] #sheet-root .sheet { zoom: 1.1; }
+.reading-picker { border: 0; padding: 0; margin: 18px 0 0; display: grid; gap: 8px; }
+.reading-picker legend { font-weight: 600; padding: 0; margin-bottom: 4px; }
+/* Compact mode everywhere (this device): less empty space on every page. */
+@media (min-width: 721px) {
+  html[data-dense] .app { padding: 16px 24px 28px; }
+  html[data-dense] .app > header.top { margin-bottom: 8px; }
+  html[data-dense] .app > header.top h1 { font-size: 30px; }
+  html[data-dense] .card { padding: 14px 16px; margin-bottom: 10px; border-radius: 14px; }
+  html[data-dense] .card h2 { margin-bottom: 8px; }
+  html[data-dense] .dash, html[data-dense] .dash-main, html[data-dense] .dash-side { gap: 10px; }
+  html[data-dense] .safe-hero { padding: 18px 20px; gap: 16px 28px; }
+  html[data-dense] .safe-hero .sh-fig { font-size: clamp(52px, 4.6vw, 68px); margin: 4px 0 10px; }
+  html[data-dense] .subtabs, html[data-dense] .area-tabs { margin-bottom: 8px; }
+  html[data-dense] .log-bar { padding: 8px 12px; margin-bottom: 8px; }
+  html[data-dense] .month-strip { padding: 6px 10px 4px; margin-bottom: 6px; } html[data-dense] .ms-bars { height: 44px; }
+  html[data-dense] table.grid th button { padding: 7px 10px; }
+  html[data-dense] #tx-table tr[data-id] > td { padding-top: 1px; padding-bottom: 1px; }
+  html[data-dense] #tx-table tr.day-row.empty-day > td { padding-top: 0; padding-bottom: 0; }
+  html[data-dense] #tx-table tr.day-row.empty-day .dr-wrap { min-height: 0; padding: 4px 8px; }
+  html[data-dense] #tx-table tr.day-row.empty-day .dr-sum { display: none; }
+  html[data-dense] #tx-table tr.day-row > td { padding-top: 3px; padding-bottom: 3px; }
+  html[data-dense] .tip-card { padding: 8px 12px; margin-bottom: 8px; }
+  html[data-dense] .set-tab { padding-top: 7px; padding-bottom: 7px; }
+}
+.btn.small { min-height: 32px; padding: 5px 10px; font-size: 13px; border-radius: 9px; }
+.group-by { white-space: nowrap; }

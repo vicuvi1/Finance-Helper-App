@@ -164,6 +164,7 @@ export function applyTheme() {
     ownTheme = false;
   }
   applyAccent();
+  applyReading();
 }
 
 export function setThemeChoice(id) {
@@ -197,6 +198,29 @@ export function accentPicker() {
       <label class="accent-sw custom${custom ? ' on' : ''}" title="Pick any colour" style="${custom ? `--sw:${cur}` : ''}"><input type="color" id="accent-custom" value="${esc(cur || '#e3b95f')}" aria-label="Pick any colour"><span aria-hidden="true">+</span></label>
     </div>
     <p class="muted small">Buttons, highlights and charts take this colour, on this device. On a light page it is darkened so text stays readable.</p></fieldset>`;
+}
+
+// Text size and spacing, on this device (meta.textSize 's' | '' | 'l', meta.dense).
+export function applyReading() {
+  const root = document.documentElement;
+  const m = ctx.state?.meta || {};
+  if (m.textSize === 's' || m.textSize === 'l') root.dataset.text = m.textSize; else delete root.dataset.text;
+  if (m.dense) root.dataset.dense = ''; else delete root.dataset.dense;
+}
+export function setReading(key, value) {
+  if (key === 'textSize') ctx.state.meta.textSize = value === 's' || value === 'l' ? value : '';
+  else if (key === 'dense') ctx.state.meta.dense = value === '1';
+  ctx.persist({ quiet: true });
+  applyReading();
+  ctx.render();
+}
+export function readingPicker() {
+  const m = ctx.state?.meta || {};
+  const btn = (key, v, label, on) => `<button type="button" class="pick${on ? ' on' : ''}" data-act="reading" data-key="${key}" data-v="${v}" aria-pressed="${on}">${label}</button>`;
+  return `<fieldset class="reading-picker" data-testid="reading-picker"><legend>Text size and spacing</legend>
+    <div class="picks" role="group" aria-label="Text size">${btn('textSize', 's', 'Smaller text', m.textSize === 's')}${btn('textSize', '', 'Normal', !m.textSize)}${btn('textSize', 'l', 'Larger text', m.textSize === 'l')}</div>
+    <div class="picks" role="group" aria-label="Spacing">${btn('dense', '', 'Roomy', !m.dense)}${btn('dense', '1', 'Compact', !!m.dense)}</div>
+    <p class="muted small">On this device. Compact leaves less empty space on every page, for a big screen.</p></fieldset>`;
 }
 
 export function openThemeDrawer() {
