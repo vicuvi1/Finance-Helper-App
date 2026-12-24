@@ -87,6 +87,7 @@ import * as GridEdit from './gridedit.js';
 import * as ChangesScreen from './screens/changes.js';
 import * as TxSide from './screens/txside.js';
 import * as SmartRow from './screens/smartrow.js';
+import { rowWarnings, acceptWarning } from './rowwarn.js';
 import { topCategories, likelyNow, usualAccount, addShortcut, removeShortcut, shortcuts as rowShortcuts, cleanKey } from './logsmart.js'; // Log table: a record's details beside the table
 import * as RecordX from './screens/recordx.js'; // your own fields, split records, colour tags
 import { ACCENTS, accentVars, isHex } from './accent.js';
@@ -988,6 +989,43 @@ function monthComparison(today) {
 }
 
 // The page title on Home says how the month is going.
+
+// Log table: the quiet mark on a row that looks wrong (js/rowwarn.js). A click says why and offers the fix.
+let rowWarn = new Map();
+function closeRowWarn() { document.querySelector('.rw-pop')?.remove(); }
+function openRowWarn(btn) {
+  closeRowWarn();
+  const id = btn.dataset.id;
+  const t = state.tx.find((x) => x.id === id);
+  const w = rowWarn.get(id);
+  if (!t || !w) return;
+  const other = w.other && state.tx.find((x) => x.id === w.other);
+  const why = w.kind === 'dupe' ? `Looks the same as ${other ? `"${other.note || 'no note'}" on ${dayLabel(other.date)}` : 'another record'}: ${formatMoney(t.amount, t.currency)}, a few days apart at most.`
+    : w.kind === 'high' ? `You usually pay about ${money(w.usual)} for "${t.note}". This one is ${money(M.B(t))}.`
+    : 'It is in "Other" with no note, or its category no longer exists.';
+  const el = document.createElement('div');
+  el.className = 'rw-pop';
+  el.setAttribute('role', 'dialog');
+  el.dataset.testid = 'rw-pop';
+  el.innerHTML = `<p>${esc(why)}</p><div class="btns">
+    ${w.kind === 'dupe' ? `<button type="button" class="btn small danger" data-rw="delete">Delete this one</button>` : ''}
+    ${w.kind === 'nocat' ? `<button type="button" class="btn small primary" data-rw="cat">Pick a category</button>` : `<button type="button" class="btn small primary" data-rw="ok" data-testid="rw-ok">It's right</button>`}
+    <button type="button" class="btn small" data-rw="open">Open record</button></div>`;
+  document.body.append(el);
+  const b = btn.getBoundingClientRect();
+  el.style.left = `${Math.max(8, Math.min(b.left, window.innerWidth - 340))}px`;
+  el.style.top = `${b.bottom + 6 + el.offsetHeight > window.innerHeight ? Math.max(8, b.top - el.offsetHeight - 6) : b.bottom + 6}px`;
+  el.addEventListener('click', (e) => {
+    const a = e.target.closest('[data-rw]')?.dataset.rw;
+    if (!a) return;
+    closeRowWarn();
+    if (a === 'ok') { acceptWarning(state, id, w); commit(); toast('Noted: it will not be marked again.', 'Undo', () => undoRedo(-1)); }
+    else if (a === 'delete') { M.removeTx(state, id); ui.selected.delete(id); commit(); toast('Deleted the copy', 'Undo', () => undoRedo(-1)); }
+    else if (a === 'cat') { const sel = document.querySelector(`#tx-table tr[data-id="${CSS.escape(id)}"] select[data-col="category"]`); sel?.focus(); sel?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 })); }
+    else openTxSheet(t);
+  });
+  setTimeout(() => document.addEventListener('mousedown', function away(e) { if (!el.contains(e.target)) { closeRowWarn(); document.removeEventListener('mousedown', away, true); } }, true), 0);
+}
 
 // Log table: what is due this month and not logged yet (repeating bills and incomes), for the grey rows.
 function dueGhosts() {
@@ -2030,7 +2068,7 @@ function viewLog() {
     for (const id of ui.selected) if (!shown.has(id)) ui.selected.delete(id);
     const running = ui.accountFilter ? accountRunningBalances(state, ui.accountFilter) : null;
     content = `<div id="bulk-slot">${bulkBar()}</div>${view === 'table' && !q ? likelyHTML() : ''}`
-      + tableHTML(state, list, { sort: ui.sort, draft: q ? null : draftRow(), fmt: (c) => money(c), selected: ui.selected, years: !!q, extra: RecordX.tableCols(), month: q ? null : ui.month, amountFirst, running, lazy: true, older: older.list, more: older.more, ghosts: view === 'table' && !q ? dueGhosts() : [] })
+      + tableHTML(state, list, { sort: ui.sort, draft: q ? null : draftRow(), fmt: (c) => money(c), selected: ui.selected, years: !!q, extra: RecordX.tableCols(), month: q ? null : ui.month, amountFirst, running, lazy: true, older: older.list, more: older.more, ghosts: view === 'table' && !q ? dueGhosts() : [], warn: (rowWarn = state._sealed ? new Map() : rowWarnings(state, [...list, ...older.list.flatMap((o) => o.list)])) })
       + `<datalist id="people-list">${state.people.map((p) => `<option value="${esc(p.name)}">`).join('')}</datalist>`
       + `<datalist id="table-note-list">${tableNoteSuggestions(state).map((n) => `<option value="${esc(n)}">`).join('')}</datalist>`;
   } else {
@@ -4751,6 +4789,7 @@ document.addEventListener('click', (e) => {
   else if (act === 'txs-close') TxSide.close();
   else if (act === 'log-full') toggleLogFull();
   else if (act === 'row-shortcut') openShortcutSheet(el.dataset.id);
+  else if (act === 'row-warn') openRowWarn(el);
   else if (act === 'log-more-months') moreMonths();
   else if (act === 'likely-add') addLikely(Number(el.dataset.i));
   else if (act === 'row-sub') openSubPickerSheet(el.dataset.id);

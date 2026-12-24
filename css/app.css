@@ -8398,3 +8398,10 @@ body.has-tx-side #tx-table col.col-type, body.has-tx-side #tx-table col.col-pers
 #tx-table .gh-amt { font-variant-numeric: tabular-nums; }
 #tx-table tr.ghost-row.late .gh-when { color: var(--expense); }
 @media (max-width: 720px) { #tx-table tr.ghost-row, #tx-table tr.ghost-row > td { display: block; } #tx-table tr.ghost-row > td.selc { display: none; } }
+
+/* Log table: a quiet mark on a row that looks wrong, and its small "why" box. */
+.row-warn { flex: none; width: 8px; height: 8px; padding: 0; margin: 0 8px 0 2px; border: 0; border-radius: 50%; background: var(--gold); cursor: pointer; box-shadow: 0 0 0 4px transparent; transition: box-shadow .15s; }
+.row-warn.rw-dupe, .row-warn.rw-high { background: var(--expense); }
+.row-warn:hover, .row-warn:focus-visible { box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 18%, transparent); outline: none; }
+.rw-pop { position: fixed; z-index: 70; width: 320px; padding: 12px 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line-strong, var(--line)); box-shadow: 0 12px 32px rgb(0 0 0 / .35); font-size: 13.5px; }
+.rw-pop p { margin: 0 0 10px; } .rw-pop .btns { display: flex; gap: 8px; flex-wrap: wrap; margin: 0; }

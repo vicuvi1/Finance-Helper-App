@@ -324,3 +324,22 @@ test('Log table: a bill due this month shows in grey and one tap logs it', async
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('Log table: a quiet mark on a row far above usual; "It\'s right" clears it', async () => {
+  const { page, errors, context } = await tableWith();
+  const draft = (col) => page.locator(`#tx-table tr[data-draft] [data-col="${col}"]`);
+  for (const a of ['20', '21', '22', '900']) {
+    await draft('amount').fill(a); await draft('note').fill('e2e pharmacy'); await draft('note').press('Enter');
+    await page.waitForFunction((a) => [...document.querySelectorAll('#tx-table tr[data-id]')].length >= 1 && document.querySelector('#tx-table tr[data-draft] [data-col="note"]').value === '', a);
+  }
+  await page.evaluate(async () => { const { ctx } = await import('./js/ctx.js'); for (const t of ctx.state.tx) if (t.note === 'e2e pharmacy') t.notDupe = true; ctx.commit(); });
+  const marks = page.locator('[data-testid="row-warn"]');
+  await marks.first().waitFor();
+  assert.equal(await marks.count(), 1, 'only the 900 one is marked');
+  await marks.first().click();
+  assert.match(await page.textContent('[data-testid="rw-pop"]'), /usually pay about/);
+  await page.click('[data-testid="rw-ok"]');
+  await page.waitForFunction(() => !document.querySelector('[data-testid="row-warn"]'));
+  assert.deepEqual(errors, []);
+  await context.close();
+});

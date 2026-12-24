@@ -182,7 +182,9 @@ export function fillRowSelects(state, tr, t) {
   }
 }
 
-function cells(state, t, { who = true, amountFirst = false, isDraft = false, lazy = false } = {}) {
+function cells(state, t, { who = true, amountFirst = false, isDraft = false, lazy = false, warn = null } = {}) {
+  const WARN = { dupe: 'Looks like one already logged', high: 'Far above what you usually pay for this', nocat: 'No category: nobody will know later what it was' };
+  const warnBtn = warn ? `<button type="button" class="row-warn rw-${warn.kind}" data-act="row-warn" data-id="${esc(t.id)}" data-testid="row-warn" title="${esc(WARN[warn.kind])}. Click to see why." aria-label="${esc(WARN[warn.kind])}"></button>` : '';
   const { categories } = state.settings;
   const lz = lazy && !isDraft ? ' data-lazy' : '';
   const isLazy = !!lz;
@@ -223,7 +225,7 @@ function cells(state, t, { who = true, amountFirst = false, isDraft = false, laz
     date: `<td class="c-date"><span class="dcell">${shown}<input type="date" class="dpick" data-col="date" value="${esc(t.date)}" aria-label="Date"></span></td>`,
     type: `<td class="c-type">${typeSel}</td>`,
     category: `<td class="c-cat">${cat}</td>`,
-    note: `<td class="c-note"><span class="note-cell">${sourceTag(state, t)}${ncTag}${refundPill}${loanBadge}${receiptBtn}${subPill}${fxPill}<input type="text" data-col="note" list="table-note-list" autocomplete="off" value="${esc(t.note)}" placeholder="${esc(isLoan ? 'Loan note' : isT ? transferPurpose(state, t) || 'What for?' : isDraft ? 'What for? Or all at once: 45 coffee cash yesterday' : 'What for?')}" aria-label="Note"></span></td>`,
+    note: `<td class="c-note"><span class="note-cell">${warnBtn}${sourceTag(state, t)}${ncTag}${refundPill}${loanBadge}${receiptBtn}${subPill}${fxPill}<input type="text" data-col="note" list="table-note-list" autocomplete="off" value="${esc(t.note)}" placeholder="${esc(isLoan ? 'Loan note' : isT ? transferPurpose(state, t) || 'What for?' : isDraft ? 'What for? Or all at once: 45 coffee cash yesterday' : 'What for?')}" aria-label="Note"></span></td>`,
     person: `<td class="c-who">${isT ? '' : `<input type="text" data-col="person" list="people-list" value="${esc(state.people.find((p) => p.id === t.person)?.name || t.personName || '')}" placeholder="—" aria-label="Who" autocomplete="off">`}</td>`,
     account: `<td class="c-acc">${acc}</td>`,
     amount: `<td class="c-amt"><span class="amt-cell ${t.type}${isNotCounted(t) ? ' not-counted' : ''}"><span class="amt-sign" aria-hidden="true">${signPrefix}</span><input type="text" inputmode="decimal" class="amt" data-col="amount" value="${t.amount ? plain(t.amount) : ''}" placeholder="0" aria-label="Amount" autocomplete="off"${split ? ' readonly title="A split record: open it to change the amount and its lines"' : ''}>${debtTag || (!isBaseCur ? `<span class="cur-tag">${esc(t.currency)}</span>` : `<span class="cur-tag cur-faint">${esc(state.settings.currency || 'MDL')}</span>`)}</span></td>`,
@@ -280,7 +282,7 @@ export function tableFooterBarHTML(list, selected, fmtExact) {
       </div>`;
 }
 
-export function tableHTML(state, list, { sort, draft, fmt: fmtExact, selected = new Set(), years = false, extra = [], month = null, amountFirst = false, running = null, lazy = false, older = [], more = null, ghosts = [] }) {
+export function tableHTML(state, list, { sort, draft, fmt: fmtExact, selected = new Set(), years = false, extra = [], month = null, amountFirst = false, running = null, lazy = false, older = [], more = null, ghosts = [], warn = null }) {
   const fmt = (c) => fmtExact(Math.round(c / 100) * 100); // totals in whole lei
   const rows = sortRows(state, older.length ? [...list, ...older.flatMap((o) => o.list)] : list, sort);
   const today = todayISO();
@@ -324,7 +326,7 @@ export function tableHTML(state, list, { sort, draft, fmt: fmtExact, selected = 
   const rowHTML = (t, newDay) => {
     const isLoan = Boolean(t.loan);
     const on = selected.has(t.id);
-    return `<tr data-id="${esc(t.id)}" data-date="${esc(t.date)}" class="t-${t.type}${isLoan ? ' is-loan' : ''}${newDay ? ' newday' : ''}${t.date === today ? ' is-today' : ''}${on ? ' selected' : ''}"><td class="selc">${byDate ? `<span class="drag-h" draggable="true" title="Drag onto another day to move it (ticked rows move together)" aria-hidden="true">⠿</span>` : ''}<input type="checkbox" class="sel" data-act="sel" data-id="${esc(t.id)}" ${on ? 'checked' : ''} aria-label="Select this record"></td>${cells(state, t, { who, amountFirst, lazy })}${extra.map((c) => `<td class="c-extra">${c.cell(t)}</td>`).join('')}${balCell(t)}
+    return `<tr data-id="${esc(t.id)}" data-date="${esc(t.date)}" class="t-${t.type}${isLoan ? ' is-loan' : ''}${newDay ? ' newday' : ''}${t.date === today ? ' is-today' : ''}${on ? ' selected' : ''}"><td class="selc">${byDate ? `<span class="drag-h" draggable="true" title="Drag onto another day to move it (ticked rows move together)" aria-hidden="true">⠿</span>` : ''}<input type="checkbox" class="sel" data-act="sel" data-id="${esc(t.id)}" ${on ? 'checked' : ''} aria-label="Select this record"></td>${cells(state, t, { who, amountFirst, lazy, warn: warn?.get(t.id) })}${extra.map((c) => `<td class="c-extra">${c.cell(t)}</td>`).join('')}${balCell(t)}
       <td class="c-del"><span class="row-acts"><button type="button" class="row-act row-side" data-act="row-side" data-id="${esc(t.id)}" data-testid="row-side" aria-label="Show details beside the table" title="Details beside the table">◨</button><button type="button" class="row-act row-edit" data-act="edit" data-id="${esc(t.id)}" data-testid="row-edit" aria-label="Open full record" title="Open details">✎</button><button type="button" class="row-act row-dup" data-act="row-dup" data-id="${esc(t.id)}" data-testid="row-dup" aria-label="Duplicate to today" title="Duplicate to today">⧉</button><button type="button" class="row-act row-del" data-act="row-del" data-id="${esc(t.id)}" aria-label="Delete this record" title="Delete">×</button></span></td></tr>`;
   };
   // A week's line after its days: what it cost against a usual week.
