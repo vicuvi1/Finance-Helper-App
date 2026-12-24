@@ -92,3 +92,28 @@ test('Log table: a row gets its full dropdowns when you reach it', async () => {
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('Log table: one smart line fills the new row and Enter saves it', async () => {
+  const { page, errors, context } = await tableWith();
+  const note = page.locator('#tx-table tr[data-draft] [data-col="note"]');
+  await note.click();
+  await note.pressSequentially('45 e2e bagel yesterday');
+  await page.waitForSelector('[data-testid="smart-hint"]');
+  assert.equal(await page.inputValue('#tx-table tr[data-draft] [data-col="amount"]'), '45');
+  assert.match(await page.textContent('[data-testid="smart-hint"]'), /e2e bagel/);
+  await page.keyboard.press('Enter');
+  const row = page.locator('#tx-table tr[data-id]', { has: page.locator('[data-col="note"][value="e2e bagel"]') });
+  await row.waitFor();
+  const today = await page.inputValue('#tx-table tr[data-draft] [data-col="date"]');
+  assert.ok((await row.getAttribute('data-date')) < today, 'it went on yesterday');
+  assert.equal(await note.inputValue(), '', 'the line is empty again');
+
+  // A note without a number stays a note; Esc takes the filled boxes back.
+  await note.pressSequentially('12 e2e tea');
+  await page.waitForSelector('[data-testid="smart-hint"]');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.$('[data-testid="smart-hint"]'), null);
+  assert.equal(await page.inputValue('#tx-table tr[data-draft] [data-col="amount"]'), '');
+  assert.deepEqual(errors, []);
+  await context.close();
+});

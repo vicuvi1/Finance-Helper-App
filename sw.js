@@ -205,6 +205,7 @@ const SHELL = [
   './js/budgetwarn.js',
   './js/screens/changes.js',
   './js/screens/txside.js',
+  './js/screens/smartrow.js',
   './js/screens/charttools.js',
   './js/screens/exportio.js',
   './js/screens/theming.js',

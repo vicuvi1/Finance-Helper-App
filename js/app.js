@@ -85,7 +85,8 @@ import * as Recent from './screens/recent.js';
 import * as SavedBar from './screens/savedbar.js';
 import * as GridEdit from './gridedit.js';
 import * as ChangesScreen from './screens/changes.js';
-import * as TxSide from './screens/txside.js'; // Log table: a record's details beside the table
+import * as TxSide from './screens/txside.js';
+import * as SmartRow from './screens/smartrow.js'; // Log table: a record's details beside the table
 import * as RecordX from './screens/recordx.js'; // your own fields, split records, colour tags
 import { ACCENTS, accentVars, isHex } from './accent.js';
 import { inLifeNow, themeChoice, themePicker, applyWallpaper, applyTheme, applyAccent, setAccent, accentPicker, openThemeDrawer, initTheming } from './screens/theming.js';
@@ -3667,6 +3668,7 @@ function onCellChange(el) {
   const v = el.value;
   if (row.hasAttribute('data-draft')) {
     const d = ui.draft;
+    if (SmartRow.active()) return; // the line fills the boxes; nothing is kept until Enter
     if (col === 'type') {
       if (v === 'loan-lent') {
         d.type = 'expense';
@@ -3798,6 +3800,19 @@ function onCellChange(el) {
 }
 
 function addDraftRow() {
+  // The smart line ("45 coffee cash yesterday") describes the whole record.
+  const smart = SmartRow.take();
+  if (smart) {
+    const now = Date.now();
+    const tx = { id: M.uid(), createdAt: now, updatedAt: now, ...smart };
+    state.tx.push(tx);
+    ui.flashId = tx.id;
+    ui.draft = { ...ui.draft, type: 'expense', loan: false, note: '', category: '', amountText: '', personName: '' };
+    commit();
+    toast(`Added ${formatMoney(tx.amount, tx.currency)}${tx.note ? ` · ${tx.note}` : ''}${tx.date !== todayISO() ? ` · ${dayLabel(tx.date)}` : ''}`, 'Undo', () => undoRedo(-1));
+    document.querySelector('#tx-table tr[data-draft] [data-col="note"]')?.focus();
+    return;
+  }
   const d = ui.draft;
   const row = document.querySelector('#tx-table tr[data-draft]');
   if (row) for (const el of row.querySelectorAll('[data-col]')) {
@@ -5400,6 +5415,7 @@ if (!DEMO) Security.initLock();
 MoneyB.init();
 ChangesScreen.init();
 Recent.init();
+SmartRow.init();
 TxSide.init();
 SavedBar.init();
 GridEdit.init();

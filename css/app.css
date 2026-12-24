@@ -8367,3 +8367,12 @@ body.has-tx-side #tx-table col.col-type, body.has-tx-side #tx-table col.col-pers
 #tx-table tr.month-row.empty .mr-wrap { background: none; border: 1px dashed var(--line); }
 #tx-table tr.more-row > td { padding: 14px; text-align: center; border-bottom: 0; }
 @media (max-width: 720px) { #tx-table tr.month-row, #tx-table tr.month-row > td, #tx-table tr.more-row, #tx-table tr.more-row > td { display: block; } }
+
+/* Log table, the new row: one smart line (js/screens/smartrow.js). */
+#tx-table tr[data-draft] td.c-note { position: relative; }
+#tx-table tr[data-draft][data-smart] td :is(input, select):not([data-col="note"]) { color: var(--gold); }
+.smart-hint { position: absolute; left: 0; top: 100%; z-index: 6; display: flex; gap: 6px 12px; flex-wrap: wrap; align-items: center; white-space: nowrap; margin-top: 4px; padding: 7px 12px; border-radius: 10px;
+  background: var(--surface-2); box-shadow: 0 8px 24px rgb(0 0 0 / .28); font-size: 13px; color: var(--muted); }
+.smart-hint b.income { color: var(--income); } .smart-hint b.expense { color: var(--text); }
+.smart-hint span { color: var(--text); }
+.smart-hint kbd { font: inherit; font-size: 11px; padding: 1px 6px; border-radius: 5px; background: var(--surface); }
