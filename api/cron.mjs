@@ -12,6 +12,8 @@ import { runBotJob, botConfig, tg, firstTime } from './_tgbot.mjs'
 import { readValue } from './_money.mjs'
 import { normalizeState } from '../js/model.js'
 import { dataCheck } from '../js/integrity.js'
+import { phoneAlerts } from '../js/phonealerts.js'
+import { pushAlerts } from './_moneypush.mjs'
 
 export default async function handler(req, res) {
   if (!cronSecretOk(req)) return send(res, 401, { error: 'Only the scheduler' })
@@ -35,6 +37,11 @@ export default async function handler(req, res) {
     try {
       const cur = await readValue(cfg)
       if (cur.value?.data) out.check = dataCheck(normalizeState(cur.value.data)).filter((x) => x.id !== 'quarantine').map(({ id, title, count }) => ({ id, title, count }))
+      // Phone notifications without Telegram: today's alerts, each told once (api/_moneypush.mjs).
+      if (job === 'morning' && cur.value?.data) {
+        const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Chisinau', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+        try { out.push = await pushAlerts(cfg, phoneAlerts(normalizeState(cur.value.data), day)) } catch (e) { out.pushError = e.message }
+      }
     } catch (e) { out.checkError = e.message }
   }
   const bot = botConfig()

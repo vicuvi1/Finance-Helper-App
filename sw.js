@@ -94,6 +94,7 @@ const SHELL = [
   './js/colfilter.js',
   './js/lineicons.js',
   './js/setsearch.js',
+  './js/webpush.js',
   './js/meeting.js',
   './js/screens/meeting.js',
   './js/changedsettings.js',
@@ -367,4 +368,30 @@ self.addEventListener('fetch', (e) => {
       .catch(() => caches.match(req, { ignoreSearch: true })
         .then((hit) => hit || (req.mode === 'navigate' ? caches.match('./index.html') : Response.error()))),
   );
+});
+
+// Phone notifications without Telegram (js/webpush.js, api/_moneypush.mjs). The push itself is
+// empty: the helper asks the server what is new, with this device's own push address as proof.
+self.addEventListener('push', (e) => {
+  e.waitUntil((async () => {
+    let alerts = [];
+    try {
+      const sub = await self.registration.pushManager.getSubscription();
+      if (sub) {
+        const r = await fetch('/api/money', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'push-peek', endpoint: sub.endpoint }) });
+        if (r.ok) alerts = (await r.json()).alerts || [];
+      }
+    } catch { /* offline: the fallback below */ }
+    // A push must always show something, or the browser shows its own "updated in the background".
+    if (!alerts.length) alerts = [{ id: 'fh', title: 'Finance Helper', body: 'Something needs a look. Open the app.' }];
+    await Promise.all(alerts.map((a) => self.registration.showNotification(a.title, { body: a.body || '', tag: a.id, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' })));
+  })());
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil((async () => {
+    const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (all[0]) return all[0].focus();
+    return self.clients.openWindow('./');
+  })());
 });

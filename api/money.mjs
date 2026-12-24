@@ -11,6 +11,8 @@
 //   {op:'backup-verify'} → {verify}: every backup read back now   {op:'backup-health'} → {verify}: the last such check
 //   {op:'offsite-status'|'offsite-setup' {key}|'offsite-off'|'offsite-send'}: the locked weekly copy on Telegram (api/_offsite.mjs)
 //   {op:'stats'}                → {moneyChars, pieces, dbBytes, devices}  Data & health
+//   {op:'push-status'|'push-on' {endpoint}|'push-off' {endpoint}|'push-test'}: phone notifications (api/_moneypush.mjs)
+//   {op:'push-peek', endpoint} → {alerts}: asked by the phone's offline helper WITHOUT a session; its push address is the proof
 // Our own session check is the only 401; a database problem is a 503 (never a sign-out).
 import { bearer, config, readBody, requireSession, send, countCall } from './_lib.mjs'
 import { ANSWER_CHARS, hasParts, healCopy, incomingText, moneyStats, pushCopy, readParts, readRaw, readSlice, uploadParts } from './_money.mjs'
@@ -19,18 +21,23 @@ import { listBackups, makeBackup, readBackup, restoreBackup, restoreData, verify
 import { offsiteStatus, offsiteSetup, offsiteOff, sendOffsite } from './_offsite.mjs'
 import { botConfig, tg, firstTime } from './_tgbot.mjs'
 import { listReceipts, putReceipt, getReceipt, deleteReceipt } from './_receipts.mjs'
+import { pushStatus, pushOn, pushOff, pushAlerts, peekMoney } from './_moneypush.mjs'
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return send(res, 405, { error: 'POST only' })
   const cfg = config()
   if (!cfg.ok) return send(res, 503, { error: 'Server not set up: add TURSO_URL and TURSO_TOKEN in Vercel' })
-  if (!(await requireSession(res, cfg, bearer(req)))) return
   let body
   try {
     body = await readBody(req)
   } catch {
     return send(res, 400, { error: 'Bad request' })
   }
+  // The offline helper has no session: it shows only what was queued for phones in the last half hour.
+  if (body?.op === 'push-peek') {
+    try { return send(res, 200, { alerts: await peekMoney(cfg, body.endpoint) }) } catch { return send(res, 503, { error: 'Not reachable now' }) }
+  }
+  if (!(await requireSession(res, cfg, bearer(req)))) return
   try {
     const op = body?.op
     let out
@@ -107,6 +114,14 @@ export default async function handler(req, res) {
       // A restore made on a device: its data becomes the shared copy (a backup of now first).
       if ((typeof body.text !== 'string' || !body.text) && typeof body.manifest !== 'string') return send(res, 400, { error: 'Nothing to restore' })
       out = await restoreData(cfg, await incomingText(cfg, body))
+    } else if (op === 'push-status') {
+      out = await pushStatus(cfg)
+    } else if (op === 'push-on') {
+      out = await pushOn(cfg, body.endpoint)
+    } else if (op === 'push-off') {
+      out = await pushOff(cfg, body.endpoint)
+    } else if (op === 'push-test') {
+      out = await pushAlerts(cfg, [{ id: `test:${Date.now()}`, title: 'Finance Helper', body: 'Notifications work on this phone.' }])
     } else if (op === 'stats') {
       const st = await moneyStats(cfg)
       const dev = await listDevices(cfg).catch(() => ({ devices: [] }))

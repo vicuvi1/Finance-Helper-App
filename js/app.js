@@ -91,6 +91,7 @@ import * as FindReplace from './screens/findreplace.js';
 import * as SplitRow from './screens/splitrow.js';
 import * as MovePairs from './movepairs.js';
 import * as SetSearch from './setsearch.js';
+import * as WebPush from './webpush.js';
 import * as Meeting from './screens/meeting.js';
 import { changedSettings, resetSetting } from './changedsettings.js';
 import { icon as lineIcon } from './lineicons.js';
@@ -2584,7 +2585,7 @@ function viewSettings() {
     { id: 'categories', icon: '🏷️', label: 'Categories & rules', sub: 'Categories, jars, auto-rules', desc: 'Your categories, which jar each one fills, and rules that sort records for you.', html: () => cards.categories + Cats.editorCard() + RecordX.fieldsCard() + RecordX.tagsCard() + Rules.settingsCard() + BudgetWarn.settingsCard() },
     { id: 'sources', icon: '💼', label: 'Income sources', sub: 'Job 1, Job 2, clients', desc: 'Your own tags for where money comes from. Pick one when you log income, and see each one in Reports.', html: () => IncomeSources.settingsCard() },
     { id: 'data', icon: '💾', label: 'Data & backups', sub: 'Import, export, backups, sync', desc: 'Where your data lives, automatic backups, sync between devices and Excel import.', html: () => cards.data + Standalone.dataCards() + ArchiveCard.settingsCard() + ChangesScreen.settingsCard() + Backups.settingsCard() + Sync.settingsCard() },
-    { id: 'connect', icon: '🔗', label: 'Telegram & Binance', sub: 'Your bot, crypto balances', desc: 'Your own Telegram bot for logging from your phone, and Binance balances (read-only).', html: () => Standalone.botCard() + Telegram.settingsCard() + TgBlocks.settingsCard() + Binance.settingsCard() },
+    { id: 'connect', icon: '🔗', label: 'Telegram & Binance', sub: 'Your bot, crypto balances', desc: 'Your own Telegram bot for logging from your phone, and Binance balances (read-only).', html: () => Standalone.botCard() + WebPush.cardHTML() + Telegram.settingsCard() + TgBlocks.settingsCard() + Binance.settingsCard() },
     { id: 'coach', icon: '🧠', label: 'AI coach', sub: 'Claude, GPT, Gemini, OpenRouter', desc: 'A strict money coach that answers from your records, asks about records that look wrong, and proposes changes you accept or reject. Works once you add a key.', html: () => Coach.settingsCard() },
     { id: 'buddy', icon: '🤖', label: 'Bit, your buddy', sub: 'Show, name, color', desc: 'Bit, the little robot that cheers you on: show or hide it, its name and color.', html: () => Buddy.settingsCard() },
     { id: 'security', icon: '🔒', label: 'Security', sub: 'PIN, encryption, hide amounts', desc: 'A PIN when the app opens, your data locked with a password, and hiding every amount until you press Space.', html: () => Security.settingsCard() + Security.privacyCard() },
@@ -5121,6 +5122,7 @@ document.addEventListener('click', (e) => {
   else if (act === 'bulk-join') joinSelected();
   else if (act === 'set-jump') setJump(el.dataset.sec, el.dataset.text);
   else if (act === 'money-meeting') Meeting.open();
+  else if (act === 'push-on' || act === 'push-off' || act === 'push-test') WebPush.onClick(act);
   else if (act === 'setting-reset') {
     const where = resetSetting(state, el.dataset.id);
     if (where === 'device') { persist({ quiet: true }); applyTheme(); applyAccent(); applyReading(); render(); toast('Back as it came'); }
