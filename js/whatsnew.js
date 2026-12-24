@@ -6,6 +6,12 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.219.1', items: [
+    'Fixed in the Log table: changing the Account (or a move\'s From/To) to another currency converts the amount; a note that starts with "loan" stays a note; one digit typed over a selected cell is saved; with amounts hidden, an amount box shows the real number to edit.',
+    'Fixed numbers: a bill paid from a business or savings account no longer counts against Safe to spend; an income rule that ended is no longer counted; month-end is no longer offered almost everything; "kept %" is one figure everywhere; refunds lower "spent" in every view and in Excel; past month totals agree between Home and You over time; "Net FX impact" and loan interest were overstated.',
+    'Fixed for your data: with encryption on, the change history is never stored as readable text; "Reset this device" also signs it out of sync; exports keep currency exchanges and refunds; the same bank message sent twice is one record; on Android a queued payment is not lost if the app closes while sending.',
+    'Smaller fixes: Home counts late bills and takes money for a bill from cash before your savings; "To check" shows the real count; searching 2000 finds amounts of 2 000; "150 sun cream" stays a note; coach chats with GPT, Gemini or OpenRouter continue on another device; the Log\'s More menu stays on a phone screen.',
+  ] },
   { v: '1.219.0', items: [
     'Log → Table, on each row: star it for later (☆, then "★ Starred" above the table), split it into categories in place (⑂), a small mark when it looks logged twice, far above usual or has no category, and "Take this back" in its history. Bills due this month show in grey with a Paid button.',
     'Log → Table, faster entry: your own shortcuts ("k" logs your coffee), a category search that opens on a click with your most used first, 1 to 9 for those categories, a date cell that takes "12", "mon" or "yesterday", and "Do the same for the other 14?" after you change one category.',
