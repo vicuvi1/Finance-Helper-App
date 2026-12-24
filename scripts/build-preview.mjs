@@ -29,6 +29,7 @@ const body = html.match(/<body>([\s\S]*)<\/body>/)[1]
 // Every stylesheet index.html links (not only app.css), in the same order, and the viewport
 // meta so the phone layout works.
 const head = [
+  '<meta name="claude:search" content="Live preview of Finance Helper, a personal finance app, filled with a made-up example month. Try the home page, log, accounts, plan, goals, reports and AI coach screens; a dark budget and money tracker with charts, forecasts and safe-to-spend figures.">',
   '<meta charset="utf-8">',
   ...(html.match(/<meta name="viewport"[^>]*>/) || ['<meta name="viewport" content="width=device-width, initial-scale=1">']),
   ...html.match(/<link rel="stylesheet"[^>]*>/g),
