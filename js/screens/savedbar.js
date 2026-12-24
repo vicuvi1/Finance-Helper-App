@@ -13,7 +13,7 @@ function current() {
 const isOn = (v) => {
   const r = resolveView(v, todayISO());
   return r.search === ctx.ui.search.trim() && r.filter === ctx.ui.filter && (!ctx.ui.search.trim() ? r.month === ctx.ui.month : true)
-    && r.group === (ctx.ui.groupBy || '') && r.sort.col === ctx.ui.sort.col && r.sort.dir === ctx.ui.sort.dir && JSON.stringify(r.cols || {}) === JSON.stringify(tableLook({ cols: ctx.ui.colFilter }).cols || {});
+    && (r.group || '') === (ctx.ui.groupBy || '') && (r.sort?.col || 'date') === ctx.ui.sort.col && (r.sort?.dir || -1) === ctx.ui.sort.dir && JSON.stringify(r.cols || {}) === JSON.stringify(tableLook({ cols: ctx.ui.colFilter }).cols || {});
 };
 
 /** The bar for the Log (above the quick chips). */
@@ -34,8 +34,8 @@ function apply(v) {
   ui.filter = r.filter;
   ui.month = r.month;
   // The table's look comes with the view: sorting, grouping and column filters.
-  ui.sort = { ...r.sort };
-  ui.groupBy = r.group;
+  ui.sort = { ...(r.sort || { col: 'date', dir: -1 }) };
+  ui.groupBy = r.group || '';
   ui.groupOpen = new Set();
   ui.colFilter = r.cols ? { ...r.cols } : null;
   ui.selected?.clear();

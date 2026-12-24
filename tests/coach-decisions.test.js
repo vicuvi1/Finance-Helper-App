@@ -134,7 +134,7 @@ test('connected coach reads local briefing, category evidence and a dated follow
     type:'tool_use',id:'t'+i,name,input:i===2?{date:'2028-03-07',price:300}:{}
   }));
   const sent=[];
-  const res=await runTurn({state:s,today,provider:'claude',model:'claude-opus-5-5',text:'Check the date again',
+  const res=await runTurn({state:s,today,provider:'claude',model:'claude-opus-5-6',text:'Check the date again',
     send:async body=>{
       sent.push(JSON.stringify(body.messages));
       return sent.length===1?{stop_reason:'tool_use',content:calls}:

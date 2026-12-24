@@ -79,7 +79,7 @@ test('cloud.apiStream rewrites op:stream to op:call when streamTransport is null
     store: memStore(),
     app: { getState: () => defaultState(), setState: () => {} },
   });
-  const res = await cloud.apiStream('/api/ai', { op: 'stream', provider: 'claude', model: 'claude-sonnet-5-5', body: {} }, () => {});
+  const res = await cloud.apiStream('/api/ai', { op: 'stream', provider: 'claude', model: 'claude-sonnet-5-6', body: {} }, () => {});
   assert.equal(seenBody.op, 'call', 'must downgrade op:stream to op:call when no streaming transport exists');
   assert.equal(res.status, 200);
 });

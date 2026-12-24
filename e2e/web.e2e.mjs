@@ -1174,7 +1174,7 @@ test('AI coach: off until turned on; asks, proposes a change that waits for Acce
   await page.waitForSelector('[data-testid="coach-proposal"]');
   assert.match(await page.textContent('[data-testid="coach-chat"]'), /Tap Accept to fix it/);
   // Under the answer: time, tokens, cost and the model.
-  assert.match(await page.textContent('[data-testid="coach-used"]'), /tokens[\s\S]*\$[\s\S]*Opus 5\.5/);
+  assert.match(await page.textContent('[data-testid="coach-used"]'), /tokens[\s\S]*\$[\s\S]*Opus 5\.6/);
   // A card drawn from the records, reply buttons, and the steps it took.
   assert.match(await page.textContent('[data-testid="coach-card"]'), /e2e made-up shop/);
   assert.deepEqual(await page.$$eval('.coach-reply', (els) => els.map((e) => e.textContent)), ['Yes, groceries', 'Show me more']);
@@ -1185,7 +1185,7 @@ test('AI coach: off until turned on; asks, proposes a change that waits for Acce
   await page.waitForFunction(() => /Auto/.test(document.querySelector('[data-testid="coach-model-btn"]').textContent));
   const calls = await page.evaluate(() => globalThis.__aiCalls);
   assert.equal(calls.length, 3);
-  assert.equal(calls[0].model, 'claude-opus-5-5');
+  assert.equal(calls[0].model, 'claude-opus-5-6');
   assert.ok(calls[0].body.tools.some((t) => t.name === 'propose_edit_record'));
   const notes = () => page.evaluate(() => JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).tx.map((t) => t.note));
   assert.ok(!(await notes()).includes('e2e groceries'), 'nothing changes before Accept');

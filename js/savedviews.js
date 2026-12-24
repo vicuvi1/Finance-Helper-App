@@ -72,12 +72,13 @@ export function snapshotView(name, cur, today, id) {
   };
 }
 
-/** What a view sets on the Log today: `{ search, filter, month, view }` (`view` '' = leave the Log view alone). */
+/** What a view sets on the Log today: `{ search, filter, month, view }` (`view` '' = leave the Log view alone),
+ * plus `sort`, `group` and `cols` when the view keeps a table look (absent = the usual table). */
 export function resolveView(v, today) {
   const now = today.slice(0, 7);
   const month = !v.month || v.month === 'now' ? now : v.month === 'prev' ? addMonths(now, -1) : v.month;
   const look = tableLook(v);
-  return { search: v.q || '', filter: FILTERS.includes(v.filter) ? v.filter : 'all', month, view: VIEWS.includes(v.view) ? v.view : '', sort: look.sort || { col: 'date', dir: -1 }, group: look.group || '', cols: look.cols || null };
+  return { search: v.q || '', filter: FILTERS.includes(v.filter) ? v.filter : 'all', month, view: VIEWS.includes(v.view) ? v.view : '', ...(look.sort ? { sort: look.sort } : {}), ...(look.group ? { group: look.group } : {}), ...(look.cols ? { cols: look.cols } : {}) };
 }
 
 /** A name for a search: "food over 200 this month" -> "Food over 200 this month". */

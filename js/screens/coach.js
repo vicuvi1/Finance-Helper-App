@@ -1507,7 +1507,7 @@ function modelSheetHTML(tab) {
   const list = AI.modelsOf(tab);
   const big = list.slice().sort((a, b) => b.tier - a.tier);
   const autoText = tab === 'claude'
-    ? 'Chooses the right model for each message: <b>Fable 5.2</b> for a big plan or a deep review, <b>Opus 5.5</b> for reviews, leaks and mistakes, <b>Sonnet 5.5</b> for quick questions, <b>Haiku 5.5</b> for small changes. It also sets how hard it thinks. Under each answer you see which one it used.'
+    ? 'Chooses the right model for each message: <b>Fable 5.2</b> for a big plan or a deep review, <b>Opus 5.6</b> for reviews, leaks and mistakes, <b>Sonnet 5.6</b> for quick questions, <b>Haiku 5.5</b> for small changes. It also sets how hard it thinks. Under each answer you see which one it used.'
     : tab === 'openai'
       ? 'Chooses for each message: <b>Astra</b> for a big plan or a deep review, <b>Sol</b> for reviews and mistakes, <b>Terra</b> for quick questions, <b>Luna</b> for small changes. Under each answer you see which one it used.'
     : tab === 'openrouter'

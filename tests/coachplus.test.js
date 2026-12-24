@@ -56,7 +56,7 @@ test('what if: cutting a category raises what is kept', () => {
 });
 
 test('cost: estimates, big jobs and the budget', () => {
-  assert.ok(P.estimateCost('claude-opus-5-5', { context: 20000 }) > P.estimateCost('claude-haiku-5-5', { context: 20000 }));
+  assert.ok(P.estimateCost('claude-opus-5-6', { context: 20000 }) > P.estimateCost('claude-haiku-5-5', { context: 20000 }));
   assert.equal(P.bigJob('claude', 'Make me a detailed plan for the whole year to pay off all debts and save'), true);
   assert.equal(P.bigJob('claude', 'hi'), false);
   const ch = P.costChoices('claude', { context: 20000 });

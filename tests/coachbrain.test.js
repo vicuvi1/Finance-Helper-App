@@ -164,7 +164,7 @@ test('runTurn: the question goes with its checklist, the context with the brief,
     { stop_reason: 'end_turn', content: [{ type: 'text', text: 'I don\'t have access to your income dates.' }] },
     { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Your next income is due on 10 Dec. Keep the trip under the Free to plan figure.' }] },
   ];
-  const r = await AI.runTurn({ state: s, today: TODAY, provider: 'claude', model: 'claude-opus-5-5', text: 'when do I get paid?', send: async (b) => { sent.push(structuredClone(b)); return replies.shift(); } });
+  const r = await AI.runTurn({ state: s, today: TODAY, provider: 'claude', model: 'claude-opus-5-6', text: 'when do I get paid?', send: async (b) => { sent.push(structuredClone(b)); return replies.shift(); } });
   assert.equal(sent.length, 2, 'retried once');
   assert.match(sent[0].messages[0].content[0].text, /^\(The app: this is an income question/);
   assert.match(sent[0].system[1].text, /## Financial brief/);
@@ -176,7 +176,7 @@ test('runTurn: the question goes with its checklist, the context with the brief,
     { stop_reason: 'end_turn', content: [{ type: 'text', text: 'I still cannot see that.' }] },
   ];
   let calls = 0;
-  const r2 = await AI.runTurn({ state: s, today: TODAY, provider: 'claude', model: 'claude-opus-5-5', text: 'hi', send: async () => { calls++; return again.shift(); } });
+  const r2 = await AI.runTurn({ state: s, today: TODAY, provider: 'claude', model: 'claude-opus-5-6', text: 'hi', send: async () => { calls++; return again.shift(); } });
   assert.equal(calls, 2);
   assert.equal(r2.text, 'I still cannot see that.');
 });

@@ -37,9 +37,9 @@ test('a saved view keeps the table look: sorting, grouping and column filters', 
   const r = resolveView(v, '2026-06-02');
   assert.equal(r.month, '2026-06', '"this month" moves with the calendar');
   assert.deepEqual([r.sort, r.group, r.cols], [{ col: 'amount', dir: -1 }, 'category', { category: ['food'], min: 5000 }]);
-  // An older view (no look saved) sets the usual table: newest first, days, no column filters.
+  // An older view (no look saved) names no look: the Log then shows the usual table (newest first, days, no column filters).
   const old = resolveView({ id: 'x', name: 'Old', q: 'coffee', filter: 'all', month: 'now', view: '' }, '2026-06-02');
-  assert.deepEqual([old.sort, old.group, old.cols], [{ col: 'date', dir: -1 }, '', null]);
+  assert.deepEqual([old.sort, old.group, old.cols], [undefined, undefined, undefined]);
   const plain = snapshotView('Plain', { ...cur, sort: { col: 'date', dir: -1 }, group: '', cols: null }, '2026-05-25');
   assert.equal('sort' in plain || 'group' in plain || 'cols' in plain, false, 'the default look is not stored');
   assert.equal(sameView(v, plain), false);

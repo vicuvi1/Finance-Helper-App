@@ -160,7 +160,7 @@ test('Claude and Gemini answers read the same', () => {
   assert.equal(g.stop, 'tool');
   assert.equal(g.calls[0].name, 'month_summary');
   assert.equal(g.message.parts[1].thoughtSignature, 'sig');
-  const body = AI.requestBody('claude', { model: 'claude-opus-5-5', system: 'S', context: 'C', history: [] });
+  const body = AI.requestBody('claude', { model: 'claude-opus-5-6', system: 'S', context: 'C', history: [] });
   assert.equal(body.thinking.type, 'adaptive');
   assert.equal(body.system[1].cache_control.type, 'ephemeral');
   assert.ok(!('temperature' in body));
@@ -181,7 +181,7 @@ test('a turn runs tools, collects proposals and questions, and changes nothing',
     { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Tap Accept to delete the copy.' }] },
   ];
   const sent = [];
-  const r = await AI.runTurn({ state: s, today: TODAY, provider: 'claude', model: 'claude-opus-5-5', text: 'check my records', send: async (b) => { sent.push(b); return replies.shift(); } });
+  const r = await AI.runTurn({ state: s, today: TODAY, provider: 'claude', model: 'claude-opus-5-6', text: 'check my records', send: async (b) => { sent.push(b); return replies.shift(); } });
   assert.equal(sent.length, 3);
   assert.equal(r.proposals.length, 1);
   assert.equal(r.proposals[0].proposal.id, 'd2');
@@ -232,9 +232,9 @@ test('a weekly round is due only with the coach on and a week gone', () => {
 test('Auto picks the right model for each message', () => {
   const pick = (t) => AI.pickAuto('claude', t).model;
   assert.equal(pick('Make me a 12-month plan to grow my savings and start investing'), 'claude-fable-5-2');
-  assert.equal(pick('How am I doing this month? Be honest.'), 'claude-opus-5-5');
-  assert.equal(pick('Where am I wasting money?'), 'claude-opus-5-5');
-  assert.equal(pick('can I afford a 3000 phone?'), 'claude-sonnet-5-5');
+  assert.equal(pick('How am I doing this month? Be honest.'), 'claude-opus-5-6');
+  assert.equal(pick('Where am I wasting money?'), 'claude-opus-5-6');
+  assert.equal(pick('can I afford a 3000 phone?'), 'claude-sonnet-5-6');
   assert.equal(pick('add lunch 120 yesterday'), 'claude-haiku-5-5');
   assert.equal(AI.pickAuto('claude', 'add lunch 120').effort, 'low');
   // Gemini has two models: the big plan goes to Pro, the small change to Flash.
@@ -252,23 +252,23 @@ test('what an answer cost: tokens from both providers, priced per model', () => 
   assert.deepEqual(g, { input: 4000, cacheRead: 1000, cacheWrite: 0, output: 500 });
   // Haiku 5.5: 1000 × 0.1 + 19000 × 0.01 + 600 × 0.5 = 590 → $0.00059
   assert.ok(Math.abs(AI.costOf('claude-haiku-5-5', c) - 0.00059) < 1e-9);
-  assert.ok(AI.costOf('claude-fable-5-2', c) > AI.costOf('claude-opus-5-5', c));
+  assert.ok(AI.costOf('claude-fable-5-2', c) > AI.costOf('claude-opus-5-6', c));
   assert.equal(AI.costOf('unknown', c), 0);
   assert.equal(AI.usd(0.00059), '$0.0006');
   assert.equal(AI.usd(0.0123), '$0.012');
   assert.equal(AI.usd(0.345), '$0.34');
-  const t = AI.typicalCost('claude-opus-5-5');
+  const t = AI.typicalCost('claude-opus-5-6');
   assert.ok(t.lo > 0 && t.hi > t.lo);
 });
 
 test('AI spending adds up by month and model, keeping 12 months', () => {
   const meta = {};
-  AI.recordSpend(meta, '2026-12', 'claude-opus-5-5', 0.1);
+  AI.recordSpend(meta, '2026-12', 'claude-opus-5-6', 0.1);
   AI.recordSpend(meta, '2026-12', 'claude-haiku-5-5', 0.001);
   const m = AI.spendIn({ meta }, '2026-12');
   assert.equal(m.n, 2);
   assert.ok(Math.abs(m.usd - 0.101) < 1e-9);
-  assert.equal(m.byModel['claude-opus-5-5'].n, 1);
+  assert.equal(m.byModel['claude-opus-5-6'].n, 1);
   for (let i = 1; i <= 13; i++) AI.recordSpend(meta, `2025-${String(i).padStart(2, '0')}`.replace('2025-13', '2024-12'), 'x', 0);
   assert.equal(Object.keys(meta.ai.spend).length, 12);
   assert.ok(meta.ai.spend['2026-12']);
@@ -277,15 +277,15 @@ test('AI spending adds up by month and model, keeping 12 months', () => {
 test('a turn reports time, tokens, cost and the model that answered', async () => {
   let t = 1000;
   const replies = [
-    { model: 'claude-opus-5-5', stop_reason: 'tool_use', usage: { input_tokens: 100, output_tokens: 50 }, content: [{ type: 'tool_use', id: 'a', name: 'wealth_snapshot', input: {} }] },
-    { model: 'claude-opus-5-5', stop_reason: 'end_turn', usage: { input_tokens: 200, cache_read_input_tokens: 1000, output_tokens: 80 }, content: [{ type: 'text', text: 'Save more.' }] },
+    { model: 'claude-opus-5-6', stop_reason: 'tool_use', usage: { input_tokens: 100, output_tokens: 50 }, content: [{ type: 'tool_use', id: 'a', name: 'wealth_snapshot', input: {} }] },
+    { model: 'claude-opus-5-6', stop_reason: 'end_turn', usage: { input_tokens: 200, cache_read_input_tokens: 1000, output_tokens: 80 }, content: [{ type: 'text', text: 'Save more.' }] },
   ];
   const sent = [];
-  const r = await AI.runTurn({ state: sample(), today: TODAY, provider: 'claude', model: 'claude-opus-5-5', effort: 'medium', text: 'hi', send: async (b) => { sent.push(b); t += 1700; return replies.shift(); }, now: () => t });
+  const r = await AI.runTurn({ state: sample(), today: TODAY, provider: 'claude', model: 'claude-opus-5-6', effort: 'medium', text: 'hi', send: async (b) => { sent.push(b); t += 1700; return replies.shift(); }, now: () => t });
   assert.equal(r.ms, 3400);
   assert.deepEqual(r.usage, { input: 300, cacheRead: 1000, cacheWrite: 0, output: 130 });
-  assert.ok(Math.abs(r.cost - AI.costOf('claude-opus-5-5', r.usage)) < 1e-12);
-  assert.equal(r.model, 'claude-opus-5-5');
+  assert.ok(Math.abs(r.cost - AI.costOf('claude-opus-5-6', r.usage)) < 1e-12);
+  assert.equal(r.model, 'claude-opus-5-6');
   assert.equal(sent[0].output_config.effort, 'medium');
 });
 
@@ -384,7 +384,7 @@ test('a turn streams its steps, draws cards, offers reply buttons and checks its
     { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Cut the party budget.' }] },
   ];
   const steps = [];
-  const r = await AI.runTurn({ state: s, today: TODAY, provider: 'claude', model: 'claude-opus-5-5', text: 'November?', send: async () => replies.shift(), onStep: (e) => steps.push(e) });
+  const r = await AI.runTurn({ state: s, today: TODAY, provider: 'claude', model: 'claude-opus-5-6', text: 'November?', send: async () => replies.shift(), onStep: (e) => steps.push(e) });
   assert.deepEqual(steps.filter((e) => e.type === 'tool').map((e) => e.label), ['Looking at November 2026', 'Drawing a card', 'Writing reply buttons']);
   assert.ok(steps.some((e) => e.type === 'text' && /November/.test(e.text)), 'text shows before the end');
   assert.deepEqual(r.cards, [{ kind: 'categories', month: '2026-11' }]);
@@ -468,7 +468,7 @@ test('new changes it can propose: budget, goal, recategorize, merge names, move 
 
 test('the conversation is cached for Claude without touching the history', () => {
   const h = [AI.userMessage('claude', 'hi')];
-  const body = AI.requestBody('claude', { model: 'claude-opus-5-5', system: 'S', context: 'C', history: h });
+  const body = AI.requestBody('claude', { model: 'claude-opus-5-6', system: 'S', context: 'C', history: h });
   assert.deepEqual(body.messages.at(-1).content.at(-1).cache_control, { type: 'ephemeral' });
   assert.equal(h[0].content[0].cache_control, undefined);
 });
@@ -516,7 +516,7 @@ test('Claude: thinking from earlier questions is not sent back (the instructions
   assert.deepEqual(out[3].content, [{ type: 'text', text: 'first answer' }], 'its words stay');
   assert.equal(out[5].content[0].type, 'thinking', 'the current question keeps its thinking between tool calls');
   assert.equal(history[1].content.length, 2, 'the saved conversation is not changed');
-  const body = requestBody('claude', { model: 'claude-sonnet-5-5', system: 's', context: 'c', history });
+  const body = requestBody('claude', { model: 'claude-sonnet-5-6', system: 's', context: 'c', history });
   assert.equal(body.messages[3].content.some((b) => b.type === 'thinking'), false);
 });
 
@@ -640,7 +640,7 @@ test('a turn that ends with only a card and buttons is asked once more for the w
     { stop_reason: 'end_turn', usage: U, content: [{ type: 'text', text: '**Yes, you earn well.**' }] },
   ];
   const sent = [];
-  const r = await AI.runTurn({ state: sample(), today: TODAY, provider: 'claude', model: 'claude-opus-5-5', text: 'am I earning well?', send: async (b) => { sent.push(structuredClone(b)); return replies.shift(); } });
+  const r = await AI.runTurn({ state: sample(), today: TODAY, provider: 'claude', model: 'claude-opus-5-6', text: 'am I earning well?', send: async (b) => { sent.push(structuredClone(b)); return replies.shift(); } });
   assert.equal(r.text, '**Yes, you earn well.**');
   assert.equal(r.cards.length, 1);
   assert.deepEqual(r.replies, ['More']);
@@ -713,7 +713,7 @@ test('a planned buy in a turn is only a proposal (with today\'s month checked)',
     { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Tap Accept to plan it.' }] },
   ];
   const sent = [];
-  const r = await AI.runTurn({ state: s, today: TODAY, provider: 'claude', model: 'claude-opus-5-5', text: 'plan my holiday', send: async (b) => { sent.push(b); return replies.shift(); } });
+  const r = await AI.runTurn({ state: s, today: TODAY, provider: 'claude', model: 'claude-opus-5-6', text: 'plan my holiday', send: async (b) => { sent.push(b); return replies.shift(); } });
   assert.equal(r.proposals.length, 1);
   assert.equal(r.proposals[0].proposal.plan.name, 'Made-up holiday');
   assert.ok(sent[1].messages.at(-1).content.some((x) => x.tool_use_id === 'c' && x.is_error), 'the past month came back as an error');
@@ -768,7 +768,7 @@ test('GPT: your own OpenAI key, the Responses API, tools and reasoning kept betw
   assert.equal(AI.pickAuto('openai', 'what did I spend on food today?').model, 'gpt-6.1-terra');
   assert.equal(AI.pickAuto('openai', 'add 50 coffee').model, 'gpt-6-luna');
   assert.equal(AI.aiPrefs({ meta: { ai: { provider: 'openai', model: 'gpt-6.2-astra' } } }).model, 'gpt-6.2-astra', 'a typed one is kept');
-  assert.equal(AI.aiPrefs({ meta: { ai: { provider: 'openai', model: 'claude-opus-5-5' } } }).model, 'auto');
+  assert.equal(AI.aiPrefs({ meta: { ai: { provider: 'openai', model: 'claude-opus-5-6' } } }).model, 'auto');
   const sent = [];
   const answers = [
     { status: 'completed', model: 'gpt-6.2-sol', usage: { input_tokens: 5000, input_tokens_details: { cached_tokens: 3000, cache_write_tokens: 1000 }, output_tokens: 200 },

@@ -52,10 +52,10 @@ export const MODELS = [
   { id: 'claude-fable-5-2', provider: 'claude', name: 'Claude Fable 5.2', tag: 'Smartest', tier: 4, effort: 'high',
     use: 'A big plan from zero (a year of saving, investing, buying a home), rethinking everything when life changed, a deep honest review of your money.',
     not: 'Small questions: it is slow and costly for them.', speed: 'Slowest', price: { in: 8, out: 40, cacheRead: 0.2, cacheWrite: 10 } },
-  { id: 'claude-opus-5-5', provider: 'claude', name: 'Claude Opus 5.5', tag: 'Recommended', tier: 3, effort: 'high',
+  { id: 'claude-opus-5-6', provider: 'claude', name: 'Claude Opus 5.6', tag: 'Recommended', tier: 3, effort: 'high',
     use: 'How your month or year went, where money leaks, checking records for mistakes, catch-up plans, weekly and monthly reviews.',
     not: '', speed: 'Quick', price: { in: 4, out: 20, cacheRead: 0.2, cacheWrite: 5 } },
-  { id: 'claude-sonnet-5-5', provider: 'claude', name: 'Claude Sonnet 5.5', tag: 'Good and cheaper', tier: 2, effort: 'medium',
+  { id: 'claude-sonnet-5-6', provider: 'claude', name: 'Claude Sonnet 5.6', tag: 'Good and cheaper', tier: 2, effort: 'medium',
     use: 'Questions about one category or month, today\'s spending, "can I afford this?", short explanations.',
     not: 'A whole new long-term plan.', speed: 'Quick', price: { in: 2, out: 10, cacheRead: 0.1, cacheWrite: 2.5 } },
   { id: 'claude-haiku-5-5', provider: 'claude', name: 'Claude Haiku 5.5', tag: 'Fastest, almost free', tier: 1, effort: 'low',
@@ -93,8 +93,10 @@ export const OTHER_MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,120}$/;
 /** Services that speak OpenAI's chat format (OpenRouter and Other). */
 export const openaiLike = (provider) => provider === 'openrouter' || provider === 'other';
 export const OPENAI_MODEL_RE = /^(gpt-|o\d)[a-z0-9.-]{0,60}$/;
-/** Models their companies switched off (Gemini 2.5 on 2026-12-01, GPT-5 on 2026-12-11) → what to use now. */
+/** Models their companies switched off (Gemini 2.5 on 2026-12-01, GPT-5 on 2026-12-11) → what to use now.
+ * Claude Opus and Sonnet 5.5 still work, but the app offers 5.6 (same prices), so a saved 5.5 choice moves there. */
 export const RETIRED = {
+  'claude-opus-5-5': 'claude-opus-5-6', 'claude-sonnet-5-5': 'claude-sonnet-5-6',
   'gemini-2.5-pro': 'gemini-3.8-flash', 'gemini-2.5-flash': 'gemini-3.5-flash-lite',
   'openai/gpt-5': 'openai/gpt-6.2-sol', 'openai/gpt-5-mini': 'openai/gpt-6-luna',
 };
@@ -104,7 +106,7 @@ export const modelsOf = (provider) => MODELS.filter((m) => m.provider === provid
 export const modelName = (id) => (id === AUTO ? 'Auto' : modelInfo(id)?.name || String(id || '') || 'no model yet');
 
 export const PROVIDERS = {
-  claude: { label: 'Claude', by: 'Anthropic', default: 'claude-opus-5-5', keyHint: 'console.anthropic.com → API keys (the Max plan does not include API use: the API has its own credits)' },
+  claude: { label: 'Claude', by: 'Anthropic', default: 'claude-opus-5-6', keyHint: 'console.anthropic.com → API keys (the Max plan does not include API use: the API has its own credits)' },
   openai: { label: 'GPT', by: 'OpenAI', default: 'gpt-6.2-sol', keyHint: 'platform.openai.com → API keys (a ChatGPT subscription does not include API use: the API has its own credits)' },
   gemini: { label: 'Gemini', by: 'Google', default: 'gemini-3.8-flash', keyHint: 'aistudio.google.com → Get API key' },
   openrouter: { label: 'OpenRouter', by: 'Many companies', default: 'openai/gpt-6.2-sol', keyHint: 'openrouter.ai → Keys (you pay OpenRouter; it shows the exact cost of each answer)' },
