@@ -88,6 +88,7 @@ import * as ChangesScreen from './screens/changes.js';
 import * as TxSide from './screens/txside.js';
 import * as SmartRow from './screens/smartrow.js';
 import * as FindReplace from './screens/findreplace.js';
+import * as SplitRow from './screens/splitrow.js';
 import { addRule2 } from './learn.js';
 import { rowWarnings, acceptWarning } from './rowwarn.js';
 import { similarOthers, sameForOthers, topCategories, likelyNow, usualAccount, addShortcut, removeShortcut, shortcuts as rowShortcuts, cleanKey } from './logsmart.js'; // Log table: a record's details beside the table
@@ -4808,6 +4809,7 @@ document.addEventListener('click', (e) => {
   else if (act === 'log-full') toggleLogFull();
   else if (act === 'row-shortcut') openShortcutSheet(el.dataset.id);
   else if (act === 'row-warn') openRowWarn(el);
+  else if (act === 'row-split') SplitRow.open(el.dataset.id);
   else if (act === 'find-replace') { el.closest('details')?.removeAttribute('open'); FindReplace.open(); }
   else if (act === 'log-more-months') moreMonths();
   else if (act === 'likely-add') addLikely(Number(el.dataset.i));

@@ -8414,3 +8414,16 @@ body.has-tx-side #tx-table col.col-type, body.has-tx-side #tx-table col.col-pers
 .fr-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13.5px; }
 .fr-list li { display: grid; grid-template-columns: 90px 1fr auto; gap: 10px; align-items: baseline; }
 .fr-list s { color: var(--muted); }
+
+/* Log table: split a record in place (js/screens/splitrow.js). */
+#tx-table col.col-del { width: 122px; }
+#tx-table tr.split-edit > td { padding: 6px 10px 12px 44px; background: none !important; }
+.sp-box { max-width: 560px; padding: 12px; border-radius: 12px; background: var(--surface-2); display: grid; gap: 10px; }
+.sp-lines { display: grid; gap: 6px; }
+.sp-line { display: grid; grid-template-columns: 1fr 120px 30px; gap: 8px; align-items: center; }
+.sp-line select, .sp-line input { padding: 6px 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--text); min-width: 0; }
+.sp-line input { text-align: right; font-variant-numeric: tabular-nums; }
+.sp-foot { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.sp-left { flex: 1; font-size: 13px; } .sp-left.good { color: var(--income); } .sp-left.bad { color: var(--expense); }
+body.has-tx-side #tx-table .row-split { display: none; }
+@media (max-width: 720px) { #tx-table tr.split-edit, #tx-table tr.split-edit > td { display: block; padding-left: 10px; } }

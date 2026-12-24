@@ -381,3 +381,24 @@ test('Log: find and replace shows what would change, then changes it', async () 
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('Log table: split a record in place', async () => {
+  const { page, errors, context } = await tableWith();
+  const row = page.locator('#tx-table tr[data-id]', { has: page.locator('[data-col="note"][value="e2e taxi"]') });
+  const id = await row.getAttribute('data-id');
+  await row.hover();
+  await row.locator('[data-testid="row-split"]').click();
+  const ed = page.locator('[data-testid="split-edit"]');
+  await ed.waitFor();
+  await ed.locator('[data-sp="amt"][data-i="0"]').fill('45');
+  await ed.locator('[data-sp="amt"][data-i="0"]').press('Tab');
+  assert.equal(await ed.locator('[data-sp="amt"][data-i="1"]').inputValue(), '15', 'the last line takes what is left');
+  assert.match(await page.textContent('[data-testid="split-left"]'), /Adds up/);
+  await page.click('[data-testid="split-save"]');
+  await page.waitForFunction(async (id) => (await import('./js/ctx.js')).ctx.state.tx.find((t) => t.id === id)?.splits?.length === 2, id);
+  const t = await page.evaluate(async (id) => (await import('./js/ctx.js')).ctx.state.tx.find((x) => x.id === id), id);
+  assert.deepEqual(t.splits.map((l) => l.amount), [4500, 1500]);
+  assert.equal(t.amount, 6000);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
