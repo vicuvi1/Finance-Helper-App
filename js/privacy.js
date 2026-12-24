@@ -81,12 +81,14 @@ export function onVisibility(isHiddenNow) {
 export const isTyping = (el) => !!el?.closest?.('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
 
 // Space shows or hides. Not while typing (Space types a space there). With a
-// button focused it still toggles (Enter presses the button). Returns true when used.
+// button you clicked still focused it toggles; a button reached with Tab is pressed instead. Returns true when used.
 let swallowKeyup = false;
 export function onKey(e) {
   if (e.code !== 'Space' && e.key !== ' ') return false;
   if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.defaultPrevented) return false;
   if (isTyping(e.target)) return false;
+  // A button, link or list you reached with the keyboard (Tab): Space presses it, as everywhere else.
+  if (e.target?.matches?.('button, a[href], summary, select, [role="button"], input[type="checkbox"], input[type="radio"]') && e.target.matches(':focus-visible')) return false;
   e.preventDefault();
   swallowKeyup = true;
   if (!e.repeat) toggle();

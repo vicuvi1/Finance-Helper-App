@@ -6,7 +6,7 @@
 // rate of each day. Its styles are css/longview.css (loaded once, below).
 
 import { ctx, esc } from '../ctx.js';
-import { formatMoney } from '../money.js';
+import { formatMoney, isMoneyHidden } from '../money.js';
 import { todayISO, monthLabel, dayLabel } from '../dates.js';
 import { lineChart } from '../charts.js';
 import { netWorthHistory, contributions, savingsRates, yearOverYear, runway, booksIn, monthsText, viewCurrencies, rateBook } from '../longview.js';
@@ -35,6 +35,7 @@ const pct = (r) => (r == null ? '–' : `${Math.round(r * 100)}%`);
 const signed = (c) => (c == null ? '–' : tot(c, { sign: true }));
 // Short amounts for the chart's side: 250k, 1,2M.
 const short = (c) => {
+  if (isMoneyHidden()) return '••••'; // the scale would give your net worth away
   const u = c / 100;
   const a = Math.abs(u);
   if (a >= 1e6) return `${(u / 1e6).toFixed(1).replace('.', ',')}M`;

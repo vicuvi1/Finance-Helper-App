@@ -1556,7 +1556,8 @@ export function report(state, from, to, { withPrev = true, today = null } = {}) 
     income, expense, net: income - expense,
     savingsRate: income > 0 ? (income - expense) / income : null,
     perDay: counted ? Math.round(expense / counted) : 0,
-    noSpendDays: Math.max(0, counted - spendDays),
+    // Today is not a no-spend day until it is over (the same rule as the Plan calendar, js/moneycal.js).
+    noSpendDays: Math.max(0, counted - spendDays - (end === today && !real.some((t) => t.type === 'expense' && t.date === today) ? 1 : 0)),
     count: records.length,
     spending, sources, byAccount, byPerson,
     byCurrency: [...cur.values()],

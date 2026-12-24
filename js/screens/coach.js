@@ -43,6 +43,8 @@ const blank = () => ({ history: [], messages: [], proposals: [], provider: '', t
 
 const isDesktop = () => typeof window !== 'undefined' && !!window.desktop?.ai;
 const prefs = () => AI.aiPrefs(ctx.state);
+// A question about your records as shown: days in words, and amounts masked while amounts are hidden.
+const qText = (text) => { const t = String(text || '').replace(/\b\d{4}-\d{2}-\d{2}\b/g, (d) => dayLabel(d)); return isMoneyHidden() ? t.replace(/\d[\d ]*(?:[.,]\d+)?\s(?=[A-Z]{3}\b)/g, '•••• ') : t; };
 const W = (text) => AI.coachWord(ctx.state, text); // the coach's own buttons in its language
 const today = () => todayISO();
 
@@ -1352,7 +1354,7 @@ function questionHTML(q, ready = true) {
   const recs = q.txIds.map((id) => ctx.state.tx.find((t) => t.id === id)).filter(Boolean);
   const answers = q.kind === 'ai' ? [{ id: 'ok', label: 'Yes, it\'s right' }, { id: 'edit', label: 'Fix it' }, { id: 'delete', label: 'Not real: delete' }] : AI.answersFor(q);
   return `<li class="coach-q" data-testid="coach-q">
-    <p class="coach-q-text">${esc(q.text)}</p>
+    <p class="coach-q-text">${esc(qText(q.text))}</p>
     ${recs.map((t) => `<p class="muted small coach-q-rec">${txLine(t)}</p>`).join('')}
     <div class="btns">${answers.map((a) => `<button type="button" class="btn sm${a.id === answers[0].id ? ' primary' : ''}" data-act="coach-answer" data-q="${esc(q.id)}" data-a="${a.id}">${esc(a.label)}</button>`).join('')}
       ${ready ? `<button type="button" class="linkish coach-explain" data-act="coach-explain" data-q="${esc(q.id)}">Tell the coach…</button>` : ''}</div>
@@ -1974,7 +1976,7 @@ function quizHTML(qs, ready) {
   return `<div class="coach-qcard coach-quiz" data-testid="coach-questions" data-quiz="${esc(q.id)}">
     <div class="coach-quiz-h"><h3 class="coach-sec-h">Questions about your records</h3><span class="coach-quiz-n">${at} of ${total}</span></div>
     <div class="meter coach-quiz-bar" aria-hidden="true"><i style="width:${Math.round(((at - 1) / total) * 100)}%"></i></div>
-    <p class="coach-quiz-q" data-testid="coach-q">${esc(q.text)}</p>
+    <p class="coach-quiz-q" data-testid="coach-q">${esc(qText(q.text))}</p>
     ${recs.map((t) => `<p class="coach-q-rec">${txLine(t)}</p>`).join('')}
     <div class="coach-quiz-a">${answers.map((a, k) => `<button type="button" class="btn${k === 0 ? ' primary' : ''}" data-act="coach-answer" data-q="${esc(q.id)}" data-a="${a.id}"><kbd>${k + 1}</kbd>${esc(a.label)}</button>`).join('')}
       <button type="button" class="btn ghost" data-act="coach-qskip" data-q="${esc(q.id)}"><kbd>S</kbd>Skip</button></div>

@@ -49,3 +49,13 @@ test('summary', () => {
   const r = searchSummary(searchTx(s, 'march', '2026-10-10'));
   assert.deepEqual(r, { count: 3, spent: 132000, earned: 0, first: '2025-03-20', last: '2026-03-15', months: 2 });
 });
+
+test('an amount that looks like a year (2000) is found as an amount too', async () => {
+  const { searchTx } = await import('../js/search.js');
+  const { defaultState, normalizeState } = await import('../js/model.js');
+  const s = normalizeState(defaultState());
+  const t = (id, date, amount) => ({ id, type: 'expense', date, amount, currency: 'MDL', rate: 1, base: amount, account: s.settings.accounts[0].id, category: 'food', note: 'made-up' });
+  s.tx = [t('a', '2026-05-01', 200000), t('b', '2026-05-02', 5000), t('c', '2000-01-01', 700)];
+  assert.deepEqual(searchTx(s, '2000', '2026-05-25').map((x) => x.id).sort(), ['a', 'c']);
+  assert.deepEqual(searchTx(s, '2026', '2026-05-25').map((x) => x.id).sort(), ['a', 'b']);
+});

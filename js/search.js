@@ -123,7 +123,7 @@ export function parseQuery(q, today) {
     } else if ((m = tok.match(/^(\d+(?:[.,]\d+)?)-(\d+(?:[.,]\d+)?)$/))) {
       out.min = num(m[1]);
       out.max = num(m[2]);
-    } else if (/^(19|20)\d\d$/.test(tok)) out.year = tok;
+    } else if (/^(19|20)\d\d$/.test(tok)) { out.year = tok; out.yearOrAmount = { cents: num(tok), text: tok }; }
     else if (/^\d+(?:[.,]\d+)?$/.test(tok)) out.exact = { cents: num(tok), text: tok };
     else if (tok === 'today' || tok === 'azi' || tok === 'сегодня') out.day = 0;
     else if (tok === 'yesterday' || tok === 'ieri' || tok === 'вчера') out.day = -1;
@@ -210,7 +210,12 @@ export function searchTx(state, query, today, { lines = false } = {}) {
       if (!q.accs.some((w) => accs.some((a) => fold(a.id).startsWith(w) || fold(a.name).startsWith(w) || fold(a.name).split(/\s+/).some((p) => p.startsWith(w))))) return false;
     }
     if (day && t.date !== day) return false;
-    if (q.year && !t.date.startsWith(q.year)) return false;
+    // "2000" is the year 2000 or the amount 2 000: a record of either kind is found.
+    if (q.year && !t.date.startsWith(q.year)) {
+      const y = q.yearOrAmount;
+      const same = (a) => Math.floor(a / 100) * 100 === y?.cents || a === y?.cents;
+      if (!y || !(same(t.amount) || same(whole.amount))) return false;
+    }
     if (q.months.length && !q.months.includes(Number(t.date.slice(5, 7)))) return false;
     // Amounts are compared in the record's own currency, as you see them.
     if (q.min != null && whole.amount < q.min) return false;

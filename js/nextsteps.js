@@ -104,8 +104,8 @@ export function nextSteps(state, today, { hidden = {}, max = 3, demo = false, co
   const pay = payStatus(state, today);
   if (pay.on && pay.due) {
     add(pay.short
-      ? { id: `pay:${key}`, level: 'bad', icon: '💼', title: 'Salary day, but the buffer is short', text: `It holds ${fmt(Math.max(0, pay.bufferBalance))}, the salary is ${fmt(pay.amount)}.`, btn: 'Change salary', act: 'pay-setup' }
-      : { id: `pay:${key}`, level: 'do', icon: '💼', title: `Pay yourself ${fmt(pay.amount)}`, text: `This month's salary, from your buffer. It still covers ${Math.max(0, Math.floor(pay.runway * 10) / 10)} months.`, btn: 'Pay now', act: 'pay-now' });
+      ? { id: `pay:${key}`, level: 'bad', icon: '💼', title: 'Salary day, but the buffer is short', text: `It holds ${fmt(Math.max(0, pay.bufferBalance))}, ${pay.days?.length > 1 ? 'this part of the salary' : 'the salary'} is ${fmt(pay.partAmount ?? pay.amount)}.`, btn: 'Change salary', act: 'pay-setup' }
+      : { id: `pay:${key}`, level: 'do', icon: '💼', title: `Pay yourself ${fmt(pay.partAmount ?? pay.amount)}`, text: `${pay.days?.length > 1 ? `Part ${pay.part + 1} of ${pay.days.length} of this month's salary` : "This month's salary"}, from your buffer. It still covers ${Math.max(0, Math.floor(pay.runway * 10) / 10)} months.`, btn: 'Pay now', act: 'pay-now' });
   }
 
   // 1b. Payday: "Did your pay arrive?" Yes logs it (rec-log, in the account's currency, after the
@@ -123,11 +123,13 @@ export function nextSteps(state, today, { hidden = {}, max = 3, demo = false, co
 
   // 2. Bills due today and tomorrow. Late ones (not marked paid) are on Home's "To confirm" card
   // with Confirm / Skip, so they aren't said twice.
-  const bills = [...dueItems(state, today).filter((x) => x.date >= today), ...upcomingItems(state, today, 1)].filter((x) => x.rule.type !== 'income');
-  for (const { rule, date } of bills.slice(0, 2)) {
-    const late = date < today;
-    add({ id: `bill:${rule.id}:${date}`, level: late ? 'bad' : 'do', icon: '🔔', title: `${late ? 'Late: ' : ''}${rule.note || 'Bill'} ${formatMoney(rule.amount, rule.currency)}`,
-      text: late ? `Was due ${shortDay(date)}. Paid it? Mark it so the numbers stay right.` : date === today ? 'Due today.' : 'Due tomorrow.',
+  // A bill moved to another day or given another amount for one month counts as moved (x.on, x.amount).
+  const bills = [...dueItems(state, today).filter((x) => (x.on || x.date) >= today), ...upcomingItems(state, today, 1)].filter((x) => x.rule.type !== 'income');
+  for (const { rule, date, on: on0, amount } of bills.slice(0, 2)) {
+    const on = on0 || date;
+    const late = on < today;
+    add({ id: `bill:${rule.id}:${date}`, level: late ? 'bad' : 'do', icon: '🔔', title: `${late ? 'Late: ' : ''}${rule.note || 'Bill'} ${formatMoney(amount ?? rule.amount, rule.currency)}`,
+      text: late ? `Was due ${shortDay(on)}. Paid it? Mark it so the numbers stay right.` : on === today ? 'Due today.' : 'Due tomorrow.',
       btn: 'Paid', act: 'rec-log', data: { id: rule.id, date } });
   }
 

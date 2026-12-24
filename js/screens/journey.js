@@ -282,7 +282,7 @@ function health(today) {
     ['Saving consistency',h.months ? h.positive+' of '+h.months : 'No activity','Months with income above spending. Review savings on payday.'],
     ['Tracked debt',Object.entries(h.debts).map(([c,n])=>formatMoney(n,c)).join(' · ') || 'No tracked loans','Remaining loan balances after recorded payments. Verify against statements.'],
     ['Currency exposure',h.exposure==null?'Missing rates':fmt(h.exposure),'Sum of absolute foreign account values. Test rate changes in Plan.'],
-    ['Forecast reliability',h.forecast?h.forecast.pct+'% · '+h.forecast.months+' months':'Awaiting completed forecasts','100 minus average absolute percentage error in closing balance, capped per month at 100%. Review missed bills.']
+    ['Forecast reliability',h.forecast?h.forecast.pct+'% · '+h.forecast.months+(h.forecast.months===1?' month':' months'):'Awaiting completed forecasts','100 minus average absolute percentage error in closing balance, capped per month at 100%. Review missed bills.']
   ];
   return `<details class="card"><summary>Financial health · seven checks</summary>
     <p class="muted">Income, spending and saving use active months in the last three completed months.</p>

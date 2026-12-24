@@ -8659,3 +8659,7 @@ tr.day-row.empty-day .dr-wrap { opacity: 0.86; }
 .ip-last, .ip-chg { text-align: right; font-variant-numeric: tabular-nums; } .ip-chg.bad { color: var(--expense); } .ip-chg.good { color: var(--income); }
 .ip-hist { margin: 2px 0 8px 10px; padding-left: 10px; border-left: 2px solid var(--line); display: grid; gap: 4px; font-size: 13.5px; }
 .ip-hist li { display: grid; grid-template-columns: 100px minmax(0, 1fr) auto; gap: 10px; }
+
+/* Phone: the Log's More menu stays on the screen. Plan: the small calendar's tools no longer take a grid cell. */
+@media (max-width: 720px) { .log-more { position: static; } .log-actions { position: relative; } .log-more-menu { left: 8px; right: 8px; min-width: 0; top: auto; margin-top: 6px; } }
+@media (min-width: 1100px) { .mc-small > .plot-tools { grid-column: 1 / -1; justify-self: end; margin-bottom: -6px; } }

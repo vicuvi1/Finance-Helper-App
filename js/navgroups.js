@@ -5,7 +5,7 @@
 //     plus a clean "More" overflow menu while always keeping the active tab visible.
 //   - healthHub: unifies To check, Reality check, and Control center counts into one strip.
 
-import { inboxCounts } from './inbox.js';
+import { inboxCounts, inboxItems } from './inbox.js';
 import { checkupDue } from './checkup.js';
 import { controlCards } from './control.js';
 
@@ -76,7 +76,7 @@ export function splitSubTabs(group = [], activeTab = '', maxPrimary = 4) {
 export function healthHub(state, today) {
   if (!state || state._sealed) return null;
   let inbox = 0;
-  try { inbox = inboxCounts(state, today).total || 0; } catch { inbox = 0; }
+  try { inbox = inboxCounts(inboxItems(state, today)).total || 0; } catch { inbox = 0; }
   let dueAccounts = 0;
   try {
     const ck = checkupDue(state, today);

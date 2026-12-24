@@ -216,7 +216,7 @@ test('report for any period, with the period before for comparison', async () =>
   const now = report(s, '2026-10-01', '2026-10-31', { today: '2026-10-10' });
   assert.equal(now.counted, 10);
   assert.equal(now.perDay, 5000);
-  assert.equal(now.noSpendDays, 9);
+  assert.equal(now.noSpendDays, 8, 'today is not a no-spend day until it is over (as on the Plan calendar)');
   assert.deepEqual(r.byCurrency.find((c) => c.id === 'USD'), { id: 'USD', income: 100000, expense: 0 });
   assert.equal(r.byPerson[0].expense, 20000);
   assert.equal(r.prev.expense, 40000);
