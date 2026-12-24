@@ -1,0 +1,66 @@
+// Log → Table upgrades: the calmer row, details beside the table and what follows.
+// Run: node --test e2e/logtable.e2e.mjs
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { serve, launch, openPage } from './helpers.mjs';
+
+let server;
+let browser;
+before(async () => { server = await serve(); browser = await launch(); });
+after(async () => { await browser?.close(); server?.close(); });
+
+/** Opens the Table with two made-up records typed into the new row. */
+async function tableWith(size = { width: 1440, height: 900 }) {
+  const o = await openPage(browser, server.url, size);
+  const { page } = o;
+  await page.goto(`${server.url}#log`);
+  await page.waitForSelector('#app header.top');
+  await page.click('[data-view="table"]');
+  await page.waitForSelector('#tx-table');
+  for (const [amount, note] of [['35', 'e2e coffee'], ['60', 'e2e taxi']]) {
+    await page.fill('#tx-table tr[data-draft] [data-col="amount"]', amount);
+    await page.fill('#tx-table tr[data-draft] [data-col="note"]', note);
+    await page.press('#tx-table tr[data-draft] [data-col="note"]', 'Enter');
+    await page.waitForFunction((n) => [...document.querySelectorAll('#tx-table tr[data-id] [data-col="note"]')].some((x) => x.value === n), note);
+  }
+  return o;
+}
+
+test('Log table: a calmer row and details beside the table', async () => {
+  const { page, errors, context } = await tableWith();
+  assert.ok(await page.$('#tx-table.by-day'), 'sorted by date: the calm look is on');
+  const row = (note) => page.locator('#tx-table tr[data-id]', { has: page.locator(`[data-col="note"][value="${note}"]`) });
+  assert.equal(await row('e2e coffee').locator('.dow-tag').isVisible(), false, 'no weekday pill on each row');
+  assert.equal((await row('e2e coffee').locator('[data-col="type"] option:checked').textContent()).trim(), 'Spent');
+
+  await row('e2e coffee').hover();
+  await row('e2e coffee').locator('[data-testid="row-side"]').click();
+  await page.waitForSelector('#tx-side');
+  assert.match(await page.textContent('#tx-side'), /e2e coffee/);
+  assert.equal(await row('e2e coffee').locator('td.c-type').evaluate((td) => td.offsetWidth), 0, 'Type steps aside while the panel is open');
+  const fits = await page.$eval('.grid-wrap', (w) => w.scrollWidth <= w.clientWidth + 1);
+  assert.ok(fits, 'the table fits next to the panel, no sideways scrolling');
+
+  // The panel follows the row you move to, and shows an edit made in the table.
+  await row('e2e taxi').locator('[data-col="note"]').click();
+  await page.waitForFunction(() => /e2e taxi/.test(document.querySelector('#tx-side .txs-note')?.textContent || ''));
+  await row('e2e taxi').locator('[data-col="note"]').fill('e2e taxi home');
+  await page.keyboard.press('Tab');
+  await page.waitForFunction(() => /e2e taxi home|e2e coffee/.test(document.querySelector('#tx-side .txs-note')?.textContent || ''));
+
+  await page.click('[data-act="txs-close"]');
+  assert.equal(await page.$('#tx-side'), null);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('Log table: on a narrow window the details button opens the full record', async () => {
+  const { page, errors, context } = await tableWith({ width: 1100, height: 800 });
+  const row = page.locator('#tx-table tr[data-id]').first();
+  await row.hover();
+  await row.locator('[data-testid="row-side"]').click();
+  await page.waitForSelector('.sheet #tx-amount');
+  assert.equal(await page.$('#tx-side'), null);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

@@ -32,7 +32,7 @@ function model() {
     const rows = [...root.querySelectorAll(g.rows)].filter((tr) => tr.querySelector(g.ctl));
     if (!rows.length) continue;
     const idx = new Set();
-    for (const tr of rows) for (const td of tr.cells) if (td.querySelector(g.ctl)) idx.add(td.cellIndex);
+    for (const tr of rows) for (const td of tr.cells) if (td.querySelector(g.ctl) && td.offsetWidth) idx.add(td.cellIndex); // a hidden column is skipped
     return { g, root, rows, cols: [...idx].sort((a, b) => a - b), keys: rows.map(g.key) };
   }
   return null;

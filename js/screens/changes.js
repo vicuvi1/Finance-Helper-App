@@ -122,6 +122,17 @@ function entryHTML(e) {
   </div>`;
 }
 
+/** One record's history for the Log's side panel: newest first, each change in words. */
+export function recordHistory(rid, limit = 6) {
+  const list = Store.entries().filter((e) => e.rid === rid && e.list === 'tx' && e.act !== 'many');
+  return { total: list.length, html: list.slice(0, limit).map((e) => {
+    const cur = afterOf(e) || e.before;
+    const lines = e.act === 'edit' ? changesOf(e).filter((c) => c.f !== 'base') : [];
+    const what = lines.length ? lines.slice(0, 4).map((c) => `${esc(fieldName(c.f))}: <s>${valueText(c.f, c.from, e.before)}</s> → <b>${valueText(c.f, c.to, cur)}</b>`).join('<br>') : '';
+    return `<li><span class="txs-when">${esc(dayLabel(localDay(e.at)))} ${timeOf(e.at)} · ${esc(e.by ? BY[e.by] || e.by : DEVICES[e.dev] || e.dev || '')}</span><span><b>${esc(ACT_WORD[e.act] || e.act)}</b>${what ? `<br>${what}` : ''}</span></li>`;
+  }).join('') };
+}
+
 function currentMissing(e) {
   const list = e.list.startsWith('settings.') ? ctx.state.settings[e.list.slice(9)] : ctx.state[e.list];
   return !(list || []).some((x) => x && x.id === e.rid);

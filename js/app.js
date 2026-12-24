@@ -85,6 +85,7 @@ import * as Recent from './screens/recent.js';
 import * as SavedBar from './screens/savedbar.js';
 import * as GridEdit from './gridedit.js';
 import * as ChangesScreen from './screens/changes.js';
+import * as TxSide from './screens/txside.js'; // Log table: a record's details beside the table
 import * as RecordX from './screens/recordx.js'; // your own fields, split records, colour tags
 import { ACCENTS, accentVars, isHex } from './accent.js';
 import { inLifeNow, themeChoice, themePicker, applyWallpaper, applyTheme, applyAccent, setAccent, accentPicker, openThemeDrawer, initTheming } from './screens/theming.js';
@@ -249,6 +250,7 @@ function persist({ quiet = false } = {}) {
   if (!saveSoon(state)) toast(SAVE_FAILED);
   if (quiet) history.reset(state);
   else history.tag(history.record(state), added[0]?.grp); // the undo step knows its change-history action
+  if (TxSide.isOpen()) setTimeout(TxSide.refresh, 0); // an in-place cell edit shows in the side panel too
 }
 
 // Life System hears about a change once it is really stored (it reads the
@@ -2267,6 +2269,7 @@ function render({ enter = false } = {}) {
   document.documentElement.style.setProperty('--today-c', `var(--dow${dowIndex(todayISO())})`);
   app.className = `app view-${ui.tab}`;
   app.innerHTML = (SCREENS[ui.tab] || SCREENS.home).view() + Coach.dockHTML(ui.tab);
+  TxSide.refresh();
   // Sections that share a sidebar item get tabs under their title.
   const group = SUB_TABS.find((g) => g.some((x) => x.tab === ui.tab));
   const area = areaOf(ui.tab);
@@ -4464,6 +4467,8 @@ document.addEventListener('click', (e) => {
     render();
   } else if (act === 'row-del') deleteTx(el.dataset.id);
   else if (act === 'row-dup') duplicateRow(el.dataset.id);
+  else if (act === 'row-side') { if (TxSide.isOpen() && document.querySelector('#tx-table tr.side-on')?.dataset.id === el.dataset.id) TxSide.close(); else if (!TxSide.open(el.dataset.id)) { const t = state.tx.find((x) => x.id === el.dataset.id); if (t) openTxSheet(t); } }
+  else if (act === 'txs-close') TxSide.close();
   else if (act === 'row-sub') openSubPickerSheet(el.dataset.id);
   else if (act === 'filter-acc') {
     const id = el.dataset.acc || '';
@@ -5291,6 +5296,7 @@ if (!DEMO) Security.initLock();
 MoneyB.init();
 ChangesScreen.init();
 Recent.init();
+TxSide.init();
 SavedBar.init();
 GridEdit.init();
 BudgetWarn.init();

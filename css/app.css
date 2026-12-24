@@ -8313,3 +8313,38 @@ table.grid td.c-bal.neg { color: var(--expense); }
 #tx-table .amt-cell.income input.amt { color: var(--income); font-weight: 600; }
 #tx-table .amt-cell .amt-sign { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { #tx-table.by-day .dcell .dtext { transition: none; } }
+
+/* Log -> Table: a record's details beside the table (js/screens/txside.js). */
+#tx-side { position: fixed; top: 0; right: 0; bottom: 0; width: 340px; z-index: 30; overflow-y: auto; padding: 18px 18px 24px;
+  background: var(--surface); border-left: 1px solid var(--line); box-shadow: -18px 0 40px -28px rgb(0 0 0 / .6); display: flex; flex-direction: column; gap: 12px; }
+body.has-tx-side #app { padding-right: 352px; }
+#tx-table tr.side-on > td { background: color-mix(in srgb, var(--gold) 9%, transparent); }
+#tx-table tr.side-on .row-act.row-side { opacity: 1; color: var(--gold); }
+#tx-table col.col-del { width: 96px; }
+.txs-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.txs-kind { display: block; color: var(--muted); font-size: 13px; }
+.txs-amt { display: block; font: 500 30px/1.15 var(--display); font-variant-numeric: tabular-nums; }
+.txs-amt.income { color: var(--income); }
+.txs-note { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
+.txs-row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13.5px; }
+.txs-row span { color: var(--muted); }
+.txs-row b { font-weight: 500; text-align: right; overflow-wrap: anywhere; }
+.txs-sec h4 { margin: 8px 0 2px; font-size: 13px; color: var(--muted); font-weight: 600; }
+.txs-tags, .txs-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.txs-hist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.txs-hist li { display: flex; flex-direction: column; gap: 1px; }
+.txs-when { color: var(--muted); font-size: 12px; }
+.txs-hist s { color: var(--muted); }
+.txs-hint { margin: auto 0 0; }
+/* With the panel open the table gives up Type and Who (both are in the panel) so it still fits. */
+body.has-tx-side #tx-table :is(col.col-type, col.col-person) { visibility: collapse; }
+body.has-tx-side #tx-table { min-width: 640px; }
+body.has-tx-side #tx-table col.col-account, body.has-tx-side #tx-table col.col-account.col-account-wide { width: 150px; }
+body.has-tx-side #tx-table col.col-category { width: 170px; }
+body.has-tx-side #tx-table col.col-note { min-width: 150px; }
+body.has-tx-side #tx-table col.col-amount, body.has-tx-side #tx-table col.col-amount.col-amount-first { width: 122px; }
+body.has-tx-side #tx-table col.col-account, body.has-tx-side #tx-table col.col-account.col-account-wide { width: 132px; }
+body.has-tx-side #tx-table col.col-category { width: 150px; }
+body.has-tx-side #tx-table col.col-del { width: 64px; }
+body.has-tx-side #tx-table .row-act.row-dup { display: none; }
+body.has-tx-side #tx-table col.col-type, body.has-tx-side #tx-table col.col-person { width: 1px; }
