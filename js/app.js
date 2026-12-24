@@ -151,7 +151,7 @@ import { chartDetails, bindLineReader, bindSankeyHover, noteChartWidth } from '.
 import { APP_VERSION } from './version.js';
 import { countsAsSpending, countsAsIncome, signed, isRefund, isNotCounted } from './catshare.js';
 import * as E from './everyday.js';
-import { groupSettings, filterSettings, splitSubTabs, healthHub } from './navgroups.js';
+import { groupSettings, filterSettings, splitSubTabs, healthHub, SETTINGS_MOVED } from './navgroups.js';
 import { parseVoice, voiceSupported, listenOnce } from './voice.js';
 import { sendReceipt, addReceiptId, checkFile } from './receipts.js';
 
@@ -320,7 +320,7 @@ function undoRedo(dir, force) {
 
 AmbientMusic.subscribe(() => {
   renderSidebar();
-  if (ui.tab === 'settings' && ['general', 'extras'].includes(ui.settingsTab)) render();
+  if (ui.tab === 'settings' && ['general', 'look', 'extras'].includes(ui.settingsTab)) render();
 });
 
 // ---------- Shared pieces ----------
@@ -2490,11 +2490,13 @@ function viewSettings() {
     ${themePicker(st)}
     ${accentPicker()}
     ${readingPicker()}
-    <label class="field"><span>Currency</span><input type="text" data-set="currency" value="${esc(st.currency)}" maxlength="5"></label>
-    ${Tips.settingsRow()}
     ${Flow.settingsRow()}
   </section>
 `,
+    basics: `<section class="card"><h2>Basics</h2>
+    <label class="field"><span>Currency</span><input type="text" data-set="currency" value="${esc(st.currency)}" maxlength="5"></label>
+    ${Tips.settingsRow()}
+  </section>`,
     extras: `<section class="card look-card"><h2>Extras</h2>
     <p class="muted small" style="margin-top:0">Nice-to-haves, kept out of the way: moving backgrounds, wallpapers, button sounds and focus music. Your numbers work the same with all of them off.</p>
     <label class="motion-setting"><span><b>Living atmosphere</b><small>Sakura petals, leaves, bubbles and starlight. Follows your device’s reduced-motion preference.</small></span><input type="checkbox" data-set="themeMotion" ${st.themeMotion === true ? 'checked' : ''} aria-label="Living atmosphere"></label>
@@ -2577,19 +2579,19 @@ function viewSettings() {
   // One section at a time, picked on the left (like any settings screen).
   const sections = [
     { id: 'health', icon: '🩺', label: 'Data & health', sub: 'Space left, sync, devices', desc: 'Is everything working, how much room your data takes on the server and this device, and how long it lasts at your pace.', html: () => { DataHealth.init(); return DataHealth.card() + DataCheck.card(); } },
-    { id: 'general', icon: '⚙️', label: 'General', sub: 'Look, keys', desc: 'How the app looks and the keyboard shortcuts.', html: () => cards.look + HomeCards.pickerHTML(state, esc) + Usage.settingsCard(usageScreens()) + Shortcuts.settingsCard() + changedCard() },
+    { id: 'general', icon: '⚙️', label: 'General', sub: 'Currency, Home, keys', desc: 'Your currency, what Home shows, keyboard shortcuts and what you changed.', html: () => cards.basics + HomeCards.pickerHTML(state, esc) + Usage.settingsCard(usageScreens()) + Shortcuts.settingsCard() + changedCard() },
     { id: 'spending', icon: '💸', label: 'Spending', sub: 'Spending money, limit, salary', desc: 'Which accounts Safe to spend counts, your monthly spending limit, when your salary comes, and the checks that keep the numbers real.', html: () => spendSettingsCard() + limitSettingsCard() + MoneyB.settingsCard() + cards.accounts + Checkup.settingsCard() + CashCount.settingsCard() },
     { id: 'saving', icon: '🐷', label: 'Saving', sub: 'Smart split, pay yourself, goals', desc: 'How each income is split into jars, paying yourself a fixed salary, your goals and your emergency fund.', html: () => cards.split + paySettingsCard() + cards.goals + Money3.settingsCard() },
-    { id: 'extras', icon: '✨', label: 'Extras', sub: 'Your hour, music, wallpapers', desc: 'What an hour of your work is worth, moving backgrounds, wallpapers, button sounds and focus music. All optional.', html: () => WorkHour.settingsCard() + `<section class="card"><h2>5-minute money meeting</h2><p class="muted">Once a week: what to check, what to decide and what is next, one step at a time. No AI needed.${state.meta?.meetingWeek ? ` Last one: the week of ${esc(dayLabel(state.meta.meetingWeek))}.` : ''}</p><button type="button" class="btn" data-act="money-meeting" data-testid="money-meeting">Start the meeting</button></section>` + cards.extras },
-    { id: 'categories', icon: '🏷️', label: 'Categories & rules', sub: 'Categories, jars, auto-rules', desc: 'Your categories, which jar each one fills, and rules that sort records for you.', html: () => cards.categories + Cats.editorCard() + RecordX.fieldsCard() + RecordX.tagsCard() + Rules.settingsCard() + BudgetWarn.settingsCard() },
-    { id: 'sources', icon: '💼', label: 'Income sources', sub: 'Job 1, Job 2, clients', desc: 'Your own tags for where money comes from. Pick one when you log income, and see each one in Reports.', html: () => IncomeSources.settingsCard() },
+    { id: 'look', icon: '🎨', label: 'Look', sub: 'Theme, colour, text size', desc: 'The theme, your accent colour, text size and how much the app moves.', html: () => cards.look },
+    { id: 'extras', icon: '✨', label: 'Extras', sub: 'Your hour, music, wallpapers, Bit', desc: 'What an hour of your work is worth, moving backgrounds, wallpapers, sounds, focus music and Bit, the little robot. All optional.', html: () => WorkHour.settingsCard() + `<section class="card"><h2>5-minute money meeting</h2><p class="muted">Once a week: what to check, what to decide and what is next, one step at a time. No AI needed.${state.meta?.meetingWeek ? ` Last one: the week of ${esc(dayLabel(state.meta.meetingWeek))}.` : ''}</p><button type="button" class="btn" data-act="money-meeting" data-testid="money-meeting">Start the meeting</button></section>` + cards.extras + Buddy.settingsCard() },
+    { id: 'categories', icon: '🏷️', label: 'Categories & rules', sub: 'Categories, income sources, auto-rules', desc: 'Your categories, which jar each one fills, where income comes from, and rules that sort records for you.', html: () => cards.categories + IncomeSources.settingsCard() + Cats.editorCard() + RecordX.fieldsCard() + RecordX.tagsCard() + Rules.settingsCard() + BudgetWarn.settingsCard() },
     { id: 'data', icon: '💾', label: 'Data & backups', sub: 'Import, export, backups, sync', desc: 'Where your data lives, automatic backups, sync between devices and Excel import.', html: () => cards.data + Standalone.dataCards() + ArchiveCard.settingsCard() + ChangesScreen.settingsCard() + Backups.settingsCard() + Sync.settingsCard() },
     { id: 'connect', icon: '🔗', label: 'Telegram & Binance', sub: 'Your bot, crypto balances', desc: 'Your own Telegram bot for logging from your phone, and Binance balances (read-only).', html: () => Standalone.botCard() + WebPush.cardHTML() + Telegram.settingsCard() + TgBlocks.settingsCard() + Binance.settingsCard() },
     { id: 'coach', icon: '🧠', label: 'AI coach', sub: 'Claude, GPT, Gemini, OpenRouter', desc: 'A strict money coach that answers from your records, asks about records that look wrong, and proposes changes you accept or reject. Works once you add a key.', html: () => Coach.settingsCard() },
-    { id: 'buddy', icon: '🤖', label: 'Bit, your buddy', sub: 'Show, name, color', desc: 'Bit, the little robot that cheers you on: show or hide it, its name and color.', html: () => Buddy.settingsCard() },
     { id: 'security', icon: '🔒', label: 'Security', sub: 'PIN, encryption, hide amounts', desc: 'A PIN when the app opens, your data locked with a password, and hiding every amount until you press Space.', html: () => Security.settingsCard() + Security.privacyCard() },
     { id: 'about', icon: 'ℹ️', label: 'About & updates', sub: 'Version, check, erase', desc: 'Your version and updates, a quick health check, and erasing everything.', badgeText: `v${APP_VERSION}`, badgeClass: 'gold', html: () => Updates.settingsCard() + SelfCheck.settingsCard() + cards.danger },
   ];
+  if (SETTINGS_MOVED[ui.settingsTab]) ui.settingsTab = SETTINGS_MOVED[ui.settingsTab];
   const cur = sections.find((x) => x.id === ui.settingsTab) || sections[0];
   setSections = sections; // "Find a setting…" reads every section's page for single settings
   const groups = groupSettings(sections);
@@ -4992,20 +4994,20 @@ document.addEventListener('click', (e) => {
   if (act === 'amb-toggle') {
     AmbientMusic.toggle();
     renderSidebar();
-    if (ui.tab === 'settings' && ['general', 'extras'].includes(ui.settingsTab)) render();
+    if (ui.tab === 'settings' && ['general', 'look', 'extras'].includes(ui.settingsTab)) render();
     return;
   }
   if (act === 'amb-next') {
     AmbientMusic.nextTrack();
     renderSidebar();
-    if (ui.tab === 'settings' && ['general', 'extras'].includes(ui.settingsTab)) render();
+    if (ui.tab === 'settings' && ['general', 'look', 'extras'].includes(ui.settingsTab)) render();
     return;
   }
   if (act === 'amb-track') {
     AmbientMusic.setTrack(el.dataset.track);
     if (!AmbientMusic.getState().playing) AmbientMusic.play();
     renderSidebar();
-    if (ui.tab === 'settings' && ['general', 'extras'].includes(ui.settingsTab)) render();
+    if (ui.tab === 'settings' && ['general', 'look', 'extras'].includes(ui.settingsTab)) render();
     return;
   }
   if (DataCheck.onClick(act, el)) return; // Data check: fix links, unreadable items

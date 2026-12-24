@@ -685,7 +685,7 @@ test('Settings: the search finds a single setting and takes you to it', async ()
   await hit.first().waitFor();
   await hit.first().click();
   await page.waitForSelector('.set-flash');
-  assert.match(await page.textContent('.set-hero-title'), /General/);
+  assert.match(await page.textContent('.set-hero-title'), /Look/);
   assert.match(await page.textContent('.set-flash'), /Text size/);
   assert.deepEqual(errors, []);
   await context.close();

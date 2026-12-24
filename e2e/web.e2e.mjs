@@ -1053,7 +1053,7 @@ test('theme gallery persists choices and respects motion preferences', async () 
     await page.goto(`${server.url}#settings`);
     // The moving background is an Extra (off for new installs): turn it on there.
     const extras = async () => { await page.click('[data-act="set-tab"][data-sec="extras"]'); await page.waitForSelector('[data-set="themeMotion"]'); };
-    const general = async () => { await page.click('[data-act="set-tab"][data-sec="general"]'); await page.waitForSelector('.style-picker'); };
+    const general = async () => { await page.click('[data-act="set-tab"][data-sec="look"]'); await page.waitForSelector('.style-picker'); };
     await extras();
     await page.locator('[data-set="themeMotion"]').check();
     await general();
