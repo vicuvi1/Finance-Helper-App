@@ -6,6 +6,12 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.223.0', items: [
+    'On a phone, + opens a number pad: type the amount (120+45 works too), tap a category, Save. Your most used categories come first, with the card you usually pay them from. "All fields" opens the full form with what you already typed. The desktop keeps the full form.',
+    'What you log again and again is one tap on that pad, with Undo.',
+    'Android: the + on the widget and the "Add a record" quick settings tile open the same kind of pad without opening the app. It also works without internet: the record waits on the phone and is sent later.',
+    'To get this on your phone, install the new Android app. If Android refuses it, see that the old app is synced, uninstall it, then install the new one, allow notifications and tick your bank apps again.',
+  ] },
   { v: '1.222.0', items: [
     'Android, after a payment: a notification says what was saved and how much is left today, with Undo and Change. If the payment takes a budget or your monthly limit past 80% or 100%, it says so right there.',
     'The "save it?" question has your two likeliest categories as buttons: one tap saves it. More… has the other categories, the card, the amount and Ignore.',
