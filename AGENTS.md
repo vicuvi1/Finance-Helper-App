@@ -202,7 +202,7 @@ Rules that keep three agents from tripping over each other:
   (NotificationListenerService: payment-looking notifications from the bank apps you tick go to
   `api/capture.mjs`; offline ones wait in a queue) + `SafeWidget` (Safe to spend, `?q=safe`) +
   `window.FHAndroid` bridge used by the web app's "Record payments automatically" sheet + `QuickTile`
-  (quick settings) → `QuickAddActivity` (`{quick}` to api/capture.mjs, read with parseQuick, ids `qa-…`) +
+  (quick settings) → `QuickAddActivity` (the number pad, see part 3 below) +
   `AlertJob` (hourly JobScheduler: `?q=alerts` from `js/phonealerts.js`, each alert id shown once). Version =
   package.json. CI (`desktop.yml` job `android`) builds it and adds `finance-helper.apk` to each
   release; signed with secrets FH_KEYSTORE_B64 / FH_KEYSTORE_PASSWORD (never commit a keystore).
@@ -413,6 +413,12 @@ Rules that keep three agents from tripping over each other:
   `open` (screen; `#budgets` = Plan → Budgets), `bill`, `pay`. Android: `Saved` (✅ with Undo/Change), `Alerts` (Paid /
   Tomorrow; Tomorrow lives only on the phone), `Quiet` (quiet hours, on 22–8 by default: alerts wait unseen, questions
   silent; bridge `setQuiet`), `Ask` (two likeliest categories + More…). Every tap is kept in the queue first (`Capture.act`).
+- Adding by hand on a phone (part 3): `js/padadd.js` (pure, tests/padadd.test.js): `pressKey`/`padValue` (the typing; `Pad.java`
+  does the same, the two tests share one table: change both), `padChoices` (categories by use in 90 days with their usual
+  account, accounts, `quickPicks` as one-tap repeats), `padRecord` (through `parseQuick`). In the app: `openAdd` (app.js) opens
+  `js/screens/padadd.js` at ≤600px, the full form (`openTxSheet`) everywhere else and under "All fields"; saved by `addRecord`
+  (Undo removes just that record). Android: widget + and the tile → `QuickAddActivity`, choices from `/api/capture?q=pad` kept
+  in `Store.pad()` (refreshed hourly and at each opening), saved with op `add` (ids `qa-…`, sent twice = one record).
 - Settings redesign (1.221.0): five groups / twelve sections (`SETTINGS_GROUPS`, `SETTINGS_MOVED` in js/navgroups.js for
   merged ids: sources → categories, buddy → extras). "Look" is its own section (themes, accent, text size); General is the
   basics. Categories & rules is four pages (`CAT_TABS`, `ui.catTab`; a section's `html(true)` returns every page for "Find a

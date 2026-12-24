@@ -38,6 +38,7 @@ public class AlertJob extends JobService {
         Store s = new Store(this);
         boolean quiet = Quiet.now(s);
         if (!quiet) UpdateCheck.run(this, false);
+        Capture.refreshPad(this); // so the number pad opens with today's choices, also offline
         String line = Capture.safeLine(this);
         if (line != null) Widget.fromLine(this, line);
         JSONArray list = s.alertsOn() ? Capture.alerts(this) : null;

@@ -46,7 +46,9 @@ public class SafeWidget extends AppWidgetProvider {
       v.setViewVisibility(R.id.w_heading, heading.isEmpty() ? View.GONE : View.VISIBLE);
       v.setTextViewText(R.id.w_note, s.widgetNote());
       v.setOnClickPendingIntent(R.id.w_root, open(ctx, "home", 10));
-      v.setOnClickPendingIntent(R.id.w_add, open(ctx, "add-expense", 11));
+      // The number pad, without opening the app (it opens the app itself when this phone isn't linked yet).
+      Intent add = new Intent(ctx, QuickAddActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+      v.setOnClickPendingIntent(R.id.w_add, PendingIntent.getActivity(ctx, 11, add, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
       m.updateAppWidget(id, v);
     }
   }

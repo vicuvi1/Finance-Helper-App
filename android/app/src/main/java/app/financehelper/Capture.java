@@ -176,17 +176,6 @@ final class Capture {
     return r.optString("text", "Saved");
   }
 
-  /** The quick-add tile: "120 lunch", sent now or as soon as there's internet. Returns the server's line or null (queued). */
-  static String quick(Context ctx, String text) {
-    try {
-      String body = new JSONObject().put("quick", text).put("at", System.currentTimeMillis()).toString();
-      keep(ctx, body);
-      return sendKept(ctx, body);
-    } catch (Exception e) {
-      return null;
-    }
-  }
-
   /**
    * A tap on Undo, Change or Paid: kept first, then sent, now or as soon as there's internet. Off the
    * main thread. Returns the server's line, or null when it waits.
@@ -242,6 +231,17 @@ final class Capture {
     } catch (Exception ignored) {
       // The payment is kept either way.
     }
+    return true;
+  }
+
+  /** What the number pad offers, fetched and kept for next time (true when it came). */
+  static boolean refreshPad(Context ctx) {
+    String url = new Store(ctx).capture();
+    if (url.isEmpty()) return false;
+    JSONObject r = post(url + (url.contains("?") ? "&" : "?") + "q=pad", "{}", "application/json");
+    JSONObject pad = r == null ? null : r.optJSONObject("pad");
+    if (pad == null) return false;
+    new Store(ctx).setPad(pad);
     return true;
   }
 

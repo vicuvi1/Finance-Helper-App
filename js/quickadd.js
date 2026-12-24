@@ -97,8 +97,9 @@ export function takeDate(text, today) {
  *   note?: string, tx?: object }}
  * `tx` is the record to save (without id and times) when ok.
  * `note`: the note to use as it is; `text` then holds only the amount and currency.
+ * `currency`: the amount's currency when the text doesn't name one (js/padadd.js).
  */
-export function parseQuick(state, text, { catOverride = null, today, accountId = null, note: fixedNote = null } = {}) {
+export function parseQuick(state, text, { catOverride = null, today, accountId = null, note: fixedNote = null, currency = null } = {}) {
   const typed = String(text ?? '').trim();
   if (!typed) return { ok: false, missing: null, kind: null };
   // "yesterday", "12 nov", "2 days ago", "mon": the record goes on that day.
@@ -114,7 +115,7 @@ export function parseQuick(state, text, { catOverride = null, today, accountId =
   }, []);
   let income = false;
   let refund = false;
-  let typedCur = null;
+  let typedCur = currency;
   const amounts = [];
   const words = [];
   const at = []; // "@job2": an income source

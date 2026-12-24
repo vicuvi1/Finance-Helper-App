@@ -20,6 +20,7 @@ final class FakeServer implements Runnable {
   volatile boolean offline = false;
   volatile JSONArray categories = new JSONArray();
   volatile JSONObject warn;
+  volatile JSONObject pad;
   volatile int previews = 0;
   volatile int inside = 0;
   volatile CountDownLatch hold;
@@ -49,7 +50,8 @@ final class FakeServer implements Runnable {
       JSONObject out = new JSONObject().put("ok", true);
       String text = req.optString("text");
       boolean ad = text.contains("ADVERT");
-      if (head.toString().split("\r\n")[0].contains("q=preview")) {
+      if (head.toString().split("\r\n")[0].contains("q=pad")) out.put("pad", pad);
+      else if (head.toString().split("\r\n")[0].contains("q=preview")) {
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+),00 MDL la ([^.]+)").matcher(text);
         if (ad || !m.find()) out.put("payment", false).put("text", "Looks like an advert");
         else out.put("payment", true).put("amount", Long.parseLong(m.group(1)) * 100).put("currency", "MDL").put("note", m.group(2)).put("kind", "expense").put("category", "food").put("categoryName", "Food").put("account", "visa").put("accountName", "Visa").put("categories", categories).put("accounts", new JSONArray());

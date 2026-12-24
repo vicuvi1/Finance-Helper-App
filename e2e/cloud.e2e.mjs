@@ -217,6 +217,17 @@ test('first visit: sign in with the PIN and Money comes from the server; a web r
   assert.equal((await act({ op: 'paid', rule: 'none', date: '2026-12-21' })).saved, false);
   assert.equal((await fetch(ppLink.replace(/k=[^&]+/, 'k=wrong'), { method: 'POST', body: 'Plata 5 MDL' })).status, 404);
   await page.click('.sheet [data-close]');
+  // The number pad behind the Android widget: what it offers, and a record from it (sent twice = one record).
+  const offer = (await fetch(`${ppLink}&q=pad`, { method: 'POST', body: '{}' }).then((r) => r.json())).pad;
+  assert.ok(offer.expense.categories.length > 1 && offer.accounts.length);
+  const padBody = { op: 'add', type: 'expense', amount: 4200, category: offer.expense.categories[1].id, account: offer.accounts[0].id, note: 'Made-up tea', back: 0, at: Date.now() - 1000 };
+  const p1 = await act(padBody);
+  assert.match(p1.said.title, /^✅ 42.*Made-up tea/);
+  assert.equal(p1.said.category, padBody.category);
+  assert.equal((await act(padBody)).id, p1.id);
+  assert.equal((await act({ op: 'undo', id: p1.id })).undone, true);
+  assert.equal((await act(padBody)).saved, false, 'taken back: the queue sending it again brings nothing back');
+  assert.equal((await act({ op: 'add', amount: 0 })).saved, false);
   // Cash from an ATM is a move to Cash; an advert is not saved, with the reason.
   const cash = await post('Retragere numerar 300 MDL ATM, card *9999');
   assert.equal(cash.saved, true);

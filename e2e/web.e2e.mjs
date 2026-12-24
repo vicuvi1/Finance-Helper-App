@@ -450,6 +450,72 @@ test('Phone Home: four swipe screens on a phone, the long Home on the desktop, C
   await desk.context.close();
 });
 
+test('Add on a phone: the number pad, a usual category, one-tap repeat with Undo; the desktop keeps the full form', async () => {
+  const { page, errors, context } = await openPage(browser, server.url, { width: 390, height: 844 });
+  await page.goto(server.url);
+  await page.waitForSelector('#app header.top, [data-testid="phone-home"]');
+  await page.evaluate(() => {
+    const st = JSON.parse(globalThis.__fhStore.getItem('finance-helper.state'));
+    const acc = st.settings.accounts.find((a) => !a.archived).id;
+    const day = (n) => new Date(Date.now() - n * 86400000 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    for (const n of [5, 9]) st.tx.push({ id: `pad-${n}`, date: day(n), type: 'expense', amount: 3500, currency: 'MDL', rate: 1, base: 3500, account: acc, category: 'food', note: 'Made-up tea', createdAt: Date.now(), updatedAt: Date.now() });
+    globalThis.__fhStore.setItem('finance-helper.state', JSON.stringify(st));
+  });
+  await page.reload();
+  await page.waitForSelector('[data-testid="phone-home"]');
+  const txs = () => page.evaluate(() => JSON.parse(globalThis.__fhStore.getItem('finance-helper.state')).tx.filter((t) => !t.id.startsWith('pad-')).map((t) => [t.amount, t.category, t.note]));
+  const press = async (...keys) => { for (const k of keys) await page.click(`[data-pad-key="${k}"]`); };
+  // Amount, category, Save.
+  await page.click('.fab[data-act="add"]');
+  await page.waitForSelector('[data-testid="pad"]');
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  const fits = await page.evaluate(() => { const r = document.querySelector('[data-testid="pad-save"]').getBoundingClientRect(); return r.bottom <= window.innerHeight && r.height >= 44; });
+  assert.ok(fits, 'Save is on the screen, in thumb reach');
+  await page.click('[data-testid="pad-save"]');
+  assert.deepEqual(await txs(), [], 'no amount: nothing saved');
+  await press('1', '2', '0', '+', '4', '5');
+  assert.match((await page.textContent('[data-testid="pad-amount"]')).replace(/\s/g, ' '), /120\+45 MDL= 165 MDL/);
+  const second = await page.locator('[data-pad-cat]').nth(1).getAttribute('data-pad-cat');
+  await page.click(`[data-pad-cat="${second}"]`);
+  await page.click('[data-testid="pad-save"]');
+  await page.waitForFunction(() => !document.querySelector('[data-testid="pad"]'));
+  assert.deepEqual(await txs(), [[16500, second, '']]);
+  // The same again: asked first, then kept.
+  await page.click('.fab[data-act="add"]');
+  await page.keyboard.type('165');
+  await page.click(`[data-pad-cat="${second}"]`);
+  await page.click('[data-testid="pad-save"]');
+  await page.waitForSelector('[data-testid="pad-twin"]');
+  assert.equal((await txs()).length, 1);
+  await page.click('[data-testid="pad-save"]');
+  await page.waitForFunction(() => !document.querySelector('[data-testid="pad"]'));
+  assert.equal((await txs()).length, 2);
+  // One tap logs a usual one; Undo takes back just that.
+  await page.click('.fab[data-act="add"]');
+  await page.locator('[data-testid="pad-rep"]', { hasText: 'Made-up tea' }).click();
+  await page.waitForFunction(() => !document.querySelector('[data-testid="pad"]'));
+  assert.deepEqual((await txs()).filter((t) => t[0] === 3500), [[3500, 'food', 'Made-up tea']]);
+  assert.equal((await txs()).length, 3);
+  await page.click('#toast button');
+  assert.deepEqual((await txs()).map((t) => t[0]), [16500, 16500], 'only the repeat is taken back');
+  // Everything else is in the full form, with what you typed.
+  await page.click('.fab[data-act="add"]');
+  await press('7', '5');
+  await page.fill('#pad-note', 'Made-up gift');
+  await page.click('[data-testid="pad-full"]');
+  await page.waitForSelector('#tx-form');
+  assert.deepEqual([await page.inputValue('#tx-amount'), await page.inputValue('#tx-note')], ['75', 'Made-up gift']);
+  assert.deepEqual(errors, []);
+  await context.close();
+  const desk = await openPage(browser, server.url);
+  await desk.page.goto(server.url);
+  await desk.page.waitForSelector('#app header.top');
+  await desk.page.click('[data-act="add"]');
+  await desk.page.waitForSelector('#tx-form');
+  assert.equal(await desk.page.$('[data-testid="pad"]'), null);
+  await desk.context.close();
+});
+
 test('Offline: a small pill says so, and goes when the internet is back', async () => {
   const { page, errors, context } = await openPage(browser, server.url, { width: 390, height: 844 });
   await page.goto(server.url);

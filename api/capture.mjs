@@ -8,6 +8,8 @@
 //   POST /api/capture?k=<secret> {op:'undo', id} | {op:'change', id, category, account, note, amount_set} →
 //        takes back or changes a record this phone made (js/phonesaid.js; nothing older than 7 days, nothing else)
 //   POST /api/capture?k=<secret> {op:'paid', rule, date, at} → "Paid" under a bill
+//   POST /api/capture?k=<secret>&q=pad → what the phone's number pad offers (js/padadd.js); kept on the phone, so it opens offline
+//   POST /api/capture?k=<secret> {op:'add', type, amount, currency, category, account, note, back, at} → a record from that pad
 //   A saved record comes back with `said`: the notification with Undo and Change, and a budget it crossed.
 //   POST /api/capture?k=<secret>&q=safe → {line: 'Safe to spend today: 412 MDL', heading: '🎯 Next: 500k MDL in about 4 months' | ''} (the Android widget)
 //   POST /api/capture {op:'link'|'reset'}  (Bearer session) → {url}   reset: the old link stops working
@@ -26,6 +28,7 @@ import { trayLine } from '../js/trayline.js'
 import { headingLine } from '../js/homeheading.js'
 import { phoneAlerts } from '../js/phonealerts.js'
 import { changeSaved, payBill, savedNote, undoSaved } from '../js/phonesaid.js'
+import { padChoices, padRecord } from '../js/padadd.js'
 import { recordsBase, stampRecords } from '../js/fieldstamp.js'
 import { parseQuick } from '../js/quickadd.js'
 import { createHash } from 'node:crypto'
@@ -113,6 +116,34 @@ export default async function handler(req, res) {
       const cur = await readValue(cfg)
       const st = normalizeState({ ...(cur.value?.data || {}), version: SCHEMA_VERSION })
       return send(res, 200, { ok: true, alerts: phoneAlerts(st, today) })
+    } catch (e) {
+      return send(res, 503, { error: e.message || 'Try again' })
+    }
+  }
+  // The number pad behind the widget's + and the quick settings tile.
+  if (url.searchParams.get('q') === 'pad') {
+    try {
+      const cur = await readValue(cfg)
+      return send(res, 200, { ok: true, pad: padChoices(normalizeState({ ...(cur.value?.data || {}), version: SCHEMA_VERSION }), today) })
+    } catch (e) {
+      return send(res, 503, { error: e.message || 'Try again' })
+    }
+  }
+  if (input?.op === 'add') {
+    try {
+      const cur = await readValue(cfg)
+      const st = normalizeState({ ...(cur.value?.data || {}), version: SCHEMA_VERSION })
+      const atMs = Number(input.at) > 0 && Number(input.at) <= now ? Number(input.at) : now
+      const id = `qa-${createHash('sha256').update(JSON.stringify([atMs, input.type, input.amount, input.category, input.account, input.note])).digest('hex').slice(0, 16)}`
+      // Sent again because the first answer got lost on the way: the same answer, one record.
+      const had = st.tx.find((t) => t.id === id)
+      if (had) return send(res, 200, { ok: true, saved: true, id, ...saidOf(st, had, today) })
+      if (st.deleted?.[id]) return send(res, 200, { ok: true, saved: false, undone: true, text: 'Already removed.' })
+      const r = padRecord(st, input, { today: moneyDay(atMs), now, id, source: 'phone-quick' })
+      if (!r.ok) return send(res, 200, { ok: true, saved: false, text: r.why })
+      st.tx.push(r.tx)
+      await pushCopy(cfg, st, { edited: true, editedAt: now }, now)
+      return send(res, 200, { ok: true, saved: true, id, ...saidOf(st, r.tx, today) })
     } catch (e) {
       return send(res, 503, { error: e.message || 'Try again' })
     }

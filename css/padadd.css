@@ -1,0 +1,52 @@
+/* The phone's number pad (js/screens/padadd.js). Everything you need for a record is in thumb reach. */
+.sheet.pad-sheet { outline: none; }
+.pad { display: flex; flex-direction: column; gap: 10px; }
+.pad-top { display: flex; align-items: center; gap: 10px; }
+.pad-top .seg { flex: 1; margin: 0; }
+.pad-amount { text-align: center; min-height: 56px; line-height: 56px; white-space: nowrap; overflow-x: auto; scrollbar-width: none; }
+.pad-amount::-webkit-scrollbar { display: none; }
+.pad-num { font-family: var(--display); font-size: 46px; font-variant-numeric: tabular-nums; }
+.pad-num.none { color: var(--muted); }
+.pad-cur { color: var(--muted); font-size: 16px; }
+.pad-amount small { display: block; line-height: 18px; font-size: 13px; color: var(--muted); }
+.pad-reps { margin: 0; }
+.pad-reps .pick { min-height: 40px; }
+.pad-cats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; max-height: 190px; overflow-y: auto; }
+.pad-cat { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 58px; padding: 6px 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); color: var(--text); }
+.pad-cat span { font-size: 20px; line-height: 24px; }
+.pad-cat b { font-size: 11.5px; font-weight: 500; line-height: 14px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pad-cat[aria-pressed="true"] { border-color: var(--gold); background: var(--gold-soft); }
+.pad-note { width: 100%; min-height: 44px; }
+.pad-row { display: flex; align-items: center; gap: 8px; }
+.pad-row select { flex: 1; min-width: 0; min-height: 44px; }
+.pad-row .linkish { flex: none; min-height: 44px; }
+.pad-twin { margin: 0; font-size: 13px; color: var(--expense); }
+.pad-keys { position: sticky; bottom: 0; z-index: 1; background: var(--surface); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 54px; gap: 6px; }
+.pad-key { border: 0; border-radius: 12px; background: var(--surface-3); color: var(--text); font-size: 22px; font-variant-numeric: tabular-nums; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.pad-key.op { color: var(--gold); background: var(--surface-2); }
+.pad-key:active { background: var(--gold-soft); }
+.pad-save { grid-column: 3 / 5; min-height: 54px; }
+.pad-amount.shake { animation: pad-shake 0.3s; }
+@keyframes pad-shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+@media (prefers-reduced-motion: reduce) { .pad-amount.shake { animation: none; } }
+/* A short phone, or the keyboard is up for the note: the pad gets lower, not cut off. */
+@media (max-height: 740px) {
+  .pad { gap: 8px; }
+  .pad-amount { min-height: 44px; line-height: 44px; }
+  .pad-num { font-size: 36px; }
+  .pad-cat { min-height: 50px; }
+  .pad-keys { grid-auto-rows: 46px; }
+  .pad-save { min-height: 46px; }
+}
+@media (max-height: 660px) {
+  .pad { gap: 6px; }
+  .pad-cat { min-height: 44px; }
+  .pad-cat span { font-size: 16px; line-height: 18px; }
+  .pad-keys { grid-auto-rows: 42px; }
+  .pad-save { min-height: 42px; }
+}
+/* The phone's keyboard is up for the note: only Save stays, so the note isn't covered. */
+@media (max-height: 560px) {
+  .pad:has(#pad-note:focus) .pad-key { display: none; }
+  .pad:has(#pad-note:focus) .pad-save { grid-column: 1 / 5; }
+}

@@ -650,7 +650,7 @@ function paintAndroid(sheet) {
     ${st.quiet ? `<label class="ppay-app"><input type="checkbox" data-pp-quiet="on" ${st.quiet.on ? 'checked' : ''}><span><b>Quiet hours</b><small>No alerts (they come in the morning), and payment questions without a sound.</small></span></label>${st.quiet.on ? `<div class="ppay-quiet" data-testid="pp-quiet"><label>From ${hourSel('from', st.quiet.from)}</label><label>to ${hourSel('to', st.quiet.to)}</label></div>` : ''}` : ''}
     <p style="margin:10px 0 0">App version <b>${esc(st.version || '?')}</b>${st.latest && st.version && st.latest !== st.version ? ` · <b>${esc(st.latest)}</b> is out: check the notification to update` : ''} · <button type="button" class="linkish" data-pp-android="update">Check for an update</button></p>
     <p style="margin:6px 0 0">Add the <b>Safe to spend today</b> widget: press and hold the home screen → Widgets → Finance Helper.</p>
-    <p style="margin:6px 0 0">Quick add from anywhere: swipe down twice from the top → ✏️ edit the tiles → drag <b>Add a record</b> in. Tap it, type "120 lunch", Save.</p>`;
+    <p style="margin:6px 0 0">Quick add from anywhere: swipe down twice from the top → ✏️ edit the tiles → drag <b>Add a record</b> in. Tap it (or + on the widget): a number pad with your usual categories, and one-tap buttons for what you log often. It also works without internet.</p>`;
 }
 
 async function openPhonePay(reset = false) {

@@ -42,6 +42,7 @@ import * as HomeCards from './homecards.js';
 import * as BudgetAuto from './budgetauto.js';
 import { recordForecast, checkMonth } from './monthcheck.js';
 import * as PhoneHome from './screens/phonehome.js';
+import * as PadAdd from './screens/padadd.js';
 import * as ToCheck from './screens/tocheck.js';
 import * as CheckIn from './screens/checkin.js';
 import * as ShopNames from './screens/shopnames.js';
@@ -3095,6 +3096,22 @@ function suggestedRate(cur) {
   return rateToBase(state, cur);
 }
 
+// "+": on a phone the number pad (js/screens/padadd.js), on wider screens the full form.
+const openAdd = (type = 'expense') => (PadAdd.active() ? PadAdd.open({ type }) : openTxSheet(null, type === 'income' ? { type } : {}));
+
+/** A new record from the pad: saved like one from the form, and Undo takes back exactly this one. */
+function addRecord(tx) {
+  state.tx.push(tx);
+  ui.flashId = tx.id;
+  if (tx.type === 'income') sound.income(state); else sound.expense(state);
+  commit();
+  closeSheet();
+  if (offerMonthlyBill(tx)) return;
+  if (tx.type === 'income') { openSplitSheet(tx); return; }
+  const undo = () => { if (M.removeTx(state, tx.id)) { commit(); toast('Removed'); } };
+  toast(M.budgetAlert(state, tx)?.text || `Spent ${formatMoney(tx.amount, tx.currency)} · ${tx.note || catOf(tx.category).name}`, 'Undo', undo);
+}
+
 function openTxSheet(existing = null, preset = {}) {
   const accounts = M.activeAccounts(state).length ? M.activeAccounts(state) : state.settings.accounts;
   const baseCur = state.settings.currency;
@@ -5143,7 +5160,7 @@ document.addEventListener('click', (e) => {
   else if (act === 'sq-chip-x') { ui.search = withoutTerm(ui.search, Number(el.dataset.i), state); render(); }
   else if (act === 'shortcuts-help') Shortcuts.openHelp();
   else if (act === 'bulk-all') { for (const r of document.querySelectorAll('#tx-table tr[data-id]')) ui.selected.add(r.dataset.id); refreshSelection(); }
-  else if (act === 'add') openTxSheet();
+  else if (act === 'add') openAdd();
   else if (act === 'edit') { const t = state.tx.find((x) => x.id === el.dataset.id); if (t) openTxSheet(t); else toast('This record is in an archived year. Unarchive it in Settings → Data & backups to change it.'); }
   else if (act === 'transfer') openTransferSheet(el.dataset.from);
   else if (act === 'month') goToMonth(addMonths(ui.month, Number(el.dataset.step)));
@@ -5767,6 +5784,7 @@ Object.assign(ctx, {
   countUp,
   txRow,
   openTxSheet,
+  addRecord,
   openTransferSheet,
   updateRates,
   suggestedRate: (cur) => suggestedRate(cur),
@@ -5911,7 +5929,7 @@ function route() {
   // "Add a record" shortcut from the home-screen icon.
   if (tab === 'add' || tab === 'add-income' || tab === 'add-expense') {
     window.history.replaceState(null, '', '#home');
-    openTxSheet(null, tab === 'add-income' ? { type: 'income' } : {});
+    openAdd(tab === 'add-income' ? 'income' : 'expense');
   }
 }
 

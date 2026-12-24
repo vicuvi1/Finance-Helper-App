@@ -39,6 +39,12 @@ final class Store {
   // commit(), not apply(): a payment is on the phone's storage before anything else happens.
   void saveQueue(JSONArray q) { p.edit().putString("queue", q.toString()).commit(); }
 
+  /** What the number pad offers (categories, accounts, repeats), as your server last said. */
+  JSONObject pad() {
+    try { return new JSONObject(p.getString("pad", "{}")); } catch (Exception e) { return new JSONObject(); }
+  }
+  void setPad(JSONObject o) { p.edit().putString("pad", o.toString()).apply(); }
+
   String widgetAmount() { return p.getString("w_amount", ""); }
   String widgetNote() { return p.getString("w_note", ""); }
   void setWidget(String amount, String note) { p.edit().putString("w_amount", amount).putString("w_note", note).apply(); }

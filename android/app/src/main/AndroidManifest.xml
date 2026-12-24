@@ -48,7 +48,7 @@
       android:excludeFromRecents="true"
       android:taskAffinity=""
       android:theme="@style/Dialog"
-      android:windowSoftInputMode="stateVisible" />
+      android:windowSoftInputMode="stateHidden|adjustResize" />
     <activity
       android:name=".ConfirmActivity"
       android:exported="false"
