@@ -91,6 +91,7 @@ import * as FindReplace from './screens/findreplace.js';
 import * as SplitRow from './screens/splitrow.js';
 import * as MovePairs from './movepairs.js';
 import * as SetSearch from './setsearch.js';
+import { changedSettings, resetSetting } from './changedsettings.js';
 import { icon as lineIcon } from './lineicons.js';
 import * as RowRules from './rowrules.js';
 import * as RowRulesSheet from './screens/rowrules.js';
@@ -2575,7 +2576,7 @@ function viewSettings() {
   // One section at a time, picked on the left (like any settings screen).
   const sections = [
     { id: 'health', icon: '🩺', label: 'Data & health', sub: 'Space left, sync, devices', desc: 'Is everything working, how much room your data takes on the server and this device, and how long it lasts at your pace.', html: () => { DataHealth.init(); return DataHealth.card() + DataCheck.card(); } },
-    { id: 'general', icon: '⚙️', label: 'General', sub: 'Look, keys', desc: 'How the app looks and the keyboard shortcuts.', html: () => cards.look + HomeCards.pickerHTML(state, esc) + Usage.settingsCard(usageScreens()) + Shortcuts.settingsCard() },
+    { id: 'general', icon: '⚙️', label: 'General', sub: 'Look, keys', desc: 'How the app looks and the keyboard shortcuts.', html: () => cards.look + HomeCards.pickerHTML(state, esc) + Usage.settingsCard(usageScreens()) + Shortcuts.settingsCard() + changedCard() },
     { id: 'spending', icon: '💸', label: 'Spending', sub: 'Spending money, limit, salary', desc: 'Which accounts Safe to spend counts, your monthly spending limit, when your salary comes, and the checks that keep the numbers real.', html: () => spendSettingsCard() + limitSettingsCard() + MoneyB.settingsCard() + cards.accounts + Checkup.settingsCard() + CashCount.settingsCard() },
     { id: 'saving', icon: '🐷', label: 'Saving', sub: 'Smart split, pay yourself, goals', desc: 'How each income is split into jars, paying yourself a fixed salary, your goals and your emergency fund.', html: () => cards.split + paySettingsCard() + cards.goals + Money3.settingsCard() },
     { id: 'extras', icon: '✨', label: 'Extras', sub: 'Your hour, music, wallpapers', desc: 'What an hour of your work is worth, moving backgrounds, wallpapers, button sounds and focus music. All optional.', html: () => WorkHour.settingsCard() + cards.extras },
@@ -2639,6 +2640,15 @@ function viewSettings() {
       <div class="set-grid">${cur.html()}</div>
     </div>
   </div>`;
+}
+
+// Settings → General → "What you changed": everything that is not as the app came, each with a reset.
+function changedCard() {
+  const list = changedSettings(state);
+  return `<section class="card" data-testid="changed-card"><h2>What you changed</h2>
+    ${list.length ? `<p class="muted small" style="margin-top:0">Settings that are not as the app came. Reset puts one back; Undo (Ctrl+Z) takes a reset back. Your accounts, categories and rules are your data and are not listed.</p>
+      <ul class="chg-list">${list.map((x) => `<li><span><b>${esc(x.name)}</b><span class="muted">${esc(x.value)}${x.where === 'device' ? ' · this device' : ''}</span></span><button type="button" class="btn sm" data-act="setting-reset" data-id="${esc(x.id)}" data-testid="setting-reset">Reset</button></li>`).join('')}</ul>`
+    : '<p class="muted" style="margin:0">Everything is as the app came.</p>'}</section>`;
 }
 
 // "Find a setting…": single settings from every section's own page (js/setsearch.js). The index is
@@ -5109,6 +5119,11 @@ document.addEventListener('click', (e) => {
   else if (act === 'row-split') SplitRow.open(el.dataset.id);
   else if (act === 'bulk-join') joinSelected();
   else if (act === 'set-jump') setJump(el.dataset.sec, el.dataset.text);
+  else if (act === 'setting-reset') {
+    const where = resetSetting(state, el.dataset.id);
+    if (where === 'device') { persist({ quiet: true }); applyTheme(); applyAccent(); applyReading(); render(); toast('Back as it came'); }
+    else if (where) { commit(); applyTheme(); toast('Back as it came', 'Undo', () => undoRedo(-1)); }
+  }
   else if (act === 'row-rules') { el.closest('details')?.removeAttribute('open'); RowRulesSheet.open(); }
   else if (act === 'bulk-ask') askAboutSelected();
   else if (act === 'strip-day') stripJump(el.dataset.day);

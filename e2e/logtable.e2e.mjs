@@ -690,3 +690,18 @@ test('Settings: the search finds a single setting and takes you to it', async ()
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('Settings: "What you changed" lists a changed setting and Reset puts it back', async () => {
+  const { page, errors, context } = await openPage(browser, server.url, { width: 1440, height: 900 });
+  await page.goto(`${server.url}#settings`);
+  await page.waitForSelector('#set-filter');
+  await page.evaluate(async () => { const { ctx } = await import('./js/ctx.js'); ctx.state.settings.limit = { on: true, amount: 800000 }; ctx.commit(); });
+  await page.click('[data-act="set-tab"][data-sec="general"]');
+  const row = page.locator('[data-testid="changed-card"] li', { hasText: 'Spending limit' });
+  await row.waitFor();
+  await row.locator('[data-testid="setting-reset"]').click();
+  await page.waitForFunction(async () => !(await import('./js/ctx.js')).ctx.state.settings.limit);
+  assert.equal(await page.locator('[data-testid="changed-card"] li', { hasText: 'Spending limit' }).count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

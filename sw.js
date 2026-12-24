@@ -94,6 +94,7 @@ const SHELL = [
   './js/colfilter.js',
   './js/lineicons.js',
   './js/setsearch.js',
+  './js/changedsettings.js',
   './js/rowrules.js',
   './js/screens/rowrules.js',
   './js/findreplace.js',
