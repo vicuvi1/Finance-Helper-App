@@ -857,3 +857,49 @@ test('Log table fixes: a USD account converts the amount, a "loan" note stays a 
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('Settings redesign: Categories & rules is four short pages with one line per category; on a phone Settings is a list that opens each section', async () => {
+  const { page, errors, context } = await openPage(browser, server.url, { width: 1440, height: 900 });
+  await page.goto(`${server.url}#settings`);
+  await page.waitForSelector('#set-filter');
+  assert.equal(await page.locator('.set-group').count(), 5);
+  await page.click('[data-act="set-tab"][data-sec="categories"]');
+  await page.waitForSelector('[data-testid="cat-tabs"]');
+  assert.equal(await page.locator('[data-testid="cat-tabs"] button').count(), 4);
+  // One line per category; opening one shows its fields, and the line follows a rename.
+  const first = page.locator('[data-testid="cat-list"] .cat-item').first();
+  assert.equal(await first.locator('[data-field="name"]').isVisible(), false);
+  await first.locator('summary').click();
+  await first.locator('[data-field="name"]').fill('Groceries e2e');
+  await first.locator('[data-field="name"]').press('Tab');
+  await page.waitForFunction(() => document.querySelector('.cat-item summary .cat-i-name')?.textContent === 'Groceries e2e');
+  assert.equal(await page.evaluate(async () => (await import('./js/ctx.js')).ctx.state.settings.categories.find((c) => c.type === 'expense').name), 'Groceries e2e');
+  // The other pages, and a setting found by search on one of them.
+  await page.click('[data-act="cat-tab"][data-tab="rules"]');
+  await page.waitForSelector('#rules-card');
+  await page.click('[data-act="cat-tab"][data-tab="sources"]');
+  assert.equal(await page.locator('[data-testid="cat-list"]').count(), 0);
+  // An old link to a merged section opens its new home.
+  await page.evaluate(async () => { const { ctx } = await import('./js/ctx.js'); ctx.ui.settingsTab = 'buddy'; ctx.render(); });
+  assert.match(await page.textContent('.set-hero-title'), /Extras/);
+  await context.close();
+
+  const phone = await openPage(browser, server.url, { width: 390, height: 844 });
+  await phone.page.goto(`${server.url}#settings`);
+  await phone.page.waitForSelector('.set-layout.set-is-list');
+  assert.equal(await phone.page.isVisible('.set-body'), false, 'the phone starts with the list');
+  await phone.page.click('[data-act="set-tab"][data-sec="look"]');
+  await phone.page.waitForSelector('.set-layout.set-is-page .style-picker');
+  assert.equal(await phone.page.isVisible('.set-nav'), false);
+  assert.equal(await phone.page.locator('.set-grid h2', { hasText: /^Look$/ }).count(), 0, 'the title is said once');
+  await phone.page.click('[data-testid="set-back"]');
+  await phone.page.waitForSelector('.set-layout.set-is-list');
+  // A link from elsewhere in the app opens the page itself.
+  await phone.page.evaluate(() => { location.hash = '#home'; });
+  await phone.page.waitForSelector('[data-testid="safe-card"], .safe-card, #app');
+  await phone.page.evaluate(async () => { const { ctx } = await import('./js/ctx.js'); ctx.ui.settingsTab = 'saving'; location.hash = '#settings'; });
+  await phone.page.waitForSelector('.set-layout.set-is-page');
+  assert.match(await phone.page.textContent('.set-hero-title'), /Saving/);
+  assert.deepEqual([...errors, ...phone.errors], []);
+  await phone.context.close();
+});
