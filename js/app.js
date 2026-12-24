@@ -90,6 +90,7 @@ import * as SmartRow from './screens/smartrow.js';
 import * as FindReplace from './screens/findreplace.js';
 import * as SplitRow from './screens/splitrow.js';
 import * as MovePairs from './movepairs.js';
+import * as ColFilter from './colfilter.js';
 import { addRule2 } from './learn.js';
 import { rowWarnings, acceptWarning } from './rowwarn.js';
 import { similarOthers, sameForOthers, topCategories, likelyNow, usualAccount, addShortcut, removeShortcut, shortcuts as rowShortcuts, cleanKey } from './logsmart.js'; // Log table: a record's details beside the table
@@ -1066,6 +1067,59 @@ document.addEventListener('change', (e) => {
 }, true);
 document.addEventListener('keydown', (e) => { if (e.target.id === 'bm-bank' && e.key === 'Enter') e.target.blur(); });
 
+// Log table: filter from the column title (js/colfilter.js). The menu lists what the rows hold, with counts.
+function openColFilter(col) {
+  document.querySelector('.cf-pop')?.remove();
+  const btn = document.querySelector(`#tx-table [data-act="col-filter"][data-col="${col}"]`);
+  if (!btn) return;
+  const f = ui.colFilter || {};
+  // What this column could show: the rows with every other filter on, this one off.
+  const saved = ui.colFilter;
+  ui.colFilter = col === 'amount' ? { ...f, min: undefined, max: undefined } : { ...f, [col]: undefined };
+  const base = logRecords();
+  ui.colFilter = saved;
+  const el = document.createElement('div');
+  el.className = 'cf-pop';
+  el.dataset.testid = 'cf-pop';
+  if (col === 'amount') {
+    el.innerHTML = `<label><span>At least</span><input class="input" type="text" inputmode="decimal" id="cf-min" value="${Number.isFinite(f.min) ? f.min / 100 : ''}" placeholder="0"></label>
+      <label><span>At most</span><input class="input" type="text" inputmode="decimal" id="cf-max" value="${Number.isFinite(f.max) ? f.max / 100 : ''}" placeholder="any"></label>
+      <p class="muted small">In ${esc(state.settings.currency)}. Enter applies.</p><div class="btns"><button type="button" class="btn small primary" data-cf="amt">Show</button><button type="button" class="btn small" data-cf="none">Clear</button></div>`;
+  } else {
+    const list = ColFilter.choices(state, base, col);
+    const on = new Set(f[col] || []);
+    el.innerHTML = `<ul>${list.map((c) => `<li><label><input type="checkbox" data-cf-v="${esc(c.value)}"${on.has(c.value) ? ' checked' : ''}><span>${esc(c.label)}</span><span class="muted">${c.count}</span></label></li>`).join('') || '<li class="muted">Nothing to pick</li>'}</ul>
+      <div class="btns"><button type="button" class="btn small" data-cf="none">Show all</button><button type="button" class="btn small primary" data-cf="close">Done</button></div>`;
+  }
+  document.body.append(el);
+  const b = btn.getBoundingClientRect();
+  el.style.left = `${Math.max(8, Math.min(b.left - 20, window.innerWidth - 280))}px`;
+  el.style.top = `${b.bottom + 6}px`;
+  const setAmt = () => {
+    const a = evalAmount(el.querySelector('#cf-min').value);
+    const z = evalAmount(el.querySelector('#cf-max').value);
+    ui.colFilter = { ...f, min: a > 0 ? a : undefined, max: z > 0 ? z : undefined };
+    el.remove();
+    render();
+  };
+  el.addEventListener('change', (e) => {
+    const v = e.target.dataset.cfV;
+    if (v == null) return;
+    ui.colFilter = ColFilter.toggle(ui.colFilter, col, v);
+    render();
+    // The table was redrawn under the open menu: its ticks and counts stay as they are.
+  });
+  el.addEventListener('keydown', (e) => { if (e.key === 'Enter' && col === 'amount') setAmt(); else if (e.key === 'Escape') el.remove(); });
+  el.addEventListener('click', (e) => {
+    const a = e.target.closest('[data-cf]')?.dataset.cf;
+    if (a === 'amt') setAmt();
+    else if (a === 'none') { ui.colFilter = col === 'amount' ? { ...f, min: undefined, max: undefined } : { ...(ui.colFilter || {}), [col]: undefined }; el.remove(); render(); }
+    else if (a === 'close') el.remove();
+  });
+  setTimeout(() => document.addEventListener('mousedown', function away(e) { if (!el.isConnected) { document.removeEventListener('mousedown', away, true); return; } if (!el.contains(e.target)) { el.remove(); document.removeEventListener('mousedown', away, true); } }, true), 0);
+  el.querySelector('input')?.focus();
+}
+
 // Log table: the quiet mark on a row that looks wrong (js/rowwarn.js). A click says why and offers the fix.
 let rowWarn = new Map();
 function closeRowWarn() { document.querySelector('.rw-pop')?.remove(); }
@@ -1623,7 +1677,7 @@ function tableAmountFirst() {
 function logRecords() {
   const q = ui.search.trim();
   // Starred: every row you marked to come back to, from any month.
-  if (ui.filter === 'star' && !q) return state.tx.filter((t) => t.star);
+  if (ui.filter === 'star' && !q) return ColFilter.apply(state.tx.filter((t) => t.star), ui.colFilter);
   // "Include archived years" (js/archive.js) lets the search read them too.
   let list = q ? searchTx(ui.archived ? withArchive(state) : state, q, todayISO()) : M.txInMonth(state, ui.month);
   if (ui.filter === 'loan') list = list.filter((t) => t.loan);
@@ -1633,7 +1687,7 @@ function logRecords() {
     const aid = ui.accountFilter;
     list = list.filter((t) => (t.type === 'transfer' ? (t.from === aid || t.to === aid) : t.account === aid));
   }
-  return list;
+  return ColFilter.apply(list, ui.colFilter);
 }
 
 // Log table, newest first: keep scrolling and the months before follow (ui.logSpan of them).
@@ -1645,7 +1699,7 @@ function monthRecords(k) {
   else if (ui.filter === 'check') list = toCheckIn(state, list, todayISO());
   else if (ui.filter !== 'all') list = list.filter((t) => t.type === ui.filter);
   if (ui.accountFilter) { const aid = ui.accountFilter; list = list.filter((t) => (t.type === 'transfer' ? (t.from === aid || t.to === aid) : t.account === aid)); }
-  return list;
+  return ColFilter.apply(list, ui.colFilter);
 }
 function olderMonths(on) {
   if (ui.logSpanFor !== ui.month) { ui.logSpanFor = ui.month; ui.logSpan = 0; }
@@ -2168,7 +2222,7 @@ function viewLog() {
     for (const id of ui.selected) if (!shown.has(id)) ui.selected.delete(id);
     const running = ui.accountFilter ? accountRunningBalances(state, ui.accountFilter) : null;
     content = `<div id="bulk-slot">${bulkBar()}</div>${ui.bankMatch ? bankBarHTML(list) : ''}${view === 'table' && !q && !ui.bankMatch ? likelyHTML() : ''}`
-      + tableHTML(state, list, { sort: ui.sort, draft: q || starOnly ? null : draftRow(), fmt: (c) => money(c), selected: ui.selected, years: !!q || starOnly, extra: RecordX.tableCols(), month: q || starOnly ? null : ui.month, amountFirst, running, lazy: true, older: older.list, more: older.more, ghosts: view === 'table' && !q ? dueGhosts() : [], bank: !!ui.bankMatch, warn: (rowWarn = state._sealed ? new Map() : rowWarnings(state, [...list, ...older.list.flatMap((o) => o.list)])) })
+      + tableHTML(state, list, { sort: ui.sort, draft: q || starOnly ? null : draftRow(), fmt: (c) => money(c), selected: ui.selected, years: !!q || starOnly, extra: RecordX.tableCols(), month: q || starOnly ? null : ui.month, amountFirst, running, lazy: true, older: older.list, more: older.more, ghosts: view === 'table' && !q ? dueGhosts() : [], colFilter: ui.colFilter, bank: !!ui.bankMatch, warn: (rowWarn = state._sealed ? new Map() : rowWarnings(state, [...list, ...older.list.flatMap((o) => o.list)])) })
       + `<datalist id="people-list">${state.people.map((p) => `<option value="${esc(p.name)}">`).join('')}</datalist>`
       + `<datalist id="table-note-list">${tableNoteSuggestions(state).map((n) => `<option value="${esc(n)}">`).join('')}</datalist>`;
   } else {
@@ -2246,6 +2300,7 @@ function viewLog() {
       ${SavedBar.barHTML(state, ui)}
       ${q ? '<button type="button" class="lq-chip lq-clear" data-act="log-clear-search">✕ Clear search</button>' : ''}
       ${ui.filter !== 'all' ? '<button type="button" class="lq-chip lq-clear" data-act="filter" data-filter="all">✕ Show all</button>' : ''}
+      ${ColFilter.isOn(ui.colFilter) ? '<button type="button" class="lq-chip lq-clear" data-act="col-filter-clear" data-testid="col-filter-clear">✕ Column filters</button>' : ''}
       ${activeAccObj ? `<button type="button" class="lq-chip lq-clear" data-act="filter-acc" data-acc="" data-testid="clear-acc-filter">✕ ${esc(activeAccObj.name)}</button>` : ''}
       ${tableOn ? `<button type="button" class="chip tbl-order-btn" data-act="table-order" data-testid="table-order" aria-pressed="${amountFirst}" title="${amountFirst ? 'Switch back to Category & Note on the left, Amount on the right' : 'Put Amount on the left, Category & Note on the right'}">⇄ ${amountFirst ? 'Amount left' : 'Amount right'}</button>` : ''}
     </div>
@@ -4915,6 +4970,8 @@ document.addEventListener('click', (e) => {
   else if (act === 'row-warn') openRowWarn(el);
   else if (act === 'row-split') SplitRow.open(el.dataset.id);
   else if (act === 'bulk-join') joinSelected();
+  else if (act === 'col-filter') openColFilter(el.dataset.col);
+  else if (act === 'col-filter-clear') { ui.colFilter = null; render(); }
   else if (act === 'row-star') {
     const t = state.tx.find((x) => x.id === el.dataset.id);
     if (t) { if (t.star) delete t.star; else t.star = true; M.touch(t); commit(); if (t.star) toast('Starred. "★ Starred" above the table shows them all.'); }

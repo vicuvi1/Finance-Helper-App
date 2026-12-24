@@ -537,3 +537,32 @@ test('Log table: the history of one record, and taking one change back', async (
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('Log table: filter from the column title', async () => {
+  const { page, errors, context } = await tableWith();
+  // Give the two records different categories.
+  const cats = await page.evaluate(async () => {
+    const { ctx } = await import('./js/ctx.js');
+    const ex = ctx.state.settings.categories.filter((c) => c.type === 'expense');
+    ctx.state.tx.find((t) => t.note === 'e2e coffee').category = ex[0].id;
+    ctx.state.tx.find((t) => t.note === 'e2e taxi').category = ex[1].id;
+    ctx.commit();
+    return [ex[0].id, ex[1].id];
+  });
+  await page.click('[data-testid="col-filter-category"]');
+  await page.waitForSelector('[data-testid="cf-pop"]');
+  await page.check(`[data-testid="cf-pop"] input[data-cf-v="${cats[1]}"]`);
+  await page.waitForFunction(() => document.querySelectorAll('#tx-table tr[data-id]').length === 1);
+  assert.equal(await page.inputValue('#tx-table tr[data-id] [data-col="note"]'), 'e2e taxi');
+  assert.ok(await page.$('[data-testid="col-filter-category"].on'), 'the column shows it is filtered');
+  await page.click('[data-testid="cf-pop"] [data-cf="close"]');
+  await page.click('[data-testid="col-filter-clear"]');
+  await page.waitForFunction(() => document.querySelectorAll('#tx-table tr[data-id]').length === 2);
+  // Amount: at least 50.
+  await page.click('[data-testid="col-filter-amount"]');
+  await page.fill('#cf-min', '50');
+  await page.press('#cf-min', 'Enter');
+  await page.waitForFunction(() => document.querySelectorAll('#tx-table tr[data-id]').length === 1);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

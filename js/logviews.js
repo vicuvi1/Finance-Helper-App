@@ -283,7 +283,7 @@ export function tableFooterBarHTML(list, selected, fmtExact) {
       </div>`;
 }
 
-export function tableHTML(state, list, { sort, draft, fmt: fmtExact, selected = new Set(), years = false, extra = [], month = null, amountFirst = false, running = null, lazy = false, older = [], more = null, ghosts = [], warn = null, bank = false }) {
+export function tableHTML(state, list, { sort, draft, fmt: fmtExact, selected = new Set(), years = false, extra = [], month = null, amountFirst = false, running = null, lazy = false, older = [], more = null, ghosts = [], warn = null, bank = false, colFilter = null }) {
   const fmt = (c) => fmtExact(Math.round(c / 100) * 100); // totals in whole lei
   const rows = sortRows(state, older.length ? [...list, ...older.flatMap((o) => o.list)] : list, sort);
   const today = todayISO();
@@ -399,7 +399,7 @@ export function tableHTML(state, list, { sort, draft, fmt: fmtExact, selected = 
       ${hasBal ? '<col class="col-bal">' : ''}
       <col class="col-del">
     </colgroup>
-    <thead><tr><th class="selc"><input type="checkbox" class="sel" data-act="sel-all" ${list.length && list.every((t) => selected.has(t.id)) ? 'checked' : ''} aria-label="Select all shown"></th>${cols.map((c) => `<th class="th-${c.id}${c.num ? ' num c-amt-h' : ''}"><button type="button" data-act="sort" data-col="${c.id}" aria-label="Sort by ${c.label}">${c.label}${arrow(c.id)}</button></th>`).join('')}${extra.map((c) => `<th class="c-extra">${esc(c.label)}</th>`).join('')}${hasBal ? '<th class="num c-bal-h"><span>Balance</span></th>' : ''}<th></th></tr></thead>
+    <thead><tr><th class="selc"><input type="checkbox" class="sel" data-act="sel-all" ${list.length && list.every((t) => selected.has(t.id)) ? 'checked' : ''} aria-label="Select all shown"></th>${cols.map((c) => `<th class="th-${c.id}${c.num ? ' num c-amt-h' : ''}"><button type="button" data-act="sort" data-col="${c.id}" aria-label="Sort by ${c.label}">${c.label}${arrow(c.id)}</button>${['category', 'account', 'person', 'amount'].includes(c.id) ? `<button type="button" class="th-filter${(c.id === 'amount' ? Number.isFinite(colFilter?.min) || Number.isFinite(colFilter?.max) : colFilter?.[c.id]?.length) ? ' on' : ''}" data-act="col-filter" data-col="${c.id}" data-testid="col-filter-${c.id}" aria-label="Filter by ${c.label}" title="Filter by ${c.label}">▾</button>` : ''}</th>`).join('')}${extra.map((c) => `<th class="c-extra">${esc(c.label)}</th>`).join('')}${hasBal ? '<th class="num c-bal-h"><span>Balance</span></th>' : ''}<th></th></tr></thead>
     <tbody>${draftFirst ? draftHTML : ''}${body}
       ${draftFirst ? '' : draftHTML}
     </tbody>
