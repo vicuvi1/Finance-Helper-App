@@ -40,6 +40,7 @@ final class Bridge {
       out.put("queued", s.queue().length());
       out.put("alerts", s.alertsOn());
       out.put("askFirst", s.askFirst());
+      out.put("quiet", new JSONObject().put("on", s.quietOn()).put("from", s.quietFrom()).put("to", s.quietTo()));
       out.put("version", BuildConfigHolder.VERSION);
       out.put("latest", s.latestVersion());
       out.put("waiting", s.pending().length());
@@ -157,6 +158,12 @@ final class Bridge {
   @JavascriptInterface public void setAskFirst(boolean on) {
     if (!mine()) return;
     try { s.setAskFirst(on); } catch (Throwable e) { App.keep(a, e, "setAskFirst (ignored)"); forget(); }
+  }
+
+  /** Quiet hours: no alerts, and questions without a sound, from one hour to another (0-23). */
+  @JavascriptInterface public void setQuiet(boolean on, int from, int to) {
+    if (!mine()) return;
+    s.setQuiet(on, from, to);
   }
 
   /** Look for a newer version of the app now (the answer comes as a notification). */

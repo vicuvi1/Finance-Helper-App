@@ -11,17 +11,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.Process;
 import android.service.notification.StatusBarNotification;
-import java.io.InputStream;
-import java.net.InetAddress;
-import java.net.ServerSocket;
-import java.net.Socket;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
-import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.After;
 import org.junit.Before;
@@ -46,6 +38,7 @@ public class CatchPaymentsTest {
     ctx = RuntimeEnvironment.getApplication();
     s = new Store(ctx);
     server = new FakeServer();
+    s.setQuiet(false, 22, 8); // the tests run at any hour
     s.setCapture(server.url());
     listener = Robolectric.buildService(BankListener.class).create().get();
   }
@@ -280,59 +273,5 @@ public class CatchPaymentsTest {
     assertEquals("Bank. Plata 10 MDL la SHOP A", BankListener.textOf(new StatusBarNotification(BANK, BANK, 1, null, 1, 1, 0, n, Process.myUserHandle(), 1)));
     assertTrue(Payments.looksLikePayment("Покупка 80 лей в Made-up"));
     assertFalse(Payments.looksLikePayment("Codul 1234 pentru plata 80 MDL"));
-  }
-
-  /** The least a capture server can do: previews, saves, "advert". */
-  private static final class FakeServer implements Runnable {
-    final ServerSocket socket = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
-    final List<JSONObject> saved = Collections.synchronizedList(new ArrayList<>());
-    volatile boolean offline = false;
-    volatile int previews = 0;
-    volatile int inside = 0;
-    volatile CountDownLatch hold;
-
-    FakeServer() throws Exception { new Thread(this).start(); }
-    String url() { return "http://127.0.0.1:" + socket.getLocalPort() + "/api/capture?k=x"; }
-    void close() throws Exception { socket.close(); }
-
-    @Override public void run() {
-      while (!socket.isClosed()) {
-        try { Socket c = socket.accept(); new Thread(() -> { try { serve(c); } catch (Exception ignored) { /* closed */ } }).start(); } catch (Exception e) { return; }
-      }
-    }
-
-    private void serve(Socket c) throws Exception {
-      try (Socket x = c) {
-        InputStream in = x.getInputStream();
-        StringBuilder head = new StringBuilder();
-        int b;
-        while (head.indexOf("\r\n\r\n") < 0 && (b = in.read()) >= 0) head.append((char) b);
-        int len = 0;
-        for (String l : head.toString().split("\r\n")) if (l.toLowerCase().startsWith("content-length:")) len = Integer.parseInt(l.substring(15).trim());
-        byte[] body = new byte[len];
-        for (int got = 0; got < len;) { int n = in.read(body, got, len - got); if (n < 0) break; got += n; }
-        if (offline) return;
-        JSONObject req = new JSONObject(new String(body, StandardCharsets.UTF_8));
-        JSONObject out = new JSONObject().put("ok", true);
-        String text = req.optString("text");
-        boolean ad = text.contains("ADVERT");
-        if (head.toString().split("\r\n")[0].contains("q=preview")) {
-          java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+),00 MDL la ([^.]+)").matcher(text);
-          if (ad || !m.find()) out.put("payment", false).put("text", "Looks like an advert");
-          else out.put("payment", true).put("amount", Long.parseLong(m.group(1)) * 100).put("currency", "MDL").put("note", m.group(2)).put("kind", "expense").put("category", "food").put("categoryName", "Food").put("account", "visa").put("accountName", "Visa").put("categories", new JSONArray()).put("accounts", new JSONArray());
-          synchronized (this) { previews++; }
-        } else {
-          synchronized (this) { inside++; }
-          CountDownLatch h = hold;
-          if (h != null) h.await(5, TimeUnit.SECONDS);
-          saved.add(req);
-          out.put("saved", !ad).put("text", ad ? "Looks like an advert" : "✅ saved");
-        }
-        byte[] ans = out.toString().getBytes(StandardCharsets.UTF_8);
-        x.getOutputStream().write(("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: " + ans.length + "\r\n\r\n").getBytes());
-        x.getOutputStream().write(ans);
-        x.getOutputStream().flush();
-      }
-    }
   }
 }

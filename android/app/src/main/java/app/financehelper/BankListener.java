@@ -122,7 +122,7 @@ public class BankListener extends NotificationListenerService {
     Intent open = new Intent(this, MainActivity.class).setAction(Intent.ACTION_VIEW).setData(Uri.parse("fh://open/phone-pay"));
     PendingIntent pi = PendingIntent.getActivity(this, 1, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     String body = "“" + (text.length() > 120 ? text.substring(0, 120) + "…" : text) + "”\nRecord payments from " + name + "? This one is kept on the phone until you answer.";
-    Notification note = new Notification.Builder(this, "fh")
+    Notification.Builder note = new Notification.Builder(this, "fh")
       .setSmallIcon(android.R.drawable.ic_dialog_info)
       .setContentTitle("Payment seen from " + name)
       .setContentText("Record payments from " + name + "?")
@@ -130,8 +130,8 @@ public class BankListener extends NotificationListenerService {
       .addAction(new Notification.Action.Builder(null, "Yes, record them", answer(pkg, AskReceiver.APP_YES)).build())
       .addAction(new Notification.Action.Builder(null, "No", answer(pkg, AskReceiver.APP_NO)).build())
       .setContentIntent(pi)
-      .setAutoCancel(true)
-      .build();
-    nm.notify(pkg.hashCode(), note);
+      .setAutoCancel(true);
+    if (Quiet.now(new Store(this))) Quiet.mute(note, pkg);
+    nm.notify(pkg.hashCode(), note.build());
   }
 }

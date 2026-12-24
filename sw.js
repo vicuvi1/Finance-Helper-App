@@ -161,6 +161,8 @@ const SHELL = [
   './js/sheetfeed.js',
   './js/phonepay.js',
   './js/phonewait.js',
+  './js/ruletx.js',
+  './js/phonesaid.js',
   './js/debts.js',
   './js/screens/debtsui.js',
   './js/homecards.js',

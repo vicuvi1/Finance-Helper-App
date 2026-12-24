@@ -5,6 +5,10 @@
 //   POST /api/capture?k=<secret> {quick: '120 lunch', at} → records it like Quick add (the Android tile)
 //   POST /api/capture?k=<secret>&q=preview {text, at} → what it would save, your categories and cards (asks first)
 //   POST /api/capture?k=<secret> {text, at, confirm: true, category, account, note, amount_set} → saves what you confirmed
+//   POST /api/capture?k=<secret> {op:'undo', id} | {op:'change', id, category, account, note, amount_set} →
+//        takes back or changes a record this phone made (js/phonesaid.js; nothing older than 7 days, nothing else)
+//   POST /api/capture?k=<secret> {op:'paid', rule, date, at} → "Paid" under a bill
+//   A saved record comes back with `said`: the notification with Undo and Change, and a budget it crossed.
 //   POST /api/capture?k=<secret>&q=safe → {line: 'Safe to spend today: 412 MDL', heading: '🎯 Next: 500k MDL in about 4 months' | ''} (the Android widget)
 //   POST /api/capture {op:'link'|'reset'}  (Bearer session) → {url}   reset: the old link stops working
 // The record goes into Money's copy on the server (the apps get it on their next sync) and, when
@@ -21,6 +25,8 @@ import { loggedText } from '../js/telegram.js'
 import { trayLine } from '../js/trayline.js'
 import { headingLine } from '../js/homeheading.js'
 import { phoneAlerts } from '../js/phonealerts.js'
+import { changeSaved, payBill, savedNote, undoSaved } from '../js/phonesaid.js'
+import { recordsBase, stampRecords } from '../js/fieldstamp.js'
 import { parseQuick } from '../js/quickadd.js'
 import { createHash } from 'node:crypto'
 import { botConfig, moneyDay, recordButtons, tg } from './_tgbot.mjs'
@@ -47,6 +53,16 @@ const same = (k, want) => {
   const a = Buffer.from(String(k || ''))
   const b = Buffer.from(want)
   return a.length === b.length && timingSafeEqual(a, b)
+}
+
+/** What the phone shows: `text` (older apps, the widget: one line and Safe to spend) and `said` (the notification). */
+function saidOf(state, tx, today, more = {}, line = '') {
+  let said = null
+  let safe = ''
+  try { said = { ...savedNote(state, tx, today), ...more } } catch { /* the record is saved either way */ }
+  try { safe = safeLine(state, today, (c) => formatMoney(c, state.settings.currency || 'MDL', { reveal: true })).replace(/<[^>]+>/g, '') } catch { /* not critical */ }
+  const first = line || said?.title || '✅ Saved'
+  return { text: safe ? `${first}\n${safe}` : first, ...(said ? { said } : {}) }
 }
 
 /** JSON, a form, or plain text (MacroDroid and Shortcuts can send any of them). */
@@ -97,6 +113,25 @@ export default async function handler(req, res) {
       const cur = await readValue(cfg)
       const st = normalizeState({ ...(cur.value?.data || {}), version: SCHEMA_VERSION })
       return send(res, 200, { ok: true, alerts: phoneAlerts(st, today) })
+    } catch (e) {
+      return send(res, 503, { error: e.message || 'Try again' })
+    }
+  }
+  // The buttons under the Android app's notifications: Undo, Change, Paid.
+  if (['undo', 'change', 'paid'].includes(input?.op)) {
+    try {
+      const cur = await readValue(cfg)
+      const st = normalizeState({ ...(cur.value?.data || {}), version: SCHEMA_VERSION })
+      const was = recordsBase(st)
+      const atMs = Number(input.at)
+      const r = input.op === 'undo' ? undoSaved(st, String(input.id || ''), now)
+        : input.op === 'change' ? changeSaved(st, String(input.id || ''), input, now)
+          : payBill(st, String(input.rule || ''), String(input.date || ''), { now, today, day: atMs > 0 && atMs <= now ? moneyDay(atMs) : today })
+      if (!r.ok) return send(res, 200, { ok: true, saved: false, text: r.text })
+      stampRecords(st, was, now)
+      await pushCopy(cfg, st, { edited: true, editedAt: now }, now)
+      if (input.op === 'undo') return send(res, 200, { ok: true, saved: false, undone: true, text: r.text })
+      return send(res, 200, { ok: true, saved: true, id: r.tx.id, ...saidOf(st, r.tx, today, r.linked ? { undo: false, change: false, big: 'It was already in your records: linked to this bill.' } : {}) })
     } catch (e) {
       return send(res, 503, { error: e.message || 'Try again' })
     }
@@ -156,18 +191,15 @@ export default async function handler(req, res) {
     if (!r.ok) return send(res, 200, { ok: true, saved: false, text: r.why })
     state.tx.push(r.tx)
     await pushCopy(cfg, state, { edited: true, editedAt: now }, now)
-    const fmt = (c) => formatMoney(c, state.settings.currency || 'MDL', { reveal: true })
     const nameOf = (id) => (state.settings.accounts || []).find((a) => a.id === id)?.name || ''
     const move = r.tx.type === 'transfer' // cash from an ATM, or between your own accounts
     const acc = move ? `${nameOf(r.tx.from)} → ${nameOf(r.tx.to)}` : nameOf(r.tx.account)
     const line = `✅ ${r.tx.type === 'income' ? '+' : ''}${formatMoney(r.tx.amount, r.tx.currency, { reveal: true })} · ${r.tx.note}${acc ? ` · ${acc}` : ''}`
-    let safe = ''
-    try { safe = safeLine(state, today, fmt).replace(/<[^>]+>/g, '') } catch { /* not critical */ }
     const bot = botConfig()
     if (bot.token && bot.chat) {
       await tg(bot, 'sendMessage', { chat_id: bot.chat, parse_mode: 'HTML', disable_web_page_preview: true, text: `📱 From your phone\n${loggedText(state, r.tx, today)}`, reply_markup: move ? { inline_keyboard: [[{ text: '↩️ Undo', callback_data: `undo:${r.tx.id}` }]] } : recordButtons(r.tx.id) }).catch(() => null)
     }
-    return send(res, 200, { ok: true, saved: true, id: r.tx.id, text: safe ? `${line}\n${safe}` : line })
+    return send(res, 200, { ok: true, saved: true, id: r.tx.id, ...saidOf(state, r.tx, today, {}, line) })
   } catch (e) {
     return send(res, 503, { error: e.message || 'Try again' })
   }

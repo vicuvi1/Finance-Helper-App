@@ -613,6 +613,18 @@ export const ANDROID_APK = 'https://github.com/vicuvi1/Finance-Helper-App/releas
 const APK_NOTE = 'Android says it can\'t install it over the old one? Answer what waits in To check, see that the app is synced, uninstall the old app, then install the new one and allow notifications again.';
 
 /** In the Android app: allow reading notifications, then pick the bank apps (window.FHAndroid, android/). */
+const hourSel = (k, v) => `<select data-pp-quiet="${k}" aria-label="Quiet ${k}">${Array.from({ length: 24 }, (_, h) => `<option value="${h}"${h === Number(v) ? ' selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('')}</select>`;
+/** The three quiet-hour controls → the app keeps them. */
+function saveQuiet(sheet) {
+  const q = (k) => sheet.querySelector(`[data-pp-quiet="${k}"]`);
+  const on = q('on').checked;
+  const from = Number(q('from')?.value ?? 22);
+  const to = Number(q('to')?.value ?? 8);
+  try { window.FHAndroid.setQuiet(on, from, to); } catch { /* older app */ }
+  ctx.toast(!on ? 'Quiet hours off' : from === to ? 'Pick two different hours' : `Quiet from ${String(from).padStart(2, '0')}:00 to ${String(to).padStart(2, '0')}:00`);
+  paintAndroid(sheet);
+}
+
 function paintAndroid(sheet) {
   const box = sheet.querySelector('#pp-android-body');
   if (!box || !window.FHAndroid) return;
@@ -632,9 +644,10 @@ function paintAndroid(sheet) {
     <p style="margin:12px 0 6px"><b>Step 2:</b> your bank apps. ${apps.length ? 'Tick the ones whose payments to record:' : 'Pay once with your card (or wait for your bank\'s next notification): the bank app shows up here.'}</p>
     ${apps.map((a) => `<label class="ppay-app"><input type="checkbox" data-pp-app="${esc(a.pkg)}" ${a.on ? 'checked' : ''}><span><b>${esc(a.label)}</b><small>${esc(a.example)}</small>${a.held ? `<small data-testid="pp-held">${a.held} payment${a.held === 1 ? '' : 's'} kept on the phone: tick to record ${a.held === 1 ? 'it' : 'them'}.</small>` : ''}</span></label>`).join('')}
     ${st.queued ? `<p style="margin:8px 0 0">${st.queued} payment${st.queued === 1 ? '' : 's'} waiting to be sent (no internet).</p>` : ''}
-    <label class="ppay-app" style="margin-top:10px"><input type="checkbox" data-pp-ask ${st.askFirst !== false ? 'checked' : ''}><span><b>Ask me before saving</b><small>Each payment comes as a question: "💳 120 MDL · Linella — Food · maib Visa, save it?" with Save, Change (category, card, amount, note) and Ignore. Off: saved by itself, to check later. On Android 16 (Samsung One UI 8) it also shows in the status bar and the Now Bar.</small></span></label>${st.waiting ? `<p style="margin:4px 0 0">${st.waiting} payment${st.waiting === 1 ? '' : 's'} waiting for your answer. ${window.FHAndroid.waiting ? '<button type="button" class="linkish" data-act="tocheck-open" data-testid="pp-waiting">See them in To check</button>' : 'Look in the notifications.'}</p>` : ''}
+    <label class="ppay-app" style="margin-top:10px"><input type="checkbox" data-pp-ask ${st.askFirst !== false ? 'checked' : ''}><span><b>Ask me before saving</b><small>Each payment comes as a question: "💳 120 MDL · Linella" with your two likeliest categories as buttons, and More… (every category, card, amount, note, Ignore). Off: saved by itself. Either way you then see "✅ 120 MDL · Linella" with what is left today, Undo and Change. On Android 16 (Samsung One UI 8) it also shows in the status bar and the Now Bar.</small></span></label>${st.waiting ? `<p style="margin:4px 0 0">${st.waiting} payment${st.waiting === 1 ? '' : 's'} waiting for your answer. ${window.FHAndroid.waiting ? '<button type="button" class="linkish" data-act="tocheck-open" data-testid="pp-waiting">See them in To check</button>' : 'Look in the notifications.'}</p>` : ''}
     ${st.skipped?.length ? `<details class="ppay-skipped" data-testid="pp-skipped"><summary>Not saved lately (${st.skipped.length})</summary><p>Messages with an amount that weren't a payment. A real one here? Add it by hand, and tell the developer how the bank wrote it.</p>${[...st.skipped].reverse().map((x) => `<div class="ppay-app"><span><b>${esc(x.why)}</b><small>${esc(x.text)}</small></span></div>`).join('')}</details>` : ''}
-    <label class="ppay-app"><input type="checkbox" data-pp-alerts ${st.alerts !== false ? 'checked' : ''}><span><b>Phone alerts</b><small>A bill due tomorrow, a budget at 80%, money running low: a notification on the phone (checked about once an hour).</small></span></label>
+    <label class="ppay-app"><input type="checkbox" data-pp-alerts ${st.alerts !== false ? 'checked' : ''}><span><b>Phone alerts</b><small>A bill due soon (with Paid and Tomorrow buttons), a budget at 80%, money running low: checked about once an hour. A payment that takes a budget over says so at once.</small></span></label>
+    ${st.quiet ? `<label class="ppay-app"><input type="checkbox" data-pp-quiet="on" ${st.quiet.on ? 'checked' : ''}><span><b>Quiet hours</b><small>No alerts (they come in the morning), and payment questions without a sound.</small></span></label>${st.quiet.on ? `<div class="ppay-quiet" data-testid="pp-quiet"><label>From ${hourSel('from', st.quiet.from)}</label><label>to ${hourSel('to', st.quiet.to)}</label></div>` : ''}` : ''}
     <p style="margin:10px 0 0">App version <b>${esc(st.version || '?')}</b>${st.latest && st.version && st.latest !== st.version ? ` · <b>${esc(st.latest)}</b> is out: check the notification to update` : ''} · <button type="button" class="linkish" data-pp-android="update">Check for an update</button></p>
     <p style="margin:6px 0 0">Add the <b>Safe to spend today</b> widget: press and hold the home screen → Widgets → Finance Helper.</p>
     <p style="margin:6px 0 0">Quick add from anywhere: swipe down twice from the top → ✏️ edit the tiles → drag <b>Add a record</b> in. Tap it, type "120 lunch", Save.</p>`;
@@ -686,7 +699,7 @@ async function openPhonePay(reset = false) {
         if (fx) { try { window.FHAndroid.fix(fx.dataset.ppFix); } catch { window.FHAndroid.openListenerSettings(); } }
         if (e.target.closest('[data-pp-android="update"]')) { try { window.FHAndroid.checkUpdate(); ctx.toast('Checking… a notification says if there is a new version'); } catch { ctx.toast('Update this app once by hand to get this'); } }
       });
-      sheet.addEventListener('change', (e) => { if (e.target.matches?.('[data-pp-ask]')) { try { window.FHAndroid.setAskFirst(e.target.checked); } catch { /* older app */ } ctx.toast(e.target.checked ? 'Each payment will ask you first' : 'Payments are saved by themselves (check them later)'); return; } if (e.target.matches?.('[data-pp-alerts]')) { try { window.FHAndroid.setAlerts(e.target.checked); } catch { /* older app */ } ctx.toast(e.target.checked ? 'Phone alerts on' : 'Phone alerts off'); return; } const pkg = e.target.dataset?.ppApp; if (pkg) { window.FHAndroid.setApp(pkg, e.target.checked); ctx.toast(e.target.checked ? 'Its payments will be recorded' : 'Not recorded any more'); setTimeout(() => paintAndroid(sheet), 400); } });
+      sheet.addEventListener('change', (e) => { if (e.target.matches?.('[data-pp-quiet]')) { saveQuiet(sheet); return; } if (e.target.matches?.('[data-pp-ask]')) { try { window.FHAndroid.setAskFirst(e.target.checked); } catch { /* older app */ } ctx.toast(e.target.checked ? 'Each payment will ask you first' : 'Payments are saved by themselves (check them later)'); return; } if (e.target.matches?.('[data-pp-alerts]')) { try { window.FHAndroid.setAlerts(e.target.checked); } catch { /* older app */ } ctx.toast(e.target.checked ? 'Phone alerts on' : 'Phone alerts off'); return; } const pkg = e.target.dataset?.ppApp; if (pkg) { window.FHAndroid.setApp(pkg, e.target.checked); ctx.toast(e.target.checked ? 'Its payments will be recorded' : 'Not recorded any more'); setTimeout(() => paintAndroid(sheet), 400); } });
     }
     sheet.querySelectorAll('[data-pp-last4]').forEach((inp) => inp.addEventListener('change', () => {
       const a = st.settings.accounts.find((x) => x.id === inp.dataset.ppLast4);

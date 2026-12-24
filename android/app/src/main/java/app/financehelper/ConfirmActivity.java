@@ -21,7 +21,8 @@ import org.json.JSONObject;
 
 /**
  * "Change" from the payment notification: the payment filled in, your 8 most used categories as
- * buttons, the card, the amount and a note. Save keeps exactly that.
+ * buttons, the card, the amount and a note. Save keeps exactly that. From "✅ saved" the same window
+ * changes the record ("said"), and Undo takes it back.
  */
 public class ConfirmActivity extends Activity {
   private String chosenCat = "";
@@ -32,8 +33,9 @@ public class ConfirmActivity extends Activity {
     super.onCreate(saved);
     String id = getIntent().getStringExtra("id");
     JSONObject p = id == null ? null : new Store(this).pending().optJSONObject(id);
-    JSONObject pv = p == null ? null : p.optJSONObject("preview");
-    if (p == null || pv == null) { Toast.makeText(this, "This payment was already handled", Toast.LENGTH_SHORT).show(); finish(); return; }
+    JSONObject said = said(getIntent().getStringExtra("said"));
+    JSONObject pv = said != null ? said : p == null ? null : p.optJSONObject("preview");
+    if (pv == null) { Toast.makeText(this, "This payment was already handled", Toast.LENGTH_SHORT).show(); finish(); return; }
     chosenCat = pv.optString("category");
 
     int pad = dp(18);
@@ -45,7 +47,7 @@ public class ConfirmActivity extends Activity {
     bg.setCornerRadius(dp(20));
     box.setBackground(bg);
 
-    box.addView(text("Save this payment?", 18, "#F2EEE6"));
+    box.addView(text(said != null ? "Change this record" : "Save this payment?", 18, "#F2EEE6"));
 
     LinearLayout row = new LinearLayout(this);
     row.setPadding(0, dp(10), 0, 0);
@@ -104,8 +106,12 @@ public class ConfirmActivity extends Activity {
     btns.setGravity(Gravity.END);
     btns.setPadding(0, dp(12), 0, 0);
     Button ignore = new Button(this);
-    ignore.setText("Ignore");
-    ignore.setOnClickListener((v) -> { Ask.done(this, id); finish(); });
+    ignore.setText(said != null ? "Undo" : "Ignore");
+    ignore.setOnClickListener((v) -> {
+      if (said != null) sendBroadcast(new android.content.Intent(this, AskReceiver.class).setAction(AskReceiver.UNDO).putExtra("record", said.optString("id")));
+      else Ask.done(this, id);
+      finish();
+    });
     Button save = new Button(this);
     save.setText("Save");
     btns.addView(ignore);
@@ -120,7 +126,8 @@ public class ConfirmActivity extends Activity {
     save.setOnClickListener((v) -> {
       save.setEnabled(false);
       try {
-        JSONObject body = new JSONObject().put("text", p.optString("text")).put("at", p.optLong("at")).put("confirm", true)
+        JSONObject body = (said != null ? new JSONObject().put("op", "change").put("id", said.optString("id"))
+          : new JSONObject().put("text", p.optString("text")).put("at", p.optLong("at")).put("confirm", true))
           .put("category", chosenCat).put("note", note.getText().toString().trim());
         if (!ids.isEmpty()) body.put("account", ids.get(Math.max(0, acc.getSelectedItemPosition())));
         long bani = parseBani(amount.getText().toString());
@@ -128,7 +135,7 @@ public class ConfirmActivity extends Activity {
         new Thread(() -> {
           String json = body.toString();
           Capture.keep(this, json);
-          Ask.done(this, id);
+          if (id != null) Ask.done(this, id);
           String r = Capture.sendKept(this, json);
           runOnUiThread(() -> { Toast.makeText(this, r == null ? "Saved on the phone: sent as soon as there's internet" : r.split("\n")[0], Toast.LENGTH_SHORT).show(); finish(); });
         }).start();
@@ -136,6 +143,10 @@ public class ConfirmActivity extends Activity {
         save.setEnabled(true);
       }
     });
+  }
+
+  private static JSONObject said(String json) {
+    try { return json == null ? null : new JSONObject(json); } catch (Exception e) { return null; }
   }
 
   private void paintCats() {

@@ -8,7 +8,7 @@ import * as R from '../recurring.js';
 import { dowIndex, DOW_SHORT, todayISO, dayLabel, daysBetween, addDays, monthKey, monthLabel, daysInMonth } from '../dates.js';
 import { isMoneyHidden, evalAmount, formatMoney, centsToPlain } from '../money.js';
 import { convert } from '../fx.js';
-import { fxFee, withFee } from '../fees.js';
+import { ruleTx } from '../ruletx.js';
 import { forecast } from '../forecast.js';
 import { bigEvents, timeline, cycles, agenda, QUICK, quickScenario, isPayday } from '../timeline.js';
 import { allowanceTable } from './brief.js';
@@ -1705,25 +1705,8 @@ export function view() {
 
 // ---------- Logging ----------
 
-// The record for one date of a rule. A rule in another currency than its account (a salary in
-// USD that lands on an MDL card) is saved in the account's currency, converted with today's
-// rate, and remembers what it was (`orig`, like a record typed in another currency). null = no rate.
-function txFor(rule, date, id) {
-  const accCur = M.account(ctx.state, rule.account)?.currency || rule.currency;
-  if (rule.currency === accCur) {
-    const rate = rule.currency === base() ? 1 : ctx.suggestedRate(rule.currency);
-    return rate ? R.makeTx(rule, date, { id, rate }) : null;
-  }
-  const e = R.effective(rule, date);
-  const amt = e?.amount ?? rule.amount;
-  const raw = convert(amt, rule.currency, accCur, ctx.state.rates);
-  const conv = raw == null ? null : withFee(raw, fxFee(ctx.state), rule.type === 'income'); // the bank's conversion fee (js/fees.js)
-  const rate = accCur === base() ? 1 : ctx.suggestedRate(accCur);
-  if (conv == null || !rate) return null;
-  const tx = R.makeTx({ ...rule, currency: accCur }, date, { id, rate, accountAmount: conv });
-  tx.orig = { amount: amt, currency: rule.currency, rate: Math.round((conv / amt) * 10000) / 10000 };
-  return tx;
-}
+// The record for one date of a rule (js/ruletx.js; the phone's "Paid" makes the same). null = no rate.
+const txFor = (rule, date, id) => ruleTx(ctx.state, rule, date, id);
 
 function logNow(rule, date) {
   const { state } = ctx;

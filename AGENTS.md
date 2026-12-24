@@ -405,3 +405,11 @@ Rules that keep three agents from tripping over each other:
   until Yes/No), `BankListener.onListenerConnected` (payments shown while the reader was off). Unanswered ones are the first
   card of To check (`js/phonewait.js`, bridge `waiting`/`waitingDone`); reasons for unsaved ones: `status().skipped`.
   Android tests (Robolectric, not in CI): `cd android && gradle testDebugUnitTest`.
+- Android notifications (part 2): `js/phonesaid.js` (pure, tests/phonesaid.test.js) says what a notification shows and does:
+  `savedNote` (after a payment: category, left today, a budget it just crossed = `crossed`, same id as the hourly alert),
+  `undoSaved`/`changeSaved` (only `ph-`/`qa-` records and `source: 'phone-bill'`, at most `EDIT_DAYS` old; the capture link can
+  touch nothing else), `payBill`/`canPay` ("Paid": the record Plan's Log makes, `js/ruletx.js` `ruleTx`, shared with plan.js; a
+  payment already in the records is linked instead). `/api/capture` ops `undo|change|paid`; answers carry `said`. Alerts carry
+  `open` (screen; `#budgets` = Plan → Budgets), `bill`, `pay`. Android: `Saved` (✅ with Undo/Change), `Alerts` (Paid /
+  Tomorrow; Tomorrow lives only on the phone), `Quiet` (quiet hours, on 22–8 by default: alerts wait unseen, questions
+  silent; bridge `setQuiet`), `Ask` (two likeliest categories + More…). Every tap is kept in the queue first (`Capture.act`).

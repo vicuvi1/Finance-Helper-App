@@ -137,9 +137,18 @@ final class Capture {
 
   /** The server's answer: the widget's line, or the reason it was not saved (kept to show you). */
   private static void answered(Context ctx, String item, JSONObject r) {
-    if (r.optBoolean("saved")) { Widget.fromLine(ctx, r.optString("text")); return; }
+    if (r.optBoolean("saved")) Widget.fromLine(ctx, r.optString("text"));
     try {
       JSONObject o = item.startsWith("{") ? new JSONObject(item) : new JSONObject().put("text", item);
+      String op = o.optString("op");
+      JSONObject said = r.optJSONObject("said");
+      if (r.optBoolean("saved")) {
+        // You see each payment that was recorded, with Undo and Change.
+        if (said != null) Saved.show(ctx, said, o.optBoolean("confirm") || !op.isEmpty(), o.optLong("at", System.currentTimeMillis()));
+        return;
+      }
+      // Undo, Change or Paid: what came of it.
+      if (!op.isEmpty()) { Saved.tell(ctx, o.optString("id", o.optString("rule") + o.optString("date")), r.optString("text"), !r.optBoolean("undone")); return; }
       if (o.has("text")) new Store(ctx).addSkipped(o.optString("text"), o.optLong("at", System.currentTimeMillis()), r.optString("text"));
     } catch (Exception ignored) { /* only a note */ }
   }
@@ -176,6 +185,16 @@ final class Capture {
     } catch (Exception e) {
       return null;
     }
+  }
+
+  /**
+   * A tap on Undo, Change or Paid: kept first, then sent, now or as soon as there's internet. Off the
+   * main thread. Returns the server's line, or null when it waits.
+   */
+  static String act(Context ctx, JSONObject body) {
+    String json = body.toString();
+    keep(ctx, json);
+    return sendKept(ctx, json);
   }
 
   /** What a payment would be saved as (nothing saved): the server's preview, or null offline. */

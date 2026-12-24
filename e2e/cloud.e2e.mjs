@@ -165,7 +165,7 @@ test('first visit: sign in with the PIN and Money comes from the server; a web r
   assert.equal(await page.locator('[data-testid="hold-keep"]').count(), 0, 'answered once, not asked again');
   // Payments recorded by themselves from the phone: the link takes a bank message once.
   // Inside the Android app (a stand-in for window.FHAndroid): two steps, the link is handed over.
-  await page.evaluate(() => { window.FHAndroid = { status: () => JSON.stringify({ listener: true, askFirst: true, version: '1.133.0', latest: '1.133.0', waiting: 1, apps: [{ pkg: 'md.madeup.bank', label: 'Made-up Bank', example: 'Plata 10 MDL', on: false, seen: 1 }] }), setCapture: (u) => { window.__cap = u; }, setApp: (p, on) => { window.__app = [p, on]; }, openListenerSettings: () => {}, setWidgetLine: () => {}, setAskFirst: (on) => { window.__ask = on; }, checkUpdate: () => {}, setupStatus: () => JSON.stringify({ listener: true, banks: 0, battery: false, notify: true, capture: true }), fix: (w) => { window.__fix = w; } }; });
+  await page.evaluate(() => { window.FHAndroid = { setQuiet: (...a) => { window.__quiet = a; }, status: () => JSON.stringify({ listener: true, quiet: { on: true, from: window.__quiet?.[1] ?? 22, to: 8 }, askFirst: true, version: '1.133.0', latest: '1.133.0', waiting: 1, apps: [{ pkg: 'md.madeup.bank', label: 'Made-up Bank', example: 'Plata 10 MDL', on: false, seen: 1 }] }), setCapture: (u) => { window.__cap = u; }, setApp: (p, on) => { window.__app = [p, on]; }, openListenerSettings: () => {}, setWidgetLine: () => {}, setAskFirst: (on) => { window.__ask = on; }, checkUpdate: () => {}, setupStatus: () => JSON.stringify({ listener: true, banks: 0, battery: false, notify: true, capture: true }), fix: (w) => { window.__fix = w; } }; });
   await page.click('[data-testid="phone-pay"]');
   await page.waitForSelector('[data-testid="pp-link"]', { timeout: 15000 });
   assert.match(await page.textContent('[data-testid="pp-android"]'), /Step 1 done[\s\S]*Made-up Bank/);
@@ -173,6 +173,8 @@ test('first visit: sign in with the PIN and Money comes from the server; a web r
   assert.match(await page.textContent('[data-testid="pp-setup"]'), /Setup check: \d of \d ready[\s\S]*Battery: Unrestricted/);
   await page.click('[data-pp-fix="battery"]');
   assert.equal(await page.evaluate(() => window.__fix), 'battery');
+  await page.selectOption('[data-pp-quiet="from"]', '23');
+  assert.deepEqual(await page.evaluate(() => window.__quiet), [true, 23, 8]);
   await page.uncheck('[data-pp-ask]');
   assert.equal(await page.evaluate(() => window.__ask), false);
   assert.deepEqual(await page.evaluate(() => window.__app), ['md.madeup.bank', true]);
@@ -203,6 +205,16 @@ test('first visit: sign in with the PIN and Money comes from the server; a web r
   const pick = pv.categories[1].id;
   const ok = await fetch(ppLink, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'Plata 64,00 MDL la MADE-UP BAKERY', at: 1795100000000, confirm: true, category: pick }) }).then((r) => r.json());
   assert.equal(ok.saved, true);
+  // The notification after a payment: what is left today, Change and Undo; only this phone's own records.
+  const act = (body) => fetch(ppLink, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json());
+  assert.match(ok.said.title, /^✅ 64.*Made-Up Bakery/);
+  assert.match(ok.said.body, /left today|Safe|safe|limit|Bills/);
+  const changed = await act({ op: 'change', id: ok.id, amount_set: 6500, note: 'Made-up bread', category: pick });
+  assert.match(changed.said.title, /^✅ 65.*Made-up bread/);
+  assert.equal((await act({ op: 'undo', id: ok.id })).undone, true);
+  assert.equal((await act({ op: 'undo', id: ok.id })).text, 'Already removed.');
+  assert.equal((await act({ op: 'undo', id: 'x1' })).undone, undefined);
+  assert.equal((await act({ op: 'paid', rule: 'none', date: '2026-12-21' })).saved, false);
   assert.equal((await fetch(ppLink.replace(/k=[^&]+/, 'k=wrong'), { method: 'POST', body: 'Plata 5 MDL' })).status, 404);
   await page.click('.sheet [data-close]');
   // Cash from an ATM is a move to Cash; an advert is not saved, with the reason.

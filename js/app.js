@@ -5581,7 +5581,7 @@ function usageScreens() {
 const areaOf = (tab) => AREAS.find((a) => a.tabs.some(([t]) => t === tab || t === NAV_PARENT[tab])) || null;
 const NAV_PARENT = { bot: 'telegram', rates: 'accounts', clients: 'people', review: 'reports', longview: 'reports', taxes: 'reports', tags: 'reports', receipts: 'reports', notebook: 'reports', future: 'plan' };
 // Pages that became a part of Plan's two tabs: old links land on that part.
-const MOVED = { calendar: { to: 'plan', id: 'money-calendar' }, wishlist: { to: 'future', id: 'planned-buys' } };
+const MOVED = { budgets: { to: 'plan', tab: 'budgets' }, calendar: { to: 'plan', id: 'money-calendar' }, wishlist: { to: 'future', id: 'planned-buys' } };
 
 const lazy = (loader, opts = {}) => lazyScreen(loader, { rerender: () => render(), ...opts });
 const TelegramHub = lazy(() => import('./screens/telegram_hub.js'), { label: 'Telegram bot' });
@@ -5826,8 +5826,9 @@ function route() {
   let scrollTo = null;
   if (MOVED[tab]) {
     ({ id: scrollTo } = MOVED[tab]);
+    const small = MOVED[tab].tab || 'coming';
     tab = MOVED[tab].to;
-    if (tab === 'plan') ui.planTab = 'coming';
+    if (tab === 'plan') ui.planTab = small;
     window.history.replaceState(null, '', `#${tab}`);
   }
   const from = ui.tab;

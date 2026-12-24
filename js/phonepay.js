@@ -293,6 +293,18 @@ export function paymentRecord(state, input, { now = Date.now(), today, dayOf }) 
   return { ok: true, p, tx };
 }
 
+/** What the phone offers to pick for a record: your 8 most used categories (its own first) and your accounts. */
+export function choicesFor(state, t) {
+  const used = {};
+  for (const x of state.tx || []) if (x.type === t.type) used[x.category] = (used[x.category] || 0) + 1;
+  return {
+    categories: (state.settings.categories || []).filter((c) => !c.archived && (c.type || 'expense') === t.type)
+      .sort((a, b) => (b.id === t.category) - (a.id === t.category) || (used[b.id] || 0) - (used[a.id] || 0)).slice(0, 8)
+      .map((c) => ({ id: c.id, name: c.name, emoji: c.emoji || '' })),
+    accounts: activeAccounts(state).filter((a) => a.kind !== 'crypto').map((a) => ({ id: a.id, name: a.name, currency: a.currency || state.settings.currency })),
+  };
+}
+
 /**
  * What a payment would be saved as, without saving it (the phone asks you first): the record,
  * your 8 most used categories of that kind and your cards, for the "Change" window.
@@ -306,12 +318,7 @@ export function paymentPreview(state, input, { now = Date.now(), today, dayOf })
     const name = (id) => activeAccounts(state).find((a) => a.id === id)?.name || '';
     return { ok: true, tx: t, amount: r.p.amount, currency: r.p.currency || state.settings.currency, note: t.note, category: '', categoryName: `Move to ${name(t.to)}`, account: t.from, accountName: name(t.from), kind: 'transfer', categories: [], accounts };
   }
-  const used = {};
-  for (const x of state.tx || []) if (x.type === t.type) used[x.category] = (used[x.category] || 0) + 1;
-  const cats = (state.settings.categories || []).filter((c) => !c.archived && (c.type || 'expense') === t.type)
-    .sort((a, b) => (b.id === t.category) - (a.id === t.category) || (used[b.id] || 0) - (used[a.id] || 0)).slice(0, 8)
-    .map((c) => ({ id: c.id, name: c.name, emoji: c.emoji || '' }));
-  const accs = activeAccounts(state).filter((a) => a.kind !== 'crypto').map((a) => ({ id: a.id, name: a.name, currency: a.currency || state.settings.currency }));
+  const { categories: cats, accounts: accs } = choicesFor(state, t);
   const cat = (state.settings.categories || []).find((c) => c.id === t.category);
   const acc = accs.find((a) => a.id === t.account);
   return { ok: true, tx: t, amount: r.p.amount, currency: r.p.currency || state.settings.currency, note: t.note, category: t.category, categoryName: cat?.name || 'Other', account: t.account, accountName: acc?.name || '', kind: t.type, categories: cats, accounts: accs };

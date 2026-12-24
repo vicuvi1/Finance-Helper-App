@@ -84,6 +84,39 @@ final class Store {
   JSONArray seenAlerts() {
     try { return new JSONArray(p.getString("seen_alerts", "[]")); } catch (Exception e) { return new JSONArray(); }
   }
+  boolean hasSeen(String id) {
+    JSONArray a = seenAlerts();
+    for (int i = 0; i < a.length(); i++) if (a.optString(i).equals(id)) return true;
+    return false;
+  }
+  void addSeen(String id) {
+    if (id == null || id.isEmpty()) return;
+    synchronized (LOCK) { if (!hasSeen(id)) saveSeenAlerts(seenAlerts().put(id)); }
+  }
+
+  /** "Tomorrow" under a bill: {rule:date → when to show it again}. 0 = not put off. */
+  private JSONObject snoozes() {
+    try { return new JSONObject(p.getString("snoozed", "{}")); } catch (Exception e) { return new JSONObject(); }
+  }
+  long snoozed(String bill) { return snoozes().optLong(bill, 0); }
+  void snooze(String bill, long until) {
+    synchronized (LOCK) {
+      try {
+        JSONObject o = snoozes();
+        if (until > 0) o.put(bill, until); else o.remove(bill);
+        while (o.length() > 60) o.remove(o.keys().next());
+        p.edit().putString("snoozed", o.toString()).commit();
+      } catch (Exception ignored) { /* shown as usual */ }
+    }
+  }
+
+  boolean quietOn() { return p.getBoolean("quiet_on", true); }
+  int quietFrom() { return p.getInt("quiet_from", 22); }
+  int quietTo() { return p.getInt("quiet_to", 8); }
+  void setQuiet(boolean on, int from, int to) {
+    p.edit().putBoolean("quiet_on", on).putInt("quiet_from", Math.max(0, Math.min(23, from))).putInt("quiet_to", Math.max(0, Math.min(23, to))).apply();
+  }
+
   void saveSeenAlerts(JSONArray a) { while (a.length() > 200) a.remove(0); p.edit().putString("seen_alerts", a.toString()).apply(); }
 
   /**

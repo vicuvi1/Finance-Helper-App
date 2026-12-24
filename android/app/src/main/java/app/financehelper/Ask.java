@@ -9,8 +9,9 @@ import android.content.Intent;
 import org.json.JSONObject;
 
 /**
- * "💳 120 MDL · Linella — Food · maib Visa, save it?" with Save / Change / Ignore.
- * The answer is handled by AskReceiver (Save, Ignore) or ConfirmActivity (Change).
+ * "💳 120 MDL · Linella" with the two likeliest categories as buttons (one tap saves it there) and
+ * More… (every category, the card, the amount, Ignore). A move or money without a choice of category:
+ * Save / Change / Ignore. Handled by AskReceiver and ConfirmActivity.
  */
 final class Ask {
   private Ask() {}
@@ -185,12 +186,15 @@ final class Ask {
       NotificationManager nm = ctx.getSystemService(NotificationManager.class);
       if (nm == null) return;
       nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Payments to save", NotificationManager.IMPORTANCE_HIGH));
+      org.json.JSONArray cats = preview == null ? null : preview.optJSONArray("categories");
+      boolean pick = cats != null && cats.length() >= 2;
       String title;
       String body;
       if (preview != null) {
         String amount = money(preview.optLong("amount"), preview.optString("currency", ""));
         title = "💳 " + (preview.optString("kind").equals("income") ? "+" : "") + amount + " · " + preview.optString("note");
-        body = preview.optString("categoryName") + (preview.optString("accountName").isEmpty() ? "" : " · " + preview.optString("accountName")) + " — save it?";
+        String card = preview.optString("accountName");
+        body = pick ? (card.isEmpty() ? "" : card + " · ") + "tap a category to save it" : preview.optString("categoryName") + (card.isEmpty() ? "" : " · " + card) + " — save it?";
       } else {
         title = "💳 Payment seen";
         body = (text.length() > 90 ? text.substring(0, 90) + "…" : text) + " — save it when you're online?";
@@ -206,11 +210,17 @@ final class Ask {
         .setDeleteIntent(receiver(ctx, id, AskReceiver.LATER))
         .setWhen(at)
         .setShowWhen(true)
-        .setOnlyAlertOnce(true)
-        .addAction(new Notification.Action.Builder(null, "Save", receiver(ctx, id, AskReceiver.SAVE)).build());
-      if (preview != null) b.addAction(new Notification.Action.Builder(null, "Change", change(ctx, id)).build());
-      b.addAction(new Notification.Action.Builder(null, "Ignore", receiver(ctx, id, AskReceiver.IGNORE)).build());
-      if (quiet) b.setGroup("waiting" + id).setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY);
+        .setOnlyAlertOnce(true);
+      // Android shows three buttons at most.
+      if (pick) {
+        for (int i = 0; i < 2; i++) b.addAction(new Notification.Action.Builder(null, label(cats.optJSONObject(i)), save(ctx, id, cats.optJSONObject(i).optString("id"))).build());
+        b.addAction(new Notification.Action.Builder(null, "More…", change(ctx, id)).build());
+      } else {
+        b.addAction(new Notification.Action.Builder(null, "Save", receiver(ctx, id, AskReceiver.SAVE)).build());
+        if (preview != null) b.addAction(new Notification.Action.Builder(null, "Change", change(ctx, id)).build());
+        b.addAction(new Notification.Action.Builder(null, "Ignore", receiver(ctx, id, AskReceiver.IGNORE)).build());
+      }
+      if (quiet || Quiet.now(new Store(ctx))) Quiet.mute(b, id);
       liveUpdate(b, preview == null ? "💳" : money(preview.optLong("amount"), ""));
       nm.notify(notifId(id), b.build());
     } catch (Exception ignored) {
@@ -250,6 +260,18 @@ final class Ask {
   private static PendingIntent receiver(Context ctx, String id, String action) {
     Intent i = new Intent(ctx, AskReceiver.class).setAction(action).putExtra("id", id);
     return PendingIntent.getBroadcast(ctx, (action + id).hashCode(), i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+  }
+
+  /** "🍔 Food", short enough for a button. */
+  private static String label(JSONObject c) {
+    String n = c.optString("name");
+    if (n.length() > 14) n = n.substring(0, 13).trim() + "…";
+    return (c.optString("emoji").isEmpty() ? "" : c.optString("emoji") + " ") + n;
+  }
+
+  private static PendingIntent save(Context ctx, String id, String category) {
+    Intent i = new Intent(ctx, AskReceiver.class).setAction(AskReceiver.SAVE).putExtra("id", id).putExtra("category", category);
+    return PendingIntent.getBroadcast(ctx, (AskReceiver.SAVE + id + "|" + category).hashCode(), i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
   }
 
   private static PendingIntent change(Context ctx, String id) {
