@@ -196,3 +196,33 @@ export function sameForOthers(state, t, now = Date.now()) {
   for (const x of list) { x.category = t.category; delete x.sub; delete x.catBy; x.updatedAt = now; }
   return list.length;
 }
+
+// ---------- The month at a glance (Log table) ----------
+import { countsAsSpending, signed } from './catshare.js';
+import { daysInMonth, addMonths } from './dates.js';
+import { B } from './model.js';
+
+/** One entry per day of `month` up to `today`: what was spent that day (refunds taken off, never below 0). */
+export function dayBars(state, month, today) {
+  const last = `${month}-${String(daysInMonth(month)).padStart(2, '0')}`;
+  const end = today && today < last ? today : last;
+  const by = new Map();
+  for (const t of state.tx || []) {
+    if (!String(t.date).startsWith(month) || !countsAsSpending(t)) continue;
+    by.set(t.date, (by.get(t.date) || 0) + signed(t, B(t)));
+  }
+  const out = [];
+  for (let d = `${month}-01`; d <= end; d = addDays(d, 1)) out.push({ date: d, spent: Math.max(0, by.get(d) || 0) });
+  return out;
+}
+
+/** "By the 24th last month you had spent 6 120. Now 5 480.": spending up to the same day number. Null without last month. */
+export function paceVsLast(state, today) {
+  const day = Number(today.slice(8));
+  const cur = today.slice(0, 7);
+  const prev = addMonths(cur, -1);
+  const upTo = (m) => { const max = Math.min(day, daysInMonth(m)); let s = 0; for (const t of state.tx || []) if (String(t.date).startsWith(m) && Number(t.date.slice(8)) <= max && countsAsSpending(t)) s += signed(t, B(t)); return s; };
+  const last = upTo(prev);
+  if (!(last > 0)) return null;
+  return { day, last, now: upTo(cur) };
+}

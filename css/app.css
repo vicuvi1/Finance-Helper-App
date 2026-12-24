@@ -8392,7 +8392,7 @@ body.has-tx-side #tx-table col.col-type, body.has-tx-side #tx-table col.col-pers
 /* Log table: bills and incomes due this month, in grey until logged. */
 #tx-table tr.ghost-row > td { padding: 4px 10px; border-bottom: 1px dashed var(--line); background: none !important; }
 #tx-table .gh-wrap { display: flex; align-items: center; gap: 12px; min-height: 30px; color: var(--muted); }
-#tx-table .gh-what { flex: 1; min-width: 0; display: flex; gap: 10px; align-items: baseline; }
+#tx-table .gh-what { flex: 0 1 auto; min-width: 180px; display: flex; gap: 10px; align-items: baseline; }
 #tx-table .gh-what b { font-weight: 500; color: var(--muted); font-style: italic; }
 #tx-table .gh-when { font-size: 12px; }
 #tx-table .gh-amt { font-variant-numeric: tabular-nums; }
@@ -8469,3 +8469,18 @@ body.has-tx-side #tx-table .row-star:not(.on) { display: none; }
 #tx-table .gr-total.income { color: var(--income); }
 #tx-table tr.group-row.open > td { background: var(--surface-2) !important; }
 @media (max-width: 720px) { #tx-table tr.group-row, #tx-table tr.group-row > td { display: block; } #tx-table .gr-btn { grid-template-columns: 18px minmax(0, 1fr) auto auto; } }
+
+/* Log table: the month as a strip of bars, and this month against last. */
+.month-strip { margin: 0 0 10px; padding: 10px 12px 6px; border-radius: 14px; background: var(--surface-2); }
+.ms-bars { display: flex; align-items: flex-end; gap: 3px; height: 62px; }
+.ms-bar { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; gap: 3px; padding: 0; border: 0; background: none; cursor: pointer; color: var(--muted); }
+.ms-bar i { display: block; height: calc((100% - 15px) * var(--h) / 100%); min-height: 2px; border-radius: 3px 3px 1px 1px; background: color-mix(in srgb, var(--gold) 55%, transparent); transition: background .15s; }
+.ms-bar.zero i { background: var(--line); }
+.ms-bar.today i { background: var(--gold); }
+.ms-bar:hover i, .ms-bar:focus-visible i { background: var(--text); }
+.ms-bar span { font-size: 9.5px; line-height: 12px; text-align: center; }
+.ms-bar.today span { color: var(--text); font-weight: 700; }
+.ms-line { margin: 8px 0 2px; color: var(--muted); } .ms-line b { color: var(--text); } .ms-line b.bad { color: var(--expense); } .ms-line b.good { color: var(--income); }
+#tx-table tr.day-row.ms-flash > td { box-shadow: inset 0 0 0 2px var(--gold); }
+body.log-full .month-strip { display: none; }
+@media (max-width: 720px) { .ms-bar span { display: none; } }

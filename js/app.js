@@ -93,7 +93,7 @@ import * as MovePairs from './movepairs.js';
 import * as ColFilter from './colfilter.js';
 import { addRule2 } from './learn.js';
 import { rowWarnings, acceptWarning } from './rowwarn.js';
-import { similarOthers, sameForOthers, topCategories, likelyNow, usualAccount, addShortcut, removeShortcut, shortcuts as rowShortcuts, cleanKey } from './logsmart.js'; // Log table: a record's details beside the table
+import { dayBars, paceVsLast, similarOthers, sameForOthers, topCategories, likelyNow, usualAccount, addShortcut, removeShortcut, shortcuts as rowShortcuts, cleanKey } from './logsmart.js'; // Log table: a record's details beside the table
 import * as RecordX from './screens/recordx.js'; // your own fields, split records, colour tags
 import { ACCENTS, accentVars, isHex } from './accent.js';
 import { inLifeNow, themeChoice, themePicker, applyWallpaper, applyTheme, applyAccent, setAccent, accentPicker, openThemeDrawer, initTheming } from './screens/theming.js';
@@ -1067,6 +1067,28 @@ document.addEventListener('change', (e) => {
   else if (e.target.id === 'bm-acc') { ui.accountFilter = e.target.value; render(); }
 }, true);
 document.addEventListener('keydown', (e) => { if (e.target.id === 'bm-bank' && e.key === 'Enter') e.target.blur(); });
+
+// Log table: the month as a strip of bars (one a day, tall = an expensive day; a click jumps to it),
+// with one line on how this month goes against the last one.
+function monthStripHTML() {
+  const today = todayISO();
+  const bars = dayBars(state, ui.month, today);
+  const max = Math.max(0, ...bars.map((b) => b.spent));
+  if (!max) return '';
+  const pace = ui.month === monthKey(today) ? paceVsLast(state, today) : null;
+  const ord = (n) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`;
+  const line = pace ? `By the ${ord(pace.day)} last month you had spent <b>${esc(money(pace.last))}</b>. Now <b class="${pace.now > pace.last ? 'bad' : 'good'}">${esc(money(pace.now))}</b>.` : '';
+  return `<section class="month-strip" data-testid="month-strip" aria-label="Spending by day">
+    <div class="ms-bars">${bars.map((b) => `<button type="button" class="ms-bar${b.date === today ? ' today' : ''}${b.spent ? '' : ' zero'}" data-act="strip-day" data-day="${b.date}" style="--h:${b.spent ? Math.max(8, Math.round((b.spent / max) * 100)) : 4}%" title="${esc(dayLabel(b.date))}: ${b.spent ? esc(money(b.spent)) : 'nothing spent'}" aria-label="${esc(dayLabel(b.date))}: ${b.spent ? esc(money(b.spent)) : 'nothing spent'}"><i></i><span>${Number(b.date.slice(8))}</span></button>`).join('')}</div>
+    ${line ? `<p class="ms-line small" data-testid="ms-line">${line}</p>` : ''}</section>`;
+}
+function stripJump(day) {
+  const row = document.querySelector(`#tx-table tr.day-row[data-day="${day}"]`);
+  if (!row) { toast('That day is folded away: set "Group by" back to Days.'); return; }
+  row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  row.classList.add('ms-flash');
+  setTimeout(() => row.classList.remove('ms-flash'), 1400);
+}
 
 // Log table: filter from the column title (js/colfilter.js). The menu lists what the rows hold, with counts.
 function openColFilter(col) {
@@ -2222,7 +2244,7 @@ function viewLog() {
     const shown = new Set([...list, ...older.list.flatMap((o) => o.list)].map((t) => t.id));
     for (const id of ui.selected) if (!shown.has(id)) ui.selected.delete(id);
     const running = ui.accountFilter ? accountRunningBalances(state, ui.accountFilter) : null;
-    content = `<div id="bulk-slot">${bulkBar()}</div>${ui.bankMatch ? bankBarHTML(list) : ''}${view === 'table' && !q && !ui.bankMatch ? likelyHTML() : ''}`
+    content = `<div id="bulk-slot">${bulkBar()}</div>${view === 'table' && !q && !starOnly && !ui.bankMatch ? monthStripHTML() : ''}${ui.bankMatch ? bankBarHTML(list) : ''}${view === 'table' && !q && !ui.bankMatch ? likelyHTML() : ''}`
       + tableHTML(state, list, { sort: ui.sort, draft: q || starOnly ? null : draftRow(), fmt: (c) => money(c), selected: ui.selected, years: !!q || starOnly, extra: RecordX.tableCols(), month: q || starOnly ? null : ui.month, amountFirst, running, lazy: true, older: older.list, more: older.more, ghosts: view === 'table' && !q ? dueGhosts() : [], group: view === 'table' && ui.groupBy ? { by: ui.groupBy, open: ui.groupOpen || (ui.groupOpen = new Set()) } : null, colFilter: ui.colFilter, bank: !!ui.bankMatch, warn: (rowWarn = state._sealed ? new Map() : rowWarnings(state, [...list, ...older.list.flatMap((o) => o.list)])) })
       + `<datalist id="people-list">${state.people.map((p) => `<option value="${esc(p.name)}">`).join('')}</datalist>`
       + `<datalist id="table-note-list">${tableNoteSuggestions(state).map((n) => `<option value="${esc(n)}">`).join('')}</datalist>`;
@@ -4972,6 +4994,7 @@ document.addEventListener('click', (e) => {
   else if (act === 'row-warn') openRowWarn(el);
   else if (act === 'row-split') SplitRow.open(el.dataset.id);
   else if (act === 'bulk-join') joinSelected();
+  else if (act === 'strip-day') stripJump(el.dataset.day);
   else if (act === 'group-toggle') { const k = el.dataset.key; const o = ui.groupOpen || (ui.groupOpen = new Set()); if (o.has(k)) o.delete(k); else o.add(k); render(); }
   else if (act === 'col-filter') openColFilter(el.dataset.fcol);
   else if (act === 'col-filter-clear') { ui.colFilter = null; render(); }

@@ -588,3 +588,17 @@ test('Log table: group by shop folds the rows under each note with its total', a
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('Log table: the month as a strip of bars; a bar jumps to its day', async () => {
+  const { page, errors, context } = await tableWith();
+  const bars = page.locator('[data-testid="month-strip"] .ms-bar');
+  await bars.first().waitFor();
+  const today = await page.inputValue('#tx-table tr[data-draft] [data-col="date"]');
+  assert.equal(await bars.count(), Number(today.slice(8)), 'one bar a day, up to today');
+  const last = bars.last();
+  assert.match(await last.getAttribute('title'), /95/, 'today: 35 + 60');
+  await last.click();
+  await page.waitForSelector(`#tx-table tr.day-row.ms-flash[data-day="${today}"]`);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

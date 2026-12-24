@@ -165,3 +165,18 @@ test('"Do the same for the others": records with the same note take the new cate
   assert.equal(s.tx[4].category, 'other', 'a split record keeps its lines');
   assert.equal(similarOthers(s, s.tx[0]).length, 0);
 });
+
+import { dayBars, paceVsLast } from '../js/logsmart.js';
+
+test('dayBars and paceVsLast: the month at a glance', () => {
+  const s = { tx: [
+    tx('a', '2026-05-01', 'x', 1000, { base: 1000 }), tx('b', '2026-05-01', 'x', 500, { base: 500 }), tx('c', '2026-05-03', 'x', 9000, { base: 9000 }),
+    tx('d', '2026-05-03', 'salary', 500000, { type: 'income', base: 500000 }),
+    tx('e', '2026-04-02', 'x', 7000, { base: 7000 }), tx('f', '2026-04-20', 'x', 3000, { base: 3000 }),
+  ] };
+  const bars = dayBars(s, '2026-05', '2026-05-04');
+  assert.deepEqual(bars.map((b) => b.spent), [1500, 0, 9000, 0]);
+  assert.equal(dayBars(s, '2026-04', '2026-05-04').length, 30, 'a past month shows every day');
+  assert.deepEqual(paceVsLast(s, '2026-05-04'), { day: 4, last: 7000, now: 10500 });
+  assert.equal(paceVsLast({ tx: [] }, '2026-05-04'), null);
+});
