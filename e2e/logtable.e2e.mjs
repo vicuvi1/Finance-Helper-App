@@ -444,3 +444,34 @@ test('Log table: pull the corner of a cell down to copy it to the rows below', a
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('Log table: match with the bank shows what is still to find and remembers ticked rows', async () => {
+  const { page, errors, context } = await tableWith();
+  await page.click('[data-testid="log-more"] summary');
+  await page.click('[data-testid="bank-match"]');
+  await page.waitForSelector('[data-testid="bank-bar"]');
+  const acc = await page.evaluate(async () => (await import('./js/ctx.js')).ctx.state.tx[0].account);
+  await page.selectOption('#bm-acc', acc);
+  await page.waitForSelector('[data-testid="bank-tick"]');
+  const app = await page.evaluate(async (acc) => { const M = await import('./js/model.js'); const { ctx } = await import('./js/ctx.js'); return M.accountBalances(ctx.state)[acc]; }, acc);
+  // The bank shows 60 less: a payment is missing here.
+  await page.fill('[data-testid="bm-bank"]', String((app - 6000) / 100));
+  await page.press('[data-testid="bm-bank"]', 'Enter');
+  await page.waitForFunction(() => /60/.test(document.querySelector('[data-testid="bm-diff"]')?.textContent || ''));
+  assert.match(await page.textContent('[data-testid="bank-bar"]'), /a payment is missing here/);
+  const ticks = page.locator('[data-testid="bank-tick"]');
+  const n = await ticks.count();
+  assert.ok(n >= 1);
+  await ticks.first().click();
+  await page.waitForFunction(async () => (await import('./js/ctx.js')).ctx.state.tx.filter((t) => t.bankOk).length === 1);
+  // Log the missing payment: the difference is gone.
+  await page.selectOption('#tx-table tr[data-draft] [data-col="account"]', acc);
+  await page.fill('#tx-table tr[data-draft] [data-col="amount"]', '60');
+  await page.fill('#tx-table tr[data-draft] [data-col="note"]', 'e2e missing fee');
+  await page.press('#tx-table tr[data-draft] [data-col="note"]', 'Enter');
+  await page.waitForFunction(() => /balances match/.test(document.querySelector('[data-testid="bm-diff"]')?.textContent || ''));
+  await page.click('[data-testid="bm-done"]');
+  assert.equal(await page.$('[data-testid="bank-bar"]'), null);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

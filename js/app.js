@@ -1008,6 +1008,64 @@ function offerSame(t) {
   }, 12000), 0);
 }
 
+// Log table, "Match with the bank": pick an account, type the balance your bank shows, tick rows as
+// you find them on the statement (t.bankOk, synced with the record). "Still to find" is the bank's
+// balance minus the app's: it reaches zero as you add what is missing and fix what is wrong.
+function startBankMatch() {
+  const accs = M.activeAccounts(state);
+  // The account you use most this month, unless one is already picked.
+  const used = new Map();
+  for (const t of M.txInMonth(state, ui.month)) if (t.account) used.set(t.account, (used.get(t.account) || 0) + 1);
+  const most = [...used.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const id = ui.accountFilter || most || accs.find((a) => a.kind === 'card')?.id || accs[0]?.id;
+  if (!id) { toast('Add an account first (Money → Accounts).'); return; }
+  ui.bankMatch = { bank: '' };
+  ui.accountFilter = id;
+  ui.filter = 'all';
+  ui.search = '';
+  try { localStorage.setItem(LOG_VIEW_KEY, 'table'); } catch { /* private mode */ }
+  state.settings.logView = 'table';
+  render();
+  setTimeout(() => document.getElementById('bm-bank')?.focus(), 0);
+}
+function bankNumbers(list) {
+  const acc = M.account(state, ui.accountFilter);
+  const cur = acc?.currency || state.settings.currency;
+  const app = M.accountBalances(state, todayISO())[ui.accountFilter] || 0;
+  const bank = ui.bankMatch.bank === '' ? null : evalAmount(String(ui.bankMatch.bank).replace(/^-/, ''));
+  const says = bank == null ? null : (String(ui.bankMatch.bank).trim().startsWith('-') ? -bank : bank);
+  const open = list.filter((t) => !t.bankOk);
+  return { acc, cur, app, says, diff: says == null ? null : says - app, open: open.length, total: list.length };
+}
+function bankBarHTML(list) {
+  const n = bankNumbers(list);
+  const f = (c) => formatMoney(Math.abs(c), n.cur, { reveal: true });
+  const diff = n.diff == null ? '<span class="muted">Type the balance your bank shows</span>'
+    : n.diff === 0 ? '<b class="good" data-testid="bm-diff">The balances match</b>'
+    : `<span>Still to find <b class="bad" data-testid="bm-diff">${n.diff > 0 ? '+' : '−'}${esc(f(n.diff))}</b> <span class="muted small">${n.diff > 0 ? 'the bank has more: money in is missing, or a payment is logged twice' : 'the bank has less: a payment is missing here'}</span></span>`;
+  return `<section class="bank-bar" data-testid="bank-bar" aria-label="Match with the bank">
+    <label><span>Account</span><select id="bm-acc" aria-label="Account to match">${accountOptionsHTML(M.activeAccounts(state), ui.accountFilter, { baseCur: state.settings.currency })}</select></label>
+    <label><span>Bank says</span><input id="bm-bank" class="input" type="text" inputmode="decimal" autocomplete="off" value="${esc(ui.bankMatch.bank)}" placeholder="0" data-testid="bm-bank"></label>
+    <span class="bm-app"><span class="muted small">The app says</span><b>${n.app < 0 ? '−' : ''}${esc(f(n.app))}</b></span>
+    <span class="bm-diff">${diff}</span>
+    <span class="bm-ticks muted small" data-testid="bm-open">${n.open ? `${n.open} of ${n.total} rows this month not ticked yet` : n.total ? 'Every row this month is ticked' : ''}</span>
+    ${n.open ? '<button type="button" class="btn small" data-act="bank-tick-all">Tick all shown</button>' : ''}
+    <button type="button" class="btn small primary" data-act="bank-done" data-testid="bm-done">Done</button></section>`;
+}
+function bankTick(id) {
+  const t = state.tx.find((x) => x.id === id);
+  if (!t) return;
+  if (t.bankOk) delete t.bankOk; else t.bankOk = true;
+  M.touch(t);
+  commit();
+}
+document.addEventListener('change', (e) => {
+  if (!ui.bankMatch) return;
+  if (e.target.id === 'bm-bank') { ui.bankMatch.bank = e.target.value.trim(); render(); }
+  else if (e.target.id === 'bm-acc') { ui.accountFilter = e.target.value; render(); }
+}, true);
+document.addEventListener('keydown', (e) => { if (e.target.id === 'bm-bank' && e.key === 'Enter') e.target.blur(); });
+
 // Log table: the quiet mark on a row that looks wrong (js/rowwarn.js). A click says why and offers the fix.
 let rowWarn = new Map();
 function closeRowWarn() { document.querySelector('.rw-pop')?.remove(); }
@@ -2105,8 +2163,8 @@ function viewLog() {
     const shown = new Set([...list, ...older.list.flatMap((o) => o.list)].map((t) => t.id));
     for (const id of ui.selected) if (!shown.has(id)) ui.selected.delete(id);
     const running = ui.accountFilter ? accountRunningBalances(state, ui.accountFilter) : null;
-    content = `<div id="bulk-slot">${bulkBar()}</div>${view === 'table' && !q ? likelyHTML() : ''}`
-      + tableHTML(state, list, { sort: ui.sort, draft: q ? null : draftRow(), fmt: (c) => money(c), selected: ui.selected, years: !!q, extra: RecordX.tableCols(), month: q ? null : ui.month, amountFirst, running, lazy: true, older: older.list, more: older.more, ghosts: view === 'table' && !q ? dueGhosts() : [], warn: (rowWarn = state._sealed ? new Map() : rowWarnings(state, [...list, ...older.list.flatMap((o) => o.list)])) })
+    content = `<div id="bulk-slot">${bulkBar()}</div>${ui.bankMatch ? bankBarHTML(list) : ''}${view === 'table' && !q && !ui.bankMatch ? likelyHTML() : ''}`
+      + tableHTML(state, list, { sort: ui.sort, draft: q ? null : draftRow(), fmt: (c) => money(c), selected: ui.selected, years: !!q, extra: RecordX.tableCols(), month: q ? null : ui.month, amountFirst, running, lazy: true, older: older.list, more: older.more, ghosts: view === 'table' && !q ? dueGhosts() : [], bank: !!ui.bankMatch, warn: (rowWarn = state._sealed ? new Map() : rowWarnings(state, [...list, ...older.list.flatMap((o) => o.list)])) })
       + `<datalist id="people-list">${state.people.map((p) => `<option value="${esc(p.name)}">`).join('')}</datalist>`
       + `<datalist id="table-note-list">${tableNoteSuggestions(state).map((n) => `<option value="${esc(n)}">`).join('')}</datalist>`;
   } else {
@@ -2163,6 +2221,7 @@ function viewLog() {
         <div class="log-more-menu">
           <button type="button" class="btn" data-act="recent-actions" data-testid="recent-open-log" title="Recent actions (U)">🕘 Recent actions</button>
           ${Tidy.logButtons()}
+          <button type="button" class="btn" data-act="bank-match" data-testid="bank-match" title="Compare an account with your bank: type its balance, tick rows as you find them">Match with the bank</button>
           <button type="button" class="btn" data-act="find-replace" data-testid="find-replace" title="Change a word in notes, a category or an account in many records at once">Find and replace</button>
           <button type="button" class="btn" data-act="copy-table" title="Copy this month as a table to paste into Excel or Google Sheets">Copy table</button>
           <button type="button" class="btn" data-act="export-month" title="Download this month as a file Excel opens">Export month</button>
@@ -4832,6 +4891,10 @@ document.addEventListener('click', (e) => {
   else if (act === 'row-warn') openRowWarn(el);
   else if (act === 'row-split') SplitRow.open(el.dataset.id);
   else if (act === 'bulk-join') joinSelected();
+  else if (act === 'bank-match') { el.closest('details')?.removeAttribute('open'); startBankMatch(); }
+  else if (act === 'bank-tick') bankTick(el.dataset.id);
+  else if (act === 'bank-tick-all') { let n = 0; for (const t of logRecords()) if (!t.bankOk) { t.bankOk = true; M.touch(t); n++; } if (n) commit(); }
+  else if (act === 'bank-done') { ui.bankMatch = null; ui.accountFilter = ''; render(); }
   else if (act === 'find-replace') { el.closest('details')?.removeAttribute('open'); FindReplace.open(); }
   else if (act === 'log-more-months') moreMonths();
   else if (act === 'likely-add') addLikely(Number(el.dataset.i));
