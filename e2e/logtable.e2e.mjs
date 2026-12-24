@@ -432,9 +432,10 @@ test('Log table: pull the corner of a cell down to copy it to the rows below', a
   // Make the note cell the active one (Esc leaves its box), then drag the corner square onto the next row.
   await first.locator('[data-col="note"]').click();
   await page.keyboard.press('Escape');
-  const h = page.locator('[data-testid="gx-fill"]');
-  await h.waitFor();
-  const hb = await h.boundingBox();
+  // The square is redrawn whenever the table is: read its place once it has settled.
+  await page.waitForSelector('[data-testid="gx-fill"]');
+  await page.waitForTimeout(250);
+  const hb = await page.evaluate(() => { const r = document.querySelector('[data-testid="gx-fill"]').getBoundingClientRect(); return { x: r.x, y: r.y }; });
   const sb = await second.boundingBox();
   await page.mouse.move(hb.x + 4, hb.y + 4);
   await page.mouse.down();
