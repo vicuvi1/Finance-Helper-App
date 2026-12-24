@@ -106,7 +106,7 @@ import { inboxItems } from './inbox.js';
 import { bindTilt, cardHTML } from './cards.js';
 import { FREQS, markDone, dueItems, upcomingItems } from './recurring.js';
 import { invoiceStatus } from './invoices.js';
-import { tableHTML, calendarHTML, dayLabelHTML, daySummaryParts, tableFooterBarHTML, accountOptionsHTML, accountDisplayName } from './logviews.js';
+import { fillRowSelects, tableHTML, calendarHTML, dayLabelHTML, daySummaryParts, tableFooterBarHTML, accountOptionsHTML, accountDisplayName } from './logviews.js';
 import { moveFxInfo, bulkTotals, tableNoteSuggestions, weekTotals, weekStart, accountRunningBalances } from './logextras.js';
 import { sheetHTML, monthTabs } from './sheetview.js';
 import { toCheckIn } from './logcheck.js';
@@ -987,6 +987,61 @@ function monthComparison(today) {
 
 // The page title on Home says how the month is going.
 
+// Log table: bring in the month before, keeping your place on the page.
+function moreMonths() {
+  const wrap = document.querySelector('.grid-wrap:has(#tx-table)');
+  const top = wrap?.scrollTop || 0;
+  const y = window.scrollY;
+  ui.logSpan = (ui.logSpan || 0) + 1;
+  render();
+  const now = document.querySelector('.grid-wrap:has(#tx-table)');
+  if (now) now.scrollTop = top;
+  window.scrollTo(0, y);
+}
+
+// After the Log is drawn: rows near the screen get their full dropdowns, and reaching the
+// end of the table brings in the month before.
+let rowWatch = null;
+let moreWatch = null;
+const fillRow = (tr) => { const t = tr && state.tx.find((x) => x.id === tr.dataset.id); if (t) fillRowSelects(state, tr, t); };
+// While you scroll into an earlier month, the bar on top names that month and shows its totals.
+let barHome = null;
+function monthInView() {
+  const wrap = document.querySelector('.grid-wrap:has(#tx-table)');
+  const label = document.querySelector('.log-bar .lb-label');
+  const totals = document.querySelector('.log-bar .lb-totals');
+  if (!wrap || !label || !totals) return;
+  const inner = wrap.scrollHeight > wrap.clientHeight + 4;
+  const line = inner ? wrap.getBoundingClientRect().top + 80 : 140;
+  let cur = null;
+  for (const r of wrap.querySelectorAll('tr.month-row')) if (r.getBoundingClientRect().top < line) cur = r;
+  const key = cur?.dataset.month || '';
+  if ((label.dataset.viewing || '') === key) return;
+  if (!barHome) barHome = { label: label.innerHTML, totals: totals.innerHTML };
+  label.dataset.viewing = key;
+  if (cur) { label.textContent = cur.dataset.label; totals.innerHTML = cur.querySelector('.mr-totals').innerHTML; }
+  else { label.innerHTML = barHome.label; totals.innerHTML = barHome.totals; }
+}
+window.addEventListener('scroll', () => { if (ui.tab === 'log' && document.querySelector('tr.month-row')) monthInView(); }, { passive: true });
+
+function watchTable() {
+  barHome = null;
+  const box = document.querySelector('.grid-wrap:has(#tx-table)');
+  if (box && document.querySelector('tr.month-row')) { box.addEventListener('scroll', monthInView, { passive: true }); }
+  rowWatch?.disconnect(); moreWatch?.disconnect();
+  const table = document.getElementById('tx-table');
+  if (!table || typeof IntersectionObserver !== 'function') { for (const tr of document.querySelectorAll('#tx-table tr[data-id]')) fillRow(tr); return; }
+  rowWatch = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { fillRow(e.target); rowWatch.unobserve(e.target); } }, { rootMargin: '500px 0px' });
+  for (const tr of table.querySelectorAll('tr[data-id]')) rowWatch.observe(tr);
+  const more = table.querySelector('tr.more-row');
+  if (more) {
+    moreWatch = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting) && !sheetRoot.firstChild && !document.querySelector('#tx-table :is(input, select):focus')) moreMonths(); }, { rootMargin: '200px 0px' });
+    moreWatch.observe(more);
+  }
+}
+document.addEventListener('focusin', (e) => { const tr = e.target.closest?.('#tx-table tr[data-id]'); if (tr?.querySelector('select[data-lazy]')) fillRow(tr); }, true);
+document.addEventListener('pointerdown', (e) => { const tr = e.target.closest?.('#tx-table tr[data-id]'); if (tr?.querySelector('select[data-lazy]')) fillRow(tr); }, true);
+
 // Log: the table alone on the screen (no menu, no page title). Per window, not saved.
 function toggleLogFull() {
   ui.logFull = !ui.logFull;
@@ -1389,6 +1444,37 @@ function logRecords() {
     list = list.filter((t) => (t.type === 'transfer' ? (t.from === aid || t.to === aid) : t.account === aid));
   }
   return list;
+}
+
+// Log table, newest first: keep scrolling and the months before follow (ui.logSpan of them).
+// Each gets a line with its name and totals; `more` is the next one to bring in, if any.
+function monthRecords(k) {
+  let list = M.txInMonth(state, k);
+  if (ui.filter === 'loan') list = list.filter((t) => t.loan);
+  else if (ui.filter === 'check') list = toCheckIn(state, list, todayISO());
+  else if (ui.filter !== 'all') list = list.filter((t) => t.type === ui.filter);
+  if (ui.accountFilter) { const aid = ui.accountFilter; list = list.filter((t) => (t.type === 'transfer' ? (t.from === aid || t.to === aid) : t.account === aid)); }
+  return list;
+}
+function olderMonths(on) {
+  if (ui.logSpanFor !== ui.month) { ui.logSpanFor = ui.month; ui.logSpan = 0; }
+  if (!on) return { list: [], more: null };
+  const first = state.tx.reduce((a, t) => (t.date && t.date < a ? t.date : a), '9999').slice(0, 7);
+  const list = [];
+  let k = ui.month;
+  let more = null;
+  // Months with nothing to show (none logged, or none passing the filter) are skipped.
+  for (;;) {
+    k = addMonths(k, -1);
+    if (k < first) break;
+    const recs = monthRecords(k);
+    if (!recs.length) continue;
+    if (list.length >= (ui.logSpan || 0)) { more = { month: k, label: monthLabel(k) }; break; }
+    const s = M.monthSummary(state, k);
+    const kept = s.income > 0 && s.net >= 0 ? ` · kept ${Math.round(s.savingsRate * 100)}%` : '';
+    list.push({ month: k, label: monthLabel(k), list: recs, totals: `earned <b class="income">${esc(money(s.income))}</b> · spent <b class="expense">${esc(money(s.expense))}</b>${kept}` });
+  }
+  return { list, more };
 }
 
 // Search results: how many, the totals, and when it first and last happened.
@@ -1865,11 +1951,12 @@ function viewLog() {
   } else if (view === 'calendar') {
     content = `<section class="card">${calendarHTML(state, ui.month)}</section>`;
   } else if (tableOn) {
-    const shown = new Set(list.map((t) => t.id));
+    const older = olderMonths(view === 'table' && !q && ui.sort.col === 'date' && ui.sort.dir < 0);
+    const shown = new Set([...list, ...older.list.flatMap((o) => o.list)].map((t) => t.id));
     for (const id of ui.selected) if (!shown.has(id)) ui.selected.delete(id);
     const running = ui.accountFilter ? accountRunningBalances(state, ui.accountFilter) : null;
     content = `<div id="bulk-slot">${bulkBar()}</div>`
-      + tableHTML(state, list, { sort: ui.sort, draft: q ? null : draftRow(), fmt: (c) => money(c), selected: ui.selected, years: !!q, extra: RecordX.tableCols(), month: q ? null : ui.month, amountFirst, running })
+      + tableHTML(state, list, { sort: ui.sort, draft: q ? null : draftRow(), fmt: (c) => money(c), selected: ui.selected, years: !!q, extra: RecordX.tableCols(), month: q ? null : ui.month, amountFirst, running, lazy: true, older: older.list, more: older.more })
       + `<datalist id="people-list">${state.people.map((p) => `<option value="${esc(p.name)}">`).join('')}</datalist>`
       + `<datalist id="table-note-list">${tableNoteSuggestions(state).map((n) => `<option value="${esc(n)}">`).join('')}</datalist>`;
   } else {
@@ -2281,6 +2368,7 @@ function render({ enter = false } = {}) {
   app.innerHTML = (SCREENS[ui.tab] || SCREENS.home).view() + Coach.dockHTML(ui.tab);
   document.body.classList.toggle('log-full', !!ui.logFull && ui.tab === 'log'); // Log: full-screen table (F)
   TxSide.refresh();
+  if (ui.tab === 'log') watchTable();
   // Sections that share a sidebar item get tabs under their title.
   const group = SUB_TABS.find((g) => g.some((x) => x.tab === ui.tab));
   const area = areaOf(ui.tab);
@@ -4481,6 +4569,7 @@ document.addEventListener('click', (e) => {
   else if (act === 'row-side') { if (TxSide.isOpen() && document.querySelector('#tx-table tr.side-on')?.dataset.id === el.dataset.id) TxSide.close(); else if (!TxSide.open(el.dataset.id)) { const t = state.tx.find((x) => x.id === el.dataset.id); if (t) openTxSheet(t); } }
   else if (act === 'txs-close') TxSide.close();
   else if (act === 'log-full') toggleLogFull();
+  else if (act === 'log-more-months') moreMonths();
   else if (act === 'row-sub') openSubPickerSheet(el.dataset.id);
   else if (act === 'filter-acc') {
     const id = el.dataset.acc || '';
@@ -4941,6 +5030,7 @@ async function updateRates({ force = false, announce = false } = {}) {
 Object.defineProperty(ctx, 'state', { get: () => state });
 Object.assign(ctx, {
   ui,
+  fillLazy: (sel) => { if (sel?.hasAttribute?.('data-lazy')) fillRow(sel.closest('tr')); },
   fxHint,
   fxLine,
   tipCard,

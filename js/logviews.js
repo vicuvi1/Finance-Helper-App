@@ -158,23 +158,49 @@ export function fxMovePillHTML(state, t) {
   return `<span class="fx-move-pill${tone}" data-testid="fx-move-pill" title="${esc(titleParts.join(' · '))}">→ ${esc(plain(info.toAmount))} ${esc(info.toCur)} · ${esc(rateText)}${esc(spreadText)}</span>`;
 }
 
-function cells(state, t, { who = true, amountFirst = false, isDraft = false } = {}) {
-  const { categories, accounts } = state.settings;
+// A row's dropdowns hold only their chosen option until the row comes near the screen
+// (fillRowSelects): a month of 200 records is a third of the elements to build.
+const one = (list, id) => list.filter((x) => x.id === id);
+function accOpts(state, id, lazy) {
+  const { accounts } = state.settings;
+  return accountOptionsHTML(lazy ? one(accounts, id) : accounts, id, { baseCur: state.settings.currency });
+}
+const catOpts = (state, t, lazy) => {
+  const { categories } = state.settings;
+  return `${t.category ? '' : '<option value="" selected>Pick…</option>'}${options(lazy ? one(categories, t.category) : categories.filter((c) => c.type === t.type), t.category)}`;
+};
+
+/** Gives a lazily drawn row its full dropdowns. Safe to call again. */
+export function fillRowSelects(state, tr, t) {
+  if (!tr || !t) return;
+  for (const sel of tr.querySelectorAll('select[data-lazy]')) {
+    const col = sel.dataset.col;
+    const keep = sel.value;
+    sel.innerHTML = col === 'category' ? catOpts(state, t, false) : accOpts(state, t[col], false);
+    sel.value = keep;
+    sel.removeAttribute('data-lazy');
+  }
+}
+
+function cells(state, t, { who = true, amountFirst = false, isDraft = false, lazy = false } = {}) {
+  const { categories } = state.settings;
+  const lz = lazy && !isDraft ? ' data-lazy' : '';
+  const isLazy = !!lz;
   const isLoan = Boolean(t.loan);
   const typeSel = `<select data-col="type" aria-label="Type" class="${isLoan ? 'sel-loan' : `sel-${t.type}`}">${typeOptions(t)}</select>`;
   const isT = t.type === 'transfer';
   // A split record (js/splits.js): its lines' categories, and the amount is changed in the record (the lines must add up).
   const split = !isT && Array.isArray(t.splits) && t.splits.length > 0;
-  const fromSel = `<label class="cell-pre"><span>from</span><select data-col="from" aria-label="From account">${accountOptionsHTML(accounts, t.from, { baseCur: state.settings.currency })}</select></label>`;
-  const toSel = `<label class="cell-pre"><span>to</span><select data-col="to" aria-label="To account">${accountOptionsHTML(accounts, t.to, { baseCur: state.settings.currency })}</select></label>`;
+  const fromSel = `<label class="cell-pre"><span>from</span><select data-col="from" aria-label="From account"${lz}>${accOpts(state, t.from, isLazy)}</select></label>`;
+  const toSel = `<label class="cell-pre"><span>to</span><select data-col="to" aria-label="To account"${lz}>${accOpts(state, t.to, isLazy)}</select></label>`;
   // On a Move row, "from" always stays to the left of "to", whichever column order is active.
   const cat = isT
     ? (amountFirst ? toSel : fromSel)
     : split ? `<span class="split-cell" data-testid="split-cell" title="Split: open the record to change its lines">${esc(t.splits.map((l) => categories.find((c) => c.id === l.category)?.name || 'Other').join(' · '))}</span>`
-    : `<select data-col="category" aria-label="Category">${t.category ? '' : '<option value="" selected>Pick…</option>'}${options(categories.filter((c) => c.type === t.type), t.category)}</select>`;
+    : `<select data-col="category" aria-label="Category"${lz}>${catOpts(state, t, isLazy)}</select>`;
   const acc = isT
     ? (amountFirst ? fromSel : toSel)
-    : `<select data-col="account" aria-label="Account">${accountOptionsHTML(accounts, t.account, { baseCur: state.settings.currency })}</select>`;
+    : `<select data-col="account" aria-label="Account"${lz}>${accOpts(state, t.account, isLazy)}</select>`;
   const di = t.date ? dowIndex(t.date) : 0;
   const shown = t.date ? `<span class="dow-tag dow-${di}">${DOW_SHORT[di]}</span><span class="dtext">${Number(t.date.slice(8, 10))} ${MONTHS[Number(t.date.slice(5, 7)) - 1].slice(0, 3)}</span>` : '';
   const ncTag = isNotCounted(t) ? `<span class="tbl-loan-badge not-counted-tag" data-testid="not-counted-tag" title="The balance changed, but this is left out of ${t.type === 'income' ? 'income' : 'spending'} totals">${t.type === 'income' ? 'not income' : 'not spending'}</span>` : '';
@@ -254,13 +280,13 @@ export function tableFooterBarHTML(list, selected, fmtExact) {
       </div>`;
 }
 
-export function tableHTML(state, list, { sort, draft, fmt: fmtExact, selected = new Set(), years = false, extra = [], month = null, amountFirst = false, running = null }) {
+export function tableHTML(state, list, { sort, draft, fmt: fmtExact, selected = new Set(), years = false, extra = [], month = null, amountFirst = false, running = null, lazy = false, older = [], more = null }) {
   const fmt = (c) => fmtExact(Math.round(c / 100) * 100); // totals in whole lei
-  const rows = sortRows(state, list, sort);
+  const rows = sortRows(state, older.length ? [...list, ...older.flatMap((o) => o.list)] : list, sort);
   const today = todayISO();
   // The "Who" column only when someone is tagged this month: its width goes
   // to the note and the account otherwise.
-  const who = list.some((t) => t.person) || !!draft?.personName;
+  const who = rows.some((t) => t.person) || !!draft?.personName;
   const cols = tableColumns({ who, amountFirst });
   const hasBal = !!(running && running.balances);
   // `extra`: your own fields as columns ([{ label, cell(t) }], js/screens/recordx.js tableCols).
@@ -298,7 +324,7 @@ export function tableHTML(state, list, { sort, draft, fmt: fmtExact, selected = 
   const rowHTML = (t, newDay) => {
     const isLoan = Boolean(t.loan);
     const on = selected.has(t.id);
-    return `<tr data-id="${esc(t.id)}" data-date="${esc(t.date)}" class="t-${t.type}${isLoan ? ' is-loan' : ''}${newDay ? ' newday' : ''}${t.date === today ? ' is-today' : ''}${on ? ' selected' : ''}"><td class="selc">${byDate ? `<span class="drag-h" draggable="true" title="Drag onto another day to move it (ticked rows move together)" aria-hidden="true">⠿</span>` : ''}<input type="checkbox" class="sel" data-act="sel" data-id="${esc(t.id)}" ${on ? 'checked' : ''} aria-label="Select this record"></td>${cells(state, t, { who, amountFirst })}${extra.map((c) => `<td class="c-extra">${c.cell(t)}</td>`).join('')}${balCell(t)}
+    return `<tr data-id="${esc(t.id)}" data-date="${esc(t.date)}" class="t-${t.type}${isLoan ? ' is-loan' : ''}${newDay ? ' newday' : ''}${t.date === today ? ' is-today' : ''}${on ? ' selected' : ''}"><td class="selc">${byDate ? `<span class="drag-h" draggable="true" title="Drag onto another day to move it (ticked rows move together)" aria-hidden="true">⠿</span>` : ''}<input type="checkbox" class="sel" data-act="sel" data-id="${esc(t.id)}" ${on ? 'checked' : ''} aria-label="Select this record"></td>${cells(state, t, { who, amountFirst, lazy })}${extra.map((c) => `<td class="c-extra">${c.cell(t)}</td>`).join('')}${balCell(t)}
       <td class="c-del"><span class="row-acts"><button type="button" class="row-act row-side" data-act="row-side" data-id="${esc(t.id)}" data-testid="row-side" aria-label="Show details beside the table" title="Details beside the table">◨</button><button type="button" class="row-act row-edit" data-act="edit" data-id="${esc(t.id)}" data-testid="row-edit" aria-label="Open full record" title="Open details">✎</button><button type="button" class="row-act row-dup" data-act="row-dup" data-id="${esc(t.id)}" data-testid="row-dup" aria-label="Duplicate to today" title="Duplicate to today">⧉</button><button type="button" class="row-act row-del" data-act="row-del" data-id="${esc(t.id)}" aria-label="Delete this record" title="Delete">×</button></span></td></tr>`;
   };
   // A week's line after its days: what it cost against a usual week.
@@ -317,15 +343,26 @@ export function tableHTML(state, list, { sort, draft, fmt: fmtExact, selected = 
     const out = [];
     let wk = null;
     let wkDay = null;
+    // Keep scrolling: the months before follow, each under a line with its name and totals.
+    const olderBy = new Map(older.map((o) => [o.month, o]));
+    let curMonth = month;
     for (const d of dates) {
       const w = weekStart(d);
-      if (wk && w !== wk) out.push(weekRow(wkDay));
+      const mk = d.slice(0, 7);
+      if (wk && (w !== wk || mk !== curMonth)) out.push(weekRow(wkDay));
+      if (mk !== curMonth && olderBy.has(mk)) {
+        const o = olderBy.get(mk);
+        out.push(`<tr class="month-row" data-month="${esc(mk)}" data-label="${esc(o.label)}" data-testid="month-row"><td colspan="${span}"><div class="mr-wrap"><b>${esc(o.label)}</b><span class="mr-totals">${o.totals || ''}</span></div></td></tr>`);
+      }
+      curMonth = mk;
       wk = w; wkDay = d;
       const list = byDay.get(d) || [];
       out.push(list.length ? dayRow(d, perDay[d], today, fmt, years, span) : emptyHead(d));
       list.forEach((t, i) => out.push(rowHTML(t, i === 0)));
     }
     if (wk) out.push(weekRow(wkDay));
+    for (const o of older) if (!o.list.length && o.month < curMonth) out.push(`<tr class="month-row empty" data-month="${esc(o.month)}" data-label="${esc(o.label)}"><td colspan="${span}"><div class="mr-wrap"><b>${esc(o.label)}</b><span class="mr-totals">nothing logged</span></div></td></tr>`);
+    if (more) out.push(`<tr class="more-row" data-more="${esc(more.month)}" data-testid="more-row"><td colspan="${span}"><button type="button" class="btn" data-act="log-more-months">Show ${esc(more.label)}</button></td></tr>`);
     body = out.join('');
   } else {
     let prevDate = null;

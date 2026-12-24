@@ -180,6 +180,7 @@ function setCell(ctl, text) {
   if (ctl.readOnly || ctl.disabled) return 'skip'; // e.g. a split record's amount (js/splits.js): changed in the record
   const v = String(text ?? '');
   if (ctl.tagName === 'SELECT') {
+    ctx.fillLazy?.(ctl);
     const o = N.matchOption([...ctl.options].map((x) => ({ value: x.value, label: x.textContent })), v);
     if (!o) return 'skip';
     if (ctl.value === o.value) return 'same';
@@ -304,6 +305,7 @@ function pick(o) {
 
 function openPop(m, td, sel, q0) {
   closePop(false);
+  ctx.fillLazy?.(sel);
   const options = [...sel.options].filter((o) => o.value !== '').map((o) => ({ value: o.value, label: o.textContent.trim() }));
   const el = document.createElement('div');
   el.className = 'gx-pop';

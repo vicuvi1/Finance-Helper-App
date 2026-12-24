@@ -8357,3 +8357,13 @@ body.has-tx-side #tx-table col.col-type, body.has-tx-side #tx-table col.col-pers
   body.log-full .grid-wrap:has(#tx-table) { max-height: calc(100vh - 150px); }
 }
 @media (max-width: 720px) { .log-full-btn { display: none; } }
+
+/* Log table: the months before follow as you scroll. */
+#tx-table tr.month-row > td { padding: 18px 10px 6px; border-bottom: 0; background: none !important; }
+#tx-table .mr-wrap { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--gold) 9%, var(--surface-2)); }
+#tx-table .mr-wrap > b { font: 500 20px/1.2 var(--display); }
+#tx-table .mr-totals { color: var(--muted); font-size: 13px; }
+#tx-table .mr-totals b { font-weight: 600; }
+#tx-table tr.month-row.empty .mr-wrap { background: none; border: 1px dashed var(--line); }
+#tx-table tr.more-row > td { padding: 14px; text-align: center; border-bottom: 0; }
+@media (max-width: 720px) { #tx-table tr.month-row, #tx-table tr.month-row > td, #tx-table tr.more-row, #tx-table tr.more-row > td { display: block; } }

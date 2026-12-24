@@ -80,3 +80,15 @@ test('Log table: F shows only the table, F or Esc brings the menu back', async (
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('Log table: a row gets its full dropdowns when you reach it', async () => {
+  const { page, errors, context } = await tableWith();
+  const sel = page.locator('#tx-table tr[data-id]').first().locator('select[data-col="category"]');
+  await page.waitForFunction(() => !document.querySelector('#tx-table tr[data-id] select[data-lazy]'));
+  assert.ok(await sel.locator('option').count() > 3, 'every category can be picked');
+  const other = await sel.locator('option').nth(2).getAttribute('value');
+  await sel.selectOption(other);
+  await page.waitForFunction((v) => document.querySelector('#tx-table tr[data-id] select[data-col="category"]')?.value === v, other);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
