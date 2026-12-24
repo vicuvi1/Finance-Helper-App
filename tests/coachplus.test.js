@@ -319,3 +319,20 @@ test('coach fixes: Undo removes a setting the coach made for the first time; a s
   assert.equal(chat.history[4].output, '{"ok":true}');
   assert.ok(chat.history[5].parts[0].functionCall);
 });
+
+test('money for a bill: overdue bills count, and everyday money is offered before savings', async () => {
+  const P2 = await import('../js/coachplus.js');
+  const { defaultState, normalizeState } = await import('../js/model.js');
+  const s = normalizeState(defaultState());
+  const by = Object.fromEntries(s.settings.accounts.map((a) => [a.id, a]));
+  by.card.start = 100000; by.wallet.start = 900000; by.safe.start = 5000000;
+  s.recurring = [
+    { id: 'late', type: 'expense', amount: 120000, currency: 'MDL', account: 'card', category: 'bills', note: 'phone', every: 'month', start: '2026-12-12' },
+    { id: 'soon', type: 'expense', amount: 300000, currency: 'MDL', account: 'card', category: 'bills', note: 'rent', every: 'month', start: '2026-12-25' },
+  ];
+  const out = P2.billChecks(s, '2026-12-24');
+  assert.deepEqual(out.map((x) => x.note), ['phone', 'rent'], 'the late phone bill is counted first');
+  assert.equal(out[0].gap, 20000);
+  assert.equal(out[1].gap, 320000, 'by rent day the card is short by the rent and by what the late bill left open');
+  assert.ok(out.every((x) => x.from === 'wallet'), 'cash covers it: the safe is not touched');
+});

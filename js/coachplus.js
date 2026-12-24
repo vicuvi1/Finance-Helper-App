@@ -98,7 +98,9 @@ export function billChecks(state, today) {
   const rates = M.knownRates(state);
   const accounts = state.settings.accounts.filter(a => !a.archived);
   const free = { ...bal };
-  const items = [...dueItems(state,today).filter(x => x.on === today), ...upcomingItems(state,today,2)];
+  const kept = (a) => (a.savings || a.kind === 'savings' || a.kind === 'business' || a.kind === 'crypto' || a.id === state.settings.savingsAccount || a.id === state.settings.pay?.buffer ? 1 : 0);
+  // Late bills not paid yet count too (they still have to leave the account), then today's and the next two days'.
+  const items = [...dueItems(state,today), ...upcomingItems(state,today,2)];
   const bills = [];
   for (const {rule,on,amount} of items) {
     const acc = accounts.find(a => a.id === rule.account);
@@ -124,7 +126,9 @@ export function billChecks(state, today) {
     const short = Math.ceil(gap / 10000) * 10000;
     const from = pairRate(currency,base,rates) && accounts
       .filter(a => a.id !== acc.id && (a.currency || base) === currency && free[a.id] >= short)
-      .sort((a,b) => free[b.id] - free[a.id])[0];
+      // Everyday money first (cash, another card); your savings, the Pay-yourself buffer, work money
+      // or crypto only when nothing else can cover it.
+      .sort((a,b) => kept(a) - kept(b) || free[b.id] - free[a.id])[0];
     if (from) free[from.id] -= short;
     out.push({ruleId:rule.id, note:rule.note || catName(state,rule.category), date,amount,currency,
       account:acc.id, accountName:acc.name, has,gap,short,from:from?.id || null,fromName:from?.name || ''});
