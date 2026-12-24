@@ -518,3 +518,22 @@ test('Log table: a closed month asks before a change', async () => {
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('Log table: the history of one record, and taking one change back', async () => {
+  const { page, errors, context } = await tableWith();
+  const row = page.locator('#tx-table tr[data-id]', { has: page.locator('[data-col="note"][value="e2e taxi"]') });
+  const id = await row.getAttribute('data-id');
+  const note = page.locator(`#tx-table tr[data-id="${id}"] [data-col="note"]`);
+  await note.fill('e2e taxi to the airport');
+  await note.press('Tab');
+  await page.waitForFunction(async (id) => (await import('./js/ctx.js')).ctx.state.tx.find((x) => x.id === id).note === 'e2e taxi to the airport', id);
+  await page.locator(`#tx-table tr[data-id="${id}"]`).hover();
+  await page.locator(`#tx-table tr[data-id="${id}"] [data-testid="row-side"]`).click();
+  const back = page.locator('[data-testid="txs-history"] [data-testid="txs-back"]').first();
+  await back.waitFor({ timeout: 15000 });
+  assert.match(await page.textContent('[data-testid="txs-history"]'), /e2e taxi to the airport/);
+  await back.click();
+  await page.waitForFunction(async (id) => (await import('./js/ctx.js')).ctx.state.tx.find((x) => x.id === id).note === 'e2e taxi', id);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

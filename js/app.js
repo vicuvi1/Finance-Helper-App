@@ -4909,6 +4909,7 @@ document.addEventListener('click', (e) => {
   else if (act === 'row-dup') duplicateRow(el.dataset.id);
   else if (act === 'row-side') { if (TxSide.isOpen() && document.querySelector('#tx-table tr.side-on')?.dataset.id === el.dataset.id) TxSide.close(); else if (!TxSide.open(el.dataset.id)) { const t = state.tx.find((x) => x.id === el.dataset.id); if (t) openTxSheet(t); } }
   else if (act === 'txs-close') TxSide.close();
+  else if (act === 'txs-back') ChangesScreen.putBackOne(el.dataset.id);
   else if (act === 'log-full') toggleLogFull();
   else if (act === 'row-shortcut') openShortcutSheet(el.dataset.id);
   else if (act === 'row-warn') openRowWarn(el);

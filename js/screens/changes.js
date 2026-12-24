@@ -129,7 +129,7 @@ export function recordHistory(rid, limit = 6) {
     const cur = afterOf(e) || e.before;
     const lines = e.act === 'edit' ? changesOf(e).filter((c) => c.f !== 'base') : [];
     const what = lines.length ? lines.slice(0, 4).map((c) => `${esc(fieldName(c.f))}: <s>${valueText(c.f, c.from, e.before)}</s> → <b>${valueText(c.f, c.to, cur)}</b>`).join('<br>') : '';
-    return `<li><span class="txs-when">${esc(dayLabel(localDay(e.at)))} ${timeOf(e.at)} · ${esc(e.by ? BY[e.by] || e.by : DEVICES[e.dev] || e.dev || '')}</span><span><b>${esc(ACT_WORD[e.act] || e.act)}</b>${what ? `<br>${what}` : ''}</span></li>`;
+    return `<li><span class="txs-when">${esc(dayLabel(localDay(e.at)))} ${timeOf(e.at)} · ${esc(e.by ? BY[e.by] || e.by : DEVICES[e.dev] || e.dev || '')}</span><span><b>${esc(ACT_WORD[e.act] || e.act)}</b>${what ? `<br>${what}` : ''}${e.act === 'edit' && !alreadyBack(ctx.state, e) ? `<br><button type="button" class="btn small txs-back" data-act="txs-back" data-id="${esc(e.id)}" data-testid="txs-back" title="Make the record as it was before this change">Take this back</button>` : ''}</span></li>`;
   }).join('') };
 }
 
@@ -198,6 +198,9 @@ function doPutBack(list) {
   ctx.commit();
   ctx.toast(n === 1 ? `Put back: ${recordName(list[0])}` : `Put back ${n} records`, 'Undo', () => ctx.undo());
 }
+
+/** Takes one change back (the record's side panel in the Log). */
+export function putBackOne(id) { const x = Store.entries().find((y) => y.id === id); if (x) doPutBack([x]); }
 
 let bound = false;
 /** Installs the listeners (once). */

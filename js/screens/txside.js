@@ -92,16 +92,19 @@ export function close() {
 export const refresh = () => { if (openId) paint(); };
 
 // While open, the panel follows the row you are on.
-function follow() {
+function follow(row) {
   if (!openId) return;
-  const tr = (document.querySelector('#tx-table td.gx-active') || document.activeElement)?.closest?.('#tx-table tr[data-id]');
+  // A click names its row; the keyboard moves the active cell.
+  const tr = row?.closest ? row : (document.querySelector('#tx-table td.gx-active') || document.activeElement)?.closest?.('#tx-table tr[data-id]');
   if (tr && tr.dataset.id !== openId) { openId = tr.dataset.id; paint(); }
 }
 
 export function init() {
-  document.addEventListener('focusin', follow);
+  document.addEventListener('focusin', () => follow());
   document.addEventListener('keyup', (e) => { if (e.key.startsWith('Arrow') || e.key === 'Tab' || e.key === 'Enter') follow(); });
-  document.addEventListener('click', (e) => { if (e.target.closest?.('#tx-table')) setTimeout(follow, 0); });
+  document.addEventListener('click', (e) => { const tr = e.target.closest?.('#tx-table tr[data-id]'); if (tr && !e.target.closest('[data-act="row-side"]')) setTimeout(() => follow(tr.isConnected ? tr : null), 0); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && openId && el?.contains(document.activeElement)) close(); });
   window.addEventListener('resize', () => { if (openId && !canShow()) close(); });
+  // The history is written a moment after a change: the open panel shows it as soon as it is there.
+  Store.onChanges?.(() => { if (openId) paint(); });
 }
