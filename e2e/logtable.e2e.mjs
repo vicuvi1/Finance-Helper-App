@@ -619,3 +619,23 @@ test('Log table: selecting several cells shows their sum and average', async () 
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('Log table: thin bars behind the amounts and a colour rule of your own', async () => {
+  const { page, errors, context } = await tableWith();
+  const taxi = page.locator('#tx-table tr[data-id]', { has: page.locator('[data-col="note"][value="e2e taxi"]') });
+  const coffee = page.locator('#tx-table tr[data-id]', { has: page.locator('[data-col="note"][value="e2e coffee"]') });
+  assert.match(await taxi.locator('td.c-amt').getAttribute('style'), /--w:100%/, 'the biggest payment is the full bar');
+  assert.match(await coffee.locator('td.c-amt').getAttribute('style'), /--w:58%/, '35 of 60');
+  await page.click('[data-testid="log-more"] summary');
+  await page.click('[data-testid="row-rules"]');
+  await page.fill('[data-testid="rr-text"]', '50');
+  await page.selectOption('[data-testid="rr-look"]', 'bold');
+  await page.click('[data-testid="rr-add"]');
+  await page.waitForFunction(() => /Amount over/.test(document.querySelector('[data-testid="rr-list"]')?.textContent || ''));
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#tx-table tr.rr-bold');
+  assert.equal(await page.locator('#tx-table tr.rr-bold').count(), 1);
+  assert.equal(await page.locator('#tx-table tr.rr-bold [data-col="note"]').inputValue(), 'e2e taxi');
+  assert.deepEqual(errors, []);
+  await context.close();
+});

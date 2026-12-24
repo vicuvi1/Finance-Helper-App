@@ -90,6 +90,8 @@ import * as SmartRow from './screens/smartrow.js';
 import * as FindReplace from './screens/findreplace.js';
 import * as SplitRow from './screens/splitrow.js';
 import * as MovePairs from './movepairs.js';
+import * as RowRules from './rowrules.js';
+import * as RowRulesSheet from './screens/rowrules.js';
 import * as ColFilter from './colfilter.js';
 import { addRule2 } from './learn.js';
 import { rowWarnings, acceptWarning } from './rowwarn.js';
@@ -2256,7 +2258,7 @@ function viewLog() {
     for (const id of ui.selected) if (!shown.has(id)) ui.selected.delete(id);
     const running = ui.accountFilter ? accountRunningBalances(state, ui.accountFilter) : null;
     content = `<div id="bulk-slot">${bulkBar()}</div>${view === 'table' && !q && !starOnly && !ui.bankMatch ? monthStripHTML() : ''}${ui.bankMatch ? bankBarHTML(list) : ''}${view === 'table' && !q && !ui.bankMatch ? likelyHTML() : ''}`
-      + tableHTML(state, list, { sort: ui.sort, draft: q || starOnly ? null : draftRow(), fmt: (c) => money(c), selected: ui.selected, years: !!q || starOnly, extra: RecordX.tableCols(), month: q || starOnly ? null : ui.month, amountFirst, running, lazy: true, older: older.list, more: older.more, ghosts: view === 'table' && !q ? dueGhosts() : [], group: view === 'table' && ui.groupBy ? { by: ui.groupBy, open: ui.groupOpen || (ui.groupOpen = new Set()) } : null, colFilter: ui.colFilter, bank: !!ui.bankMatch, warn: (rowWarn = state._sealed ? new Map() : rowWarnings(state, [...list, ...older.list.flatMap((o) => o.list)])) })
+      + tableHTML(state, list, { sort: ui.sort, draft: q || starOnly ? null : draftRow(), fmt: (c) => money(c), selected: ui.selected, years: !!q || starOnly, extra: RecordX.tableCols(), month: q || starOnly ? null : ui.month, amountFirst, running, lazy: true, older: older.list, more: older.more, ghosts: view === 'table' && !q ? dueGhosts() : [], group: view === 'table' && ui.groupBy ? { by: ui.groupBy, open: ui.groupOpen || (ui.groupOpen = new Set()) } : null, looks: ((rules) => (rules.length ? (t) => RowRules.lookOf(t, rules) : null))(RowRules.rulesOf(state)), colFilter: ui.colFilter, bank: !!ui.bankMatch, warn: (rowWarn = state._sealed ? new Map() : rowWarnings(state, [...list, ...older.list.flatMap((o) => o.list)])) })
       + `<datalist id="people-list">${state.people.map((p) => `<option value="${esc(p.name)}">`).join('')}</datalist>`
       + `<datalist id="table-note-list">${tableNoteSuggestions(state).map((n) => `<option value="${esc(n)}">`).join('')}</datalist>`;
   } else {
@@ -2314,6 +2316,7 @@ function viewLog() {
           <button type="button" class="btn" data-act="recent-actions" data-testid="recent-open-log" title="Recent actions (U)">🕘 Recent actions</button>
           ${Tidy.logButtons()}
           <button type="button" class="btn" data-act="bank-match" data-testid="bank-match" title="Compare an account with your bank: type its balance, tick rows as you find them">Match with the bank</button>
+          <button type="button" class="btn" data-act="row-rules" data-testid="row-rules" title="Your own looks for rows: amounts over 1 000 in bold, cash in green">Colour rules</button>
           <button type="button" class="btn" data-act="find-replace" data-testid="find-replace" title="Change a word in notes, a category or an account in many records at once">Find and replace</button>
           <button type="button" class="btn" data-act="copy-table" title="Copy this month as a table to paste into Excel or Google Sheets">Copy table</button>
           <button type="button" class="btn" data-act="export-month" title="Download this month as a file Excel opens">Export month</button>
@@ -5005,6 +5008,7 @@ document.addEventListener('click', (e) => {
   else if (act === 'row-warn') openRowWarn(el);
   else if (act === 'row-split') SplitRow.open(el.dataset.id);
   else if (act === 'bulk-join') joinSelected();
+  else if (act === 'row-rules') { el.closest('details')?.removeAttribute('open'); RowRulesSheet.open(); }
   else if (act === 'bulk-ask') askAboutSelected();
   else if (act === 'strip-day') stripJump(el.dataset.day);
   else if (act === 'group-toggle') { const k = el.dataset.key; const o = ui.groupOpen || (ui.groupOpen = new Set()); if (o.has(k)) o.delete(k); else o.add(k); render(); }

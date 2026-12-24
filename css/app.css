@@ -8484,3 +8484,22 @@ body.has-tx-side #tx-table .row-star:not(.on) { display: none; }
 #tx-table tr.day-row.ms-flash > td { box-shadow: inset 0 0 0 2px var(--gold); }
 body.log-full .month-strip { display: none; }
 @media (max-width: 720px) { .ms-bar span { display: none; } }
+
+/* Log table: thin bars behind the amounts (hidden with the amounts), and colour rules of your own. */
+#tx-table td.c-amt[style*="--w"] { background-image: linear-gradient(to left, color-mix(in srgb, var(--gold) 45%, transparent) var(--w), transparent var(--w)); background-size: 100% 3px; background-repeat: no-repeat; background-position: bottom; }
+#tx-table tr.t-income td.c-amt[style*="--w"] { background-image: linear-gradient(to left, color-mix(in srgb, var(--income) 55%, transparent) var(--w), transparent var(--w)); }
+body.money-hidden #tx-table td.c-amt[style*="--w"] { background-image: none; }
+#tx-table tr.rr-bold :is(input, select), .rr-dot.rr-bold { font-weight: 700; }
+#tx-table tr.rr-green :is(input[data-col="note"], select), .rr-dot.rr-green { color: var(--income); }
+#tx-table tr.rr-red :is(input[data-col="note"], select), .rr-dot.rr-red { color: var(--expense); }
+#tx-table tr.rr-gold :is(input[data-col="note"], select), .rr-dot.rr-gold { color: var(--gold); }
+#tx-table tr.rr-purple :is(input[data-col="note"], select), .rr-dot.rr-purple { color: #a78bfa; }
+#tx-table tr.rr-blue :is(input[data-col="note"], select), .rr-dot.rr-blue { color: #60a5fa; }
+html[data-theme="light"] #tx-table tr.rr-purple :is(input[data-col="note"], select), html[data-theme="light"] .rr-dot.rr-purple { color: #6d28d9; }
+html[data-theme="light"] #tx-table tr.rr-blue :is(input[data-col="note"], select), html[data-theme="light"] .rr-dot.rr-blue { color: #1d4ed8; }
+.rr-list { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 6px; }
+.rr-item { display: grid; grid-template-columns: 34px 1fr auto; gap: 10px; align-items: center; }
+.rr-dot { font-size: 14px; }
+.rr-form { display: grid; grid-template-columns: 1.1fr 1.2fr 0.8fr auto; gap: 8px; }
+.rr-form select, .rr-form .input { min-width: 0; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); }
+@media (max-width: 560px) { .rr-form { grid-template-columns: 1fr 1fr; } }
