@@ -607,8 +607,10 @@ async function openSheetFeed(reset = false) {
 
 // ---------- Payments recorded by themselves from the phone ----------
 
-/** The Android app, signed with your key, on your own site (download/; also attached to releases by CI). */
-export const ANDROID_APK = `${DEFAULT_URL}/download/finance-helper.apk`;
+/** The newest Android app: CI adds it to every release. */
+export const ANDROID_APK = 'https://github.com/vicuvi1/Finance-Helper-App/releases/latest/download/finance-helper.apk';
+/** Without a saved signing key each release is signed anew, and Android refuses it over the old app. */
+const APK_NOTE = 'Android says it can\'t install it over the old one? Answer what waits in To check, see that the app is synced, uninstall the old app, then install the new one and allow notifications again.';
 
 /** In the Android app: allow reading notifications, then pick the bank apps (window.FHAndroid, android/). */
 function paintAndroid(sheet) {
@@ -658,7 +660,7 @@ async function openPhonePay(reset = false) {
         <code>amount</code> = Shortcut Input › <b>Amount</b>, <code>merchant</code> = <b>Merchant</b>, <code>card</code> = <b>Card</b> (or Name).</li>
       <li>Optional: add <b>Get Dictionary Value</b> “text” and <b>Show Notification</b> to see what was saved.</li></ol></details>
     <details class="ppay-how"><summary><b>Android</b> (your bank's notification or SMS)</summary>
-      <p class="small" style="margin:8px 0 4px"><b>Easiest:</b> install the <a href="${ANDROID_APK}" target="_blank" rel="noopener">Finance Helper app for Android</a> on the phone, open this screen there and follow two steps. Or, without the app:</p><ol>
+      <p class="small" style="margin:8px 0 4px"><b>Easiest:</b> install the <a href="${ANDROID_APK}" target="_blank" rel="noopener">Finance Helper app for Android</a> on the phone, open this screen there and follow two steps. ${APK_NOTE}</p><p class="small">Or, without the app:</p><ol>
       <li>Install <b>MacroDroid</b> (free, Play Store) and allow it to read notifications.</li>
       <li><b>Add macro</b> → Trigger <b>Notification</b> → <b>Notification received</b> → choose your bank's app (or Trigger <b>SMS received</b> from your bank).</li>
       <li>Action <b>Web interactions</b> → <b>HTTP request</b>: method <b>POST</b>, paste the link, Body <b>text/plain</b> with the magic text <b>[notification]</b> (for SMS: <b>[sms_message]</b>).</li>
@@ -726,7 +728,7 @@ function openPhoneGuide() {
     <p class="muted" style="margin-top:0">The same app, with the same records: open this address on your phone, sign in with your PIN once, and add it to the home screen. It opens full screen, works offline and syncs with this ${isDesktop() ? 'computer' : 'device'}.</p>
     <div class="phone-link" data-testid="phone-link"><code>${esc(link)}</code><button type="button" class="btn sm" data-act="phone-copy">Copy</button></div>
     <div class="phone-steps">
-      <div><b>Android</b><ol><li><b>Best:</b> <a href="${ANDROID_APK}" target="_blank" rel="noopener" data-testid="android-apk">download the Finance Helper app</a> on the phone and open it (Android asks to allow installing from your browser once). It records your bank's payments by itself and has a Safe to spend widget.</li><li>Or open the address in Chrome → ⋮ → <b>Install app</b>.</li></ol></div>
+      <div><b>Android</b><ol><li><b>Best:</b> <a href="${ANDROID_APK}" target="_blank" rel="noopener" data-testid="android-apk">download the Finance Helper app</a> on the phone and open it (Android asks to allow installing from your browser once). It records your bank's payments by itself and has a Safe to spend widget. ${APK_NOTE}</li><li>Or open the address in Chrome → ⋮ → <b>Install app</b>.</li></ol></div>
       <div><b>iPhone (Safari)</b><ol><li>Open the address in Safari.</li><li>Tap the Share button □↑ → <b>Add to Home Screen</b>.</li></ol></div>
     </div>
     <p class="muted small">Press and hold the icon on the home screen for <b>Add expense</b>, <b>Add income</b> and <b>Plan</b> straight away.</p>

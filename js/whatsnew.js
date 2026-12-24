@@ -6,6 +6,12 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.220.0', items: [
+    'Android, no payment lost: the first one from a new bank app waits until you say yes or no to that app, several at once or without internet are all sent later, and a "save it?" you swiped away comes back. One payment told by your wallet and your bank asks once.',
+    'To check starts with the payments your phone caught and you haven\'t answered: pick the category and card, then Save or Ignore. "Record payments automatically" shows what was not saved lately, and why.',
+    'Bank messages are read better: cash from an ATM is a move to Cash, a move between your own accounts is not spending, adverts and bills still to pay are left out, and the shop\'s name is found more often.',
+    'To get this on your phone, install the new Android app (the download link gives the newest one again). If Android refuses it, see that the old app is synced, uninstall it, then install the new one and allow notifications again.',
+  ] },
   { v: '1.219.2', items: [
     'Android: a bank message that waits while the phone is offline is recorded on the day you paid, not the day it was sent (install the new app file from this release on your phone).',
     'Past & future: a milestone badge no longer covers the figure at the end of the line.',
