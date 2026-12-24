@@ -343,3 +343,25 @@ test('Log table: a quiet mark on a row far above usual; "It\'s right" clears it'
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('Log table: changing one category offers the same for the others with that note', async () => {
+  const { page, errors, context } = await tableWith();
+  const draft = (col) => page.locator(`#tx-table tr[data-draft] [data-col="${col}"]`);
+  for (let i = 0; i < 2; i++) {
+    await draft('amount').fill('35'); await draft('note').fill('e2e coffee'); await draft('note').press('Enter');
+    await page.waitForFunction((n) => [...document.querySelectorAll('#tx-table tr[data-id] [data-col="note"]')].filter((x) => x.value === 'e2e coffee').length === n, i + 2);
+  }
+  const cats = () => page.evaluate(async () => (await import('./js/ctx.js')).ctx.state.tx.filter((t) => t.note === 'e2e coffee').map((t) => t.category));
+  const was = (await cats())[0];
+  const sel = page.locator('#tx-table tr[data-id]', { has: page.locator('[data-col="note"][value="e2e coffee"]') }).first().locator('select[data-col="category"]');
+  await sel.focus();
+  const other = await sel.locator('option').evaluateAll((os, was) => os.map((o) => o.value).find((v) => v && v !== was), was);
+  await sel.selectOption(other);
+  const btn = page.locator('#toast button', { hasText: 'Change all 2' });
+  await btn.waitFor();
+  await btn.click();
+  await page.waitForFunction(async (c) => (await import('./js/ctx.js')).ctx.state.tx.filter((t) => t.note === 'e2e coffee').every((t) => t.category === c), other);
+  assert.ok((await page.evaluate(async () => (await import('./js/ctx.js')).ctx.state.settings.rules || [])).some((r) => r.match === 'e2e coffee' && r.category === other), 'the next ones go there too');
+  assert.deepEqual(errors, []);
+  await context.close();
+});

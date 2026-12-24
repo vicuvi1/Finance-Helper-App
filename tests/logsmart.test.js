@@ -148,3 +148,20 @@ test('readDay: a date box in plain words', () => {
   assert.equal(readDay('coffee', o), null);
   assert.equal(readDay('', o), null);
 });
+
+import { similarOthers, sameForOthers } from '../js/logsmart.js';
+
+test('"Do the same for the others": records with the same note take the new category', () => {
+  const s = { tx: [
+    tx('a', '2026-05-01', 'Linella', 100, { category: 'home' }),
+    tx('b', '2026-05-02', 'linella ', 100, { category: 'other', sub: 's1' }), tx('c', '2026-05-03', 'LINELLA', 100, { category: 'other' }),
+    tx('d', '2026-05-04', 'linella', 100, { category: 'home' }), tx('e', '2026-05-05', 'linella', 100, { category: 'other', splits: [{}] }),
+    tx('f', '2026-05-06', 'lidl', 100, { category: 'other' }), tx('g', '2026-05-06', 'linella', 100, { type: 'income', category: 'other-in' }),
+  ] };
+  assert.deepEqual(similarOthers(s, s.tx[0]).map((x) => x.id), ['b', 'c']);
+  assert.equal(sameForOthers(s, s.tx[0], 9000), 2);
+  assert.equal(s.tx[1].category, 'home');
+  assert.equal(s.tx[1].sub, undefined, 'a subcategory of the old category is dropped');
+  assert.equal(s.tx[4].category, 'other', 'a split record keeps its lines');
+  assert.equal(similarOthers(s, s.tx[0]).length, 0);
+});

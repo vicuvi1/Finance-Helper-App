@@ -87,8 +87,9 @@ import * as GridEdit from './gridedit.js';
 import * as ChangesScreen from './screens/changes.js';
 import * as TxSide from './screens/txside.js';
 import * as SmartRow from './screens/smartrow.js';
+import { addRule2 } from './learn.js';
 import { rowWarnings, acceptWarning } from './rowwarn.js';
-import { topCategories, likelyNow, usualAccount, addShortcut, removeShortcut, shortcuts as rowShortcuts, cleanKey } from './logsmart.js'; // Log table: a record's details beside the table
+import { similarOthers, sameForOthers, topCategories, likelyNow, usualAccount, addShortcut, removeShortcut, shortcuts as rowShortcuts, cleanKey } from './logsmart.js'; // Log table: a record's details beside the table
 import * as RecordX from './screens/recordx.js'; // your own fields, split records, colour tags
 import { ACCENTS, accentVars, isHex } from './accent.js';
 import { inLifeNow, themeChoice, themePicker, applyWallpaper, applyTheme, applyAccent, setAccent, accentPicker, openThemeDrawer, initTheming } from './screens/theming.js';
@@ -989,6 +990,20 @@ function monthComparison(today) {
 }
 
 // The page title on Home says how the month is going.
+
+// "Do the same for the other 14?": after you change one record's category, the others with the
+// same note can follow in one tap, and the next ones too (a rule of yours, Settings → Categories & rules).
+function offerSame(t) {
+  const n = similarOthers(state, t).length;
+  const name = M.category(state, t.category)?.name || 'this category';
+  if (!n || !String(t.note || '').trim()) return;
+  setTimeout(() => toast(`"${t.note}" is now ${name}. ${n} more like this.`, `Change all ${n}`, () => {
+    const done = sameForOthers(state, t);
+    addRule2(state, { match: t.note, type: t.type, category: t.category, learned: true });
+    commit();
+    toast(`${done} more changed to ${name}. New "${t.note}" records will go there too.`, 'Undo', () => undoRedo(-1));
+  }, 12000), 0);
+}
 
 // Log table: the quiet mark on a row that looks wrong (js/rowwarn.js). A click says why and offers the fix.
 let rowWarn = new Map();
@@ -3675,9 +3690,9 @@ function deleteTx(id) {
   toast('Deleted', 'Undo', () => undoRedo(-1));
 }
 
-function toast(text, actionLabel, action) {
+function toast(text, actionLabel, action, wait = 0) {
   const el = document.getElementById('toast');
-  const ms = actionLabel ? 6000 : 2600;
+  const ms = wait || (actionLabel ? 6000 : 2600);
   el.innerHTML = `<svg class="toast-ic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8.5"/><path d="M6 10.4l2.6 2.5L14 7.6"/></svg><span>${esc(text)}</span>${actionLabel ? `<button type="button">${esc(actionLabel)}</button>` : ''}<i class="toast-bar" style="--t:${ms}ms" aria-hidden="true"></i>`;
   // Restart the entrance even when a toast is already showing.
   el.hidden = true;
@@ -3940,6 +3955,7 @@ function onCellChange(el) {
   M.touch(t);
   persist();
   Sync.changed(); // a table edit is sent like any other change
+  if (col === 'category') offerSame(t);
   const canPatchInPlace = !ui.search.trim()
     && ui.filter !== 'check'
     && ui.sort.col !== col

@@ -182,3 +182,17 @@ export function topCategories(state, type = 'expense', { today, n = 9, days = 90
   const live = new Set((state.settings?.categories || []).filter((c) => c.type === type && !c.archived).map((c) => c.id));
   return [...count.entries()].filter(([id]) => live.has(id)).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, n).map(([id]) => id);
 }
+
+/** Records like `t` (same note and type) that are still in another category; split ones are left alone. */
+export function similarOthers(state, t) {
+  const k = norm(t?.note);
+  if (!k || !t.category || t.type === 'transfer') return [];
+  return (state.tx || []).filter((x) => x.id !== t.id && x.type === t.type && !x.splits && !x.loan && norm(x.note) === k && x.category !== t.category);
+}
+
+/** Gives those records `t`'s category. Returns how many changed. */
+export function sameForOthers(state, t, now = Date.now()) {
+  const list = similarOthers(state, t);
+  for (const x of list) { x.category = t.category; delete x.sub; delete x.catBy; x.updatedAt = now; }
+  return list.length;
+}
