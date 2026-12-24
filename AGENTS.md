@@ -419,6 +419,11 @@ Rules that keep three agents from tripping over each other:
   `js/screens/padadd.js` at ≤600px, the full form (`openTxSheet`) everywhere else and under "All fields"; saved by `addRecord`
   (Undo removes just that record). Android: widget + and the tile → `QuickAddActivity`, choices from `/api/capture?q=pad` kept
   in `Store.pad()` (refreshed hourly and at each opening), saved with op `add` (ids `qa-…`, sent twice = one record).
+- Calmer phone screens (part 4, ≤600px only, `PadAdd.active()` + css/phone.css; the desktop's HTML stays as it was): Home's links
+  (`briefControls(true)`, Classic Home) are at the end and the track is as tall as the screen you see (`fit` in phonehome.js); Log has
+  one tool row (`logPhoneTools`: search, Filters, ⋯ with the views, undo and rare actions; what is on shows as a chip that clears it),
+  no quick-add box (that is Home and the + pad); To check shows `FIRST` (3) of each kind, then "Show all", and the other checks last.
+  "Jump ↗" is More → "Pinned and recent pages". A button in a sheet needs its act in `SHEET_ACTS` (app.js).
 - Settings redesign (1.221.0): five groups / twelve sections (`SETTINGS_GROUPS`, `SETTINGS_MOVED` in js/navgroups.js for
   merged ids: sources → categories, buddy → extras). "Look" is its own section (themes, accent, text size); General is the
   basics. Categories & rules is four pages (`CAT_TABS`, `ui.catTab`; a section's `html(true)` returns every page for "Find a

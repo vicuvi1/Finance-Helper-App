@@ -48,7 +48,9 @@ test('Home layout and daily figures on desktop and phone', async()=>{
       await page.getByTestId('allowances').locator('summary').click();
       assert.equal(await page.locator('.allowances tbody').innerText(),figures);
       await page.keyboard.press('Escape');
-      await page.click('[data-act=quick-pages]');
+      // On a phone it is in More.
+      if(width===390) { await page.click('[data-act=more]'); await page.click('[data-testid=more-pages]'); }
+      else await page.click('[data-act=quick-pages]');
       await page.click('[data-pin=reports]');
       await page.click('.quick-row a[href="#reports"]');
       await page.waitForSelector('.rep-sum');
@@ -58,7 +60,9 @@ test('Home layout and daily figures on desktop and phone', async()=>{
       await page.click('[data-act=report-view][data-view=all]');
       assert.equal(await page.inputValue('#rep-acc'),'card');
       assert.match(await page.innerText('[data-testid=comparison-scope]'),/filters/);
-      await page.click('[data-act=quick-pages]');
+      // On a phone it is in More.
+      if(width===390) { await page.click('[data-act=more]'); await page.click('[data-testid=more-pages]'); }
+      else await page.click('[data-act=quick-pages]');
       assert.equal(await page.innerText('[data-pin=reports]'),'Unpin');
       await page.keyboard.press('Escape');
       await page.click('[data-act=report-pin]');

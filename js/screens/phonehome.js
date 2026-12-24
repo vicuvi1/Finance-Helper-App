@@ -52,7 +52,7 @@ const goalRing = (g) => {
   return `<div class="ph-goal"><svg viewBox="0 0 76 76" width="64" height="64" role="img" aria-label="${esc(g.name)} ${Math.round(g.pct * 100)}%"><circle cx="38" cy="38" r="30" class="ph-ring-bg sm"></circle><circle cx="38" cy="38" r="30" class="ph-ring-fg sm" stroke-dasharray="${(g.pct * C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 38 38)"></circle><text x="38" y="43" text-anchor="middle" class="ph-goal-p">${Math.round(g.pct * 100)}%</text></svg><span><b>${esc(g.name)}</b><small>${esc(ctx.money(g.current))} of ${esc(ctx.money(g.target, { compact: true }))}</small></span></div>`;
 };
 
-/** The phone Home. `parts`: { steps, quickAdd, coming, heading (HTML), ahead (the next milestone in words, or null), hint ({ text } | null) } from app.js. */
+/** The phone Home. `parts`: { foot (links at the end), steps, quickAdd, coming, heading (HTML), ahead (the next milestone in words, or null), hint ({ text } | null) } from app.js. */
 export function view(today, parts) {
   const { state } = ctx;
   const d = phoneHomeData(state, today);
@@ -98,7 +98,7 @@ export function view(today, parts) {
   return `<div class="ph" data-testid="phone-home">
     <nav class="ph-tabs" role="tablist" aria-label="Home screens">${panels.map((p, i) => `<button type="button" role="tab" class="ph-tab" aria-selected="${i === start}" data-ph-go="${i}">${esc(p.label)}</button>`).join('')}</nav>
     <div class="ph-track" data-start="${start}">${panels.map((p) => `<section class="ph-panel" data-ph="${p.id}" aria-label="${esc(p.label)}">${p.html}</section>`).join('')}</div>
-    <p class="ph-classic"><button type="button" class="linkish" data-act="phone-home-classic">Classic Home</button></p>
+    <div class="ph-foot">${parts.foot || ''}<button type="button" class="card-link" data-act="phone-home-classic">Classic Home</button></div>
   </div>`;
 }
 
@@ -109,11 +109,21 @@ export function after(root) {
   const tabs = [...root.querySelectorAll('.ph-tab')];
   const start = Number(track.dataset.start) || 0;
   if (start) track.scrollLeft = start * track.clientWidth;
+  // The track is as tall as the screen you see (both, while you swipe), not as the longest one.
+  const fit = () => {
+    const at = track.scrollLeft / Math.max(1, track.clientWidth);
+    const tall = (i) => track.children[i]?.offsetHeight || 0;
+    const h = Math.max(tall(Math.floor(at + 0.02)), tall(Math.ceil(at - 0.02)));
+    if (h) track.style.height = `${h}px`;
+  };
+  fit();
+  if (typeof ResizeObserver === 'function') { const ro = new ResizeObserver(fit); for (const p of track.children) ro.observe(p); }
   let raf = 0;
   track.addEventListener('scroll', () => {
     if (raf) return;
     raf = requestAnimationFrame(() => {
       raf = 0;
+      fit();
       const i = Math.round(track.scrollLeft / Math.max(1, track.clientWidth));
       tabs.forEach((b, j) => b.setAttribute('aria-selected', String(i === j)));
       try { sessionStorage.setItem(`${KEY}.panel`, track.children[i]?.dataset.ph || 'today'); } catch { /* private window */ }

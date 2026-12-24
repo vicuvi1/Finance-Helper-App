@@ -13,9 +13,11 @@ import { openPaydaySheet } from './paysheet.js';
 import { inboxItems, inboxCounts, applyAction, approveArrived, minutesFor, weekOf, GROUPS, GROUP_LABEL } from '../inbox.js';
 import * as Reconcile from './reconcile.js';
 import { markRight } from '../reality.js';
+import { active as onAPhone } from './padadd.js';
 import { readWaiting, waitingRows, saveWaiting } from '../phonewait.js';
 
-const g = { focus: null, picks: {} };
+const g = { focus: null, picks: {}, all: new Set() };
+const FIRST = 3; // on a phone each group shows this many, then "Show all"
 // What you picked on a row and haven't saved yet: a sync that redraws the page must not undo it.
 const picked = (id, key, value) => g.picks[id]?.[key] ?? value;
 const BULK_FROM = 3; // "Mark all as right" once this many records wait
@@ -61,7 +63,7 @@ function waitingHTML(st, today) {
   const accSel = (id, p) => `<select data-ib="account" aria-label="${p.kind === 'transfer' ? 'From' : 'Card'}">${p.accounts.map((a) => `<option value="${esc(a.id)}" ${a.id === picked(id, 'account', p.account) ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select>`;
   return `<section class="card ib-group" id="ib-phone" data-testid="ib-phone">
     <div class="ib-head"><h2>Caught by this phone, not saved yet <span class="ib-n">${rows.length}</span></h2></div>
-    <p class="muted small ib-lead">Payments you haven't answered in the notification. They don't count anywhere until you save them.</p>
+    <p class="muted small ib-lead">${onAPhone() ? "They don't count until you save them." : "Payments you haven't answered in the notification. They don't count anywhere until you save them."}</p>
     <div class="tc-list">${rows.map((x) => `<div class="tc-row ib-row" data-testid="pw-row" data-id="${esc(x.id)}">
       <div class="tc-top"><b class="ib-title">${esc(x.p ? x.p.note : 'Not a payment?')}</b>${x.p ? `<b class="ib-amt money ${x.p.kind === 'income' ? 'income' : ''}">${esc(formatMoney(x.p.kind === 'expense' ? -x.p.amount : x.p.amount, x.p.currency, { sign: x.p.kind === 'income' }))}</b>` : ''}</div>
       <div class="muted small">${esc([dayLabel(x.date), clock(x.at), x.p?.kind === 'transfer' ? `${x.p.categoryName}, not spending` : ''].filter(Boolean).join(' · '))}</div>
@@ -130,11 +132,11 @@ function rowHTML(st, x) {
       <div class="tc-edit"><span class="ib-btns">${btns(x)}</span></div></div>`;
   }
   return `<div class="tc-row ib-row" data-testid="ib-row" data-id="${esc(x.id)}">${top}
-    <div class="muted small">What the app has now. Same in your bank app or wallet? · ${esc(x.detail)}</div>
+    <div class="muted small">${onAPhone() ? '' : 'What the app has now. Same in your bank app or wallet? · '}${esc(x.detail)}</div>
     <div class="tc-edit"><span class="ib-btns">${btns(x)}</span></div></div>`;
 }
 
-const statementTools = (lead) => `<div class="ib-stmt-tools">${lead ? `<p class="muted small">${lead}</p>` : ''}<div class="btns"><button type="button" class="btn" data-act="import-bank" data-testid="ib-import">Import a statement (CSV, Excel, PDF)</button><button type="button" class="btn" data-act="paste-bank">Paste statement text</button></div></div>`;
+const statementTools = (lead) => `<div class="ib-stmt-tools">${lead ? `<p class="muted small">${lead}</p>` : ''}<div class="btns"><button type="button" class="btn" data-act="import-bank" data-testid="ib-import">${onAPhone() ? 'Import a statement' : 'Import a statement (CSV, Excel, PDF)'}</button><button type="button" class="btn" data-act="paste-bank">Paste statement text</button></div></div>`;
 
 export function view() {
   const st = ctx.state;
@@ -151,18 +153,28 @@ export function view() {
     g.focus = null;
     setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 60);
   }
+  const small = onAPhone();
   const head = `<header class="top"><div><h1>To check</h1><div class="sub">${sub}</div></div>
-    <div class="top-actions"><button type="button" class="btn" data-act="import-bank">Import a statement</button></div></header>`;
+    ${small ? '' : '<div class="top-actions"><button type="button" class="btn" data-act="import-bank">Import a statement</button></div>'}</header>`;
+  const end = small ? '<span class="ib-end" hidden></span>' : ''; // the other checks go before this on a phone (app.js)
   if (!items.length) {
-    if (phone) return `${head}<div class="ib-groups">${phone}</div>`;
+    if (phone) return `${head}<div class="ib-groups">${phone}</div>${small ? `<section class="card ib-stmt">${statementTools('')}</section>${end}` : ''}`;
     return `${head}<section class="card ib-empty" data-testid="ib-empty"><div class="empty"><b>All checked ✓</b>Payments from your phone, the bot and your statements land here, with duplicates and balances to compare once a week.</div>
-      ${statementTools('Got a statement from the bank? Bring it in: rows already in the app are matched by themselves, the rest wait here.')}</section>`;
+      ${statementTools('Got a statement from the bank? Bring it in: rows already in the app are matched by themselves, the rest wait here.')}</section>${end}`;
   }
   const groups = GROUPS.filter((k) => c[k]).map((k) => {
     const list = items.filter((x) => x.group === k);
     const bulk = k === 'records' && list.length >= BULK_FROM ? `<button type="button" class="btn sm" data-act="ib-all" data-testid="tc-all">Mark all ${list.length} as right</button>`
       : k === 'unusual' && list.length >= 2 ? `<button type="button" class="btn sm" data-act="ib-odd-all" data-testid="tc-odd-all">All ${list.length} are right</button>` : '';
-    const lead = {
+    const lead = small ? {
+      records: 'They already count. Right category and card?',
+      statement: 'Add it, or say which record it already is.',
+      duplicates: 'Keep both if they really happened twice.',
+      unusual: 'Not like your usual ones. Say it\'s right, or fix it.',
+      data: 'They make a balance or a total wrong. One tap fixes each.',
+      links: 'Bills, moves between your accounts and higher prices.',
+      balances: 'What the app has now. Same in your bank app or wallet?',
+    }[k] : {
       records: 'They already count everywhere. Right category and card? What you pick is what the next payment at the same shop gets.',
       statement: 'On the statement, not in the app. Add it, or say which record it already is.',
       duplicates: 'Same amount, a day apart, a similar note (or a phone payment and the same one on your card). Keep both if they really happened twice.',
@@ -171,13 +183,15 @@ export function view() {
       links: 'A payment that may be a monthly bill (linked, it counts once), money moved between your accounts logged as two records, a monthly payment that got dearer.',
       balances: 'Open your bank app and compare. If it differs, the next window explains it or fixes it with one adjustment.',
     }[k];
+    const cut = small && list.length > FIRST + 1 && !g.all.has(k);
     return `<section class="card ib-group" id="ib-${k}" data-testid="ib-${k}">
       <div class="ib-head"><h2>${esc(GROUP_LABEL[k])} <span class="ib-n">${list.length}</span></h2>${bulk}</div>
       <p class="muted small ib-lead">${lead}</p>
-      <div class="tc-list">${list.map((x) => rowHTML(st, x)).join('')}</div></section>`;
+      <div class="tc-list">${(cut ? list.slice(0, FIRST) : list).map((x) => rowHTML(st, x)).join('')}</div>
+      ${cut ? `<button type="button" class="btn ib-more" data-act="ib-more" data-group="${k}" data-testid="ib-more">Show all ${list.length}</button>` : ''}</section>`;
   }).join('');
   return `${head}<div class="ib-groups">${phone}${groups}</div>
-    ${c.statement ? '' : `<section class="card ib-stmt">${statementTools('Statement rows that aren\'t in the app yet show up here after an import: choose "Check them in To check".')}</section>`}`;
+    ${c.statement && !small ? '' : `<section class="card ib-stmt">${statementTools(small ? '' : 'Statement rows that aren\'t in the app yet show up here after an import: choose "Check them in To check".')}</section>`}${end}`;
 }
 
 function done(res, undoable = true) {
@@ -189,6 +203,7 @@ function done(res, undoable = true) {
 
 export function onClick(act, el) {
   if (act === 'pw') return answerWaiting(el);
+  if (act === 'ib-more') { g.all.add(el.dataset.group); ctx.render(); return true; }
   if (act === 'ib-all') {
     const n = approveArrived(ctx.state, todayISO());
     if (n) { ctx.commit(); ctx.toast(`${n} checked ✓`, 'Undo', () => ctx.undo?.()); }

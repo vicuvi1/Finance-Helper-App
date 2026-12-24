@@ -438,6 +438,8 @@ test('Phone Home: four swipe screens on a phone, the long Home on the desktop, C
   }
   await page.click('[data-ph-go="1"]');
   await page.waitForFunction(() => document.querySelector('[data-ph-go="1"]').getAttribute('aria-selected') === 'true');
+  // The page is as long as the screen you see, not as the longest of the four.
+  await page.waitForFunction(() => { const t = document.querySelector('.ph-track'); return Math.abs(t.offsetHeight - t.children[1].offsetHeight) <= 2; });
   await page.click('[data-act="phone-home-classic"]');
   await page.waitForSelector('[data-testid="home-pick-open"]');
   assert.equal(await page.$('[data-testid="phone-home"]'), null);
@@ -513,6 +515,64 @@ test('Add on a phone: the number pad, a usual category, one-tap repeat with Undo
   await desk.page.click('[data-act="add"]');
   await desk.page.waitForSelector('#tx-form');
   assert.equal(await desk.page.$('[data-testid="pad"]'), null);
+  await desk.context.close();
+});
+
+test('Phone: Log starts with your records, To check shows a few of each kind; the desktop is as before', async () => {
+  const { page, errors, context } = await openPage(browser, server.url, { width: 390, height: 844 });
+  await page.goto(`${server.url}#log`);
+  await page.waitForSelector('#app header.top');
+  await page.evaluate(async () => {
+    const { ctx } = await import('./js/ctx.js');
+    const { todayISO, addDays } = await import('./js/dates.js');
+    const s = ctx.state;
+    const base = { currency: s.settings.currency, rate: 1, account: s.settings.accounts[0].id, createdAt: Date.now(), updatedAt: Date.now() };
+    for (let i = 0; i < 7; i++) s.tx.push({ ...base, id: `ph4-${i}`, type: 'expense', category: 'food', date: addDays(todayISO(), -200 - i), amount: 1000 + i * 700, base: 1000 + i * 700, note: `Made-up old ${i}` }); // dated long before added: "Look unusual"
+    s.tx.push({ ...base, id: 'ph4-now', type: 'expense', category: 'food', date: todayISO(), amount: 3500, base: 3500, note: 'Made-up tea' }, { ...base, id: 'ph4-in', type: 'income', category: s.settings.categories.find((c) => c.type === 'income').id, date: todayISO(), amount: 90000, base: 90000, note: 'Made-up job' });
+    ctx.commit();
+  });
+  // Records high on the page; the desktop's boxes aren't there.
+  const first = page.locator('#app .day').first();
+  await first.waitFor();
+  assert.ok((await first.boundingBox()).y < 340, 'the first record is in the upper part of the screen');
+  assert.equal(await page.$('#qa-input'), null);
+  // Filters: one tap opens them, what is on shows as a chip that clears it.
+  await page.click('[data-testid="log-filters"]');
+  await page.click('[data-testid="log-filter-panel"] [data-filter="income"]');
+  await page.waitForFunction(() => !document.querySelector('#app').textContent.includes('Made-up tea'));
+  assert.match(await page.textContent('[data-testid="log-filters"]'), /Filters · 1/);
+  await page.click('.lq-clear[data-filter="all"]');
+  await page.waitForFunction(() => document.querySelector('#app').textContent.includes('Made-up tea'));
+  await page.click('[data-testid="log-filters"]');
+  assert.equal(await page.$('[data-testid="log-filter-panel"]'), null);
+  // Search keeps the cursor and finds in every month.
+  await page.fill('#search', 'old 3');
+  await page.waitForFunction(() => document.querySelector('#app').textContent.includes('Made-up old 3'));
+  await page.click('[data-act="log-clear-search"]');
+  // The views are in ⋯.
+  await page.click('[data-testid="log-more"] > summary');
+  await page.click('[data-view="calendar"]');
+  await page.waitForFunction(() => document.querySelector('[data-view="calendar"]').getAttribute('aria-pressed') === 'true');
+  // To check: three of a kind, the rest on request; the other checks come last.
+  await page.evaluate(() => { location.hash = '#tocheck'; });
+  const odd = page.locator('[data-testid="ib-unusual"]');
+  await odd.waitFor();
+  assert.equal(await odd.locator('[data-testid="ib-row"]').count(), 3);
+  assert.ok(await page.evaluate(() => { const a = document.querySelector('.ib-groups'); const b = document.querySelector('.health-strip'); return !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING); }));
+  assert.equal(await page.locator('[data-testid="ib-import"]').count(), 1, 'the import is still there');
+  await odd.locator('[data-testid="ib-more"]').click();
+  assert.ok(await odd.locator('[data-testid="ib-row"]').count() >= 7);
+  // Pinned pages moved into More.
+  await page.click('[data-act="more"]');
+  await page.click('[data-testid="more-pages"]');
+  await page.waitForSelector('.sheet [data-quick-calc]');
+  assert.deepEqual(errors, []);
+  await context.close();
+  const desk = await openPage(browser, server.url);
+  await desk.page.goto(`${server.url}#log`);
+  await desk.page.waitForSelector('#qa-input');
+  assert.ok(await desk.page.isVisible('[data-view="sheet"]'));
+  assert.equal(await desk.page.$('[data-testid="log-phone"]'), null);
   await desk.context.close();
 });
 

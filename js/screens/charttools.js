@@ -24,7 +24,8 @@ export function chartTools(root, { app, download }) {
   const groups = new Map();
   for (const graph of target.querySelectorAll(GRAPH_SELECTOR)) {
     const host = graph.closest('.plan-fc,.coach-card,.goal-card,.card,.ph-panel,.sheet,section') || graph.closest('div');
-    if (!host || host === app || host.closest('button,a') || host.querySelector(':scope > .plot-tools, :scope > .sh-week .plot-tools')) continue;
+    // The phone Home's pictures already fill the screen: no buttons over them.
+    if (!host || host === app || host.matches('.ph-panel') || host.closest('button,a') || host.querySelector(':scope > .plot-tools, :scope > .sh-week .plot-tools')) continue;
     if (!groups.has(host)) groups.set(host, []);
     groups.get(host).push(graph);
   }

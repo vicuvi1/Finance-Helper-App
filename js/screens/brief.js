@@ -24,14 +24,22 @@ function layout() {
     mode:modes.includes(config.mode)?config.mode:'comfortable'};
 }
 
+/** Your pinned reports, the other layout, Customize. On a phone they wait at the end of Home (app.js). */
+export function briefControls(phone=false) {
+  const {state}=ctx;
+  if(!state.tx.length) return '';
+  const {slot}=layout();
+  const pins=Object.keys(reportNames).filter(k=>state.meta?.reportPins?.includes(k));
+  const inner=`${pins.map(k=>`<button class="chip" data-act="brief-report" data-view="${k}">★ ${reportNames[k]}</button>`).join('')}<button class="card-link" data-act="brief-switch" title="Switch layout">${slot?'Daily':'Planning'} view ↗</button>
+    <button class="card-link" data-act="brief-edit">Customize overview</button>`;
+  return phone?inner:`<div class="overview-controls">${inner}</div>`;
+}
+
 export function brief(today,phone=false) {
-  const jump=phone?'<button type="button" class="card-link" data-act="quick-pages">Jump ↗</button>':'';
   const {state,money} = ctx;
   if (!state.tx.length) return '';
   const {slot,keys,wide,mode,height}=layout();
-  const pins=Object.keys(reportNames).filter(k=>state.meta?.reportPins?.includes(k));
-  const controls=`<div class="overview-controls">${jump}${pins.map(k=>`<button class="chip" data-act="brief-report" data-view="${k}">★ ${reportNames[k]}</button>`).join('')}<button class="card-link" data-act="brief-switch" title="Switch layout">${slot?'Daily':'Planning'} view ↗</button>
-    <button class="card-link" data-act="brief-edit">Customize overview</button></div>`;
+  const controls=phone?'':briefControls();
   if (!keys.length) return controls;
   const s=safeToSpend(state,today);
   const m=monthProgress(state,today);

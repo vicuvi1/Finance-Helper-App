@@ -655,6 +655,7 @@ test('Log table on a phone: two lines a record, a tap opens it, a swipe left del
     try { localStorage.setItem('finance-helper.logview', 'table'); } catch {}
     ctx.commit();
   });
+  await page.click('[data-testid="log-more"] > summary'); // on a phone the views are in ⋯
   await page.click('[data-view="table"]');
   const rows = page.locator('[data-testid="pt-row"]');
   await rows.first().waitFor();

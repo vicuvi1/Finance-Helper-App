@@ -1,0 +1,37 @@
+/* Phones only (≤600px, like js/screens/padadd.js active()): calmer Home, Log and To check. Nothing here touches wider screens. */
+.ph-foot { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; margin: 4px 16px 20px; }
+.ph-foot .card-link { min-height: 40px; padding: 0 2px; border: 0; background: none; color: var(--muted); font-size: 13px; font-weight: 500; }
+@media (max-width: 600px) {
+  .page-nav .quick-pages { display: none; } /* in More: "Pinned and recent pages" */
+  /* Home */
+  .ph-track { transition: height 0.18s ease; }
+  .ph-panel { min-height: calc(100dvh - 210px); }
+  .ph-qa .qa-card { padding: 0; border: 0; background: none; box-shadow: none; }
+  /* Log: one row of tools, then your records */
+  .view-log > header.top { margin-bottom: 8px; }
+  .log-phone { flex-wrap: nowrap; }
+  .log-tools.log-phone #search { flex: 1 1 0; min-height: 44px; font-size: 16px; }
+  .log-phone .btn { flex: none; min-height: 44px; }
+  .log-phone .log-more > summary { min-width: 46px; justify-content: center; }
+  .log-phone .log-more-menu { left: 16px; right: 16px; }
+  .log-phone .log-more-menu .seg-views { width: 100%; margin: 0 0 4px; }
+  .log-phone .log-more-menu .btn { min-height: 44px; }
+  .log-phone .lp-undo { display: flex; padding: 2px 4px; }
+  .lp-panel { padding: 12px; margin: 0 0 10px; }
+  .lp-panel .filter-panel > summary { display: none; }
+  .lp-panel .filter-panel { margin: 10px 0 0; }
+  .lp-panel .log-acc-chips { display: none; } /* "Any account" below does the same */
+  .lp-panel .log-quick-chips { margin: 0; }
+  .lp-panel .fp-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lp-panel .fp-row > * { width: 100%; min-width: 0; min-height: 44px; }
+  .lp-panel .fp-row #fp-min { width: 100%; }
+  .view-log .search-card .kpi { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+  /* To check */
+  .ib-group { padding: 14px; }
+  .ib-lead { margin: 4px 0 10px; }
+  .ib-more { width: 100%; margin-top: 10px; min-height: 44px; }
+  .view-tocheck .health-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 14px 0 0; }
+  .view-tocheck .hs-pill { flex-direction: column; gap: 2px; min-height: 44px; }
+  .view-tocheck .hs-pill.cur { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .ph-track { transition: none; } }

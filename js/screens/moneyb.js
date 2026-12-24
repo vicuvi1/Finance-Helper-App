@@ -303,15 +303,15 @@ function openLog() {
 // ---------- Home ----------
 
 /** The quick add box (Home and the top of the Log). `compact`: one line, the help shows only while typing. */
-export function quickAddHTML({ compact = false, label = !compact } = {}) {
+export function quickAddHTML({ compact = false, label = !compact, hint = '' } = {}) {
   return `<section class="card qa-card${compact ? ' qa-compact' : ''}${label ? '' : ' qa-nolabel'}" data-testid="quick-add"><label class="qa-label" for="qa-input">Quick add or ask <kbd>Q</kbd></label>
-    <input id="qa-input" type="text" autocomplete="off" value="${esc(qaText)}" placeholder='${label ? '120 lunch · 3000 salary + · or ask: how much on food in October?' : 'Quick add (Q): 120 lunch · 3000 salary + · or ask a question'}' aria-label="Quick add a record or ask about your money" data-testid="qa-input">
+    <input id="qa-input" type="text" autocomplete="off" value="${esc(qaText)}" placeholder='${hint || (label ? '120 lunch · 3000 salary + · or ask: how much on food in October?' : 'Quick add (Q): 120 lunch · 3000 salary + · or ask a question')}' aria-label="Quick add a record or ask about your money" data-testid="qa-input">
     <div id="qa-preview" class="qa-preview" aria-live="polite">${compact && !qaText.trim() ? '' : previewHTML()}</div></section>`;
 }
 
 /** The top of Money Home: the quick add, then the salary cards. */
-export function topHTML() {
-  return `${quickAddHTML({ compact: true, label: true })}${salaryCards(todayISO())}`;
+export function topHTML({ phone = false } = {}) {
+  return `${quickAddHTML({ compact: true, label: !phone, hint: phone ? 'Type or ask: 120 lunch' : '' })}${salaryCards(todayISO())}`;
 }
 
 let bound = false;

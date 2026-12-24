@@ -274,6 +274,7 @@ const SHELL = [
   './js/accent.js',
   './css/recordx.css',
   './css/padadd.css',
+  './css/phone.css',
   './css/lifeevents.css',
   './js/lifeevents.js',
   './js/screens/lifeevents.js',
