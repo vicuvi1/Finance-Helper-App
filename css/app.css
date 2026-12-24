@@ -6739,6 +6739,10 @@ tr.week-row b.bad { color: var(--expense); } tr.week-row b.good { color: var(--i
 .ph-ring.warn .ph-ring-fg { stroke: var(--expense); }
 
 /* Phone setup check (js/phonesetup.js) */
+.ppay-skipped { padding: 8px 0; border-top: 1px solid var(--line); }
+.ppay-skipped summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; }
+.ppay-skipped summary::before { content: '▸'; margin-right: 6px; }
+.ppay-skipped[open] summary::before { content: '▾'; }
 .ppay-setup { display: grid; gap: 6px; margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: var(--surface); }
 .ppay-check { display: flex; gap: 10px; align-items: center; }
 .ppay-check > span:nth-child(2) { flex: 1; min-width: 0; display: grid; gap: 1px; }

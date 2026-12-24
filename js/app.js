@@ -2811,6 +2811,10 @@ function render({ enter = false } = {}) {
   if (ui.tab === 'tocheck' || ui.tab === 'reality' || ui.tab === 'control') {
     const hub = healthHub(state, todayISO());
     if (hub) {
+      // Payments the phone caught and you haven't answered count as waiting too.
+      const waiting = ToCheck.phoneWaiting();
+      const pill = waiting && hub.items.find((x) => x.tab === 'tocheck');
+      if (pill) { pill.status = `${pill.count + waiting} waiting`; pill.tone = 'warn'; }
       const strip = `<nav class="health-strip" aria-label="Money health checks" data-testid="health-strip">${hub.items.map((x) => `<a href="#${x.tab}" class="hs-pill ${x.tone}${x.tab === ui.tab ? ' cur' : ''}"${x.tab === ui.tab ? ' aria-current="page"' : ''}><b>${esc(x.label)}</b><span>${esc(x.status)}</span></a>`).join('')}</nav>`;
       (app.querySelector('.page-nav') || app.querySelector('header.top'))?.insertAdjacentHTML('afterend', strip);
     }

@@ -395,3 +395,13 @@ Rules that keep three agents from tripping over each other:
   or job=offsite; app card in standalone.js `offsiteHTML`/`offsiteSheet`); the watchdog (standalone.js `backupWatchdog`: once a
   day after a good sync, no server backup for 30 h → `backup-now` with `late: true`, which also tells Telegram once a day).
   e2e/faketelegram.mjs keeps sendDocument bodies in `docs`.
+- Catching payments on Android (part 1 of the phone work): `readPayment` (phonepay.js) gives kinds expense / income /
+  `withdraw` (ATM cash: a transfer to the Cash account in that currency, `moveRecord`) / `own` (between your accounts: a
+  transfer when both cards' digits are known, else left out) / skip with `why` (code, declined, advert, bill to pay); the
+  shop without "la/at" comes from `shopAround`. Tests: `tests/phonecatch.test.js`. On the phone nothing leaves storage until
+  the server answered: `Store.LOCK` around every read-change-write, `Capture.drain` (also takes what arrives meanwhile),
+  `SendJob` (sends when internet is back, alerts on or off), `Ask` (`take`/`check`/`refresh`/`showAgain`/`later`/`remind`,
+  one question when wallet and bank tell about one payment), `BankApps` (a new bank app's payments are `held` on the phone
+  until Yes/No), `BankListener.onListenerConnected` (payments shown while the reader was off). Unanswered ones are the first
+  card of To check (`js/phonewait.js`, bridge `waiting`/`waitingDone`); reasons for unsaved ones: `status().skipped`.
+  Android tests (Robolectric, not in CI): `cd android && gradle testDebugUnitTest`.
