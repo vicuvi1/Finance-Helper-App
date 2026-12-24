@@ -675,3 +675,18 @@ test('Log table on a phone: two lines a record, a tap opens it, a swipe left del
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('Settings: the search finds a single setting and takes you to it', async () => {
+  const { page, errors, context } = await openPage(browser, server.url, { width: 1440, height: 900 });
+  await page.goto(`${server.url}#settings`);
+  await page.waitForSelector('#set-filter');
+  await page.fill('#set-filter', 'text size');
+  const hit = page.locator('[data-testid="set-hit"]', { hasText: 'Text size' });
+  await hit.first().waitFor();
+  await hit.first().click();
+  await page.waitForSelector('.set-flash');
+  assert.match(await page.textContent('.set-hero-title'), /General/);
+  assert.match(await page.textContent('.set-flash'), /Text size/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

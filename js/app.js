@@ -90,6 +90,7 @@ import * as SmartRow from './screens/smartrow.js';
 import * as FindReplace from './screens/findreplace.js';
 import * as SplitRow from './screens/splitrow.js';
 import * as MovePairs from './movepairs.js';
+import * as SetSearch from './setsearch.js';
 import { icon as lineIcon } from './lineicons.js';
 import * as RowRules from './rowrules.js';
 import * as RowRulesSheet from './screens/rowrules.js';
@@ -2588,6 +2589,7 @@ function viewSettings() {
     { id: 'about', icon: 'ℹ️', label: 'About & updates', sub: 'Version, check, erase', desc: 'Your version and updates, a quick health check, and erasing everything.', badgeText: `v${APP_VERSION}`, badgeClass: 'gold', html: () => Updates.settingsCard() + SelfCheck.settingsCard() + cards.danger },
   ];
   const cur = sections.find((x) => x.id === ui.settingsTab) || sections[0];
+  setSections = sections; // "Find a setting…" reads every section's page for single settings
   const groups = groupSettings(sections);
   const q = ui.settingsQuery || '';
   const allowed = q ? new Set(filterSettings(sections, q).map((s) => s.id)) : null;
@@ -2606,6 +2608,7 @@ function viewSettings() {
       <div class="set-search">
         <input type="search" id="set-filter" data-testid="set-filter" placeholder="Find a setting…" value="${esc(q)}" aria-label="Filter settings">
       </div>
+      <div class="set-results" id="set-results" data-testid="set-results">${setResultsHTML(q)}</div>
       <div class="set-nav-list">
         ${groups.map((g) => {
           const vis = g.items.some((x) => !allowed || allowed.has(x.id));
@@ -2636,6 +2639,37 @@ function viewSettings() {
       <div class="set-grid">${cur.html()}</div>
     </div>
   </div>`;
+}
+
+// "Find a setting…": single settings from every section's own page (js/setsearch.js). The index is
+// built the first time you type and again after the data changes.
+let setSections = [];
+let setIndex = null;
+let setIndexRev = 0;
+function setResultsHTML(q) {
+  if (String(q || '').trim().length < 2) return '';
+  if (!setIndex || setIndexRev !== dataRev) {
+    setIndex = SetSearch.buildIndex(setSections.map((s) => { let html = ''; try { html = s.html(); } catch { /* a section that cannot draw now */ } return { id: s.id, label: s.label, html }; }));
+    setIndexRev = dataRev;
+  }
+  const hits = SetSearch.search(setIndex, q);
+  if (!hits.length) return '';
+  return `<div class="set-group-h">Settings</div>${hits.map((h) => `<button type="button" class="set-hit" data-act="set-jump" data-sec="${esc(h.sec)}" data-text="${esc(h.text)}" data-testid="set-hit"><b>${esc(h.text)}</b><span>${esc(h.label)}</span></button>`).join('')}`;
+}
+function setJump(sec, text) {
+  ui.settingsTab = sec;
+  render();
+  const want = text.toLowerCase();
+  const body = document.querySelector('.set-grid');
+  const els = [...(body?.querySelectorAll('h2, h3, h4, legend, label, summary, b, strong, button') || [])];
+  const norm = (e) => e.textContent.replace(/\s+/g, ' ').trim().replace(/^[^\p{L}\p{N}]+/u, '').replace(/[:.…]+$/, '').trim().toLowerCase();
+  const el = els.find((e) => norm(e) === want) || els.find((e) => norm(e).startsWith(want));
+  if (!el) { window.scrollTo(0, 0); return; }
+  for (let d = el.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true;
+  const box = el.closest('.set-row, fieldset, label, .card, section') || el;
+  box.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  box.classList.add('set-flash');
+  setTimeout(() => box.classList.remove('set-flash'), 2200);
 }
 
 function updateJarSum() {
@@ -5074,6 +5108,7 @@ document.addEventListener('click', (e) => {
   else if (act === 'row-warn') openRowWarn(el);
   else if (act === 'row-split') SplitRow.open(el.dataset.id);
   else if (act === 'bulk-join') joinSelected();
+  else if (act === 'set-jump') setJump(el.dataset.sec, el.dataset.text);
   else if (act === 'row-rules') { el.closest('details')?.removeAttribute('open'); RowRulesSheet.open(); }
   else if (act === 'bulk-ask') askAboutSelected();
   else if (act === 'strip-day') stripJump(el.dataset.day);
@@ -5267,8 +5302,10 @@ document.addEventListener('input', (e) => {
       const kept = new Set(filterSettings(meta, ui.settingsQuery).map((s) => s.id));
       for (const b of tabs) b.hidden = !kept.has(b.dataset.sec);
       for (const g of nav.querySelectorAll('.set-group')) g.hidden = ![...g.querySelectorAll('.set-tab')].some((b) => !b.hidden);
+      const res = nav.querySelector('#set-results');
+      if (res) res.innerHTML = setResultsHTML(ui.settingsQuery);
       const empty = nav.querySelector('#set-filter-empty');
-      if (empty) empty.hidden = kept.size > 0;
+      if (empty) empty.hidden = kept.size > 0 || !!res?.firstChild;
     }
     return;
   }

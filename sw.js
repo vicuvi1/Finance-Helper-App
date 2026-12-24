@@ -93,6 +93,7 @@ const SHELL = [
   './js/rowwarn.js',
   './js/colfilter.js',
   './js/lineicons.js',
+  './js/setsearch.js',
   './js/rowrules.js',
   './js/screens/rowrules.js',
   './js/findreplace.js',
