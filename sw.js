@@ -92,6 +92,7 @@ const SHELL = [
   './js/logsmart.js',
   './js/rowwarn.js',
   './js/colfilter.js',
+  './js/lineicons.js',
   './js/rowrules.js',
   './js/screens/rowrules.js',
   './js/findreplace.js',

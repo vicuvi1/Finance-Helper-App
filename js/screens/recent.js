@@ -5,6 +5,7 @@
 // edit, without asking first.
 
 import { ctx, esc } from '../ctx.js';
+import { icon } from '../lineicons.js';
 import { formatMoney } from '../money.js';
 import { DEVICES } from '../changelog.js';
 import * as Store from '../changestore.js';
@@ -130,7 +131,7 @@ export function openPanel() {
 }
 
 /** The small button for the sidebar. */
-export const sideButton = () => '<button type="button" class="ra-side" data-act="recent-actions" data-testid="recent-open" title="Recent actions (U)">🕘 Recent actions</button>';
+export const sideButton = () => `<button type="button" class="ra-side" data-act="recent-actions" data-testid="recent-open" title="Recent actions (U)">${icon('recent', { size: 15 })} Recent actions</button>`;
 
 let bound = false;
 export function init() {

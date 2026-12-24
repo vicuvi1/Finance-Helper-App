@@ -8529,3 +8529,11 @@ html[data-theme="light"] #tx-table tr.rr-blue :is(input[data-col="note"], select
 @media (min-width: 1280px) { .safe-hero:has(.sh-wallet) { grid-template-columns: minmax(340px, 1.15fr) minmax(230px, 0.85fr) 236px; } }
 @media (min-width: 721px) { .safe-hero .sh-fig { font-size: clamp(64px, 6.2vw, 92px); line-height: 0.95; } }
 .safe-hero .sh-helps { display: inline-flex; gap: 6px; white-space: nowrap; }
+
+/* One set of icons: line drawings in Settings, the Log and the sidebar. */
+svg.li { flex: none; vertical-align: -3px; }
+.set-ic svg.li, .set-hero-icon svg.li { color: var(--gold); }
+.chip svg.li { margin-right: 5px; vertical-align: -2px; }
+.chip i.dot-out, .chip i.dot-in { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--expense); }
+.chip i.dot-in { background: var(--income); }
+.ra-side svg.li, .log-more-menu svg.li { margin-right: 4px; }

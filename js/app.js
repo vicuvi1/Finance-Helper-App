@@ -90,6 +90,7 @@ import * as SmartRow from './screens/smartrow.js';
 import * as FindReplace from './screens/findreplace.js';
 import * as SplitRow from './screens/splitrow.js';
 import * as MovePairs from './movepairs.js';
+import { icon as lineIcon } from './lineicons.js';
 import * as RowRules from './rowrules.js';
 import * as RowRulesSheet from './screens/rowrules.js';
 import * as ColFilter from './colfilter.js';
@@ -1833,7 +1834,7 @@ function undoButtons({ history: withHistory = true } = {}) {
   return `<span class="undo-pair" role="group" aria-label="Undo and redo">
     <button type="button" class="icon-btn" data-act="undo" ${u ? '' : 'disabled'} title="${u ? `Undo: ${esc(u)} (Ctrl+Z)` : 'Nothing to undo'}" aria-label="Undo">↶</button>
     <button type="button" class="icon-btn" data-act="redo" ${r ? '' : 'disabled'} title="${r ? `Redo: ${esc(r)} (Ctrl+Y)` : 'Nothing to redo'}" aria-label="Redo">↷</button>
-    ${withHistory ? '<button type="button" class="icon-btn" data-act="recent-actions" title="Recent actions (U)" aria-label="Recent actions" data-testid="recent-open-log">🕘</button>' : ''}</span>`;
+    ${withHistory ? '<button type="button" class="icon-btn" data-act="recent-actions" title="Recent actions (U)" aria-label="Recent actions" data-testid="recent-open-log">' + lineIcon('recent') + '</button>' : ''}</span>`;
 }
 
 // ---------- Bulk changes (Table) ----------
@@ -2375,7 +2376,7 @@ function viewLog() {
       ${past && !closed ? closeBtn : ''}
       <details class="log-more" data-testid="log-more"><summary class="btn" aria-label="More actions">More</summary>
         <div class="log-more-menu">
-          <button type="button" class="btn" data-act="recent-actions" data-testid="recent-open-log" title="Recent actions (U)">🕘 Recent actions</button>
+          <button type="button" class="btn" data-act="recent-actions" data-testid="recent-open-log" title="Recent actions (U)">${lineIcon('recent', { size: 15 })} Recent actions</button>
           ${Tidy.logButtons()}
           <button type="button" class="btn" data-act="bank-match" data-testid="bank-match" title="Compare an account with your bank: type its balance, tick rows as you find them">Match with the bank</button>
           <button type="button" class="btn" data-act="row-rules" data-testid="row-rules" title="Your own looks for rows: amounts over 1 000 in bold, cash in green">Colour rules</button>
@@ -2391,9 +2392,9 @@ function viewLog() {
     <div class="log-filter-row">
       <div class="chips" style="margin:0;">
         ${chip('all', 'All')}
-        ${chip('expense', '🔴 Spent')}
-        ${chip('income', '🟢 Earned')}
-        ${chip('transfer', '🔄 Moves')}
+        ${chip('expense', '<i class="dot-out"></i>Spent')}
+        ${chip('income', '<i class="dot-in"></i>Earned')}
+        ${chip('transfer', `${lineIcon('move', { size: 14 })}Moves`)}
         ${ui.filter === 'star' || state.tx.some((t) => t.star) ? chip('star', `★ Starred <span class="muted">${state.tx.filter((t) => t.star).length}</span>`) : ''}
       </div>
       ${SavedBar.barHTML(state, ui)}
@@ -2609,7 +2610,7 @@ function viewSettings() {
           const vis = g.items.some((x) => !allowed || allowed.has(x.id));
           return `<div class="set-group" data-set-group="${g.id}"${vis ? '' : ' hidden'}>
             <div class="set-group-h">${esc(g.title)}</div>
-            ${g.items.map((x) => `<button type="button" class="set-tab" data-act="set-tab" data-sec="${x.id}" aria-current="${x.id === cur.id ? 'page' : 'false'}"${allowed && !allowed.has(x.id) ? ' hidden' : ''}><span class="set-ic" aria-hidden="true">${x.icon}</span><span class="set-t"><b>${x.label}</b><span>${x.sub}</span></span><span class="set-tab-chevron" aria-hidden="true">›</span></button>`).join('')}
+            ${g.items.map((x) => `<button type="button" class="set-tab" data-act="set-tab" data-sec="${x.id}" aria-current="${x.id === cur.id ? 'page' : 'false'}"${allowed && !allowed.has(x.id) ? ' hidden' : ''}><span class="set-ic" aria-hidden="true">${lineIcon(x.id) || x.icon}</span><span class="set-t"><b>${x.label}</b><span>${x.sub}</span></span><span class="set-tab-chevron" aria-hidden="true">›</span></button>`).join('')}
           </div>`;
         }).join('')}
         <p class="set-empty muted small" id="set-filter-empty"${!allowed || allowed.size ? ' hidden' : ''}>No matching settings.</p>
@@ -2623,7 +2624,7 @@ function viewSettings() {
     <div class="set-body">
       <div class="set-hero-banner">
         <div class="set-hero-left">
-          <div class="set-hero-icon" aria-hidden="true">${cur.icon}</div>
+          <div class="set-hero-icon" aria-hidden="true">${lineIcon(cur.id, { size: 26 }) || cur.icon}</div>
           <div class="set-hero-text">
             <h2 class="set-hero-title">${cur.label}</h2>
             <p class="set-hero-desc">${cur.desc || cur.sub}</p>

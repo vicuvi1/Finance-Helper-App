@@ -125,7 +125,7 @@ export function typeOptions(t) {
   const curType = isLoan ? (t.type === 'income' ? 'loan-borrowed' : 'loan-lent') : t.type;
   return `<option value="expense" ${curType === 'expense' ? 'selected' : ''}>Spent</option>
     <option value="income" ${curType === 'income' ? 'selected' : ''}>Earned</option>
-    <option value="transfer" ${curType === 'transfer' ? 'selected' : ''}>🔄 Move</option>
+    <option value="transfer" ${curType === 'transfer' ? 'selected' : ''}>⇄ Move</option>
     <option value="loan-lent" ${curType === 'loan-lent' ? 'selected' : ''}>⚡ Lent</option>
     <option value="loan-borrowed" ${curType === 'loan-borrowed' ? 'selected' : ''}>⚡ Borrowed</option>`;
 }
