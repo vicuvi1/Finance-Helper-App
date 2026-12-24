@@ -3614,6 +3614,22 @@ const copyTable = () => copyTableRows(logRecords());
 
 // ---------- Table editing ----------
 
+// Typing in a table's date box (not picking from the calendar): keys mark it, leaving it saves it.
+const isTableDate = (el) => el?.type === 'date' && !!el.closest?.('#tx-table');
+function dateTyped(el) {
+  delete el.dataset.typing;
+  if (!el.dataset.pending) return;
+  delete el.dataset.pending;
+  onCellChange(el);
+}
+document.addEventListener('keydown', (e) => {
+  if (!isTableDate(e.target)) return;
+  if (e.key === 'Enter') dateTyped(e.target);
+  else if (/^\d$/.test(e.key) || e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'Backspace') e.target.dataset.typing = '1';
+}, true);
+document.addEventListener('focusout', (e) => { if (isTableDate(e.target)) dateTyped(e.target); }, true);
+
+
 // Re-render after an edit but keep the cursor in the cell the user moved to.
 function renderKeepFocus() {
   setTimeout(() => {
@@ -4739,7 +4755,12 @@ document.addEventListener('change', (e) => {
   if (e.target.dataset.bulk) onBulkChange(e.target);
   else if (e.target.dataset.sh) onSheetChange(e.target);
   else if (e.target.classList.contains('sel')) return;
-  else if (e.target.closest('#tx-table')) onCellChange(e.target);
+  else if (e.target.closest('#tx-table')) {
+    // A date being typed: the browser reports every half-typed day ("1" of "15") as a change.
+    // It is saved once, when you leave the box or press Enter (dateTyped below).
+    if (e.target.type === 'date' && e.target.dataset.typing) { e.target.dataset.pending = '1'; return; }
+    onCellChange(e.target);
+  }
   else if (e.target.id === 'danger-unlock-cb' || e.target.dataset.act === 'danger-unlock') {
     const btn = document.getElementById('btn-danger-wipe');
     if (btn) {

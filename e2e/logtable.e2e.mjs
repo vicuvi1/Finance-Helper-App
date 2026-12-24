@@ -188,3 +188,25 @@ test('Log table: "Likely now" offers what you log on this weekday, one tap logs 
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('Log table: a date being typed is saved once, when you leave the box', async () => {
+  const { page, errors, context } = await tableWith();
+  const id = await page.locator('#tx-table tr[data-id]').first().getAttribute('data-id');
+  const date = page.locator(`#tx-table tr[data-id="${id}"] [data-col="date"]`);
+  const saved = () => page.evaluate(async (id) => {
+    const { ctx } = await import('./js/ctx.js');
+    return ctx.state.tx.find((t) => t.id === id)?.date;
+  }, id);
+  const was = await saved();
+  await date.focus();
+  // The browser reports the half-typed date ("1" of "12") as a change: it must not be saved yet.
+  await page.keyboard.press('1');
+  const half = await date.inputValue();
+  assert.notEqual(half, was, 'the box shows the half-typed date');
+  assert.equal(await saved(), was, 'but nothing is saved while you type');
+  const typed = half;
+  await date.blur();
+  await page.waitForFunction(async ([id, d]) => (await import('./js/ctx.js')).ctx.state.tx.find((t) => t.id === id)?.date === d, [id, typed]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
