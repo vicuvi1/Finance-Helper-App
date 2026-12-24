@@ -8588,3 +8588,32 @@ tr.day-row.is-today .dow-pill, tr.is-today .dow-tag, .cal .today .dow-tag { --dc
   .app > header.top:not(.home-top) + :not(.page-nav), .app > header.top:not(.home-top) + .page-nav + * { clear: both; }
 }
 .app > .tip-card:last-child, .app > .tip-card { margin-top: 14px; }
+
+/* Light theme, checked page by page: small labels that were too pale on a light page. */
+html[data-theme="light"] .dow-pill, html[data-theme="light"] .dow-tag, html[data-theme="light"] .rel-tag, html[data-theme="light"] .day-stat-pill.count,
+html[data-theme="light"] .cur-tag.cur-faint, html[data-theme="light"] .pl-lowd, html[data-theme="light"] .pa-how, html[data-theme="light"] .liquid-jar-pct,
+html[data-theme="light"] .ms-bar span, html[data-theme="light"] .gh-when { color: color-mix(in srgb, var(--text) 72%, var(--surface)); }
+html[data-theme="light"] .rel-tag.today-tag, html[data-theme="light"] tr.day-row.is-today .dow-pill { color: color-mix(in srgb, var(--gold) 50%, #1a1206); border-color: color-mix(in srgb, var(--gold) 60%, #1a1206); }
+html[data-theme="light"] .chip:not([aria-pressed="true"]):not(.on) { color: color-mix(in srgb, var(--text) 80%, var(--surface)); }
+html[data-theme="light"] #tx-table tr.ghost-row.late .gh-when { color: var(--expense); }
+html[data-theme="light"] .month-strip .ms-bar i { background: color-mix(in srgb, var(--gold) 70%, #6b5a2c); }
+html[data-theme="light"] .month-strip .ms-bar.zero i { background: var(--line-strong, var(--line)); }
+html[data-theme="light"] .smart-hint, html[data-theme="light"] .rw-pop, html[data-theme="light"] .cf-pop, html[data-theme="light"] .gx-sum { box-shadow: 0 10px 28px rgb(40 30 10 / .16); }
+
+/* Easier to read: no dimmed text, nothing under 11px, bigger touch areas, a clear focus in the table. */
+.page-nav .quick-pages { opacity: 1; }
+tr.day-row.empty-day .dr-wrap { opacity: 0.86; }
+.cur-tag, .cur-tag.cur-faint, .liquid-jar-pct, .ms-bar span, .day-stat-pill, .tab-badge, .rel-tag { font-size: max(11px, 0.6875rem); }
+#tx-table :is(input, select):focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; border-radius: 6px; }
+#tx-table td.gx-active { box-shadow: inset 0 0 0 2px var(--gold); }
+.row-act:focus-visible, .th-filter:focus-visible, .ms-bar:focus-visible, .bank-tick:focus-visible, .row-warn:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+@media (pointer: coarse) {
+  .btn, .chip, .icon-btn, .pick, .set-tab, .sv-chip, .lq-chip { min-height: 44px; }
+  .btn.sm, .btn.small { min-height: 40px; }
+  .row-act, .th-filter, .bank-tick { min-width: 40px; min-height: 40px; }
+  .ms-bar { min-width: 10px; }
+  select, input[type="text"], input[type="date"], input[type="number"] { min-height: 44px; }
+  #tx-table :is(input, select) { min-height: 40px; }
+}
+@media (min-width: 1100px) { .app > header.top:not(.home-top) + .page-nav { flex-wrap: wrap; row-gap: 6px; } }
+@media (min-width: 1100px) { .app > header.top:not(.home-top) + .page-nav .nav-path { flex-wrap: wrap; overflow: visible; row-gap: 6px; } }
