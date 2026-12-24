@@ -6,6 +6,13 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.222.0', items: [
+    'Android, after a payment: a notification says what was saved and how much is left today, with Undo and Change. If the payment takes a budget or your monthly limit past 80% or 100%, it says so right there.',
+    'The "save it?" question has your two likeliest categories as buttons: one tap saves it. More… has the other categories, the card, the amount and Ignore.',
+    'A bill due soon has Paid and Tomorrow (reminds you again the next morning); your pay has "It arrived". Tapping an alert opens the screen it is about. The buttons also work without internet.',
+    'Quiet hours, 22:00 to 8:00 unless you change them in "Record payments automatically": alerts wait until morning and payment questions make no sound.',
+    'To get this on your phone, install the new Android app. If Android refuses it, see that the old app is synced, uninstall it, then install the new one, allow notifications and tick your bank apps again.',
+  ] },
   { v: '1.221.0', items: [
     'Settings is simpler: five groups and fewer sections. Themes, accent colour and text size are in their own "Look" section; Bit moved into Extras and Income sources into Categories & rules.',
     'Categories & rules is four short pages (Categories, Income sources, Subcategories & tags, Rules & warnings). Each category is one line that shows its jar; click it to change it.',
