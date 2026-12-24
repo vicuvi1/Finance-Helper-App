@@ -8567,3 +8567,10 @@ html[data-text="l"] #app, html[data-text="l"] #sheet-root .sheet { zoom: 1.1; }
 }
 .btn.small { min-height: 32px; padding: 5px 10px; font-size: 13px; border-radius: 9px; }
 .group-by { white-space: nowrap; }
+
+/* Colour only means money: green came in, red went out, gold needs you. Weekdays are quiet grey
+   (the weekend a little lighter); today keeps its gold. */
+.dow-0, .dow-1, .dow-2, .dow-3, .dow-4, .dow-5, .dow-6 { --dc: var(--muted); }
+.dow-5, .dow-6 { --dc: color-mix(in srgb, var(--muted) 70%, var(--text)); }
+tr.day-row.is-today .dow-pill, tr.is-today .dow-tag, .cal .today .dow-tag { --dc: var(--gold); }
+.pt-amt.expense { color: var(--text); }
