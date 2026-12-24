@@ -34,14 +34,14 @@ test('tableHTML() aligns headers, cells, and Move from/to direction in both colu
   ];
 
   const left = tableHTML(s, list, { sort: { col: 'date', dir: -1 }, fmt: (c) => String(c), amountFirst: true });
-  assert.ok(left.includes('class="grid amount-first"'));
+  assert.ok(left.includes('class="grid amount-first by-day"'));
   assert.deepEqual(headerCols(left), ['date', 'amount', 'type', 'account', 'category', 'note']);
   assert.deepEqual(rowCellClasses(left, 'e1'), ['selc', 'c-date', 'c-amt', 'c-type', 'c-acc', 'c-cat', 'c-note', 'c-del']);
   const moveLeft = left.match(/<tr data-id="m1"[\s\S]*?<\/tr>/)[0];
   assert.ok(moveLeft.indexOf('data-col="from"') < moveLeft.indexOf('data-col="to"'), 'Move row reads from -> to left to right');
 
   const right = tableHTML(s, list, { sort: { col: 'date', dir: -1 }, fmt: (c) => String(c), amountFirst: false });
-  assert.ok(right.includes('class="grid"'));
+  assert.ok(right.includes('class="grid by-day"'));
   assert.deepEqual(headerCols(right), ['date', 'type', 'category', 'note', 'account', 'amount']);
   assert.deepEqual(rowCellClasses(right, 'e1'), ['selc', 'c-date', 'c-type', 'c-cat', 'c-note', 'c-acc', 'c-amt', 'c-del']);
   const moveRight = right.match(/<tr data-id="m1"[\s\S]*?<\/tr>/)[0];

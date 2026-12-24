@@ -8295,3 +8295,21 @@ table.grid td.c-bal.neg { color: var(--expense); }
 
 
 
+
+/* A calmer row (Log -> Table, sorted by date): the day header already says the date, so a
+   row shows its own only when you point at it or edit it; the sign and the colour of the
+   amount say spent or earned, so the Type cell goes quiet. */
+@media (min-width: 721px) {
+  #tx-table.by-day col.col-date { width: 76px; }
+  #tx-table.by-day tr[data-id] .dcell .dow-tag { display: none; }
+  #tx-table.by-day tr[data-id] .dcell .dtext { color: var(--muted); font-size: 12px; opacity: 0; transition: opacity .12s; }
+  #tx-table.by-day tr[data-id]:is(:hover, :focus-within, .selected) .dcell .dtext,
+  #tx-table.by-day tr[data-id] td.gx-active .dtext, #tx-table.by-day tr[data-id] td.gx-sel .dtext { opacity: 1; }
+  #tx-table.by-day tr.draft .dcell .dow-tag { display: none; }
+  #tx-table.by-day col.col-type { width: 96px; }
+}
+#tx-table select.sel-expense { color: var(--muted); font-weight: 400; }
+#tx-table tr:is(:hover, :focus-within) select.sel-expense { color: var(--text); }
+#tx-table .amt-cell.income input.amt { color: var(--income); font-weight: 600; }
+#tx-table .amt-cell .amt-sign { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { #tx-table.by-day .dcell .dtext { transition: none; } }

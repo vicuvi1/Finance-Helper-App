@@ -123,8 +123,8 @@ function options(items, selected, { emojiFn = null } = {}) {
 export function typeOptions(t) {
   const isLoan = Boolean(t.loan);
   const curType = isLoan ? (t.type === 'income' ? 'loan-borrowed' : 'loan-lent') : t.type;
-  return `<option value="expense" ${curType === 'expense' ? 'selected' : ''}>🔴 Spent</option>
-    <option value="income" ${curType === 'income' ? 'selected' : ''}>🟢 Earned</option>
+  return `<option value="expense" ${curType === 'expense' ? 'selected' : ''}>Spent</option>
+    <option value="income" ${curType === 'income' ? 'selected' : ''}>Earned</option>
     <option value="transfer" ${curType === 'transfer' ? 'selected' : ''}>🔄 Move</option>
     <option value="loan-lent" ${curType === 'loan-lent' ? 'selected' : ''}>⚡ Lent</option>
     <option value="loan-borrowed" ${curType === 'loan-borrowed' ? 'selected' : ''}>⚡ Borrowed</option>`;
@@ -342,7 +342,7 @@ export function tableHTML(state, list, { sort, draft, fmt: fmtExact, selected = 
   const draftFirst = byDate && sort.dir < 0;
   const arrow = (id) => (sort.col === id ? (sort.dir > 0 ? ' ▲' : ' ▼') : '');
   const colClass = (id) => `col-${id}${!who && id === 'account' ? ' col-account-wide' : ''}${amountFirst && id === 'amount' ? ' col-amount-first' : ''}`;
-  return `<div class="grid-wrap"><table class="grid${amountFirst ? ' amount-first' : ''}" id="tx-table">
+  return `<div class="grid-wrap"><table class="grid${amountFirst ? ' amount-first' : ''}${byDate ? ' by-day' : ''}" id="tx-table">
     <colgroup>
       <col class="col-sel">
       ${cols.map((c) => `<col class="${colClass(c.id)}">`).join('')}
