@@ -402,3 +402,23 @@ test('Log table: split a record in place', async () => {
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('Log table: two ticked rows (out of one account, into another) become one move', async () => {
+  const { page, errors, context } = await tableWith();
+  const draft = (col) => page.locator(`#tx-table tr[data-draft] [data-col="${col}"]`);
+  const accounts = await draft('account').locator('option').evaluateAll((os) => os.map((o) => o.value));
+  await draft('amount').fill('500'); await draft('note').fill('e2e out'); await draft('note').press('Enter');
+  await page.waitForSelector('#tx-table [data-col="note"][value="e2e out"]');
+  await draft('type').selectOption('income');
+  await draft('account').selectOption(accounts[1]);
+  await draft('amount').fill('500'); await draft('note').fill('e2e in'); await draft('note').press('Enter');
+  await page.waitForSelector('#tx-table [data-col="note"][value="e2e in"]');
+  for (const n of ['e2e out', 'e2e in']) await page.locator('#tx-table tr[data-id]', { has: page.locator(`[data-col="note"][value="${n}"]`) }).locator('input.sel').check();
+  await page.click('[data-testid="bulk-join"]');
+  await page.waitForFunction(async () => { const tx = (await import('./js/ctx.js')).ctx.state.tx; return tx.some((t) => t.type === 'transfer' && t.amount === 50000) && !tx.some((t) => t.note === 'e2e out' || t.note === 'e2e in'); });
+  const mv = await page.evaluate(async () => (await import('./js/ctx.js')).ctx.state.tx.find((t) => t.type === 'transfer'));
+  assert.equal(mv.to, accounts[1]);
+  assert.match(mv.note, /e2e out · e2e in/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

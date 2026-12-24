@@ -89,6 +89,7 @@ import * as TxSide from './screens/txside.js';
 import * as SmartRow from './screens/smartrow.js';
 import * as FindReplace from './screens/findreplace.js';
 import * as SplitRow from './screens/splitrow.js';
+import * as MovePairs from './movepairs.js';
 import { addRule2 } from './learn.js';
 import { rowWarnings, acceptWarning } from './rowwarn.js';
 import { similarOthers, sameForOthers, topCategories, likelyNow, usualAccount, addShortcut, removeShortcut, shortcuts as rowShortcuts, cleanKey } from './logsmart.js'; // Log table: a record's details beside the table
@@ -1641,6 +1642,25 @@ function selectedTx() {
   return state.tx.filter((t) => ui.selected.has(t.id));
 }
 
+// Two ticked rows that are one move: out of one account, the same money into another.
+function joinable(list) {
+  if (list.length !== 2) return null;
+  const out = list.find((t) => t.type === 'expense');
+  const inn = list.find((t) => t.type === 'income');
+  if (!out || !inn || out.loan || inn.loan || out.splits || inn.splits || !out.account || !inn.account || out.account === inn.account) return null;
+  return MovePairs.sameMoney(out, inn) ? { out, inn } : null;
+}
+function joinSelected() {
+  const j = joinable(selectedTx());
+  if (!j) return;
+  const r = MovePairs.makeTransfer(state, j.out.id, j.inn.id);
+  if (!r) return;
+  ui.selected.clear();
+  ui.flashId = r.tx.id;
+  commit();
+  toast(`One move: ${M.account(state, r.tx.from)?.name || ''} → ${M.account(state, r.tx.to)?.name || ''}. It no longer counts as spending or income.`, 'Undo', () => undoRedo(-1));
+}
+
 function bulkBar() {
   const list = selectedTx();
   if (!list.length) return '';
@@ -1663,6 +1683,7 @@ function bulkBar() {
     <span class="bulk-spacer" aria-hidden="true"></span>
     <select data-bulk="category" aria-label="Set category"><option value="">Category…</option>${cats('expense', 'Spent')}${cats('income', 'Earned')}</select>
     <select data-bulk="account" aria-label="Set account"><option value="">Account…</option>${accountOptionsHTML(state.settings.accounts.filter((a) => !a.archived), '', { baseCur: state.settings.currency })}</select>
+    ${joinable(list) ? '<button type="button" class="btn" data-act="bulk-join" data-testid="bulk-join" title="Money out of one account and into another is one move, not spending and income">⇄ Make one move</button>' : ''}
     ${needsCheck ? '<button type="button" class="btn" data-act="bulk-check" data-testid="bulk-check" title="Mark selected records as checked">✓ Checked</button>' : ''}
     <details class="bulk-more" data-testid="bulk-more"><summary class="btn">More ▾</summary>
       <div class="bulk-more-menu">
@@ -4810,6 +4831,7 @@ document.addEventListener('click', (e) => {
   else if (act === 'row-shortcut') openShortcutSheet(el.dataset.id);
   else if (act === 'row-warn') openRowWarn(el);
   else if (act === 'row-split') SplitRow.open(el.dataset.id);
+  else if (act === 'bulk-join') joinSelected();
   else if (act === 'find-replace') { el.closest('details')?.removeAttribute('open'); FindReplace.open(); }
   else if (act === 'log-more-months') moreMonths();
   else if (act === 'likely-add') addLikely(Number(el.dataset.i));
