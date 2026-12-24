@@ -87,7 +87,7 @@ import * as GridEdit from './gridedit.js';
 import * as ChangesScreen from './screens/changes.js';
 import * as TxSide from './screens/txside.js';
 import * as SmartRow from './screens/smartrow.js';
-import { likelyNow, usualAccount } from './logsmart.js'; // Log table: a record's details beside the table
+import { likelyNow, usualAccount, addShortcut, removeShortcut, shortcuts as rowShortcuts, cleanKey } from './logsmart.js'; // Log table: a record's details beside the table
 import * as RecordX from './screens/recordx.js'; // your own fields, split records, colour tags
 import { ACCENTS, accentVars, isHex } from './accent.js';
 import { inLifeNow, themeChoice, themePicker, applyWallpaper, applyTheme, applyAccent, setAccent, accentPicker, openThemeDrawer, initTheming } from './screens/theming.js';
@@ -1008,6 +1008,36 @@ function addLikely(i) {
   ui.flashId = tx.id;
   commit();
   toast(`Added ${formatMoney(tx.amount, tx.currency)} · ${tx.note}${x.approx ? '. Change the amount if it differs.' : ''}`, 'Undo', () => undoRedo(-1));
+}
+
+// Your own shortcuts for the new row: a short word that stands for this whole record.
+function openShortcutSheet(id) {
+  const t = state.tx.find((x) => x.id === id);
+  if (!t || t.type === 'transfer') { toast('A shortcut is for something you spend or earn.'); return; }
+  const list = () => rowShortcuts(state).map((x) => `<li class="sc-item"><kbd>${esc(x.key)}</kbd><span>${esc(x.note || 'no note')} · ${esc(formatMoney(x.amount, M.account(state, x.account)?.currency || state.settings.currency))} · ${esc(M.account(state, x.account)?.name || '')}</span><button type="button" class="btn small" data-sc-del="${esc(x.id)}">Remove</button></li>`).join('');
+  openSheet(`<h2>A shortcut for this record</h2>
+    <p class="muted">Type the short word in the new row's note box and press Enter: it logs <b>${esc(t.note || 'this')}</b>, ${esc(formatMoney(t.amount, t.currency))}, ${esc(M.account(state, t.account)?.name || '')}, ${esc(M.category(state, t.category)?.name || '')}.</p>
+    <form id="sc-form" class="sc-form"><input id="sc-key" class="input" type="text" maxlength="12" autocomplete="off" placeholder="A short word, like k" aria-label="Short word" data-testid="sc-key"><button type="submit" class="btn primary" data-testid="sc-save">Save shortcut</button></form>
+    <p class="small bad" id="sc-err" hidden></p>
+    <div id="sc-list-wrap">${rowShortcuts(state).length ? `<h4>Your shortcuts</h4><ul class="sc-list" id="sc-list">${list()}</ul>` : ''}</div>`, (sheet) => {
+    sheet.querySelector('#sc-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const key = sheet.querySelector('#sc-key').value;
+      if (!cleanKey(key)) { const er = sheet.querySelector('#sc-err'); er.hidden = false; er.textContent = 'Use one short word with letters (not only digits, no commas).'; return; }
+      const sc = addShortcut(state, key, t);
+      commit();
+      closeSheet();
+      toast(`Shortcut saved: type "${sc.key}" in the new row and press Enter.`);
+    });
+    sheet.addEventListener('click', (e) => {
+      const del = e.target.closest('[data-sc-del]');
+      if (!del) return;
+      removeShortcut(state, del.dataset.scDel);
+      commit();
+      const ul = sheet.querySelector('#sc-list');
+      if (ul) ul.innerHTML = list();
+    });
+  });
 }
 
 // Log table: bring in the month before, keeping your place on the page.
@@ -3715,6 +3745,9 @@ function patchTableEditInPlace(row, t, col, el) {
 }
 
 function onCellChange(el) {
+  // A box the table just redrew away (Enter saved its row): its late "change" must not put the old
+  // note back into the fresh new row.
+  if (!el.isConnected) return;
   const row = el.closest('tr');
   const col = el.dataset.col;
   const v = el.value;
@@ -3863,6 +3896,22 @@ function onCellChange(el) {
 
 function addDraftRow() {
   // The smart line ("45 coffee cash yesterday") describes the whole record.
+  // Your own shortcut ("k"): its whole record, on the day the new row is on.
+  const sc = SmartRow.takeShortcut();
+  if (sc) {
+    const rate = suggestedRate(sc.currency);
+    if (!rate) { toast(`No rate for ${sc.currency} yet.`); return; }
+    const now = Date.now();
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(ui.draft?.date || '') ? ui.draft.date : todayISO();
+    const tx = { id: M.uid(), createdAt: now, updatedAt: now, type: sc.type, amount: sc.amount, currency: sc.currency, rate, base: Math.round(sc.amount * rate), date, note: sc.note, account: sc.account, category: sc.category };
+    state.tx.push(tx);
+    ui.flashId = tx.id;
+    ui.draft = { ...ui.draft, accountPicked: false, type: 'expense', loan: false, note: '', category: '', amountText: '', personName: '' };
+    commit();
+    toast(`Added ${formatMoney(tx.amount, tx.currency)} · ${tx.note}`, 'Undo', () => undoRedo(-1));
+    document.querySelector('#tx-table tr[data-draft] [data-col="note"]')?.focus();
+    return;
+  }
   const smart = SmartRow.take();
   if (Array.isArray(smart)) {
     // A whole day in one go: all of them are one save, so one Undo takes them all back.
@@ -3929,6 +3978,9 @@ function addDraftRow() {
     ? { ...base, from: d.from, to: d.to }
     : { ...base, account: d.account, category: d.category || M.suggestCategory(state, d.note, actualType) || (actualType === 'income' ? 'other-in' : 'other'), ...(personId ? { person: personId } : {}) });
   ui.draft = { ...d, accountPicked: false, type: 'expense', loan: false, note: '', category: '', amountText: '', personName: '' };
+  // The old boxes are emptied before the redraw: the browser reports their "change" as they go,
+  // and the note just saved must not come back as the new row's note.
+  if (row) for (const el of row.querySelectorAll('input[data-col="note"], input[data-col="amount"], input[data-col="person"]')) el.value = '';
   commit();
   toast(isLoan ? `Added loan ${money(amount)}` : `Added ${money(amount)}`);
   document.querySelector(`#tx-table tr[data-draft] [data-col="${tableAmountFirst() ? 'amount' : 'note'}"]`)?.focus();
@@ -4677,6 +4729,7 @@ document.addEventListener('click', (e) => {
   else if (act === 'row-side') { if (TxSide.isOpen() && document.querySelector('#tx-table tr.side-on')?.dataset.id === el.dataset.id) TxSide.close(); else if (!TxSide.open(el.dataset.id)) { const t = state.tx.find((x) => x.id === el.dataset.id); if (t) openTxSheet(t); } }
   else if (act === 'txs-close') TxSide.close();
   else if (act === 'log-full') toggleLogFull();
+  else if (act === 'row-shortcut') openShortcutSheet(el.dataset.id);
   else if (act === 'log-more-months') moreMonths();
   else if (act === 'likely-add') addLikely(Number(el.dataset.i));
   else if (act === 'row-sub') openSubPickerSheet(el.dataset.id);

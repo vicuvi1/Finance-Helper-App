@@ -251,3 +251,22 @@ test('Log table: another currency typed in the amount box is converted and the o
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('Log table: your own shortcut logs a whole record from one word', async () => {
+  const { page, errors, context } = await tableWith();
+  const row = page.locator('#tx-table tr[data-id]', { has: page.locator('[data-col="note"][value="e2e coffee"]') });
+  await row.hover();
+  await row.locator('[data-testid="row-side"]').click();
+  await page.click('[data-testid="txs-shortcut"]');
+  await page.fill('[data-testid="sc-key"]', 'k');
+  await page.click('[data-testid="sc-save"]');
+  await page.click('[data-act="txs-close"]');
+  const note = page.locator('#tx-table tr[data-draft] [data-col="note"]');
+  await note.click();
+  await note.pressSequentially('k');
+  await page.waitForFunction(() => /e2e coffee[\s\S]*Enter/.test(document.querySelector('[data-testid="smart-hint"]')?.textContent || ''));
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(async () => (await import('./js/ctx.js')).ctx.state.tx.filter((t) => t.note === 'e2e coffee' && t.amount === 3500).length === 2);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

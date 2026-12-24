@@ -8382,3 +8382,9 @@ body.has-tx-side #tx-table col.col-type, body.has-tx-side #tx-table col.col-pers
 .likely-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; }
 .likely-chip b { font-weight: 600; margin-left: 4px; }
 #tx-table select.auto-filled { color: var(--gold); transition: color .3s; }
+
+/* Your own shortcuts (Log table). */
+.sc-form { display: flex; gap: 8px; margin: 12px 0; } .sc-form .input { flex: 1; }
+.sc-list { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; }
+.sc-item { display: flex; align-items: center; gap: 10px; } .sc-item span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-item kbd { padding: 2px 8px; border-radius: 6px; background: var(--surface-2); font: inherit; font-weight: 600; }

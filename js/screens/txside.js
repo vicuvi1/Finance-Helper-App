@@ -49,7 +49,8 @@ function bodyHTML(t) {
     ${tags.length ? `<div class="txs-tags">${tags.map((g) => `<span class="chip">#${esc(g)}</span>`).join('')}</div>` : ''}
     <div class="txs-btns"><button type="button" class="btn primary" data-act="edit" data-id="${esc(t.id)}">Open full record</button>
       <button type="button" class="btn" data-act="edit" data-id="${esc(t.id)}">${nRc ? `${nRc} receipt${nRc === 1 ? '' : 's'}` : 'Add a receipt'}</button>
-      <button type="button" class="btn" data-act="row-dup" data-id="${esc(t.id)}">Duplicate to today</button></div>
+      <button type="button" class="btn" data-act="row-dup" data-id="${esc(t.id)}">Duplicate to today</button>
+      ${isT ? '' : `<button type="button" class="btn" data-act="row-shortcut" data-id="${esc(t.id)}" data-testid="txs-shortcut">Make a shortcut</button>`}</div>
     ${same.length ? `<div class="txs-sec"><h4>Same note before</h4>${same.map((x) => `<div class="txs-row"><span>${esc(dayLabel(x.date))}</span><b>${esc(ctx.money(x.amount).replace(main, x.currency || main))}</b></div>`).join('')}</div>` : ''}
     <div class="txs-sec" data-testid="txs-history"><h4>History</h4>${hist.html ? `<ul class="txs-hist">${hist.html}</ul>${hist.total > 6 ? `<p class="muted small">${hist.total - 6} older changes are in Change history.</p>` : ''}` : '<p class="muted small">No changes recorded on this device in the last 90 days.</p>'}</div>
     <p class="muted small txs-hint">↑ ↓ in the table moves to the next record.</p>`;

@@ -138,3 +138,35 @@ export function splitMany(text) {
   }
   return out;
 }
+
+// ---------- Your own shortcuts: "k" → coffee, 35, Cash, Food (settings.rowShortcuts, synced by id) ----------
+
+/** A shortcut's word: lower case, no spaces, 1–12 letters or digits (never only digits: that is an amount). */
+export function cleanKey(key) {
+  const k = norm(key).replace(/\s+/g, '').slice(0, 12);
+  return k && !/^[\d.,+−-]+$/.test(k) && /^[\p{L}\p{N}_-]+$/u.test(k) ? k : '';
+}
+export const shortcuts = (state) => (Array.isArray(state.settings?.rowShortcuts) ? state.settings.rowShortcuts : []);
+
+/** The shortcut whose word is exactly what was typed, when its account and category still exist. */
+export function shortcutFor(state, typed) {
+  const k = norm(typed);
+  if (!k) return null;
+  const s = shortcuts(state).find((x) => x.key === k);
+  if (!s) return null;
+  const acc = (state.settings.accounts || []).find((a) => a.id === s.account && !a.archived);
+  return acc ? { ...s, currency: acc.currency || state.settings.currency } : null;
+}
+
+/** Saves `key` for a record like `t` (a word used before is replaced). Returns the shortcut, or null for a bad word. */
+export function addShortcut(state, key, t, now = Date.now()) {
+  const k = cleanKey(key);
+  if (!k || !t || (t.type !== 'expense' && t.type !== 'income')) return null;
+  const sc = { id: `sc${now.toString(36)}`, key: k, type: t.type, note: String(t.note || '').trim(), amount: t.amount, account: t.account, category: t.category, updatedAt: now };
+  state.settings.rowShortcuts = [...shortcuts(state).filter((x) => x.key !== k), sc];
+  return sc;
+}
+
+export function removeShortcut(state, id) {
+  state.settings.rowShortcuts = shortcuts(state).filter((x) => x.id !== id);
+}

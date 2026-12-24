@@ -98,3 +98,26 @@ test('readAmount: an amount box that may name a currency', () => {
   assert.equal(readAmount('abc'), null);
   assert.equal(readAmount(''), null);
 });
+
+import { cleanKey, shortcutFor, addShortcut, removeShortcut, shortcuts } from '../js/logsmart.js';
+
+test('your own shortcuts: a word of yours stands for a whole record', () => {
+  const s = { settings: { currency: 'MDL', accounts: [{ id: 'cash', currency: 'MDL' }, { id: 'old', archived: true }] }, tx: [] };
+  assert.equal(cleanKey(' K '), 'k');
+  assert.equal(cleanKey('35'), '', 'a number is an amount, never a shortcut');
+  assert.equal(cleanKey('my word'), 'myword');
+  assert.equal(cleanKey('a,b'), '');
+  const rec = { type: 'expense', note: 'coffee', amount: 3500, account: 'cash', category: 'food' };
+  const a = addShortcut(s, 'K', rec, 1000);
+  assert.equal(a.key, 'k');
+  assert.equal(shortcutFor(s, 'k ').note, 'coffee');
+  assert.equal(shortcutFor(s, 'ko'), null, 'only the whole word');
+  addShortcut(s, 'k', { ...rec, amount: 4000 }, 2000);
+  assert.equal(shortcuts(s).length, 1, 'the same word is replaced');
+  assert.equal(shortcutFor(s, 'k').amount, 4000);
+  addShortcut(s, 'x', { ...rec, account: 'old' }, 3000);
+  assert.equal(shortcutFor(s, 'x'), null, 'its account is archived');
+  assert.equal(addShortcut(s, 'm', { type: 'transfer' }, 4000), null);
+  removeShortcut(s, shortcuts(s).find((x) => x.key === 'k').id);
+  assert.equal(shortcutFor(s, 'k'), null);
+});

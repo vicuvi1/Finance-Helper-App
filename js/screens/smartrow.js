@@ -6,7 +6,7 @@ import * as M from '../model.js';
 import { parseQuick, takeDate } from '../quickadd.js';
 import { formatMoney } from '../money.js';
 import { todayISO, dayLabel } from '../dates.js';
-import { complete, usualAccount, splitMany } from '../logsmart.js';
+import { complete, usualAccount, splitMany, shortcutFor } from '../logsmart.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const draftRow = () => document.querySelector('#tx-table tr[data-draft]');
@@ -102,8 +102,15 @@ function paint(row) {
 function suggest(row) {
   const { state } = ctx;
   const note = cell(row, 'note');
-  offer = cell(row, 'amount')?.value.trim() ? null : complete(state, note.value, { today: todayISO() });
+  const empty = !cell(row, 'amount')?.value.trim();
+  // Your own shortcut first ("k"), then the usual record that starts so.
+  const sc = empty ? shortcutFor(state, note.value) : null;
+  offer = sc ? { ...sc, rest: '', shortcut: true } : empty ? complete(state, note.value, { today: todayISO() }) : null;
   if (!offer) { hint(row, ''); return; }
+  if (sc) {
+    hint(row, `<b>${esc(sc.key)}</b><span>${esc(sc.note || 'no note')}</span><span>${esc(formatMoney(sc.amount, sc.currency))}</span><span>${esc(M.category(state, sc.category)?.name || '')}</span><span>${esc(M.account(state, sc.account)?.name || '')}</span><kbd>Enter</kbd> saves`);
+    return;
+  }
   const c = M.category(state, offer.category);
   const a = M.account(state, offer.account);
   hint(row, `<span class="sh-word">${esc(note.value.trim())}<em>${esc(offer.rest)}</em></span><span>${esc(formatMoney(offer.amount, offer.currency))}</span><span>${esc(c?.name || '')}</span><span>${esc(a?.name || '')}</span><kbd>Tab</kbd> accepts`);
@@ -142,6 +149,16 @@ export function take() {
   }
   const r = read(ctx.state, cell(row, 'note')?.value, { date: ctx.ui.draft?.date || todayISO() });
   return r ? r.tx : null;
+}
+
+/** Your shortcut typed whole in the new row ("k"), waiting for Enter; null otherwise. Taking it clears it. */
+export function takeShortcut() {
+  const row = draftRow();
+  if (!row || row.dataset.smart || !offer?.shortcut) return null;
+  const o = offer;
+  offer = null;
+  hint(row, '');
+  return o;
 }
 
 /** True while the new row is filled by its line (the app leaves its boxes alone). */
