@@ -117,3 +117,24 @@ test('Log table: one smart line fills the new row and Enter saves it', async () 
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('Log table: it finishes your sentence from what you logged before', async () => {
+  const { page, errors, context } = await tableWith();
+  // Log "e2e coffee" a second time, so it is a usual one.
+  await page.fill('#tx-table tr[data-draft] [data-col="amount"]', '35');
+  await page.fill('#tx-table tr[data-draft] [data-col="note"]', 'e2e coffee');
+  await page.press('#tx-table tr[data-draft] [data-col="note"]', 'Enter');
+  await page.waitForFunction(() => [...document.querySelectorAll('#tx-table tr[data-id] [data-col="note"]')].filter((x) => x.value === 'e2e coffee').length === 2);
+  const note = page.locator('#tx-table tr[data-draft] [data-col="note"]');
+  await note.click();
+  await note.pressSequentially('e2e c');
+  await page.waitForSelector('[data-testid="smart-hint"]');
+  assert.match(await page.textContent('[data-testid="smart-hint"]'), /e2e coffee[\s\S]*Tab/);
+  await page.keyboard.press('Tab');
+  assert.equal(await note.inputValue(), 'e2e coffee');
+  assert.equal(await page.inputValue('#tx-table tr[data-draft] [data-col="amount"]'), '35');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => [...document.querySelectorAll('#tx-table tr[data-id] [data-col="note"]')].filter((x) => x.value === 'e2e coffee').length === 3);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

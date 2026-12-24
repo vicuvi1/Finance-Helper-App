@@ -89,6 +89,7 @@ const SHELL = [
   './js/habits.js',
   './js/planned.js',
   './js/logextras.js',
+  './js/logsmart.js',
   './js/closemonth.js',
   './js/streaks.js',
   './js/screens/wrapped.js',

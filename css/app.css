@@ -8376,3 +8376,4 @@ body.has-tx-side #tx-table col.col-type, body.has-tx-side #tx-table col.col-pers
 .smart-hint b.income { color: var(--income); } .smart-hint b.expense { color: var(--text); }
 .smart-hint span { color: var(--text); }
 .smart-hint kbd { font: inherit; font-size: 11px; padding: 1px 6px; border-radius: 5px; background: var(--surface); }
+.smart-hint .sh-word { color: var(--text); } .smart-hint .sh-word em { font-style: normal; color: var(--muted); }

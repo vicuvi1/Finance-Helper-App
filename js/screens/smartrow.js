@@ -6,11 +6,13 @@ import * as M from '../model.js';
 import { parseQuick, takeDate } from '../quickadd.js';
 import { formatMoney } from '../money.js';
 import { todayISO, dayLabel } from '../dates.js';
+import { complete } from '../logsmart.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const draftRow = () => document.querySelector('#tx-table tr[data-draft]');
 const cell = (row, col) => row.querySelector(`[data-col="${col}"]`);
 let before = null; // what the row's boxes held before the line filled them
+let offer = null; // "lin" → your usual Linella record, waiting for Tab
 
 /** Reads the line. `null` when it is a plain note (no amount in it). */
 export function read(state, text, { today = todayISO(), date = today } = {}) {
@@ -48,7 +50,8 @@ function paint(row) {
   // An amount you typed yourself: the note is just a note.
   if (amount.value.trim() && !row.dataset.smart) return;
   const r = read(state, note.value, { date: ui.draft?.date || todayISO() });
-  if (!r) { clear(row); return; }
+  if (!r) { clear(row); suggest(row); return; }
+  offer = null;
   const t = r.tx;
   const vals = { amount: String(t.amount / 100), type: t.type, date: t.date, account: t.account, category: t.category };
   if (!row.dataset.smart) { before = {}; for (const col of Object.keys(vals)) before[col] = cell(row, col)?.value ?? ''; }
@@ -72,6 +75,40 @@ function paint(row) {
     <kbd>Enter</kbd> saves`);
 }
 
+// It finishes your sentence: the usual record that starts like what you typed.
+function suggest(row) {
+  const { state } = ctx;
+  const note = cell(row, 'note');
+  offer = cell(row, 'amount')?.value.trim() ? null : complete(state, note.value, { today: todayISO() });
+  if (!offer) { hint(row, ''); return; }
+  const c = M.category(state, offer.category);
+  const a = M.account(state, offer.account);
+  hint(row, `<span class="sh-word">${esc(note.value.trim())}<em>${esc(offer.rest)}</em></span><span>${esc(formatMoney(offer.amount, offer.currency))}</span><span>${esc(c?.name || '')}</span><span>${esc(a?.name || '')}</span><kbd>Tab</kbd> accepts`);
+}
+
+// Tab: the whole usual record goes into the row's boxes; Enter then saves it as any row.
+function accept(row) {
+  const { state, ui } = ctx;
+  const o = offer;
+  offer = null;
+  hint(row, '');
+  const d = ui.draft;
+  Object.assign(d, { type: o.type, loan: false, note: o.note, category: o.category, account: o.account, amountText: String(o.amount / 100) });
+  const vals = { type: o.type, note: o.note, account: o.account, amount: d.amountText, category: o.category };
+  for (const [col, v] of Object.entries(vals)) {
+    const el = cell(row, col);
+    if (!el) continue;
+    if (col === 'category' && ![...el.options].some((x) => x.value === v)) {
+      const c = M.category(state, v);
+      el.insertAdjacentHTML('beforeend', `<option value="${esc(v)}">${esc(`${c?.emoji ? `${c.emoji} ` : ''}${c?.name || v}`)}</option>`);
+    }
+    el.value = v;
+  }
+  const n = cell(row, 'note');
+  n.focus();
+  n.setSelectionRange(n.value.length, n.value.length);
+}
+
 /** The record the line describes, ready to save (without id and times), or null. */
 export function take() {
   const row = draftRow();
@@ -87,6 +124,7 @@ let bound = false;
 export function init() {
   if (bound) return;
   bound = true;
+  document.addEventListener('focusout', (e) => { const row = e.target.closest?.('#tx-table tr[data-draft]'); if (row && offer && e.target.dataset.col === 'note') { offer = null; hint(row, ''); } });
   document.addEventListener('input', (e) => {
     const row = e.target.closest?.('#tx-table tr[data-draft]');
     if (!row) return;
@@ -96,8 +134,11 @@ export function init() {
     else if (col === 'amount' && row.dataset.smart) { delete row.dataset.smart; before = null; hint(row, ''); }
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape') return;
     const row = e.target.closest?.('#tx-table tr[data-draft]');
-    if (row?.dataset.smart) { e.stopPropagation(); clear(row); }
+    if (!row) return;
+    if (e.key === 'Tab' && !e.shiftKey && offer && e.target.dataset.col === 'note') { e.preventDefault(); e.stopPropagation(); accept(row); return; }
+    if (e.key !== 'Escape') return;
+    if (offer) { e.stopPropagation(); offer = null; hint(row, ''); return; }
+    if (row.dataset.smart) { e.stopPropagation(); clear(row); }
   }, true);
 }
