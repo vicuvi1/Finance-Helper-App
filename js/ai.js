@@ -130,6 +130,8 @@ export const MAX_STEPS = 8; // model calls per question (each tool round is one)
 export function aiPrefs(state) {
   const p = { on: false, provider: 'claude', model: '', lastRoundAt: '', ...(state?.meta?.ai || {}) };
   if (!PROVIDERS[p.provider]) p.provider = 'claude';
+  // The monthly AI budget is one for all devices (settings.aiBudget); an older per-device one still counts until you set it again.
+  if (Number.isFinite(state?.settings?.aiBudget)) p.budget = state.settings.aiBudget;
   if (modelInfo(RETIRED[p.model])?.provider === p.provider) p.model = RETIRED[p.model];
   const known = (p.model === AUTO && modelsOf(p.provider).length > 0) || modelsOf(p.provider).some((m) => m.id === p.model) || customOk(p.provider, p.model);
   if (!known) p.model = modelsOf(p.provider).length ? AUTO : PROVIDERS[p.provider].default;
@@ -224,6 +226,39 @@ export function recordSpend(meta, month, modelId, usdCost) {
   return m;
 }
 export const spendIn = (state, month) => state?.meta?.ai?.spend?.[month] || { usd: 0, n: 0, byModel: {} };
+
+// One AI budget for all your devices. Each device keeps its own month total (meta.ai.spend) and
+// shares it as one number in settings.aiSpend["<month>|<device>"] (millionths of a dollar). The
+// number only grows, and sync keeps the larger one per key, so no device overwrites another's.
+/** Shares this device's month total. Returns true when the shared number changed. */
+export function shareSpend(state, month, newId = () => Math.random().toString(36).slice(2, 10)) {
+  const ai = (state.meta.ai = state.meta.ai || {});
+  if (!ai.device) ai.device = newId();
+  const v = Math.round((ai.spend?.[month]?.usd || 0) * 1e6);
+  const map = { ...(state.settings.aiSpend && typeof state.settings.aiSpend === 'object' ? state.settings.aiSpend : {}) };
+  const key = `${month}|${ai.device}`;
+  if ((Number(map[key]) || 0) >= v) return false;
+  map[key] = v;
+  // Three months are kept; older ones go.
+  const months = [...new Set(Object.keys(map).map((k) => k.slice(0, 7)))].sort().slice(0, -3);
+  for (const k of Object.keys(map)) if (months.includes(k.slice(0, 7))) delete map[k];
+  state.settings.aiSpend = map;
+  return true;
+}
+/** What the AI cost this month on all your devices, in dollars: { usd, here, devices }. */
+export function spendAll(state, month) {
+  const here = spendIn(state, month).usd || 0;
+  const mine = `${month}|${state?.meta?.ai?.device || ''}`;
+  let others = 0;
+  let devices = 1;
+  let shared = 0;
+  for (const [k, v] of Object.entries(state?.settings?.aiSpend || {})) {
+    if (!k.startsWith(`${month}|`)) continue;
+    if (k === mine) shared = (Number(v) || 0) / 1e6;
+    else { others += (Number(v) || 0) / 1e6; devices++; }
+  }
+  return { usd: others + Math.max(here, shared), here: Math.max(here, shared), devices };
+}
 
 const n = (bani) => { const v = Math.round(Number(bani) || 0) / 100; return Number.isInteger(v) ? String(v) : v.toFixed(2); };
 const toBani = (x) => {

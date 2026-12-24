@@ -817,3 +817,30 @@ test('Gemini 3: the id of each tool call goes back with its result', () => {
   assert.equal(back[0].id, 'abc');
   assert.equal('id' in back[1], false);
 });
+
+test('one AI budget for all devices: each device shares its month total, sync keeps the larger number', async () => {
+  const { shareSpend, spendAll, recordSpend, aiPrefs } = await import('../js/ai.js');
+  const { mergeKeyTimes, BY_KEY_TIME } = await import('../js/settingstamp.js');
+  assert.ok(BY_KEY_TIME.includes('aiSpend'));
+  const mk = () => ({ meta: {}, settings: {} });
+  const a = mk(); const b = mk();
+  recordSpend(a.meta, '2026-12', 'm', 0.4); assert.equal(shareSpend(a, '2026-12', () => 'devA'), true);
+  recordSpend(b.meta, '2026-12', 'm', 0.25); shareSpend(b, '2026-12', () => 'devB');
+  assert.equal(shareSpend(a, '2026-12'), false, 'nothing new to share');
+  // A round of sync: both sides hold both numbers.
+  const merged = mergeKeyTimes(a.settings.aiSpend, b.settings.aiSpend);
+  a.settings.aiSpend = { ...merged }; b.settings.aiSpend = { ...merged };
+  assert.equal(Math.round(spendAll(a, '2026-12').usd * 100), 65);
+  assert.equal(spendAll(b, '2026-12').devices, 2);
+  // A spends more before the next sync: its own total counts at once, B's stays.
+  recordSpend(a.meta, '2026-12', 'm', 0.1);
+  assert.equal(Math.round(spendAll(a, '2026-12').usd * 100), 75);
+  shareSpend(a, '2026-12');
+  // An older copy of A's number arriving from B never lowers it.
+  a.settings.aiSpend = mergeKeyTimes(a.settings.aiSpend, merged);
+  assert.equal(a.settings.aiSpend['2026-12|devA'], 500000);
+  assert.equal(spendAll(a, '2026-11').usd, 0);
+  // The budget is one for all devices.
+  a.settings.aiBudget = 5; a.meta.ai.budget = 2;
+  assert.equal(aiPrefs(a).budget, 5);
+});

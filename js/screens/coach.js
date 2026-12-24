@@ -539,7 +539,7 @@ async function ask(text, label = '', opt = {}) {
   const p = opt.via ? { ...prefs(), provider: opt.via.to, model: AI.AUTO } : prefs();
   C.choose = null;
   // Your monthly AI budget: over it, ask first; near it, Auto takes the cheapest model.
-  const budget = P.budgetState(AI.spendIn(ctx.state, today().slice(0, 7)).usd, p.budget);
+  const budget = P.budgetState(AI.spendAll(ctx.state, today().slice(0, 7)).usd, p.budget);
   if (budget.over && !opt.overOk && !ctx.DEMO) { askOverBudget(q, label, opt); return; }
   // A big job on Auto: show what it costs with each model first, and let you pick.
   if (opt.choose && !opt.model && p.model === AI.AUTO && !budget.warn && AI.modelsOf(p.provider).length > 1 && P.bigJob(p.provider, q)) {
@@ -597,7 +597,7 @@ async function ask(text, label = '', opt = {}) {
     if (opt.via) r.text = `(${fellWords(AI.PROVIDERS[opt.via.from]?.label || opt.via.from, opt.via.kind, AI.PROVIDERS[opt.via.to]?.label || opt.via.to)})\n\n${r.text || ''}`;
     C.messages.push({ who: 'coach', text: r.text || (r.cards?.length ? 'Here it is in a card.' : 'The coach didn\'t write an answer this time. Ask again, or try a bigger model.'), used, cards: r.cards, replies: r.replies, links: r.links || [], unchecked: r.unchecked, confidence: r.confidence || null, auto: auto.length ? { titles: auto.map((x) => x.title), id: autoId } : null, steps: C.live.steps, fresh: true, at, mood: moodNow(r) });
     for (const x of waiting) x.turn = turn;
-    AI.recordSpend(ctx.state.meta, today().slice(0, 7), r.model, r.cost);
+    AI.recordSpend(ctx.state.meta, today().slice(0, 7), r.model, r.cost); AI.shareSpend(ctx.state, today().slice(0, 7));
     C.cost = (C.cost || 0) + (r.cost || 0);
     ctx.persist({ quiet: true });
     C.proposals.push(...waiting);
@@ -650,7 +650,7 @@ async function askTwo(q) {
   const duo = sides.map((x, k) => (out[k].status === 'fulfilled'
     ? { name: x.name, model: out[k].value.model, text: out[k].value.text || 'No answer this time.', cost: out[k].value.cost || 0, ms: out[k].value.ms }
     : { name: x.name, model: x.pick.model, text: '', error: cleanErr(out[k].reason).slice(0, 200), cost: 0 }));
-  for (const d of duo) if (d.cost) AI.recordSpend(ctx.state.meta, today().slice(0, 7), d.model, d.cost);
+  for (const d of duo) if (d.cost) AI.recordSpend(ctx.state.meta, today().slice(0, 7), d.model, d.cost); AI.shareSpend(ctx.state, today().slice(0, 7));
   let text = '';
   let cmp = null;
   const good = duo.filter((d) => !d.error);
@@ -663,7 +663,7 @@ async function askTwo(q) {
       cmp = await AI.runTurn({ state: ctx.state, today: today(), provider: judge.id, model: m, effort: 'low', history: [], send: (body) => send(judge.id, m, body), rateOf, price: judge.id === 'other' ? AI.otherPrice(ctx.state) : null,
         text: `Two AIs answered the same question from the owner. Do not call tools. In at most 5 short bullets say where the two answers agree and where they disagree (numbers, advice), then one line starting with "Check:" naming what the owner should double-check before acting.\n\nQuestion: ${q}\n\nAnswer from ${duo[0].name}:\n${duo[0].text.slice(0, 4000)}\n\nAnswer from ${duo[1].name}:\n${duo[1].text.slice(0, 4000)}` });
       text = cmp.text || '';
-      if (cmp.cost) AI.recordSpend(ctx.state.meta, today().slice(0, 7), cmp.model, cmp.cost);
+      if (cmp.cost) AI.recordSpend(ctx.state.meta, today().slice(0, 7), cmp.model, cmp.cost); AI.shareSpend(ctx.state, today().slice(0, 7));
     } catch (e) { text = `The two answers are above. Comparing them failed: ${cleanErr(e).slice(0, 160)}`; }
   } else if (good.length === 1) text = `Only ${good[0].name} answered.`;
   else text = 'Neither AI answered. Check their keys with Test in ⚙ Settings → Your AIs.';
@@ -696,7 +696,7 @@ function chooseHTML() {
 }
 function askOverBudget(q, label, opt) {
   const p = prefs();
-  const used = AI.spendIn(ctx.state, today().slice(0, 7)).usd;
+  const used = AI.spendAll(ctx.state, today().slice(0, 7)).usd;
   ctx.openSheet(`<h3>Over your AI budget <button type="button" class="icon-btn" data-close aria-label="Close">✕</button></h3>
     <p>You have used <b>${esc(AI.usd(used))}</b> of your <b>${esc(AI.usd(p.budget))}</b> AI budget this month.</p>
     <p class="muted small">Ask anyway, or ask with the cheapest model. Change the budget in the coach's ⚙ Settings.</p>
@@ -922,12 +922,12 @@ export function prefill(text, note = '') {
 export async function askForTelegram(q) {
   const p = prefs();
   if (!route(p.provider)) throw new Error('No AI key on this computer yet: AI coach → ⚙ Settings.');
-  if (P.budgetState(AI.spendIn(ctx.state, today().slice(0, 7)).usd, p.budget).over) throw new Error('Your monthly AI budget is used up. Raise it in the app, or ask there.');
+  if (P.budgetState(AI.spendAll(ctx.state, today().slice(0, 7)).usd, p.budget).over) throw new Error('Your monthly AI budget is used up. Raise it in the app, or ask there.');
   const pick = p.model === AI.AUTO ? AI.pickAuto(p.provider, q) : { model: p.model, effort: AI.modelInfo(p.model)?.effort };
   const price = p.provider === 'other' ? AI.otherPrice(ctx.state) : null;
   const sent = `(Asked from Telegram: answer in under 120 words, no cards; changes become buttons under your answer.)\n\n${q}`;
   const r = await AI.runTurn({ state: ctx.state, today: today(), provider: p.provider, model: pick.model, effort: pick.effort, history: [], text: sent, send: (body) => send(p.provider, pick.model, body), rateOf: (cur) => ctx.suggestedRate?.(cur) || null, price, maxSteps: 5 });
-  AI.recordSpend(ctx.state.meta, today().slice(0, 7), r.model, r.cost);
+  AI.recordSpend(ctx.state.meta, today().slice(0, 7), r.model, r.cost); AI.shareSpend(ctx.state, today().slice(0, 7));
   ctx.persist({ quiet: true });
   saveActive();
   C.chats.unshift({ id: `t${Date.now().toString(36)}`, title: `Telegram · ${q.slice(0, 50)}`, at: today(), cost: r.cost || 0, unread: true, provider: p.provider, history: r.history,
@@ -971,7 +971,7 @@ let autoRunning = false;
 async function runAuto() {
   const p = prefs();
   if (autoRunning || ctx.DEMO || !p.on || p.auto === false || C.busy || ctx.state._sealed || !route(p.provider)) return;
-  if (P.budgetState(AI.spendIn(ctx.state, today().slice(0, 7)).usd, p.budget).over) return; // over your AI budget: no reviews by itself
+  if (P.budgetState(AI.spendAll(ctx.state, today().slice(0, 7)).usd, p.budget).over) return; // over your AI budget: no reviews by itself
   const meta = ctx.state.meta.ai || {};
   const due = AI.autoDue(ctx.state, today(), meta);
   if (!due) return;
@@ -981,7 +981,7 @@ async function runAuto() {
   try {
     const price = p.provider === 'other' ? AI.otherPrice(ctx.state) : null;
     const r = await AI.runTurn({ state: ctx.state, today: today(), provider: p.provider, model, effort: 'low', history: [], text: due.prompt, send: (body) => send(p.provider, model, body), rateOf: (cur) => ctx.suggestedRate?.(cur) || null, price });
-    AI.recordSpend(ctx.state.meta, today().slice(0, 7), r.model, r.cost);
+    AI.recordSpend(ctx.state.meta, today().slice(0, 7), r.model, r.cost); AI.shareSpend(ctx.state, today().slice(0, 7));
     ctx.persist({ quiet: true });
     saveActive();
     C.chats.unshift({ id: `a${Date.now().toString(36)}`, title: due.title, at: today(), cost: r.cost || 0, auto: true, unread: true, provider: p.provider, history: r.history,
@@ -1730,8 +1730,8 @@ export function setupCard(opt = {}) {
   return `${aisHTML()}
   ${selfHTML()}
   <section class="card" data-testid="coach-money"><h2>Budget and spending</h2>
-    <label class="field coach-budget"><span>Monthly AI budget in US$, for this device (empty = no budget)</span><input type="number" min="0" step="0.5" inputmode="decimal" data-coach="budget" value="${p.budget || ''}" placeholder="e.g. 3" aria-label="Monthly AI budget in US dollars" data-testid="coach-budget"></label>
-    <p class="muted small">At 80% Auto switches to the cheapest model; past it, the coach asks before each question and stops reviewing by itself.${p.budget ? ` This month: <b>${esc(AI.usd(AI.spendIn(ctx.state, today().slice(0, 7)).usd))}</b> of ${esc(AI.usd(p.budget))}.` : ''}</p>
+    <label class="field coach-budget"><span>Monthly AI budget in US$, for all your devices together (empty = no budget)</span><input type="number" min="0" step="0.5" inputmode="decimal" data-coach="budget" value="${p.budget || ''}" placeholder="e.g. 3" aria-label="Monthly AI budget in US dollars" data-testid="coach-budget"></label>
+    <p class="muted small">At 80% Auto switches to the cheapest model; past it, the coach asks before each question and stops reviewing by itself.${p.budget ? ((sp) => ` This month: <b>${esc(AI.usd(sp.usd))}</b> of ${esc(AI.usd(p.budget))}${sp.devices > 1 ? ` (${esc(AI.usd(sp.here))} on this device, ${sp.devices} devices)` : ''}.`)(AI.spendAll(ctx.state, today().slice(0, 7))) : ''} Each device adds its part when it syncs.</p>
     ${spend || '<p class="muted small">Nothing spent this month on this device.</p>'}
   </section>
   <section class="card" data-testid="coach-trust"><h2>Trusted fixes</h2>
@@ -2177,7 +2177,7 @@ function toolsHTML(extra = '', testid = true) {
 }
 
 function budgetFoot() {
-  const b = P.budgetState(AI.spendIn(ctx.state, today().slice(0, 7)).usd, prefs().budget);
+  const b = P.budgetState(AI.spendAll(ctx.state, today().slice(0, 7)).usd, prefs().budget);
   return b.warn ? `<b class="coach-budget-warn">${Math.round(b.share * 100)}% of your AI budget used</b> · ` : '';
 }
 
@@ -2615,7 +2615,7 @@ export function onChange(el) {
   }
   const k = el?.dataset?.coach;
   if (!k) return false;
-  if (k === 'budget') { const v = Math.max(0, Math.round((Number(String(el.value).replace(',', '.')) || 0) * 100) / 100); setPrefs({ budget: v }); ctx.toast(v ? `AI budget: ${AI.usd(v)} a month` : 'No AI budget'); return true; }
+  if (k === 'budget') { const v = Math.max(0, Math.round((Number(String(el.value).replace(',', '.')) || 0) * 100) / 100); setPrefs({ budget: v }); ctx.state.settings.aiBudget = v; ctx.state.settings.updatedAt = Date.now(); AI.shareSpend(ctx.state, today().slice(0, 7)); ctx.commit?.({ quiet: true }); ctx.toast(v ? `AI budget: ${AI.usd(v)} a month` : 'No AI budget'); return true; }
   if (k === 'auto') { setPrefs({ auto: el.checked }); ctx.toast(el.checked ? 'The coach will write your reviews by itself' : 'Reviews only when you ask'); ctx.render(); return true; }
   if (k === 'on') { setPrefs({ on: el.checked }); paintNav(); ctx.toast(el.checked ? 'The coach now helps on every page' : 'The coach stays in its own chat'); }
   ctx.render();
