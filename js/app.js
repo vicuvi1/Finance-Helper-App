@@ -86,7 +86,8 @@ import * as SavedBar from './screens/savedbar.js';
 import * as GridEdit from './gridedit.js';
 import * as ChangesScreen from './screens/changes.js';
 import * as TxSide from './screens/txside.js';
-import * as SmartRow from './screens/smartrow.js'; // Log table: a record's details beside the table
+import * as SmartRow from './screens/smartrow.js';
+import { likelyNow, usualAccount } from './logsmart.js'; // Log table: a record's details beside the table
 import * as RecordX from './screens/recordx.js'; // your own fields, split records, colour tags
 import { ACCENTS, accentVars, isHex } from './accent.js';
 import { inLifeNow, themeChoice, themePicker, applyWallpaper, applyTheme, applyAccent, setAccent, accentPicker, openThemeDrawer, initTheming } from './screens/theming.js';
@@ -987,6 +988,27 @@ function monthComparison(today) {
 }
 
 // The page title on Home says how the month is going.
+
+// Log table, "Likely now": what you usually log on this weekday at about this hour. One tap logs it.
+let likely = [];
+function likelyHTML() {
+  const today = todayISO();
+  likely = ui.month === monthKey(today) && !state._sealed ? likelyNow(state, { today, hour: new Date().getHours() }) : [];
+  if (!likely.length) return '';
+  return `<div class="likely-row" data-testid="likely-row"><span class="muted small">Likely now</span>${likely.map((x, i) => `<button type="button" class="chip likely-chip" data-act="likely-add" data-i="${i}" title="Log it for today (Undo takes it back)">${esc(x.note)} <b>${x.approx ? '~' : ''}${esc(formatMoney(x.amount, x.currency))}</b></button>`).join('')}</div>`;
+}
+function addLikely(i) {
+  const x = likely[i];
+  if (!x) return;
+  const rate = suggestedRate(x.currency);
+  if (!rate) { toast(`No rate for ${x.currency} yet.`); return; }
+  const now = Date.now();
+  const tx = { id: M.uid(), createdAt: now, updatedAt: now, type: x.type, amount: x.amount, currency: x.currency, rate, base: Math.round(x.amount * rate), date: todayISO(), note: x.note, account: x.account, category: x.category };
+  state.tx.push(tx);
+  ui.flashId = tx.id;
+  commit();
+  toast(`Added ${formatMoney(tx.amount, tx.currency)} · ${tx.note}${x.approx ? '. Change the amount if it differs.' : ''}`, 'Undo', () => undoRedo(-1));
+}
 
 // Log table: bring in the month before, keeping your place on the page.
 function moreMonths() {
@@ -1956,7 +1978,7 @@ function viewLog() {
     const shown = new Set([...list, ...older.list.flatMap((o) => o.list)].map((t) => t.id));
     for (const id of ui.selected) if (!shown.has(id)) ui.selected.delete(id);
     const running = ui.accountFilter ? accountRunningBalances(state, ui.accountFilter) : null;
-    content = `<div id="bulk-slot">${bulkBar()}</div>`
+    content = `<div id="bulk-slot">${bulkBar()}</div>${view === 'table' && !q ? likelyHTML() : ''}`
       + tableHTML(state, list, { sort: ui.sort, draft: q ? null : draftRow(), fmt: (c) => money(c), selected: ui.selected, years: !!q, extra: RecordX.tableCols(), month: q ? null : ui.month, amountFirst, running, lazy: true, older: older.list, more: older.more })
       + `<datalist id="people-list">${state.people.map((p) => `<option value="${esc(p.name)}">`).join('')}</datalist>`
       + `<datalist id="table-note-list">${tableNoteSuggestions(state).map((n) => `<option value="${esc(n)}">`).join('')}</datalist>`;
@@ -3689,6 +3711,13 @@ function onCellChange(el) {
       if (!d.loan && /^(loan|lent|borrowed|debt)\b/i.test(v.trim())) {
         d.loan = true;
       }
+      // The account you pay this shop with, unless you picked one for this row yourself.
+      const ua = !d.accountPicked && d.type !== 'transfer' ? usualAccount(state, v, d.type) : null;
+      if (ua && ua !== d.account) {
+        d.account = ua;
+        const asel = row.querySelector('[data-col="account"]');
+        if (asel) { asel.value = ua; asel.classList.add('auto-filled'); setTimeout(() => asel.classList.remove('auto-filled'), 1600); }
+      }
       if (!d.category) {
         d.category = M.suggestCategory(state, v, d.type) || (d.loan ? (d.type === 'income' ? 'other-in' : 'other') : '');
         const sel = row.querySelector('[data-col="category"]');
@@ -3696,7 +3725,7 @@ function onCellChange(el) {
       }
     } else if (col === 'amount') d.amountText = v;
     else if (col === 'person') d.personName = v;
-    else d[col] = v;
+    else { d[col] = v; if (col === 'account') d.accountPicked = true; }
     return;
   }
   const t = state.tx.find((x) => x.id === row.dataset.id);
@@ -3807,7 +3836,7 @@ function addDraftRow() {
     const tx = { id: M.uid(), createdAt: now, updatedAt: now, ...smart };
     state.tx.push(tx);
     ui.flashId = tx.id;
-    ui.draft = { ...ui.draft, type: 'expense', loan: false, note: '', category: '', amountText: '', personName: '' };
+    ui.draft = { ...ui.draft, accountPicked: false, type: 'expense', loan: false, note: '', category: '', amountText: '', personName: '' };
     commit();
     toast(`Added ${formatMoney(tx.amount, tx.currency)}${tx.note ? ` · ${tx.note}` : ''}${tx.date !== todayISO() ? ` · ${dayLabel(tx.date)}` : ''}`, 'Undo', () => undoRedo(-1));
     document.querySelector('#tx-table tr[data-draft] [data-col="note"]')?.focus();
@@ -3849,7 +3878,7 @@ function addDraftRow() {
   state.tx.push(actualType === 'transfer'
     ? { ...base, from: d.from, to: d.to }
     : { ...base, account: d.account, category: d.category || M.suggestCategory(state, d.note, actualType) || (actualType === 'income' ? 'other-in' : 'other'), ...(personId ? { person: personId } : {}) });
-  ui.draft = { ...d, type: 'expense', loan: false, note: '', category: '', amountText: '', personName: '' };
+  ui.draft = { ...d, accountPicked: false, type: 'expense', loan: false, note: '', category: '', amountText: '', personName: '' };
   commit();
   toast(isLoan ? `Added loan ${money(amount)}` : `Added ${money(amount)}`);
   document.querySelector(`#tx-table tr[data-draft] [data-col="${tableAmountFirst() ? 'amount' : 'note'}"]`)?.focus();
@@ -4585,6 +4614,7 @@ document.addEventListener('click', (e) => {
   else if (act === 'txs-close') TxSide.close();
   else if (act === 'log-full') toggleLogFull();
   else if (act === 'log-more-months') moreMonths();
+  else if (act === 'likely-add') addLikely(Number(el.dataset.i));
   else if (act === 'row-sub') openSubPickerSheet(el.dataset.id);
   else if (act === 'filter-acc') {
     const id = el.dataset.acc || '';

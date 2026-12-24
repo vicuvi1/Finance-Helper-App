@@ -6,7 +6,7 @@ import * as M from '../model.js';
 import { parseQuick, takeDate } from '../quickadd.js';
 import { formatMoney } from '../money.js';
 import { todayISO, dayLabel } from '../dates.js';
-import { complete } from '../logsmart.js';
+import { complete, usualAccount } from '../logsmart.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const draftRow = () => document.querySelector('#tx-table tr[data-draft]');
@@ -18,8 +18,11 @@ let offer = null; // "lin" → your usual Linella record, waiting for Tab
 export function read(state, text, { today = todayISO(), date = today } = {}) {
   const typed = String(text || '').trim();
   if (!/\d/.test(typed)) return null;
-  const r = parseQuick(state, typed, { today });
+  let r = parseQuick(state, typed, { today });
   if (!r.ok) return null;
+  // No account named: the one you pay this shop with (a named one still wins).
+  const ua = usualAccount(state, r.tx.note, r.tx.type);
+  if (ua && ua !== r.tx.account) { const again = parseQuick(state, typed, { today, accountId: ua }); if (again.ok) r = again; }
   // No day typed: the day the new row is on.
   if (!takeDate(typed, today).date) r.tx.date = date;
   return r;

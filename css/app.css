@@ -8377,3 +8377,8 @@ body.has-tx-side #tx-table col.col-type, body.has-tx-side #tx-table col.col-pers
 .smart-hint span { color: var(--text); }
 .smart-hint kbd { font: inherit; font-size: 11px; padding: 1px 6px; border-radius: 5px; background: var(--surface); }
 .smart-hint .sh-word { color: var(--text); } .smart-hint .sh-word em { font-style: normal; color: var(--muted); }
+
+/* Log table: "Likely now" chips and a box the app just filled for you. */
+.likely-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; }
+.likely-chip b { font-weight: 600; margin-left: 4px; }
+#tx-table select.auto-filled { color: var(--gold); transition: color .3s; }

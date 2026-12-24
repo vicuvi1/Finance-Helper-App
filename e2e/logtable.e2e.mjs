@@ -138,3 +138,53 @@ test('Log table: it finishes your sentence from what you logged before', async (
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('Log table: the account you pay a shop with fills itself', async () => {
+  const { page, errors, context } = await tableWith();
+  const draft = (col) => page.locator(`#tx-table tr[data-draft] [data-col="${col}"]`);
+  const accounts = await draft('account').locator('option').evaluateAll((os) => os.map((o) => o.value));
+  const start = await draft('account').inputValue();
+  const other = accounts.find((a) => a !== start);
+  // Twice "e2e kiosk" from the other account: a habit.
+  for (let i = 0; i < 2; i++) {
+    await draft('account').selectOption(other);
+    await draft('amount').fill('20');
+    await draft('note').fill('e2e kiosk');
+    await draft('note').press('Enter');
+    await page.waitForFunction((n) => [...document.querySelectorAll('#tx-table tr[data-id] [data-col="note"]')].filter((x) => x.value === 'e2e kiosk').length === n, i + 1);
+  }
+  await draft('account').selectOption(start);
+  await draft('note').fill('e2e taxi'); await draft('note').blur(); // a row of its own: the picked account stays
+  assert.equal(await draft('account').inputValue(), start);
+  await draft('note').fill(''); await draft('amount').fill('60'); await draft('note').fill('e2e taxi'); await draft('note').press('Enter');
+  await page.waitForFunction(() => [...document.querySelectorAll('#tx-table tr[data-id] [data-col="note"]')].filter((x) => x.value === 'e2e taxi').length === 2);
+  // A fresh row: typing the shop brings its account.
+  await draft('note').fill('e2e kiosk');
+  await draft('note').blur();
+  assert.equal(await draft('account').inputValue(), other);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('Log table: "Likely now" offers what you log on this weekday, one tap logs it', async () => {
+  const { page, errors, context } = await tableWith();
+  const draft = (col) => page.locator(`#tx-table tr[data-draft] [data-col="${col}"]`);
+  const today = await draft('date').inputValue();
+  const back = (n) => { const d = new Date(`${today}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
+  for (const n of [7, 14]) {
+    await draft('date').evaluate((el, v) => { el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); }, back(n));
+    await draft('amount').fill('6');
+    await draft('note').fill('e2e tram');
+    await draft('note').press('Enter');
+    await page.waitForTimeout(150);
+  }
+  await page.reload();
+  await page.waitForSelector('#tx-table');
+  const chip = page.locator('[data-testid="likely-row"] .likely-chip', { hasText: 'e2e tram' });
+  await chip.waitFor();
+  await chip.click();
+  await page.waitForSelector(`#tx-table tr[data-id][data-date="${today}"] [data-col="note"][value="e2e tram"]`);
+  assert.equal(await page.locator('.likely-chip', { hasText: 'e2e tram' }).count(), 0, 'logged today: not offered again');
+  assert.deepEqual(errors, []);
+  await context.close();
+});

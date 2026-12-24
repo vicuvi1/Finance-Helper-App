@@ -62,3 +62,62 @@ export function complete(state, typed, { today, days = 365 } = {}) {
     count: best.length,
   };
 }
+
+/**
+ * Likely now: what you usually log on this weekday (the last 8 weeks), at about this hour when
+ * the records say when they were entered. Nothing you already logged today.
+ * @returns {{ note, type, amount, currency, category, account, approx, count }[]}
+ */
+export function likelyNow(state, { today, hour = null, n = 3, weeks = 8 } = {}) {
+  if (!today) return [];
+  const days = new Set(Array.from({ length: weeks }, (_, i) => addDays(today, -7 * (i + 1))));
+  const done = new Set((state.tx || []).filter((t) => t.date === today && usable(t)).map((t) => norm(t.note)));
+  const groups = new Map();
+  for (const t of state.tx || []) {
+    if (!usable(t) || !days.has(t.date)) continue;
+    const k = norm(t.note);
+    if (done.has(k)) continue;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(t);
+  }
+  // Entered on the day itself: the hour it was typed is the hour it happened, near enough.
+  const hourOf = (t) => {
+    if (!t.createdAt) return null;
+    const d = new Date(t.createdAt);
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    return iso === t.date ? d.getHours() : null;
+  };
+  const out = [];
+  for (const rows of groups.values()) {
+    const dates = new Set(rows.map((t) => t.date));
+    if (dates.size < 2) continue;
+    if (hour != null) {
+      const hs = rows.map(hourOf).filter((h) => h != null);
+      // Known hours, and none within three of now: it belongs to another part of the day.
+      if (hs.length >= 2 && !hs.some((h) => Math.abs(h - hour) <= 3)) continue;
+    }
+    rows.sort(newestFirst);
+    const type = usual(rows, (t) => t.type);
+    const same = rows.filter((t) => t.type === type);
+    const account = usual(same, (t) => t.account);
+    const inAcc = same.filter((t) => t.account === account);
+    const amount = usual(inAcc, (t) => t.amount);
+    out.push({
+      note: String(rows[0].note).trim(), type, amount, currency: inAcc[0].currency, category: usual(same, (t) => t.category), account,
+      approx: inAcc.some((t) => t.amount !== amount), count: dates.size,
+    });
+  }
+  return out.sort((a, b) => b.count - a.count || a.note.localeCompare(b.note)).slice(0, n);
+}
+
+/** The account you pay this note with: the one used most in its last five records (twice at least). */
+export function usualAccount(state, note, type = 'expense') {
+  const k = norm(note);
+  if (!k) return null;
+  const rows = (state.tx || []).filter((t) => usable(t) && t.type === type && norm(t.note) === k).sort(newestFirst).slice(0, 5);
+  const n = new Map();
+  for (const t of rows) n.set(t.account, (n.get(t.account) || 0) + 1);
+  let best = null;
+  for (const [a, c] of n) if (c >= 2 && (!best || c > n.get(best))) best = a;
+  return best && (state.settings?.accounts || []).some((a) => a.id === best && !a.archived) ? best : null;
+}

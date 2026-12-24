@@ -35,3 +35,42 @@ test('complete: two letters at least, a note logged twice, the last year only, n
   assert.equal(complete(s, 'lif', { today: '2026-05-25' }).category, 'home');
   assert.equal(complete(s, '12 li', { today: '2026-05-25' }), null, 'a line with a number is the smart line');
 });
+
+import { likelyNow, usualAccount } from '../js/logsmart.js';
+
+test('likelyNow: what you log on this weekday, not what is already logged today', () => {
+  // 2026-05-25 is a Monday.
+  const s = { tx: [
+    tx('a1', '2026-05-18', 'bus', 600), tx('a2', '2026-05-11', 'bus', 600), tx('a3', '2026-05-04', 'bus', 600),
+    tx('b1', '2026-05-18', 'lunch', 9000), tx('b2', '2026-05-11', 'lunch', 8500),
+    tx('c1', '2026-05-18', 'cinema', 12000),
+    tx('d1', '2026-05-19', 'gym', 30000), tx('d2', '2026-05-12', 'gym', 30000),
+    tx('e1', '2026-05-18', 'coffee', 3500), tx('e2', '2026-05-11', 'coffee', 3500), tx('e3', '2026-05-25', 'Coffee', 3500),
+  ] };
+  const l = likelyNow(s, { today: '2026-05-25' });
+  assert.deepEqual(l.map((x) => x.note), ['bus', 'lunch']);
+  assert.equal(l[0].amount, 600);
+  assert.equal(l[0].approx, false);
+  assert.equal(l[1].approx, true, 'lunch costs about the same, not exactly');
+});
+
+test('likelyNow: a morning habit is not offered in the evening when the records say when', () => {
+  const at = (date, h) => new Date(`${date}T${String(h).padStart(2, '0')}:10:00`).getTime();
+  const s = { tx: [
+    tx('a1', '2026-05-18', 'bus', 600, { createdAt: at('2026-05-18', 8) }), tx('a2', '2026-05-11', 'bus', 600, { createdAt: at('2026-05-11', 9) }),
+  ] };
+  assert.equal(likelyNow(s, { today: '2026-05-25', hour: 8 }).length, 1);
+  assert.equal(likelyNow(s, { today: '2026-05-25', hour: 20 }).length, 0);
+});
+
+test('usualAccount: the account you pay this shop with', () => {
+  const s = { settings: { accounts: [{ id: 'card' }, { id: 'cash' }, { id: 'old', archived: true }] }, tx: [
+    tx('t1', '2026-05-02', 'Linella', 100), tx('t2', '2026-05-09', 'linella', 100, { account: 'cash' }), tx('t3', '2026-05-16', 'Linella', 100),
+    tx('t4', '2026-05-17', 'kiosk', 100, { account: 'cash' }),
+    tx('t5', '2026-05-17', 'bakery', 100, { account: 'old' }), tx('t6', '2026-05-18', 'bakery', 100, { account: 'old' }),
+  ] };
+  assert.equal(usualAccount(s, ' LINELLA '), 'card');
+  assert.equal(usualAccount(s, 'kiosk'), null, 'once is not a habit');
+  assert.equal(usualAccount(s, 'bakery'), null, 'an archived account is never offered');
+  assert.equal(usualAccount(s, ''), null);
+});
