@@ -29,6 +29,7 @@ const body = html.match(/<body>([\s\S]*)<\/body>/)[1]
 // Every stylesheet index.html links (not only app.css), in the same order, and the viewport
 // meta so the phone layout works.
 const head = [
+  '<meta charset="utf-8">',
   ...(html.match(/<meta name="viewport"[^>]*>/) || ['<meta name="viewport" content="width=device-width, initial-scale=1">']),
   ...html.match(/<link rel="stylesheet"[^>]*>/g),
 ].join('\n');

@@ -6,6 +6,13 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.219.3', items: [
+    'Page tops: every tab stays inside the window. On Reality check, People, Year in review and the Notebook some tabs ran off the right edge, and "Jump" sat on top of them. The line under a title is no longer cut off.',
+    'Less empty space: "Full screen" and "Save SVG" sit in the corner beside a card\'s title instead of on an empty line above it.',
+    'AI coach: the daily briefing says a late bill is late, with plain dates ("Tue, 22 Dec").',
+    'On the phone: a page\'s own tabs have their own row (they were cut to "Peop" or "This"), and the year choices in Plan → This year fit their card.',
+    'Bills and people: the date and account wrap to a second line instead of being cut.',
+  ] },
   { v: '1.219.2', items: [
     'Android: a bank message that waits while the phone is offline is recorded on the day you paid, not the day it was sent (install the new app file from this release on your phone).',
     'Past & future: a milestone badge no longer covers the figure at the end of the line.',

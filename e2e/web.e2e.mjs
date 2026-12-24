@@ -29,6 +29,22 @@ test('every screen opens without errors, at desktop and phone width', async () =
   }
 });
 
+test('no page is wider than the window, so every tab at the top can be reached', async () => {
+  for (const width of [1120, 1280, 1366, 1440, 390]) {
+    const { page, context } = await openPage(browser, server.url, { width, height: 860 });
+    await page.goto(server.url);
+    await page.waitForSelector('#app header.top');
+    for (const s of [...SCREENS, 'reality', 'tocheck', 'control', 'longview', 'taxes', 'notebook', 'journey']) {
+      await page.evaluate((h) => { location.hash = h; }, s);
+      await page.waitForFunction((h) => document.getElementById('app').className.includes(`view-${h}`), s);
+      await page.waitForFunction(() => !document.querySelector('#app .skeleton'));
+      const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      assert.ok(wide <= 1, `${s} at ${width}px is ${wide}px too wide`);
+    }
+    await context.close();
+  }
+});
+
 test('log a record, undo, redo, search, and it survives a reload', async () => {
   const { page, errors, context } = await openPage(browser, server.url);
   await page.goto(`${server.url}#log`);

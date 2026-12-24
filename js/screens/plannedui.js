@@ -31,7 +31,7 @@ export function tab() {
       ${rows || '<tr><td colspan="7" class="muted" style="padding:12px">Nothing planned yet. Add the first one below: insurance, a holiday, a new laptop, gifts in December…</td></tr>'}
       <tr class="st-new"><td><input class="st-in" data-pl="name" value="${esc(draft.name)}" placeholder="e.g. Car insurance"></td>
         <td><input class="st-in st-num" data-pl="amount" value="${esc(draft.amount)}" placeholder="0" inputmode="decimal"></td>
-        <td><input class="st-in" type="month" data-pl="month" value="${esc(draft.month || next)}" min="${today.slice(0, 7)}"></td>
+        <td><input class="st-in" type="month" data-pl="month" aria-label="When" value="${esc(draft.month || next)}" min="${today.slice(0, 7)}"></td>
         <td><select class="st-in" data-pl="currency">${curs.map((c) => `<option ${c === (draft.currency || base) ? 'selected' : ''}>${c}</option>`).join('')}</select></td>
         <td colspan="2"><select class="st-in" data-pl="keep"><option value="spending" ${draft.keep !== 'savings' ? 'selected' : ''}>It stays in my spending money</option><option value="savings" ${draft.keep === 'savings' ? 'selected' : ''}>I move it to savings</option></select></td>
         <td><button type="button" class="btn primary sm" data-pl-act="add" data-testid="plan-add">Add</button></td></tr>

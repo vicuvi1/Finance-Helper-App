@@ -1021,7 +1021,7 @@ function reviewHTML({checks,score,complete,meanMiss}) {
       return `<details class="pc-month"><summary><span>${monthLabel(c.month)}${c.partial?' · Partial':''}</span>
         <span class="pc-track" aria-hidden="true"><i style="left:${c.diff.end<0?50-w:50}%;width:${w}%;background:var(${c.diff.end<0?'--expense':'--income'})"></i></span>
         <b>${signed(c.diff.end)}</b></summary>
-        <p class="small muted">Forecast made ${c.from} · Actual minus forecast</p>
+        <p class="small muted">Forecast made ${dayLabel(c.from)} · Actual minus forecast</p>
         <div class="pc-scroll"><table><thead><tr><th>Measure</th><th>Forecast</th><th>Actual</th><th>Difference</th></tr></thead><tbody>
           ${[['income','Income'],['spent','Spent'],['end','Closing balance']].map(([k,name])=>`<tr><th scope="row">${name}</th><td data-label="Forecast">${ctx.money(c.planned[k])}</td><td data-label="Actual">${ctx.money(c.actual[k])}</td><td data-label="Difference">${signed(c.diff[k])}</td></tr>`).join('')}
         </tbody></table></div></details>`;

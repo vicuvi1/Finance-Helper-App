@@ -2806,6 +2806,14 @@ function render({ enter = false } = {}) {
     const path=app.querySelector('.nav-path');
     const active=path?.querySelector('.sub2 [aria-current]') || path?.querySelector('[aria-current]');
     if(active && path.scrollWidth>path.clientWidth) path.scrollLeft=Math.max(0,active.getBoundingClientRect().right-path.getBoundingClientRect().right+14);
+    // On a phone each tab row scrolls on its own: bring the page you are on into view in both.
+    // (After the frame: the counts on the tabs are filled in later and make them wider.)
+    requestAnimationFrame(() => {
+      for(const row of path?.querySelectorAll('.subtabs') || []) {
+        const on=row.querySelector('[aria-current]');
+        if(on && row.scrollWidth>row.clientWidth) row.scrollLeft+=Math.max(0,on.getBoundingClientRect().right-row.getBoundingClientRect().right+14);
+      }
+    });
   }
   // Unified Check & Health strip across overlapping maintenance pages.
   if (ui.tab === 'tocheck' || ui.tab === 'reality' || ui.tab === 'control') {
