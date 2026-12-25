@@ -6,6 +6,12 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.224.0', items: [
+    'Calmer screens on the phone. Home starts with the answer; the links that were on top are at the end.',
+    'Log on the phone: your records start near the top. One row has the search, Filters and ⋯ (the views, undo and the rare actions). To add a record use + or the box on Home.',
+    'To check on the phone: three of each kind, then "Show all".',
+    'Jump on the phone is now More → "Pinned and recent pages". The desktop looks the same as before.',
+  ] },
   { v: '1.223.0', items: [
     'On a phone, + opens a number pad: type the amount (120+45 works too), tap a category, Save. Your most used categories come first, with the card you usually pay them from. "All fields" opens the full form with what you already typed. The desktop keeps the full form.',
     'What you log again and again is one tap on that pad, with Undo.',

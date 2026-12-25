@@ -1,7 +1,7 @@
 // Offline support. Network first so you always get the newest version when
 // online; the cache is the fallback when there is no connection.
 
-const CACHE = 'finance-helper-v86-1.223.0';
+const CACHE = 'finance-helper-v86-1.224.0';
 const SHELL = [
   './',
   './js/standalone.js',
