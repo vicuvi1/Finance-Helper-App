@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glass UI demo</title>
+<meta name="claude:search" content="A working demo of a dark glass dashboard look, like a premium banking or family budget app. Click the menu to see the stretching pill, pages that blur in and out, counting numbers, growing bars, a card stack you can throw, and every component. A colour button previews it in mint, gold, blue and violet.">
+<style>
+@font-face { font-family: "Urbanist"; src: url("Urbanist-Latin.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Urbanist"; src: url("Urbanist-LatinExt.woff2") format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0; }
+</style>
+<link rel="stylesheet" href="glass.css">
+</head>
+<body class="g-body">
+<div class="g-room"></div>
+<div class="g-app"><div class="g-window">
+  <aside class="g-side">
+    <div class="g-brand"><div class="g-logo" data-icon="leaf"></div><div><b>Your App</b><small>Sample household</small></div></div>
+    <nav class="g-nav" aria-label="Main"></nav>
+    <div class="g-well"><span>Safe to spend today</span><strong class="g-num">$67</strong><small>$269 of bills still due, 19 days left</small></div>
+    <div class="g-user"><div class="g-avatar">AR</div><div><b>Alex Rowan</b><small>Made-up sample data</small></div></div>
+  </aside>
+  <main class="g-main">
+    <div class="g-top">
+      <label class="g-search"><span data-icon="search"></span><input id="find" type="text" placeholder="Search payments and pages" autocomplete="off" aria-label="Search payments and pages"><span class="g-key">Ctrl K</span></label>
+      <button class="g-round main" id="add" aria-label="Add a payment" data-icon="plus"></button>
+      <button class="g-round" id="tint" aria-label="Try another accent colour" title="Try another accent colour" data-icon="drop"></button>
+    </div>
+    <div id="page"></div>
+  </main>
+</div></div>
+<dialog class="g-dialog" id="sheet" aria-labelledby="sheet-t"><form method="dialog">
+  <h2 id="sheet-t">Add a payment</h2>
+  <label class="g-field">What was it for?<input id="f-name" required maxlength="40" value="Coffee beans"></label>
+  <label class="g-field">Amount in dollars<input id="f-sum" required type="number" min="1" step="1" value="18"></label>
+  <label class="g-field">Category<select id="f-cat"></select></label>
+  <div class="g-row" style="justify-content:flex-end"><button class="g-btn" value="no" formnovalidate>Cancel</button><button class="g-btn main" value="yes">Add payment</button></div>
+</form></dialog>
+<script src="glass.js"></script>
+<script>
+{
+  const G = Glass, $ = q => document.querySelector(q), page = $('#page');
+  const I = {
+    home: '<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
+    card: '<rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M2.5 10h19M6 15h4"/>', swap: '<path d="M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4"/>',
+    chart: '<path d="M4 20h16M7 16v-4M12 16V6M17 16v-7"/>', pie: '<path d="M12 3v9h9"/><path d="M20 15.5A9 9 0 1 1 8.500 3.700"/><path d="M15.500 3.700A9 9 0 0 1 20.300 8.500"/>',
+    parts: '<path d="m12 3 9 5-9 5-9-5zM3 12.500l9 5 9-5M3 17l9 5 9-5"/>', search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>', plus: '<path d="M12 5v14M5 12h14"/>',
+    drop: '<path d="M12 3s6.500 6.500 6.500 11a6.500 6.500 0 0 1-13 0C5.500 9.500 12 3 12 3z"/>', leaf: '<path d="M12 21v-8M12 13C12 8 8 6 4 6c0 5 3 7 8 7zM12 13c0-5 4-7 8-7 0 5-3 7-8 7z"/>',
+    down: '<path d="M12 4v11m-4-4 4 4 4-4M5 20h14"/>', send: '<path d="M21 3 10 14M21 3l-7 18-4-7-7-4z"/>', left: '<path d="m14 6-6 6 6 6"/>', right: '<path d="m10 6 6 6-6 6"/>',
+    ice: '<path d="M12 3v18M4 7.500l16 9M20 7.500l-16 9"/>', flip: '<path d="M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5"/>', eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    inn: '<path d="M18 6 6 18m0-9v9h9"/>', out: '<path d="M6 18 18 6m-9 0h9v9"/>', jar: '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.700 3 3 7 3s7-1.300 7-3V6M5 12c0 1.700 3 3 7 3s7-1.300 7-3"/>', star: '<path d="m12 3 2.700 5.800 6.300.800-4.600 4.300 1.200 6.200-5.600-3.100-5.600 3.100 1.200-6.200L3 9.600l6.300-.800z"/>', wave: '<path d="M7 9a4 4 0 0 1 0 6M11 6.500a8 8 0 0 1 0 11M15 4a12 12 0 0 1 0 16"/>', lock: '<rect x="5" y="11" width="14" height="9" rx="2.500"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  };
+  const ic = n => `<svg class="g-icon" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
+  document.querySelectorAll('[data-icon]').forEach(e => e.innerHTML = ic(e.dataset.icon));
+
+  /* ---- sample data ---- */
+  const months = [['Dec',13050,7520],['Jan',10940,8570],['Feb',11020,7640],['Mar',11230,7430],['Apr',9670,7950],['May',9780,7810],['Jun',9790,7590],['Jul',12180,8240],['Aug',9380,6290],['Sep',10320,5960],['Oct',9640,7280],['Nov',2940,4951]];
+  const cats = [['Home',2857,2857,'--sage'],['Groceries',580,430,'--accent'],['Shopping',420,300,'--sky'],['Eating out',292,430,'--warn'],['Utilities',226,210,'--warn'],['Kids',202,160,'--rose'],['Health',189,330,'--sky'],['Transport',161,120,'--teal'],['Subscriptions',24,24,'--accent']];
+  const pays = [['Corner Market','Groceries','Today',-64],['City Transit','Transport','Today',-31],['Studio salary','Income','Yesterday',2940],['Noodle House','Eating out','Yesterday',-42],['Power and water','Utilities','Nov 9',-226],['Bright Pharmacy','Health','Nov 8',-38],['School club','Kids','Nov 7',-90],['Rent','Home','Nov 3',-2600]];
+  const cardsD = [['Everyday','4182','','Joint debit',1393,3200],['Groceries','7790','stone','Shared card',418,900],['Online','0356','olive','Virtual card',133,400]];
+  const sum = (a, i) => a.reduce((t, r) => t + r[i], 0), usd = n => G.fmt(n, '$');
+  const day = (n, m = 10) => new Date(2026, m, n).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const bal = [231,246,246,247,249,248,248,247,247,247,246,267,267,266,265,264,263,263,277,264,250,249,248,246,244,243,242,241,240,239,238,237,252,251,250,249,248,247,246,245,268,265,264,293].map((v, i) => ({ label: day(i - 18), v: v * 100 + 1135, dot: { 31: 'var(--warn)', 32: 'var(--accent)', 36: 'var(--warn)', 38: 'var(--warn)', 40: 'var(--accent)', 41: 'var(--warn)' }[i] }));
+  const long = Array.from({ length: 90 }, (_, i) => { const d = i % 30, base = 23135 + Math.floor(i / 30) * 1000; return { label: day(i - 77), v: Math.round(base + (d < 9 ? -d * 90 : d < 17 ? 3300 - (d - 9) * 120 : d < 19 ? 5600 - (d - 17) * 900 : 1900 - (d - 19) * 210)) }; });
+
+  /* ---- pieces ---- */
+  const seg = (id, items, label) => `<div class="g-seg" id="${id}" role="group" aria-label="${label}">${items.map(t => `<button type="button">${t}</button>`).join('')}</div>`;
+  const panel = (w, m, title, sub, body, side = '', cls = '') => `<section class="g-panel ${cls}" data-in style="--w:${w};--m:${m}"><div class="g-phead"><div><h2>${title}</h2>${sub ? `<p>${sub}</p>` : ''}</div>${side}</div>${body}</section>`;
+  const head = (t, sub, btns = '', date = '') => `<div class="g-head"><div>${date ? `<p class="g-date">${date}</p>` : ''}<h1 class="g-title">${t}</h1><p>${sub}</p></div><div class="g-row">${btns}</div></div>`;
+  const stackHTML = `<div class="g-stack" role="group" aria-label="Your cards. Arrow keys change the card, Enter turns it over.">${cardsD.map(([n, d, c]) => `<div class="g-card ${c}" data-n="${n}"><div class="g-face"><header>${n}${ic('wave')}</header><div class="g-chip"></div><p class="g-digits g-num"><span aria-hidden="true">•••• •••• ••••</span>${d}</p><footer><div><p><small>Holder</small>Alex Rowan</p><p><small>Exp</small>09/29</p></div></footer></div><div class="g-face back"><p>${n} card ending ${d}<small>Tap to turn it back</small></p></div></div>`).join('')}</div>
+    <div class="g-stackbar"><div class="g-row"><button class="g-round" data-s="prev" aria-label="Previous card">${ic('left')}</button><div class="g-dots">${cardsD.map(() => '<i></i>').join('')}</div><button class="g-round" data-s="next" aria-label="Next card">${ic('right')}</button></div><div class="g-row"><button class="g-round" data-s="flip" aria-label="Turn the card over">${ic('flip')}</button><button class="g-btn" data-s="ice">${ic('ice')}<span>Freeze</span></button></div></div>`;
+  const inOut = n => { const r = months.slice(-n), a = sum(r, 1), b = sum(r, 2); return `<div class="g-legend g-num"><span><i class="o"></i>In <b data-count="${a}" data-pre="$">${usd(a)}</b></span><span><i class="o" style="--c:#7d8881"></i>Out <b data-count="${b}" data-pre="$">${usd(b)}</b></span><span>Kept <b style="color:var(--accent)" data-count="${a - b}" data-pre="$">${usd(a - b)}</b></span></div>${G.bars(r, { max: 20000, step: 5000 })}`; };
+  const inOutPanel = (w, m) => panel(w, m, 'Money in and out', '<span id="io-s">The last twelve months</span>', '<div id="io"></div>', seg('io-seg', ['Quarter', '6 months', 'Year'], 'Period'));
+  const bindInOut = () => { const set = i => { const n = [3, 6, 12][i]; $('#io').innerHTML = inOut(n); $('#io-s').textContent = 'The last ' + ['three', 'six', 'twelve'][i] + ' months'; }; set(2); G.group($('#io-seg'), i => { set(i); G.enter($('#io')); }, { on: 2 }); };
+  const bindStack = onTop => { const s = G.stack($('.g-stack'), c => { document.querySelectorAll('.g-dots i').forEach((d, i) => d.classList.toggle('on', cardsD[i][0] === c.dataset.n)); $('[data-s=ice] span').textContent = c.classList.contains('frozen') ? 'Unfreeze' : 'Freeze'; onTop?.(c); });
+    const freeze = v => { const c = s.top(); c.classList.toggle('frozen', v); $('[data-s=ice] span').textContent = c.classList.contains('frozen') ? 'Unfreeze' : 'Freeze'; onTop?.(c); };
+    document.querySelectorAll('[data-s]').forEach(b => b.onclick = () => b.dataset.s === 'ice' ? freeze() : s[b.dataset.s]()); return { ...s, freeze }; };
+  const list = r => r.length ? `<ul class="g-list">${r.map(([n, c, d, v]) => `<li><span class="g-dot" style="--c:var(${(cats.find(x => x[0] === c) || [0, 0, 0, '--accent'])[3]})">${G.esc(n[0])}</span><span><b>${G.esc(n)}</b><small>${G.esc(c)}, ${d}</small></span><b class="g-num ${v > 0 ? 'in' : ''}">${v > 0 ? '+' : '-'}${usd(Math.abs(v))}</b></li>`).join('')}</ul>` : `<div class="g-empty"><b>Nothing here yet</b>Payments you add show up in this list.<button class="g-btn main" data-add>Add a payment</button></div>`;
+
+  /* ---- pages: html() makes it, on() wires it ---- */
+  const pages = {
+    overview: { name: 'Overview', icon: 'home', html: () => head('Good morning, Alex', 'You are paid in 2 days. One bill goes out before then.', `<button class="g-btn" data-toast="Statement ready">${ic('down')}Statement</button><button class="g-btn main" data-add>${ic('send')}Send money</button>`, 'Thursday, November 12') +
+      `<div class="g-grid">${panel(5, 12, 'Cards', 'Throw the top card aside, or tap it to turn it over', stackHTML, '<a href="#cards">All cards</a>')}
+      <div class="g-grid" style="--w:7;--m:12">${panel(12, 12, 'Joint balance', 'Everyday account', `<div class="g-row" style="gap:18px;align-items:flex-start"><div><div class="g-figure g-num" id="bal" data-count="24935.57" data-pre="$" data-dec="2">$24,935.57</div><div class="g-row" style="margin-top:8px"><span class="g-pill">Up 2.9%</span><span class="g-note">against a month ago</span></div></div><div class="g-tiles g-num" style="flex:1 1 300px">${[['Today', 95], ['This week', 516], ['This month', 4951], ['This year', 81740]].map(([a, b]) => `<div class="g-tile"><span>${a}</span><b data-count="${b}" data-pre="$">${usd(b)}</b></div>`).join('')}</div></div><div class="g-line" id="bal-line" style="--h:160px;margin:18px 0 12px"></div><div class="g-legend"><span><i class="l"></i>Balance</span><span><i class="d" style="--c:var(--ink-2)"></i>Forecast</span><span><i class="o"></i>Payday</span><span><i class="o" style="--c:var(--warn)"></i>Bill</span><span style="margin-left:auto">${bal.at(-1).label} <b>${usd(bal.at(-1).v)}</b></span></div>`, `<button class="g-round" id="hide" aria-label="Hide the balance" aria-pressed="false">${ic('eye')}</button>`)}${inOutPanel(12, 12)}</div></div>`,
+      on() { bindStack(); bindInOut(); G.line($('#bal-line'), { title: 'Balance and forecast', points: bal, from: 30, min: 23600, max: 30700 }); $('#hide').onclick = e => { const v = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', v); $('#bal').textContent = v ? '$••,•••.••' : '$24,935.57'; }; } },
+    cards: { name: 'Cards', icon: 'card', html: () => head('Cards', '3 cards on one account, $1,944 spent on them in November', `<button class="g-btn main" data-toast="Virtual card made">${ic('plus')}Virtual card</button>`) +
+      `<div class="g-grid even">${panel(7, 12, 'Your cards', 'Drag, tap or use the arrow keys', stackHTML)}<section class="g-panel" data-in style="--w:5;--m:12"><div class="g-phead"><div><h2 id="c-n"></h2><p id="c-t"></p></div><span class="g-pill" id="c-live"></span></div><div class="g-tiles g-num" id="c-tiles"></div>
+      ${[['Freeze card', 'Stops new payments. Subscriptions keep working.', 0], ['Online payments', 'Shops on the web and in apps.', 1], ['Payments abroad', 'Outside your home country.', 1], ['Contactless', 'Tap to pay up to $250.', 1]].map(([a, b, c], i) => `<label class="g-setting" data-in><span><b>${a}</b><small>${b}</small></span><input class="g-switch" type="checkbox" role="switch" id="sw${i}" ${c ? 'checked' : ''}></label>`).join('')}
+      <div style="display:flex;justify-content:space-between;margin-top:14px"><label for="lim">Monthly limit</label><b class="g-num" id="lim-v"></b></div><input class="g-range" id="lim" type="range" min="0" max="10000" step="100"></section></div>`,
+      on() { let cur = null; const show = c => { const d = cardsD.find(x => x[0] === c.dataset.n), ice = c.classList.contains('frozen'); cur = d; $('#c-n').textContent = d[0]; $('#c-t').textContent = `Alex Rowan, ${d[3].toLowerCase()}`; $('#c-live').textContent = ice ? 'Frozen' : 'Live'; $('#sw0').checked = ice; $('#lim').value = d[5]; lim(); };
+        const lim = () => { const v = +$('#lim').value; cur[5] = v; $('#lim').style.setProperty('--v', v / 100 + '%'); $('#lim-v').textContent = usd(v); $('#c-tiles').innerHTML = `<div class="g-tile"><span>Spent in November</span><b>${usd(cur[4])}</b></div><div class="g-tile"><span>Left this month</span><b>${usd(Math.max(0, v - cur[4]))}</b></div>`; };
+        const s = bindStack(show); $('#sw0').onchange = e => s.freeze(e.target.checked); $('#lim').oninput = lim; } },
+    payments: { name: 'Payments', icon: 'swap', badge: 1, html: () => head('Payments', 'Everything that came in and went out', `<button class="g-btn main" data-add>${ic('plus')}Add payment</button>`) + `<div class="g-grid">${panel(8, 12, 'Latest', 'Newest first', '<div id="pl"></div>', seg('p-seg', ['All', 'In', 'Out'], 'Show'))}${panel(4, 12, 'Waiting for you', '1 request', `<div class="g-empty"><b>Sam asks for $48</b>Concert tickets, sent yesterday<div class="g-row"><button class="g-btn" data-toast="Declined">Decline</button><button class="g-btn main" data-toast="Paid $48 to Sam">Pay $48</button></div></div>`)}</div>`,
+      on() { const f = [() => 1, r => r[3] > 0, r => r[3] < 0]; const set = i => $('#pl').innerHTML = list(pays.filter(f[i])); set(0); G.group($('#p-seg'), set); } },
+    insights: { name: 'Insights', icon: 'chart', html: () => head('Insights', 'What the household earns, keeps and spends, and where it goes') + `<div class="g-tabs" role="tablist">${['In and out', 'Spending'].map(t => `<button role="tab">${t}</button>`).join('')}</div><div id="tab"></div>`,
+      on() { const a = Math.round(sum(months, 1) / 12), b = Math.round(sum(months, 2) / 12), k = months.map(m => m[1] - m[2]), best = Math.max(...k);
+        const kpi = (c, i, t, v, sub, sp = '', x = '') => `<div class="g-kpi half" data-in style="--c:var(${c});--w:3;--m:6"><h3>${ic(i)}${t}</h3><strong class="g-num" ${x}>${v}</strong><div><span>${sub}</span>${sp}</div></div>`;
+        const tabs = [() => { $('#tab').innerHTML = `<div class="g-grid">${kpi('--accent', 'inn', 'Average in', usd(a), 'Two salaries', G.spark(months.map(m => m[1])), `data-count="${a}" data-pre="$"`)}${kpi('--teal', 'out', 'Average out', usd(b), 'Bills and cards', G.spark(months.map(m => m[2])), `data-count="${b}" data-pre="$"`)}${kpi('--warn', 'jar', 'Kept each month', Math.round((a - b) / a * 100) + '%', usd(a - b) + ' on average', '', `data-count="${Math.round((a - b) / a * 100)}" data-post="%"`)}${kpi('--sky', 'star', 'Best month', months[k.indexOf(best)][0], usd(best) + ' kept')}${inOutPanel(6, 12)}${panel(6, 12, 'Balance over time', 'The joint account at the end of each day', '<div class="g-line" id="long" style="--h:314px"></div>', seg('l-seg', ['30 days', '90 days'], 'Period'))}</div>`;
+            bindInOut(); const dl = n => { const o = $('#long'), e = o.cloneNode(); o.replaceWith(e); G.line(e, { title: 'Balance over time', points: long.slice(-n), min: 20000, max: 35000, ticks: [20000, 25000, 30000, 35000], labels: true }); }; dl(90); G.group($('#l-seg'), i => dl([30, 90][i]), { on: 1 }); },
+          () => { const by = m => { const kf = [1, .93, 2.8][m]; return cats.map(([n, v, w, c]) => G.hbar(n, Math.round(v * kf), 3050 * Math.max(1, kf), { was: m ? 0 : w, color: `var(${c})` })).join(''); };
+            const heat = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d, r) => `<span>${d}</span>` + Array.from({ length: 12 }, (_, c) => { const v = Math.min(95, 8 + (r === 4 ? 45 : 0) + (r === 5 ? 25 : 0) + (r * 29 + c * 41 + (r + 2) * (c + 3) * 17) % 47); return `<i class="${c < 4 ? 'old' : ''}" style="--v:${v}%" title="${d}, ${usd(v * 2)}"></i>`; }).join('')).join('');
+            $('#tab').innerHTML = `<div class="g-grid">${panel(7, 12, 'By category', 'November so far. Faint bars are the same days of October.', '<div id="by"></div>', seg('b-seg', ['This month', 'Last month', '3 months'], 'Period'))}<div class="g-grid" style="--w:5;--m:12">${panel(12, 6, 'Needs and wants', 'November so far', `<div class="g-row" style="gap:22px;flex-wrap:nowrap">${G.donut(85, 'needs')}<div class="g-num" style="flex:1"><div class="g-legend" style="justify-content:space-between"><span><i class="o"></i>Needs</span><b>$4,215</b></div><div class="g-legend" style="justify-content:space-between;margin:8px 0"><span><i class="o" style="--c:var(--fill-2)"></i>Wants</span><b>$736</b></div><p class="g-note">Needs: home, groceries, bills, health, kids, getting around.</p></div></div>`)}${panel(12, 6, 'Who spent it', 'Cards and payments', G.hbar('Alex', 3781, 3900) + G.hbar('Robin', 986, 3900) + G.hbar('Kit', 184, 3900))}</div>${panel(12, 12, 'Spending by day', 'Twelve weeks of day-to-day spending. Fridays cost the most.', `<div class="g-heat">${`<span></span>` + Array.from({ length: 12 }, (_, i) => `<span class="${i < 4 ? 'old' : ''}">${day(i * 7 - 68)}</span>`).join('')}${heat}</div>`)}</div>`;
+            const set = i => $('#by').innerHTML = by(i); set(0); G.group($('#b-seg'), i => { set(i); G.enter($('#by')); }); }];
+        tabs[0]();
+        G.group($('.g-tabs'), i => G.swap($('#tab'), tabs[i]), { copy: false, attr: 'aria-selected' }); } },
+    budgets: { name: 'Budgets', icon: 'pie', badge: 2, html: () => { const b = [['Groceries', 580, 700], ['Shopping', 420, 400], ['Eating out', 292, 300], ['Kids', 202, 350], ['Transport', 161, 240], ['Health', 189, 250]]; return head('Budgets', '2 budgets need a look before the month ends') + `<div class="g-grid">${b.map(([n, v, m]) => { const p = Math.round(v / m * 100), c = p > 100 ? '--rose' : p > 90 ? '--warn' : '--accent'; return `<section class="g-panel" data-in style="--w:4;--m:6"><div class="g-phead"><div><h2>${n}</h2><p>${v > m ? usd(v - m) + ' over' : usd(m - v) + ' left'} of ${usd(m)}</p></div><b class="g-num" style="font-size:24px;font-weight:500;color:var(${c})" data-count="${p}" data-post="%">${p}%</b></div><div class="g-hbar" style="--c:var(${c});grid-template-columns:1fr"><div><i style="--v:${Math.min(100, p)}%"></i></div></div></section>`; }).join('')}</div>`; }, on() {} },
+    parts: { name: 'Parts', icon: 'parts', line: 1, html: () => head('Parts', 'Every building block, ready to copy') + `<div class="g-grid">
+      ${panel(6, 12, 'Buttons', 'One bright button per screen, the rest quiet', `<div class="g-row"><button class="g-btn main">Main action</button><button class="g-btn">Quiet</button><button class="g-round main" aria-label="Add">${ic('plus')}</button><button class="g-round" aria-label="Send">${ic('send')}</button><span class="g-pill">Live</span><span class="g-badge">3</span></div>`)}
+      ${panel(6, 12, 'Choices', 'The same pill, three shapes', `<div class="g-row">${seg('x-seg', ['Day', 'Week', 'Month', 'Year'], 'Example')}<input class="g-switch" type="checkbox" role="switch" checked aria-label="Example switch"></div><input class="g-range" type="range" id="x-r" value="40" style="--v:40%" aria-label="Example slider">`)}
+      ${panel(6, 12, 'Fields', '', `<div class="g-row" style="flex-wrap:nowrap"><label class="g-field" style="flex:1">Name<input id="x-n" value="Holiday fund"></label><label class="g-field" style="flex:1">Goal<input id="x-g" value="$3,000"></label></div>`)}
+      ${panel(6, 12, 'Colours', 'All of them follow the accent', `<div class="g-row">${['--accent', '--sage', '--teal', '--sky', '--warn', '--rose'].map(c => `<span class="g-dot" style="--c:var(${c});background:var(${c})"></span>`).join('')}</div>`)}
+      ${panel(6, 12, 'List', '', list(pays.slice(0, 3)))}${panel(6, 12, 'Empty', '', list([]))}</div>`,
+      on() { G.group($('#x-seg'), null, { on: 1 }); $('#x-r').oninput = e => e.target.style.setProperty('--v', e.target.value + '%'); } },
+  };
+
+  /* ---- shell ---- */
+  const ids = Object.keys(pages), nav = $('.g-nav');
+  nav.innerHTML = ids.map(k => { const p = pages[k]; return `${p.line ? '<hr>' : ''}<button class="g-item" type="button">${ic(p.icon)}<span>${p.name}</span>${p.badge ? `<b class="g-badge">${p.badge}</b>` : ''}</button>`; }).join('');
+  const now = () => ids.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'overview';
+  const show = k => G.swap(page, () => { page.innerHTML = pages[k].html(); pages[k].on(); });
+  let cur = now(); const pick = G.group(nav, i => { cur = ids[i]; history.replaceState(null, '', '#' + cur); show(cur); }, { attr: 'aria-current', on: ids.indexOf(cur) });
+  const go = k => { if (k !== cur) { cur = k; pick(ids.indexOf(k)); history.replaceState(null, '', '#' + k); show(k); } };
+  addEventListener('hashchange', () => go(now()));
+  show(cur);
+
+  document.addEventListener('click', e => { const t = e.target.closest('[data-toast],[data-add]'); if (!t) return; t.dataset.toast ? G.toast(t.dataset.toast) : $('#sheet').showModal(); });
+  $('#add').onclick = () => $('#sheet').showModal();
+  $('#f-cat').innerHTML = cats.map(c => `<option>${c[0]}</option>`).join(''); $('#f-cat').value = 'Groceries';
+  $('#sheet').onclose = e => { if (e.target.returnValue !== 'yes') return; pays.unshift([$('#f-name').value, $('#f-cat').value, 'Today', -Math.round(+$('#f-sum').value)]); G.toast('Payment added'); cur === 'payments' ? show(cur) : go('payments'); };
+  const tints = ['', 'gold', 'sky', 'violet']; let ti = 0;
+  $('#tint').onclick = () => { ti = (ti + 1) % 4; document.documentElement.dataset.accent = tints[ti]; };
+  const find = $('#find'), menu = () => { $('.g-menu')?.remove(); const q = find.value.trim().toLowerCase(); if (!q) return; const r = [...ids.map(k => [pages[k].name, 'Page', k]), ...pays.map(p => [p[0], p[1], 'payments'])].filter(x => x[0].toLowerCase().includes(q)).slice(0, 6);
+    const m = document.createElement('div'); m.className = 'g-menu'; m.innerHTML = r.map(([a, b, k]) => `<button type="button" data-k="${k}">${G.esc(a)}<small class="g-note">${G.esc(b)}</small></button>`).join('') || '<p class="g-note" style="padding:12px">No match</p>'; m.onclick = e => { const b = e.target.closest('button'); if (b) { find.value = ''; m.remove(); go(b.dataset.k); } }; $('.g-search').append(m); };
+  find.oninput = menu; addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); find.focus(); } if (e.key === 'Escape') { find.value = ''; $('.g-menu')?.remove(); } });
+}
+</script>
+</body>
+</html>
