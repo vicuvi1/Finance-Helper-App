@@ -3,7 +3,7 @@ MAIN COLOUR: [mint #7de2a9, or gold #ecc987, sky #8ecbf5, violet #c0b0fa, or you
 PAGES: [list them, or write "you choose, 4 to 6 pages"]
 BUILT WITH: [plain HTML/CSS/JS in one file, or React, Vue, Electron, "keep what my project already uses"]
 
-You are a senior product designer and front-end engineer. Build MY APP in the exact visual style below. The style is fixed; the content is mine. Everything must work: every menu item opens a real page, every button, switch, slider, filter and form does something. Use believable sample data whose totals add up. If this is an existing project, change only the look and motion and keep every feature and all data logic.
+You are a senior product designer and front-end engineer. Build MY APP in the exact visual style below. The style is fixed; the content is mine. Everything must work: every menu item opens a real page, every button, switch, slider, filter and form does something. Use believable sample data whose totals add up, and keep what I add after a reload. If this is an existing project, change only the look and motion and keep every feature and all data logic.
 
 # 1. The feeling
 
@@ -59,12 +59,13 @@ Three layers, back to front:
   border-radius: 26px; box-shadow: 0 30px 80px rgb(0 0 0 / .55); }
 ```
 This is the only element with backdrop-filter (plus dialogs). Never blur every card: it is slow.
+Under 900px wide, remove backdrop-filter from the window and put `filter: blur(34px)` on .room::before instead. Otherwise the fixed menu bar gets stuck at the end of the page.
 
 3. Panels on the glass: radius 18px, padding 20px, `background: var(--panel)`, no shadow. They are see-through, so the light shafts run across them.
 
 The glass edge is what makes it look real. The window and every panel get a 1px gradient hairline that is brightest at the top left and almost disappears at the bottom right:
 ```css
-.glass-edge { position: relative; }
+.glass-edge { position: relative; }  /* skip this line on anything already fixed or absolute */
 .glass-edge::after { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
   background: linear-gradient(150deg, var(--edge), var(--line) 34%, rgb(226 244 232 / .03) 70%, var(--line));
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
@@ -94,12 +95,12 @@ Every panel starts the same way: a title (15px, white) with a one-line plain sub
 - Top bar 74px high, content on the right: a search field (424px wide, 44px high, fully round, --well, with a Ctrl K hint that works), a round 44px accent button with + for the main "add" action, then round 44px quiet buttons.
 - Page heading: optional small date line (13px), title, subtitle; on the right one quiet button and one accent button. Buttons are 42px high, radius 13px, padding 0 18px, icon + text. Only ONE accent button per area. Accent buttons use linear-gradient(100deg, var(--accent-hi), var(--accent)) with --on-accent text.
 - Main area padding 27px. Panels sit on a 12-column grid with 18px gaps. Good splits: 5/7, 7/5, 6/6, 3/3/3/3. Only the main area scrolls.
-- The home page: a greeting as the title ("Good morning, Alex") and one useful sentence about today; on the left a tall panel with ONE real-looking, touchable object from the subject (for money a stack of bank cards; otherwise a book, a ticket, a plant, a cassette, a workout ring: choose what fits MY APP); on the right the hero figure with small tiles and a line chart, and below it a bar chart that is cut by the bottom edge so people scroll.
+- The home page: a greeting as the title ("Good morning, Alex") and one useful sentence about today; on the left a tall panel with ONE real-looking, touchable object from the subject (for money a stack of bank cards; otherwise a book, a ticket, a plant, a cassette, a workout ring: choose what fits MY APP); on the right the hero figure with small tiles and a line chart, and under the hero figure a bar chart that is cut by the bottom edge so people scroll. Keep the line chart about 160px tall, so the tops of the bars already show at 1440x800.
 
 # 6. Components
 
 - Small tiles: --fill, radius 12px, padding 10px 12px, 12px label over a 15px semibold value, in a row with 7px gaps.
-- Tinted key-figure cards (row of 4, 131px high, radius 18px): background linear-gradient(105deg, 26% of a colour, 13% of the same colour), a different soft colour each (accent, teal, warn, sky), glass edge, icon + label, 24px figure, bottom row with a short note and an 88×30px sparkline.
+- Tinted key-figure cards (row of 4, 131px high, radius 18px): background linear-gradient(105deg, 26% of a colour, 13% of the same colour), both mixed with transparent, a different soft colour each (accent, teal, warn, sky; swap out the one closest to the accent), glass edge, icon + label, 24px figure, bottom row with a short note and an 88×30px sparkline.
 - Segmented control: --fill box, radius 12px, 4px padding, 30px high options at 13px; the selected one is an accent pill with radius 9px and dark text that slides.
 - Tabs: text on a full-width hairline with a 2px accent underline that slides.
 - Switch: 44×26px. Off: --fill-2 track with a white knob. On: accent track with a DARK knob.
@@ -109,6 +110,7 @@ Every panel starts the same way: a title (15px, white) with a one-line plain sub
 - Status chip: 24px high, round, accent text on 20% accent.
 - Inputs: 44px high, 16px text, --well, radius 12px, 1px --line, accent ring when focused.
 - Dialog: 420px, radius 22px, glass, background dimmed to 55%; appears by rising 16px and scaling from .97 in .4s.
+- Message after an action: a small solid --ground-2 pill at the bottom centre for about 3 seconds, with Undo when something was deleted.
 - Empty state: dashed hairline box, one bold sentence, one helpful line, one button.
 - Stacked objects (cards): the front one plus two behind it, each 17px higher and 3.4% smaller. Drag the front one sideways to throw it to the back, tap to flip it in 3D (.7s), round arrow buttons and a dot indicator whose active dot is a 19px dash. The card face is a diagonal gradient from the accent (82%) into a dark shade of the same accent (34%), with one soft diagonal band of light across it.
 
@@ -134,11 +136,11 @@ A. The stretching pill, used in the menu, segmented controls and tabs. The selec
 .pill.down { transition: --b .36s var(--out), --t .55s var(--in-out); }
 .pill.up   { transition: --t .36s var(--out), --b .55s var(--in-out); }
 ```
-  JavaScript sets --t to the item's offsetTop and --b to the container height minus the item's bottom. For horizontal controls do the same with left and right. No animation on first load or on window resize.
+  JavaScript sets --t to the item's offsetTop and --b to the container height minus the item's bottom. For horizontal controls do the same with left and right. The copy must be position: absolute, exactly over the original. No animation on first load or on window resize.
 
 B. Changing page. Sidebar and top bar never move. Old page out in about .2s: heading first, then panels 18ms apart, each .15s ease-in to opacity 0, 6px to the left, blur 8px. Then the new page:
 - the subtitle, buttons and tabs are there at once
-- the title rises letter by letter: each letter sits in its own overflow-hidden box and slides up from 105%, .48s --out, 24ms between letters (keep the full title in aria-label)
+- the title rises letter by letter: each letter sits in its own overflow-hidden box and slides up from 105%, .48s --out, 24ms between letters (keep the full title in aria-label). Give each box .12em bottom padding so g, p and y are not cut, and keep each word in a no-wrap box
 - panels arrive in reading order, 70ms apart: from opacity 0, 14px lower, scale .985, blur 9px, to normal in .56s --out. Rows inside a settings panel follow the same way.
 
 C. Data comes alive together with its panel:
@@ -156,7 +158,7 @@ Use the Web Animations API or CSS (or GSAP/Motion if the project already has it)
 
 # 9. Phone and accessibility
 
-- Under 900px: no window frame. The sidebar becomes a floating bar at the bottom (10px from the edges, radius 22px, icon over a 12px label, at most 5 or 6 items) with the same stretching pill, now horizontal. Panels go to one column, key-figure cards to two. No sideways scrolling at 390px.
+- Under 900px: no window frame. The sidebar becomes a floating bar at the bottom (10px from the edges, radius 22px, icon over a 12px label, at most 5 or 6 items) with the same stretching pill, now horizontal. Panels go to one column, key-figure cards to two. Page title 32px, panel padding 16px. Hide the sidebar's number box and user row. No sideways scrolling at 390px, and the menu bar is always on the screen.
 - Touch targets at least 42px (44px on a phone). Real buttons, labels on icon buttons, visible accent focus ring, full keyboard use (arrows change cards, Esc closes, Enter confirms).
 - Text contrast at least 4.5:1, also where a light shaft passes behind it.
 - With prefers-reduced-transparency use solid --ground-2 instead of glass.

@@ -290,7 +290,9 @@
 /* ---------- 10. Small screens, and people who ask for less ---------- */
 @media (max-width: 1180px) { .g-grid > * { grid-column: span var(--m, 12); } }
 @media (max-width: 900px) {
-  .g-app { padding: 0; height: auto; display: block; } .g-window { display: block; border-radius: 0; min-height: 100dvh; overflow: visible; }
+  /* No backdrop-filter here: it would hold the fixed menu bar at the end of the page. The room is blurred instead. */
+  .g-app { padding: 0; height: auto; display: block; } .g-window { display: block; border-radius: 0; min-height: 100dvh; overflow: visible; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .g-room::before { filter: blur(34px) saturate(1.25); }
   .g-window::after, .g-side .g-brand, .g-side .g-well, .g-side .g-user { display: none; }
   .g-side { position: fixed; inset: auto 10px calc(10px + env(safe-area-inset-bottom)); z-index: 6; padding: 6px; border: 1px solid var(--edge); border-radius: 22px; background: rgb(9 17 12 / .94); }
   .g-nav, .g-nav > .g-ink { flex-direction: row; } .g-nav hr { display: none; }
