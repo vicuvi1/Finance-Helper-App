@@ -47,6 +47,10 @@ test('v1.202+ features: zero page errors, Settings filter, Reports More, Assets,
     // 2. Reports: lazy load + unclipped More popover -> Receipts.
     await page.evaluate(() => { location.hash = '#reports'; });
     await page.waitForSelector('[data-testid="sub-more"]');
+    // The finished page replaces the loading one (and an open menu with it), so wait for it.
+    await page.waitForSelector('.rep-sum');
+    await page.waitForSelector('#app .lazy-loading', { state: 'detached' });
+    await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
     await page.click('[data-testid="sub-more"] > summary');
     const menuBox = await page.locator('.sub-more-menu').boundingBox();
     assert.ok(menuBox && menuBox.height > 60 && menuBox.x >= 0 && menuBox.x + menuBox.width <= 1440, 'More menu is visible and unclipped');
@@ -74,6 +78,8 @@ test('v1.202+ features: zero page errors, Settings filter, Reports More, Assets,
     await page.evaluate(() => { location.hash = '#accounts'; });
     await page.waitForSelector('[data-testid="balance-sheet-card"]');
     await page.click('[data-testid="asset-add"]');
+    // The form puts the cursor in Name a moment after it opens; typing sooner sends the amount there.
+    await page.waitForFunction(() => document.activeElement?.id === 'as-name');
     await page.fill('#as-name', 'E2E Deposit');
     await page.fill('#as-val', '25000');
     await page.fill('#as-apr', '6.5');
