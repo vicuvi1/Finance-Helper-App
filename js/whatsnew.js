@@ -6,6 +6,11 @@
 import { isNewerVersion } from './version.js';
 
 export const NOTES = [
+  { v: '1.225.0', items: [
+    'Charts draw themselves: lines from left to right, bars and rings one after another, big numbers count up. They play when you open a screen, scroll to a chart or change the period, and stay still the rest of the time.',
+    'Two new colours, Mint and Gold. Mint is switched on once by this update; choose Gold or any older theme in Settings → Look, and your choice stays.',
+    'To keep the charts still, turn off "Animations in Money" in Settings → Look. The screens, fonts and numbers are the same as before.',
+  ] },
   { v: '1.224.0', items: [
     'Calmer screens on the phone. Home starts with the answer; the links that were on top are at the end.',
     'Log on the phone: your records start near the top. One row has the search, Filters and ⋯ (the views, undo and the rare actions). To add a record use + or the box on Home.',
