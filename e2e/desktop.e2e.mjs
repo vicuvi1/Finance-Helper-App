@@ -23,6 +23,9 @@ async function start(userData) {
   return { app, win, errors };
 }
 
+// Changing the screen closes any open form, so wait until it has changed before pressing N.
+const openLog = (win) => win.evaluate(() => new Promise((ok) => { window.addEventListener('hashchange', () => ok(), { once: true }); location.hash = 'log'; }));
+
 test('desktop app opens a visible window and keeps data across restarts', { skip: !canRun && 'needs a display (xvfb-run)' }, async () => {
   const userData = mkdtempSync(join(tmpdir(), 'fh-e2e-'));
   try {
@@ -45,7 +48,7 @@ test('desktop app opens a visible window and keeps data across restarts', { skip
     await win.click('[data-act="set-tab"][data-sec="data"]');
     await win.waitForSelector('[data-testid="cloud-card"] [data-testid="cloud-url"]');
 
-    await win.evaluate(() => { location.hash = 'log'; });
+    await openLog(win);
     await win.keyboard.press('n');
     await win.waitForSelector('#tx-amount');
     await win.fill('#tx-amount', '42');
@@ -82,7 +85,7 @@ test('desktop: sync through the Google Drive folder in one click', { skip: !canR
     const errors = [];
     win.on('pageerror', (e) => errors.push(e.message));
     await win.waitForSelector('#app header.top', { timeout: 20000 });
-    await win.evaluate(() => { location.hash = 'log'; });
+    await openLog(win);
     await win.keyboard.press('n');
     await win.waitForSelector('#tx-amount');
     await win.fill('#tx-amount', '77');
