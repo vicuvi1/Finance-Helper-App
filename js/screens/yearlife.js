@@ -154,7 +154,7 @@ export function longHTML(today = todayISO()) {
   }
   const lbl = (n) => (n === 0 ? 'Now' : `${n} yr`);
   const series = [{ name: 'At your pace', color: 'var(--gold)', points: v.points.map((p) => ({ label: lbl(p.year), value: p.value })) }];
-  if (v.monthlyInvest > 0) series.push({ name: 'Investing half of what you keep', color: 'var(--income)', dash: true, points: v.starter.map((p) => ({ label: lbl(p.year), value: p.value })) });
+  if (v.monthlyInvest > 0) series.push({ name: 'Investing half of what you keep', color: 'var(--second, var(--income))', dash: true, points: v.starter.map((p) => ({ label: lbl(p.year), value: p.value })) });
   const tile = (n) => `<span><small>In ${n} year${n === 1 ? '' : 's'}</small><b class="${v.at[n] < 0 ? 'expense' : ''}">${esc(short(v.at[n]))}</b></span>`;
   return `<section class="ty-sec" id="long-view" data-testid="long-view">
     <div class="ty-h"><h2>Your long view</h2><a class="muted small" href="#longview" data-testid="yl-past">The past: You over time →</a></div>

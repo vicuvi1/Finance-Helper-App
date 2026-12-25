@@ -431,3 +431,12 @@ Rules that keep three agents from tripping over each other:
   On a phone (<900px) Settings is a list (`ui.setList`, classes `set-is-list` / `set-is-page`, back button `set-list`); setting
   `ui.settingsTab` from anywhere marks a deep link (`ui.setDeep`) so the phone opens that page. `sayOnce` drops a first card
   heading that repeats the section title. Styles at the end of css/usability.css.
+- Mint and Gold + how charts move (from `docs/design/glass`, the owner's pick; only the colour and the chart motion, never its
+  layout): themes `mint` (on first, once: `meta.mintFirst`) and `honey` ("Gold") in css/app.css. Chart tokens: `--chart-in` /
+  `--chart-out` (earned / spent side by side), `--second` / `--third` (another line beside the accent; in Mint the accent and
+  `--income` are the same green, so never put `var(--income)` next to `var(--gold)` as two series). A new theme id goes in
+  theming.js AND the head script of index.html (tested). Motion: `js/chartmotion.js` (`chartsDrawn(root, {enter})` after every
+  render, `watchCharts` for sheets; tests/chartmotion.test.js, e2e/chartmotion.e2e.mjs): it finds charts by their classes
+  (`LINES`) or by `<i style="width:..%">` / `<i style="height:..">`, plays them when the screen opens, on scroll, or when a tap
+  changed that chart. Don't add CSS keyframes to charts; a new line chart outside js/charts.js adds its class to `LINES`,
+  and `data-still` on an element keeps it still.

@@ -33,7 +33,7 @@ function invRow(inv, today) {
 function shareHTML(state, today) {
   const r = clientShare(state, today);
   if (r.clients < 1 || !r.total) return '';
-  const pal = ['var(--gold)', 'var(--income)', 'var(--info, #6aa7ff)', 'var(--faint, var(--muted))'];
+  const pal = ['var(--gold)', 'var(--second, var(--income))', 'var(--third, var(--info, #6aa7ff))', 'var(--faint, var(--muted))'];
   let k = 0;
   const color = (x) => (x.id ? pal[Math.min(k++, 3)] : 'var(--line-strong)');
   const rows = r.rows.map((x) => ({ ...x, c: color(x) }));

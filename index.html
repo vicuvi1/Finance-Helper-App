@@ -51,10 +51,10 @@
         r.dataset.look = 'life';
         t = m === 'light' || m === 'dark' ? m : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
       }
-      const design = ['ocean', 'forest', 'paper', 'samurai'].includes(t) ? t : '';
+      const design = ['mint', 'honey', 'obsidian', 'aurora', 'velvet', 'linear', 'emerald', 'porcelain', 'ocean', 'forest', 'paper', 'samurai'].includes(t) ? t : '';
       if (design) {
         document.documentElement.dataset.design = design;
-        document.documentElement.dataset.theme = design === 'paper' ? 'light' : 'dark';
+        document.documentElement.dataset.theme = design === 'paper' || design === 'porcelain' ? 'light' : 'dark';
       } else if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t;
     } catch {}
   </script>

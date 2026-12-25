@@ -580,7 +580,7 @@ export function view() {
         <span class="sub muted">${series.unit === 'day' ? 'Daily expenses timeline' : 'Monthly trend comparison'}</span>
       </div>
       <div style="margin: 14px 0;">${chart}</div>
-      ${series.unit === 'month' ? '<div class="legend"><span><i style="background:var(--income)"></i>Earned</span><span><i style="background:var(--expense)"></i>Spent</span></div>' : ''}
+      ${series.unit === 'month' ? '<div class="legend"><span><i style="background:var(--chart-in, var(--income))"></i>Earned</span><span><i style="background:var(--chart-out, var(--expense))"></i>Spent</span></div>' : ''}
     </section>
   </div>
 

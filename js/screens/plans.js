@@ -18,7 +18,7 @@ import { KINDS, kindOf, kindDefaults, lifeEvents } from '../lifeevents.js';
 import { planVsActual } from '../planreal.js';
 import { savedPlans, addPlan, updatePlan, removePlan, duplicatePlan, addStep, updateStep, removeStep, toggleStep, stepsInOrder, comparePlansMatrix, fromScenario, adoptOldPlans, MAX_PLANS, MAX_STEPS, PLAN_SPANS } from '../plans.js';
 
-const COLORS = ['var(--income)', 'var(--info, #6aa7ff)', 'var(--c5, #c58af9)', 'var(--warn)'];
+const COLORS = ['var(--second, var(--income))', 'var(--third, var(--info, #6aa7ff))', 'var(--c5, #c58af9)', 'var(--warn)'];
 const ui = { years: 1, open: null }; // this page only
 
 function ensureStyles() {

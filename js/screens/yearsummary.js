@@ -35,7 +35,7 @@ export function card(year, today) {
       <div><span class="k">No-spend days</span><b data-testid="ys-nospend">${s.noSpendDays}</b></div>
     </div>
     ${bars(s.months, money)}
-    <div class="legend"><span><i style="background:var(--income)"></i>Income</span><span><i style="background:var(--expense)"></i>Spending</span></div>
+    <div class="legend"><span><i style="background:var(--chart-in, var(--income))"></i>Income</span><span><i style="background:var(--chart-out, var(--expense))"></i>Spending</span></div>
     ${nw ? `<p class="ys-nw" data-testid="ys-networth"><span class="k">Net worth</span> <b>${money(rnd(nw.start))}</b> → <b>${money(rnd(nw.end))}</b> <span class="muted small">(${nw.end - nw.start >= 0 ? '+' : '−'}${money(Math.abs(rnd(nw.end - nw.start)))})</span></p>` : ''}
     <div class="ys-cols">
       <div><h3 class="yr-h3">Top categories${s.partial ? '' : ''} <span class="muted small">vs last year</span></h3>

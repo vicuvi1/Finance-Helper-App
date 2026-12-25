@@ -72,7 +72,7 @@ function chartHTML(j) {
   const ahead = j.ahead.map((p) => ({ label: monthLabel(p.key, true), value: p.value }));
   const points = [...past, ...ahead];
   const band = [...past.map(() => null), ...j.ahead.map((p, i) => (i && Number.isFinite(p.low) ? { low: p.low, high: p.high } : null))];
-  const extra = j.changed ? [{ points: [...j.past.map((p) => p.value), ...j.changed.map((p) => p.value)], label: 'With your change', color: 'var(--income)', dash: false }] : null;
+  const extra = j.changed ? [{ points: [...j.past.map((p) => p.value), ...j.changed.map((p) => p.value)], label: 'With your change', color: 'var(--second, var(--income))', dash: false }] : null;
   const bare = (c) => formatMoney(Math.round(c / 100) * 100, '', { compact: true }).trim();
   const marks = j.milestones.filter((m) => m.i != null && m.i > 0);
   const markers = marks.map((m) => ({ i: past.length + m.i, label: milestoneLabel(m, short), badge: milestoneBadge(m, bare), kind: 'milestone' }));

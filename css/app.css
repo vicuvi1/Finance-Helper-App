@@ -422,8 +422,8 @@ label.field.check input { width: 18px; height: 18px; accent-color: var(--gold); 
 .cat-row-btn .meter i { display: block; height: 100%; border-radius: 99px; transform-origin: left; }
 .cat-row-btn .count { font-size: 12px; text-align: right; }
 .app.enter .partbar .part { animation: grow-x 0.8s var(--ease-out) both 0.2s; transform-origin: left; }
-.app.enter .cat-row-btn .meter i { animation: grow-x 0.9s var(--ease-out) both 0.3s; }
-.flash-in .partbar .part, .flash-in .cat-row-btn .meter i { animation: grow-x 0.6s var(--ease-out) both; }
+/* Bars, lines and rings move in js/chartmotion.js. */
+.flash-in .partbar .part { animation: grow-x 0.6s var(--ease-out) both; }
 .mini-months { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-bottom: 16px; }
 .mm { display: grid; justify-items: center; gap: 4px; }
 .mm-bar { width: 100%; max-width: 34px; height: 64px; display: flex; align-items: flex-end; background: var(--surface-2); border-radius: 6px; overflow: hidden; }
@@ -567,8 +567,6 @@ tr.click:hover td { background: color-mix(in srgb, var(--gold) 5%, var(--surface
   .conv-row { grid-template-columns: minmax(0, 1fr) 36px minmax(0, 1fr); }
   .conv-row input { grid-column: 1 / -1; }
 }
-.app.enter .line-chart .draw { stroke-dasharray: 1; animation: draw 1.1s var(--ease-out) both 0.25s; }
-@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 
 /* Settings rows */
 .set-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
@@ -1129,8 +1127,6 @@ kbd {
   animation: rise 0.55s var(--ease-out) both;
   animation-delay: calc(var(--i, 0) * 45ms);
 }
-.app.enter .bar > i { animation: grow-x 0.9s var(--ease-out) both; animation-delay: calc(var(--i, 0) * 45ms + 150ms); }
-.app.enter .chart rect { animation: grow-y 0.7s var(--ease-out) both; animation-delay: calc(var(--b, 0) * 14ms + 200ms); }
 .app.enter .cal-day { animation: rise 0.45s var(--ease-out) both; animation-delay: calc(var(--b, 0) * 9ms + 120ms); }
 .flash { animation: flash 1.4s ease-out; }
 
@@ -1582,8 +1578,7 @@ table.grid tr.is-today:not(.day-row) td { background: color-mix(in srgb, var(--t
 .g-ring { position: absolute; inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 0 10px color-mix(in srgb, var(--g2) 35%, transparent)); }
 .g-track { fill: none; stroke: var(--surface-3); stroke-width: 10; }
 .gc-ring.sm .g-track, .gc-ring.sm .g-prog { stroke-width: 8; }
-.g-prog { fill: none; stroke-width: 10; stroke-linecap: round; stroke-dasharray: var(--c); stroke-dashoffset: var(--off); animation: g-draw 1.2s cubic-bezier(.2,.8,.2,1) both; }
-@keyframes g-draw { from { stroke-dashoffset: var(--c); } }
+.g-prog { fill: none; stroke-width: 10; stroke-linecap: round; stroke-dasharray: var(--c); stroke-dashoffset: var(--off); }
 .g-tick { fill: var(--surface); stroke: var(--line-strong); stroke-width: 1.5; }
 .g-tick.on { fill: var(--g2); stroke: var(--g2); }
 .g-center { position: relative; display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
@@ -1622,7 +1617,7 @@ table.grid tr.is-today:not(.day-row) td { background: color-mix(in srgb, var(--t
   .goal-card { grid-template-columns: 104px minmax(0, 1fr); gap: 14px; padding: 16px; }
   .goal-card .gc-ring { width: 104px; height: 104px; }
 }
-@media (prefers-reduced-motion: reduce) { .g-prog { animation: none; } .goal-card { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .goal-card { transition: none; } }
 
 /* ---------- Modern Executive Sidebar ---------- */
 .nav-h, .side-card, .side-foot, .tabbar .nb, .side-search, .brand-meta, .fab-kbd, .side-tool-btn, .side-mini-kbd { display: none; }
@@ -6128,8 +6123,6 @@ html[data-calm] .theme-atmosphere, html[data-calm] .atmosphere-particle { displa
 .dn-lab { cursor: pointer; transition: opacity 0.15s; }
 .dn-lab.hot text { font-weight: 600; }
 .dn-lab-p { fill: var(--muted); font-feature-settings: "tnum"; }
-.app.enter .dn-seg, .flash-in .dn-seg { animation: dn-draw 0.8s var(--ease-out) both; animation-delay: calc(var(--i) * 70ms); }
-@keyframes dn-draw { from { stroke-dasharray: 0 100; } }
 .dn-list { display: grid; min-width: 0; }
 /* One row: icon | name ... amount | share badge, the share bar under the name,
    then the pill, budget and records. Fixed columns and heights, so every row
@@ -6174,7 +6167,6 @@ html[data-calm] .theme-atmosphere, html[data-calm] .atmosphere-particle { displa
   .dn-n { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .app.enter .dn-seg, .flash-in .dn-seg { animation: none; }
   .dn-seg, .dn-row, .dn-lab { transition: none; }
 }
 
@@ -6355,16 +6347,16 @@ html[data-in-life] .lt-eye svg { width: 18px; height: 18px; fill: none; stroke: 
 .ys-m span { font-size: 11px; color: var(--muted); }
 .ys-m.none { opacity: 0.45; }
 .ys-bb { height: 160px; width: 100%; display: flex; gap: 2px; align-items: flex-end; justify-content: center; }
-.ys-bb i { width: min(16px, 40%); border-radius: 4px 4px 0 0; transform-origin: bottom; animation: grow-y 0.7s var(--ease-out) both; animation-delay: calc(var(--i, 0) * 35ms + 120ms); }
-.ys-bb i.in { background: var(--income); }
-.ys-bb i.out { background: var(--expense); }
+.ys-bb i { width: min(16px, 40%); border-radius: 4px 4px 0 0; }
+.ys-bb i.in { background: var(--chart-in, var(--income)); }
+.ys-bb i.out { background: var(--chart-out, var(--expense)); }
 .ys-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 8px; }
 /* these rows have no avatar column */
 .ys .tx { grid-template-columns: minmax(0, 1fr) auto; }
 .ys .tx .amount { display: inline-flex; gap: 8px; align-items: baseline; justify-content: flex-end; }
 .ys .tx { animation: rise 0.45s var(--ease-out) both; animation-delay: calc(var(--i, 0) * 50ms + 200ms); }
 @media (max-width: 700px) { .ys-top { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ys-cols { grid-template-columns: 1fr; } .ys-bb { height: 110px; } }
-@media (prefers-reduced-motion: reduce) { .ys-bb i, .ys .tx { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .ys .tx { animation: none; } }
 
 /* Record sheet: one tap for an earlier day (Today · Yesterday · 2 days ago). */
 .day-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: -2px 0 12px; }
@@ -7344,15 +7336,15 @@ html[data-vt="right"]::view-transition-old(page) { animation-name: vt-page-out-r
 .yl-bars { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; height: 120px; align-items: end; }
 .yl-bars span { position: relative; display: flex; align-items: flex-end; justify-content: center; gap: 2px; height: 100%; padding-bottom: 18px; }
 .yl-bars i { display: block; width: min(40%, 14px); height: var(--h); min-height: 2px; border-radius: 3px 3px 0 0; }
-.yl-bars i.in { background: var(--income); }
-.yl-bars i.out { background: var(--expense); }
+.yl-bars i.in { background: var(--chart-in, var(--income)); }
+.yl-bars i.out { background: var(--chart-out, var(--expense)); }
 .yl-bars span.ahead i { opacity: .35; }
 .yl-bars em { position: absolute; bottom: 0; left: 0; right: 0; text-align: center; font-style: normal; font-size: .72rem; color: var(--muted); }
 .yl-key { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 8px 0 14px; font-size: .78rem; color: var(--muted); }
 .yl-key span { display: inline-flex; align-items: center; gap: 6px; }
 .yl-key i { width: 10px; height: 10px; border-radius: 3px; }
-.yl-key i.in { background: var(--income); }
-.yl-key i.out { background: var(--expense); }
+.yl-key i.in { background: var(--chart-in, var(--income)); }
+.yl-key i.out { background: var(--chart-out, var(--expense)); }
 .yl-key i.ahead { background: var(--faint); opacity: .5; }
 .yl-plan { padding-top: 12px; border-top: 1px solid var(--line); }
 .yl-plan-h { display: flex; justify-content: space-between; gap: 12px; font-size: .9rem; color: var(--muted); }
@@ -7966,7 +7958,90 @@ table.grid td.c-bal.neg { color: var(--expense); }
   box-shadow: var(--lift);
 }
 
-/* Preview card signature motifs for the 6 new themes */
+/* --- 7. Mint: the owner's pick from docs/design/glass, soft mint light on deep green-black --- */
+:root[data-design="mint"] {
+  --bg: #070c09;
+  --surface: #0d1511;
+  --surface-2: #131d18;
+  --surface-3: #1c2822;
+  --side-bg: #0a110d;
+  --line: #1b2620;
+  --line-strong: #2c3b33;
+  --card-line: rgb(226 244 232 / 9%);
+  --text: #f3f8f4;
+  --muted: #a3b1a8;
+  --faint: #84938a;
+  --gold: #7de2a9;
+  --gold-soft: rgb(125 226 169 / 13%);
+  --btn-bg: #7de2a9;
+  --btn-ink: #04170c;
+  --income: #7de2a9;
+  --income-soft: rgb(125 226 169 / 13%);
+  --expense: #f0957f;
+  --expense-soft: rgb(240 149 127 / 13%);
+  --warn: #f0c674;
+  --warn-soft: rgb(240 198 116 / 13%);
+  --info: #c4a4f7;
+  --info-soft: rgb(196 164 247 / 13%);
+  /* The accent and "money in" are the same green here: a second line or share beside them is blue, a third orange
+     (checked with the colour-blind validator next to --c5 and --warn). */
+  --second: #7fb4ff;
+  --third: #e08a4a;
+  --chart-bar: #7de2a9;
+  --chart-out: #7d8881;
+  --spot: rgb(125 226 169 / 7%);
+  --ambient: rgb(125 226 169 / 5%);
+  --mesh-a: rgb(125 226 169 / 15%);
+  --mesh-b: rgb(90 202 179 / 9%);
+  --mesh-c: rgb(125 226 169 / 6%);
+  --bevel: inset 0 1px 0 rgb(226 244 232 / 8%);
+}
+
+/* --- 8. Gold: the same soft light in warm gold --- */
+:root[data-design="honey"] {
+  --bg: #0b0a07;
+  --surface: #14120d;
+  --surface-2: #1c1913;
+  --surface-3: #27231b;
+  --side-bg: #100e0a;
+  --line: #25211a;
+  --line-strong: #3a342a;
+  --card-line: rgb(246 238 222 / 9%);
+  --text: #f8f5ee;
+  --muted: #b3ab9c;
+  --faint: #948c7e;
+  --gold: #ecc987;
+  --gold-soft: rgb(236 201 135 / 13%);
+  --btn-bg: #ecc987;
+  --btn-ink: #1a1306;
+  --income: #7fd6a2;
+  --income-soft: rgb(127 214 162 / 13%);
+  --expense: #f0957f;
+  --expense-soft: rgb(240 149 127 / 13%);
+  --warn: #f2a65e;
+  --warn-soft: rgb(242 166 94 / 13%);
+  --chart-bar: #ecc987;
+  --chart-in: #ecc987;
+  --chart-out: #88827a;
+  --spot: rgb(236 201 135 / 7%);
+  --ambient: rgb(236 201 135 / 5%);
+  --mesh-a: rgb(236 201 135 / 14%);
+  --mesh-b: rgb(214 150 90 / 9%);
+  --mesh-c: rgb(236 201 135 / 5%);
+  --bevel: inset 0 1px 0 rgb(246 238 222 / 8%);
+}
+
+/* Mint's accent is green, and green means fine: what asks for attention stays amber, and the
+   other half of a two-part bar is blue. */
+:root[data-design="mint"] :is(.bar.gold > i, .dh-bar.warn i, .row-warn) { background: var(--warn); }
+:root[data-design="mint"] :is(.st-chip.warn, .mc-st.due) { color: var(--warn); background: var(--warn-soft); }
+:root[data-design="mint"] :is(.lv-split i.other, .lv-split-keys i.other, .g-save, .ly-goals, .mc-bbar .d) { background: var(--second); }
+
+/* Preview card signature motifs for the designer themes */
+.style-mint { background: radial-gradient(circle at 22% 15%, rgb(125 226 169 / 34%), transparent 58%), #070c09 !important; }
+.style-mint .preview-motif { background: #7de2a9; border-radius: 50%; box-shadow: 0 0 12px rgb(125 226 169 / 55%); }
+.style-honey { background: radial-gradient(circle at 22% 15%, rgb(236 201 135 / 30%), transparent 58%), #0b0a07 !important; }
+.style-honey .preview-motif { background: #ecc987; border-radius: 50%; box-shadow: 0 0 12px rgb(236 201 135 / 50%); }
 .style-obsidian .preview-motif { background: linear-gradient(135deg, #e6c373, #7c622a); border-radius: 50%; box-shadow: 0 0 10px rgba(230, 195, 115, 0.55); }
 .style-aurora { background: radial-gradient(circle at 20% 20%, rgba(139, 92, 246, 0.5), transparent 55%), radial-gradient(circle at 85% 75%, rgba(20, 184, 166, 0.4), transparent 55%), #070a15 !important; }
 .style-aurora .preview-motif { background: linear-gradient(135deg, #9b8cff, #38e2b5); border-radius: 50%; filter: blur(0.5px); }

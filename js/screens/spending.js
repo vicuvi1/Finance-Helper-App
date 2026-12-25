@@ -12,6 +12,7 @@
 import { ctx, esc } from '../ctx.js';
 import * as M from '../model.js';
 import * as T from '../cattree.js';
+import { chartsDrawn } from '../chartmotion.js';
 import * as E from '../everyday.js';
 import { todayISO, addMonths, monthKey, monthLabel } from '../dates.js';
 import { categoryShares, changeText, spendRange, SPEND_PERIODS, OTHER_ID, countsAsSpending, isRefund } from '../catshare.js';
@@ -276,6 +277,8 @@ function redraw(el, key, replay = false) {
   const fresh = tpl.content.firstElementChild;
   if (replay) fresh.classList.add('flash-in');
   card.replaceWith(fresh);
+  const home = fresh.closest('#app');
+  if (home) chartsDrawn(home);
 }
 
 // Records of one category in a period, with its last 6 months for context.

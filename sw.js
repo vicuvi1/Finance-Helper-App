@@ -7,6 +7,7 @@ const SHELL = [
   './js/standalone.js',
   './js/cloud.js',
   './js/parts.js',
+  './js/chartmotion.js',
   './js/lifeimport.js',
   './js/notifier.js',
   './index.html',

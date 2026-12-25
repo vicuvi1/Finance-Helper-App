@@ -1134,7 +1134,7 @@ function forecastCard(d, today) {
   // What-ifs: each switched-on one is a second line on the same chart.
   const extra = [];
   if (trial) extra.push({ points: trial.points.map(val), label: 'With purchase', color: 'var(--info)', dash: true });
-  const colors = ['var(--info)', 'var(--income)', 'var(--expense)', 'var(--muted)'];
+  const colors = ['var(--third, var(--info))', 'var(--second, var(--income))', 'var(--expense)', 'var(--muted)'];
   QUICK.forEach((q, n) => {
     if (!whatIfs().has(q.id)) return;
     const o = quickScenario(q.id, ctx.state, today);

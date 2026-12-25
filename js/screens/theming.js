@@ -3,6 +3,8 @@ import { ctx, esc } from '../ctx.js';
 import { ACCENTS, accentVars, isHex } from '../accent.js';
 
 export const THEME_STYLES = [
+  ['mint', 'Mint', 'Soft mint light on deep green-black', '#070c09', '#7de2a9'],
+  ['honey', 'Gold', 'The same soft light in warm gold', '#0b0a07', '#ecc987'],
   ['dark', 'Midnight', 'Golden stars in a midnight sky', '#0b0d12', '#e3b95f'],
   ['obsidian', 'Obsidian OLED', 'Pitch-black matte metal & champagne glow', '#050507', '#e6c373'],
   ['aurora', 'Aurora Glass', 'Frosted glass over northern-lights mesh', '#0a0d1a', '#8b7dff'],
@@ -18,7 +20,7 @@ export const THEME_STYLES = [
   ['system', 'Follow system', 'Matches your device appearance', '#303b4b', '#c6d3e2'],
 ];
 
-export const DESIGN_THEMES = ['obsidian', 'aurora', 'velvet', 'linear', 'emerald', 'porcelain', 'ocean', 'forest', 'paper', 'samurai'];
+export const DESIGN_THEMES = ['mint', 'honey', 'obsidian', 'aurora', 'velvet', 'linear', 'emerald', 'porcelain', 'ocean', 'forest', 'paper', 'samurai'];
 export const LIGHT_DESIGNS = ['paper', 'porcelain'];
 export const GLASS_MODES = [
   ['off', 'Clean', 'Crisp solid surfaces'],

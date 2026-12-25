@@ -31,10 +31,10 @@
 .jr-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .jr-legend i { display: inline-block; width: 18px; border-top: 2px solid var(--gold); }
 .jr-legend i.dash { border-top-style: dashed; }
-.jr-legend i.chg { border-top-color: var(--income); }
+.jr-legend i.chg { border-top-color: var(--second, var(--income)); }
 .jr-legend i.rng { width: 14px; height: 10px; border: 0; border-radius: 3px; background: color-mix(in srgb, var(--gold) 22%, transparent); }
-.jr-legend i.b-in, .jr-legend i.b-out { width: 10px; height: 10px; border: 0; border-radius: 3px; background: var(--income); }
-.jr-legend i.b-out { background: var(--expense); }
+.jr-legend i.b-in, .jr-legend i.b-out { width: 10px; height: 10px; border: 0; border-radius: 3px; background: var(--chart-in, var(--income)); }
+.jr-legend i.b-out { background: var(--chart-out, var(--expense)); }
 
 .jr-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .jr-h h2 { margin: 0; }
@@ -94,8 +94,8 @@
 .jr-bar em.expense { color: var(--expense); }
 .jr-bar-in { display: flex; align-items: flex-end; justify-content: center; gap: 3px; border-radius: 6px 6px 0 0; transition: background 0.15s; }
 .jr-bar:hover .jr-bar-in { background: color-mix(in srgb, var(--text) 5%, transparent); }
-.jr-bar-in i { display: block; width: min(16px, 38%); min-height: 2px; border-radius: 4px 4px 0 0; background: var(--income); }
-.jr-bar-in i.out { background: var(--expense); }
+.jr-bar-in i { display: block; width: min(16px, 38%); min-height: 2px; border-radius: 4px 4px 0 0; background: var(--chart-in, var(--income)); }
+.jr-bar-in i.out { background: var(--chart-out, var(--expense)); }
 .jr-bar span { text-align: center; font-size: 11px; color: var(--muted); }
 .jr-yr-chart .jr-legend { margin-top: 10px; }
 

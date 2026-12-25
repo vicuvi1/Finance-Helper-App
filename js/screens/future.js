@@ -20,8 +20,8 @@ import { bigEvents } from '../timeline.js';
 import { lifeEvents, toScenario } from '../lifeevents.js';
 import { savedPlans, comparePlans } from '../plans.js';
 
-const COLORS = ['var(--gold)', 'var(--income)', 'var(--info, #6aa7ff)', 'var(--c5, #c58af9)', 'var(--warn)'];
-const LAYER_COLORS = { spending: 'var(--income)', safety: 'var(--c1)', goals: 'var(--gold)', invest: 'var(--c7)', business: 'color-mix(in srgb, var(--text) 35%, transparent)' };
+const COLORS = ['var(--gold)', 'var(--second, var(--income))', 'var(--third, var(--info, #6aa7ff))', 'var(--c5, #c58af9)', 'var(--warn)'];
+const LAYER_COLORS = { spending: 'var(--income)', safety: 'var(--c1)', goals: 'var(--second, var(--gold))', invest: 'var(--c7)', business: 'color-mix(in srgb, var(--text) 35%, transparent)' };
 const RATES = [0, 4, 6, 8, 10];
 const INFLATIONS = [0, 3, 5, 7];
 const INV_SHARES = [0, 50, 80, 100];

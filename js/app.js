@@ -107,6 +107,7 @@ import { dayBars, paceVsLast, similarOthers, sameForOthers, topCategories, likel
 import * as RecordX from './screens/recordx.js'; // your own fields, split records, colour tags
 import { ACCENTS, accentVars, isHex } from './accent.js';
 import { inLifeNow, themeChoice, themePicker, applyWallpaper, applyTheme, applyAccent, setAccent, accentPicker, applyReading, setReading, readingPicker, openThemeDrawer, initTheming } from './screens/theming.js';
+import { chartsDrawn, watchCharts } from './chartmotion.js';
 import { chartTools as runChartTools, fitCharts as runFitCharts, initChartTools } from './screens/charttools.js';
 import { download, exportJSON, exportCSV, exportExcel, exportMonthExcel as exportMonthXlsx, copyTable as copyTableRows } from './screens/exportio.js';
 import * as BudgetWarn from './screens/budgetwarn.js';
@@ -2765,7 +2766,7 @@ function playEnter() {
   if (reducedMotion()) return;
   const kids = [...app.children, ...app.querySelectorAll('.dash-main > *, .dash-side > *')];
   kids.forEach((el, i) => el.style.setProperty('--i', Math.min(i, 12)));
-  app.querySelectorAll('.chart rect, .cal-day').forEach((el, i) => el.style.setProperty('--b', i));
+  app.querySelectorAll('.cal-day').forEach((el, i) => el.style.setProperty('--b', i));
   app.classList.add('enter');
   enterTimer = setTimeout(() => app.classList.remove('enter'), 1600);
 }
@@ -2780,7 +2781,8 @@ function runCounters(entering) {
     if (from === to) continue;
     const fmt = (v) => (el.dataset.cur ? money(v, { sign: !!el.dataset.sign }) : formatMoney(v, ''));
     // js/flow.js: never animates while amounts are hidden or motion is off.
-    Flow.countTo(el, { from, to, fmt, hidden: Privacy.isHidden, off: () => reducedMotion() || Flow.flowOff() });
+    // On a screen that just opened they roll a little longer, together with the charts.
+    Flow.countTo(el, { ...(entering ? { dur: 1050, pow: 4 } : {}), from, to, fmt, hidden: Privacy.isHidden, off: () => reducedMotion() || Flow.flowOff() });
   }
 }
 
@@ -2838,6 +2840,14 @@ function render({ enter = false } = {}) {
   if (!state._sealed && !state.meta.lookB) {
     state.meta.lookB = 1;
     if (!state.settings.theme || state.settings.theme === 'system') state.settings.theme = 'dark';
+    persist({ quiet: true });
+  }
+  // Once: the owner's pick of Dec 2026, Mint first (the other colours stay in Settings, Look). An accent
+  // colour of your own would cover it, so that is cleared once too.
+  if (!state._sealed && !state.meta.mintFirst && !inLifeNow()) {
+    state.meta.mintFirst = 1;
+    Object.assign(state.settings, { theme: 'mint', wallpaper: 'none' });
+    state.meta.accent = '';
     persist({ quiet: true });
   }
   applyTheme();
@@ -2927,7 +2937,8 @@ function render({ enter = false } = {}) {
   if (ui.tab === 'settings') updateJarSum();
   renderSidebar();
   chartTools();
-  fitCharts();
+  chartsDrawn(app, { enter });
+  fitCharts(enter);
   clearTimeout(render.ms);
   render.ms = setTimeout(() => Goals.checkMilestones(), 700);
 }
@@ -2937,7 +2948,8 @@ function render({ enter = false } = {}) {
 // Never twice in a row, so a layout that keeps shifting can't loop.
 // Keep the expanded view through a chart redraw, including zoom and range changes.
 const chartTools = (root = app) => runChartTools(root, { app, download });
-const fitCharts = () => runFitCharts(app);
+const fitCharts = (enter = false) => runFitCharts(app, { enter });
+watchCharts(sheetRoot);
 
 // ---------- Bottom sheet ----------
 
@@ -4983,7 +4995,7 @@ function onSettingsChange(el) {
         st.wallpaper = 'forest-canopy';
       } else if (v === 'ocean') {
         st.wallpaper = 'ocean-tides';
-      } else if (v === 'dark' || v === 'light' || v === 'system') {
+      } else if (['mint', 'honey', 'dark', 'light', 'system'].includes(v)) {
         st.wallpaper = 'none';
       }
       applyTheme();

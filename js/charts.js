@@ -23,7 +23,7 @@ export function trendChart(rows, fmt) {
       const h = Math.max(v > 0 ? 2 : 0, top + plotH - y(v));
       return `<rect x="${x.toFixed(1)}" y="${(top + plotH - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="3" style="fill:var(${color})"/>`;
     };
-    return `<g class="ch-click" data-act="open-month" data-key="${r.key}" tabindex="0" role="button" aria-label="${tip}. Open the month"><title>${tip}</title><rect class="ch-hit" x="${(slot * i).toFixed(1)}" y="0" width="${slot.toFixed(1)}" height="${H}"/>${bar(r.income, cx - bw - 1, '--income')}${bar(r.expense, cx + 1, '--expense')}`
+    return `<g class="ch-click" data-act="open-month" data-key="${r.key}" tabindex="0" role="button" aria-label="${tip}. Open the month"><title>${tip}</title><rect class="ch-hit" x="${(slot * i).toFixed(1)}" y="0" width="${slot.toFixed(1)}" height="${H}"/>${bar(r.income, cx - bw - 1, '--chart-in, var(--income)')}${bar(r.expense, cx + 1, '--chart-out, var(--expense)')}`
       + `<text x="${cx.toFixed(1)}" y="${H - 6}" text-anchor="middle">${label}</text></g>`;
   }).join('');
   const base = `<line x1="0" x2="${W}" y1="${top + plotH + 0.5}" y2="${top + plotH + 0.5}" style="stroke:var(--line)"/>`;

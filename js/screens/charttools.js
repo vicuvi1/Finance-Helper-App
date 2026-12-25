@@ -87,14 +87,14 @@ export function chartTools(root, { app, download }) {
   if (target === app && !found) delete ctx.ui.expandedPlot;
 }
 
-export function fitCharts(app) {
+export function fitCharts(app, { enter = false } = {}) {
   if (!app) return;
   if (fitBusy) { fitBusy = false; return; }
   let changed = false;
   for (const svg of app.querySelectorAll('svg[data-fit]')) {
     if (noteChartWidth(svg.dataset.fit, svg.getBoundingClientRect().width)) changed = true;
   }
-  if (changed) { fitBusy = true; ctx.render(); }
+  if (changed) { fitBusy = true; ctx.render({ enter }); }
 }
 
 export function initChartTools({ app, sheetRoot, download }) {

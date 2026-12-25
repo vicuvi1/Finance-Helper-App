@@ -33,14 +33,14 @@ export function flowOff(win = typeof window !== 'undefined' ? window : null) {
 
 // ---------- Numbers that count ----------
 
-const ease = (t) => 1 - (1 - t) ** 3;
+const ease = (t, pow = 3) => 1 - (1 - t) ** pow;
 export const COUNT_MS = 520;
 
 // The number shown at time t (0..1) between from and to. Whole units while
 // counting unless the real value has bani, so digits do not flicker.
-export function countValue(from, to, t) {
+export function countValue(from, to, t, pow = 3) {
   if (t >= 1) return to;
-  const v = from + (to - from) * ease(Math.max(0, t));
+  const v = from + (to - from) * ease(Math.max(0, t), pow);
   return to % 100 ? Math.round(v) : Math.round(v / 100) * 100;
 }
 
@@ -48,7 +48,7 @@ export function countValue(from, to, t) {
 // formatter, which shows dots while amounts are hidden). While hidden the
 // element jumps straight to its final text: no in-between value is ever
 // formatted, so no digit can show. Returns 'hidden' | 'off' | 'same' | 'run'.
-export function countTo(el, { from, to, fmt, hidden = () => false, off = () => false, now = () => performance.now(), raf = (f) => requestAnimationFrame(f), dur = COUNT_MS }) {
+export function countTo(el, { from, to, fmt, hidden = () => false, off = () => false, now = () => performance.now(), raf = (f) => requestAnimationFrame(f), dur = COUNT_MS, pow = 3 }) {
   if (hidden()) { el.textContent = fmt(to); return 'hidden'; }
   if (from === to) return 'same';
   if (off()) { el.textContent = fmt(to); return 'off'; }
@@ -58,7 +58,7 @@ export function countTo(el, { from, to, fmt, hidden = () => false, off = () => f
     // Hidden mid-count (Space pressed): finish at once, masked.
     if (hidden()) { el.textContent = fmt(to); return; }
     const t = Math.min(1, (now() - start) / dur);
-    el.textContent = fmt(countValue(from, to, t));
+    el.textContent = fmt(countValue(from, to, t, pow));
     if (t < 1) raf(step);
   };
   el.textContent = fmt(from);
